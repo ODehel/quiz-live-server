@@ -34,6 +34,10 @@ import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.inter
 import { DefaultQuizService } from './quizzes/default-quiz-service';
 import { SqliteQuizRepository } from './quizzes/sqlite-quiz-repository';
 import { QuestionRepositoryExistenceChecker } from './quizzes/question-repository-existence-checker';
+import { GameRouteConfiguration } from './games/game-route-configuration.interface';
+import { DefaultGameService } from './games/default-game-service';
+import { SqliteGameRepository } from './games/sqlite-game-repository';
+import { QuizRepositoryExistenceChecker } from './games/quiz-repository-existence-checker';
 import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readPort } from './common/read-port';
@@ -57,6 +61,7 @@ function createServer(): QuizServer {
     const themeRepository = new SqliteThemeRepository(database);
     const questionRepository = new SqliteQuestionRepository(database);
     const quizRepository = new SqliteQuizRepository(database);
+    const gameRepository = new SqliteGameRepository(database);
     const clock = new SystemClock();
 
     const quizServerConfiguration: QuizServerConfiguration = {
@@ -101,7 +106,11 @@ function createServer(): QuizServer {
         ...adminProtection,
         quizService: new DefaultQuizService(clock, new Uuidv7Generator(), quizRepository, new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
     };
-    return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration);
+    const gameRouteConfiguration: GameRouteConfiguration = {
+        ...adminProtection,
+        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), new UuidFormatValidator())
+    };
+    return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration);
 }
 
 let server: QuizServer;

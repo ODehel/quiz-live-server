@@ -12,6 +12,8 @@ import { QuestionRouteConfiguration } from './questions/question-route-configura
 import questionRoute from './questions/question-route';
 import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.interface';
 import quizRoute from './quizzes/quiz-route';
+import { GameRouteConfiguration } from './games/game-route-configuration.interface';
+import gameRoute from './games/game-route';
 import notFoundRoute from './routes/not-found-route';
 import { RouteCatalog } from './routes/route-catalog';
 
@@ -23,6 +25,7 @@ export class QuizServer {
     private wsRouteConfiguration: WsRouteConfiguration;
     private questionRouteConfiguration: QuestionRouteConfiguration;
     private quizRouteConfiguration: QuizRouteConfiguration;
+    private gameRouteConfiguration: GameRouteConfiguration;
     private routeCatalog: RouteCatalog = new RouteCatalog();
 
     constructor(configuration: QuizServerConfiguration,
@@ -30,7 +33,8 @@ export class QuizServer {
         themeRouteConfiguration: ThemeRouteConfiguration,
         wsRouteConfiguration: WsRouteConfiguration,
         questionRouteConfiguration: QuestionRouteConfiguration,
-        quizRouteConfiguration: QuizRouteConfiguration) {
+        quizRouteConfiguration: QuizRouteConfiguration,
+        gameRouteConfiguration: GameRouteConfiguration) {
         this.app = Fastify({ logger: true, exposeHeadRoutes: false });
         this.configuration = configuration;
         this.tokenRouteConfiguration = tokenRouteConfiguration;
@@ -38,6 +42,7 @@ export class QuizServer {
         this.wsRouteConfiguration = wsRouteConfiguration;
         this.questionRouteConfiguration = questionRouteConfiguration;
         this.quizRouteConfiguration = quizRouteConfiguration;
+        this.gameRouteConfiguration = gameRouteConfiguration;
     }
 
     async start(): Promise<void> {
@@ -72,6 +77,7 @@ export class QuizServer {
             api.register(themeRoute, this.themeRouteConfiguration);
             api.register(questionRoute, this.questionRouteConfiguration);
             api.register(quizRoute, this.quizRouteConfiguration);
+            api.register(gameRoute, this.gameRouteConfiguration);
             api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.themeRouteConfiguration.tokenValidator, tokenDecoder: this.themeRouteConfiguration.tokenDecoder, publicUrls: ['/api/v1/token'] });
         });
     }
