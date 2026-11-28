@@ -179,3 +179,17 @@ describe("US-008/CA-17 - SqliteQuizRepository.getAll(page, limit) orders the qui
         expect(repository.getAll(1, 20).map(quiz => quiz.id)).toEqual([third, second, first]);
     });
 });
+
+describe("US-008/CA-20 and CA-23 - SqliteQuizRepository.getAll(page, limit) returns the page asked for", () => {
+    it.each([
+        [1, 2, [5, 4]],
+        [2, 2, [3, 2]],
+        [3, 2, [1]],
+        [4, 2, []],
+        [1, 20, [5, 4, 3, 2, 1]]
+    ])("should return, for page %i of %i quizzes, the quizzes numbered %j", (page, limit, numbers) => {
+        const ids = [1, 2, 3, 4, 5].map(number => insertQuizNumber(number, `2026-11-28T1${number}:00:00.000Z`));
+
+        expect(repository.getAll(page, limit).map(quiz => quiz.id)).toEqual(numbers.map(number => ids[number - 1]));
+    });
+});
