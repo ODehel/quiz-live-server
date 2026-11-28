@@ -8,6 +8,7 @@ import { QuestionExistenceChecker } from "./question-existence-checker.interface
 import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
+import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
@@ -158,5 +159,14 @@ describe("US-008/CA-8 - DefaultQuizService.createQuiz(input) requires every ques
         service.createQuiz({ name: "Culture générale", question_ids: QUESTION_IDS });
 
         expect(vi.mocked(questionExistenceChecker.exists).mock.calls.map(([id]) => id)).toEqual(QUESTION_IDS);
+    });
+});
+
+describe("US-008/CA-4 - DefaultQuizService.createQuiz(input) refuses a name already taken", () => {
+    it("should refuse the name when the repository says it is taken, asking about the normalized name, and store nothing", () => {
+        vi.mocked(quizRepository.isNameTaken).mockImplementation(name => name === "Culture générale");
+
+        expect(() => service.createQuiz({ name: "  Culture   générale ", question_ids: QUESTION_IDS })).toThrow(QuizAlreadyExistsError);
+        expect(quizRepository.insert).not.toHaveBeenCalled();
     });
 });
