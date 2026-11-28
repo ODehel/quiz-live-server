@@ -380,7 +380,7 @@ describe('where the guard runs', () => {
     });
 
     it('has the whole history of the repository to compare the branch with its base', () => {
-        const checkout = stepsOfCi().find((lines) => lines.includes('uses: actions/checkout@v4'));
+        const checkout = stepsOfCi().find((lines) => lines.some((line) => line.startsWith('uses: actions/checkout@')));
         expect(checkout).toContain('fetch-depth: 0');
     });
 });
