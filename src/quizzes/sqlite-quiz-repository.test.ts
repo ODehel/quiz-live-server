@@ -193,3 +193,26 @@ describe("US-008/CA-20 and CA-23 - SqliteQuizRepository.getAll(page, limit) retu
         expect(repository.getAll(page, limit).map(quiz => quiz.id)).toEqual(numbers.map(number => ids[number - 1]));
     });
 });
+
+describe("US-008/CA-19 - SqliteQuizRepository.getAll(page, limit) summarises the questions of each quiz", () => {
+    function insertQuestion(number: number, type: "MCQ" | "SPEED", level: number): string {
+        const id = `019d6c17-1c08-7161-9358-fe4a116fc3${String(number).padStart(2, "0")}`;
+        const base = { id, theme_id: THEME_ID, title: `Question de résumé ${number}`, correct_answer: "A", level, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: "2026-11-28T09:30:00.000Z", last_updated_at: null };
+        new SqliteQuestionRepository(database).insert(type === "MCQ" ? { ...base, type, choices: ["A", "B", "C", "D"] } : { ...base, type });
+        return id;
+    }
+
+    it("should count the questions of each quiz by level and by type, and only the questions of that quiz", () => {
+        const questionIds = [insertQuestion(1, "MCQ", 2), insertQuestion(2, "MCQ", 2), insertQuestion(3, "SPEED", 5), insertQuestion(4, "MCQ", 4)];
+        insertQuizNumber(1, "2026-11-28T10:00:00.000Z");
+        repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa4ff", name: "Quiz mêlé", created_at: "2026-11-28T11:00:00.000Z", question_ids: questionIds }));
+
+        const [mixed, plain] = repository.getAll(1, 20);
+
+        expect(mixed?.question_summary).toEqual({
+            total: 4,
+            by_level: { "1": { MCQ: 0, SPEED: 0 }, "2": { MCQ: 2, SPEED: 0 }, "3": { MCQ: 0, SPEED: 0 }, "4": { MCQ: 1, SPEED: 0 }, "5": { MCQ: 0, SPEED: 1 } }
+        });
+        expect(plain?.question_summary.total).toBe(10);
+    });
+});
