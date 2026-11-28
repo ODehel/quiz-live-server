@@ -218,3 +218,19 @@ describe("US-010/CA-53 and CA-54 - Only an administrator with a valid token crea
         expect(response.statusCode).toBe(201);
     });
 });
+
+function getGame(id: string): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "GET", url: `/api/v1/games/${id}` });
+}
+
+describe("US-010/CA-19 - GET /api/v1/games/:id answers the game", () => {
+    it("should answer 200 with the game of the service, asked for the id of the path", async () => {
+        vi.mocked(gameService.getGameById).mockReturnValue(CREATED);
+
+        const response = await getGame(CREATED.id);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(CREATED);
+        expect(gameService.getGameById).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
