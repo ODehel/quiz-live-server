@@ -159,3 +159,10 @@ describe("US-010/CA-19 - DefaultGameService.getGameById(id) reads a game", () =>
         expect(gameRepository.getById).toHaveBeenCalledExactlyOnceWith(GAME_ID);
     });
 });
+
+describe("US-010/CA-21 - DefaultGameService.getGameById(id) judges the form of the id", () => {
+    it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, without looking for a game", (id) => {
+        expect(() => service.getGameById(id)).toThrow(InvalidUuidError);
+        expect(gameRepository.getById).not.toHaveBeenCalled();
+    });
+});
