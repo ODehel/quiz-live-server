@@ -356,6 +356,26 @@ describe('what the check cannot be talked out of', () => {
         })).toEqual(['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts'].map(crossesFromCommon));
     });
 
+    it('finds a package subpath that only its exports map reaches, whatever the order of the conditions', () => {
+        const exports = { './config': { types: './dist/config.d.ts', default: './dist/config.cjs', require: './dist/config.cjs' } };
+        expect(violationsOf({
+            'node_modules/subpath-package/package.json': JSON.stringify({ name: 'subpath-package', main: 'dist/index.cjs', exports }),
+            'node_modules/subpath-package/dist/config.cjs': 'module.exports = {}\n',
+            'node_modules/subpath-package/dist/config.d.ts': 'export {}\n',
+            'src/themes/a.ts': "import 'subpath-package/config'\n"
+        })).toEqual([]);
+    });
+
+    it('finds a package whose exports map lists `types` first inside each of its `import` and `require` branches', () => {
+        const exports = { '.': { import: { types: './index.d.ts', default: './index.mjs' }, require: { types: './index.d.cts', default: './index.cjs' } } };
+        expect(violationsOf({
+            'node_modules/nested-package/package.json': JSON.stringify({ name: 'nested-package', exports }),
+            'node_modules/nested-package/index.cjs': 'module.exports = {}\n',
+            'node_modules/nested-package/index.d.cts': 'export {}\n',
+            'src/themes/a.ts': "import 'nested-package'\n"
+        })).toEqual([]);
+    });
+
     it('fails the command when a layer is crossed, and succeeds when none is', () => {
         const crossing = cruise(writeTree({ ...WITNESS_LEAF, 'src/common/a.ts': VALUE('../themes/leaf') }), 'err');
         const clean = cruise(writeTree({ ...WITNESS_LEAF, 'src/themes/a.ts': VALUE('./leaf') }), 'err');
