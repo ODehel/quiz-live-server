@@ -9,6 +9,8 @@ const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
 const QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa399";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
 
+const NO_QUESTION = { MCQ: 0, SPEED: 0 };
+
 let database: Database.Database;
 let repository: SqliteQuizRepository;
 
@@ -152,13 +154,7 @@ describe("US-008/CA-15 and CA-19 - SqliteQuizRepository.getAll(page, limit)", ()
             last_updated_at: null,
             question_summary: {
                 total: 10,
-                by_level: {
-                    "1": { MCQ: 0, SPEED: 10 },
-                    "2": { MCQ: 0, SPEED: 0 },
-                    "3": { MCQ: 0, SPEED: 0 },
-                    "4": { MCQ: 0, SPEED: 0 },
-                    "5": { MCQ: 0, SPEED: 0 }
-                }
+                by_level: { "1": { MCQ: 0, SPEED: 10 }, "2": NO_QUESTION, "3": NO_QUESTION, "4": NO_QUESTION, "5": NO_QUESTION }
             }
         }]);
     });
