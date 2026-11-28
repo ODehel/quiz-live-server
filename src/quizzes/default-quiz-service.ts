@@ -6,6 +6,7 @@ import { CreatedQuiz } from "./created-quiz.interface";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
 import { QuizRepository } from "./quiz-repository.interface";
 import { Quiz } from "./quiz.interface";
+import { ValidationError } from "./validation-error";
 
 export class DefaultQuizService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private quizRepository: QuizRepository,
@@ -13,9 +14,11 @@ export class DefaultQuizService {
     }
 
     createQuiz(input: CreateQuizInput): CreatedQuiz {
+        const name = this.formatName(input.name);
+
         const quiz: Quiz = {
             id: this.uuidGenerator.generate(),
-            name: this.trimBlanks(input.name),
+            name: name,
             question_ids: input.question_ids,
             created_at: this.clock.now().toISOString(),
             last_updated_at: null
@@ -26,7 +29,11 @@ export class DefaultQuizService {
         return { id: quiz.id, name: quiz.name, question_count: quiz.question_ids.length, created_at: quiz.created_at, last_updated_at: quiz.last_updated_at };
     }
 
-    private trimBlanks(name: string): string {
-        return name.trim().replace(/\s+/g, ' ');
+    private formatName(name: string): string {
+        const trimmedName = name.trim().replace(/\s+/g, ' ');
+        if (!/^[\p{Lu}][\p{L}\p{N} '\-]{1,38}[\p{L}\p{N}]$/u.test(trimmedName)) {
+            throw new ValidationError("Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.");
+        }
+        return trimmedName;
     }
 }
