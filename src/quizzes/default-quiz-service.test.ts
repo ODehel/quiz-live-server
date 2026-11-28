@@ -199,4 +199,8 @@ describe("US-008/CA-24 to CA-26 - DefaultQuizService.getQuizById(id)", () => {
 
         expect(() => service.getQuizById(QUIZ_ID)).toThrow(NotFoundError);
     });
+    it.each(["pas-un-uuid", "", "019d6cdd-30db-7437-ac57-5826c069522"])("should refuse the id %j, which is not well formed, without looking it up", (id) => {
+        expect(() => service.getQuizById(id)).toThrow(InvalidUuidError);
+        expect(quizRepository.getById).not.toHaveBeenCalled();
+    });
 });
