@@ -4,6 +4,7 @@ import quizRoute from "./quiz-route";
 import { QuizService } from "./quiz-service.interface";
 import { CreatedQuiz } from "./created-quiz.interface";
 import { QuizListItem } from "./quiz-list-item.interface";
+import { Quiz } from "./quiz.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { UserRole } from "../users/user-role";
@@ -293,5 +294,19 @@ describe("US-008/CA-21 and CA-22 - The pagination of the list of quizzes is chec
 
         expect(response.statusCode).toBe(200);
         expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 100, "");
+    });
+});
+
+describe("US-008/CA-24 - Read a quiz", () => {
+    const QUIZ: Quiz = { id: CREATED.id, name: "Culture générale", question_ids: [...QUESTION_IDS].reverse(), created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
+
+    it("should answer 200 with the quiz the service returns, its questions in order", async () => {
+        vi.mocked(quizService.getQuizById).mockReturnValue(QUIZ);
+
+        const response = await app.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ.id}` });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(QUIZ);
+        expect(quizService.getQuizById).toHaveBeenCalledExactlyOnceWith(QUIZ.id);
     });
 });
