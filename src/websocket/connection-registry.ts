@@ -17,7 +17,8 @@ export class ConnectionRegistry {
     constructor(private readonly clock: Clock) { }
 
     register(sub: string, ws: WebSocket, participant: Participant): void {
-        this.connections.set(sub, { ws, role: participant.role, username: participant.username, connectedAt: this.clock.now().toISOString() });
+        const connectedAt = this.connections.get(sub)?.connectedAt ?? this.clock.now().toISOString();
+        this.connections.set(sub, { ws, role: participant.role, username: participant.username, connectedAt });
     }
 
     get(sub: string): Connection | undefined {
