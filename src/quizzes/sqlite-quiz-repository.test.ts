@@ -171,4 +171,11 @@ describe("US-008/CA-17 - SqliteQuizRepository.getAll(page, limit) orders the qui
 
         expect(repository.getAll(1, 20).map(quiz => quiz.id)).toEqual([newest, middle, oldest]);
     });
+    it("should list first, among quizzes created at the same instant, the one with the greatest id (the most recent id of a UUIDv7)", () => {
+        const first = insertQuizNumber(1, "2026-11-28T10:00:00.000Z");
+        const second = insertQuizNumber(2, "2026-11-28T10:00:00.000Z");
+        const third = insertQuizNumber(3, "2026-11-28T10:00:00.000Z");
+
+        expect(repository.getAll(1, 20).map(quiz => quiz.id)).toEqual([third, second, first]);
+    });
 });
