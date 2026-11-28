@@ -110,3 +110,27 @@ describe("US-008/CA-14 - A body that is valid JSON but not an object is refused 
         await expectRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
     });
 });
+
+const NAME_NOT_A_STRING = { status: 400, error: "VALIDATION_ERROR", message: "Quiz name must be a string." };
+const IDS_NOT_AN_ARRAY = { status: 400, error: "VALIDATION_ERROR", message: "Quiz question_ids must be an array." };
+
+describe("US-008/CA-3 and CA-5 - A mistyped field is refused with VALIDATION_ERROR before a missing or an unknown one", () => {
+    it.each(["42", "true", "0", "false", `["${VALID_NAME}"]`, `{"first":"${VALID_NAME}"}`])("should refuse a name written %s", async (name) => {
+        await expectRefusal(`{"name":${name},"question_ids":${JSON.stringify(QUESTION_IDS)}}`, NAME_NOT_A_STRING);
+    });
+    it.each(["42", "true", "0", "false", `"${QUESTION_IDS[0]}"`, `{"first":"${QUESTION_IDS[0]}"}`])("should refuse question_ids written %s", async (ids) => {
+        await expectRefusal(`{"name":"${VALID_NAME}","question_ids":${ids}}`, IDS_NOT_AN_ARRAY);
+    });
+    it("should judge a mistyped name before mistyped question_ids", async () => {
+        await expectRefusal('{"name":42,"question_ids":"x"}', NAME_NOT_A_STRING);
+    });
+    it("should judge a mistyped name before missing question_ids", async () => {
+        await expectRefusal('{"name":42}', NAME_NOT_A_STRING);
+    });
+    it("should judge mistyped question_ids before a missing name", async () => {
+        await expectRefusal('{"question_ids":"x"}', IDS_NOT_AN_ARRAY);
+    });
+    it("should judge a mistyped field before an unknown field", async () => {
+        await expectRefusal('{"name":42,"extra":true}', NAME_NOT_A_STRING);
+    });
+});
