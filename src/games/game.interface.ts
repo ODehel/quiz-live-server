@@ -1,4 +1,4 @@
-export interface Participant {
+interface Participant {
     order: number;
     name: string;
 }
