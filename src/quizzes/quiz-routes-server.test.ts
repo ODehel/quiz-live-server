@@ -29,6 +29,8 @@ const ADMIN = { authorization: "Bearer admin", "content-type": "application/json
 
 let database: Database.Database;
 let questionIds: string[];
+let now: string;
+let nextQuizId: string;
 let server: QuizServer;
 let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
@@ -38,7 +40,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
     const protection = { tokenValidator, tokenDecoder, middleware: authenticationMiddleware };
     const quizRouteConfiguration: QuizRouteConfiguration = {
         ...protection,
-        quizService: new DefaultQuizService({ now: () => new Date("2026-11-28T10:00:00Z") }, { generate: () => QUIZ_ID }, new SqliteQuizRepository(database),
+        quizService: new DefaultQuizService({ now: () => new Date(now) }, { generate: () => nextQuizId }, new SqliteQuizRepository(database),
             new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
     };
     const configuration: QuizServerConfiguration = {
@@ -50,6 +52,8 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
 }
 
 beforeEach(async () => {
+    now = "2026-11-28T10:00:00Z";
+    nextQuizId = QUIZ_ID;
     vi.spyOn(console, "log").mockImplementation(() => { });
     database = new Database(":memory:");
     const themeRepository = new SqliteThemeRepository(database);
