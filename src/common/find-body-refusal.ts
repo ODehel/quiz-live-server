@@ -1,0 +1,35 @@
+import { INVALID_BODY, UNKNOWN_FIELDS, VALIDATION_ERROR } from "./error-codes";
+import { ErrorBody } from "./send-error-body";
+
+export interface BodyField {
+    name: string;
+    expected: string;
+    accepts: (value: unknown) => boolean;
+}
+
+// A field that is absent or null is not mistyped: it is missing.
+function isPresent(value: unknown): boolean {
+    return value !== undefined && value !== null;
+}
+
+function refusal(error: string, message: string): ErrorBody {
+    return { status: 400, error, message };
+}
+
+// The first refusal of a creation body, in the order of decisions #10 and #101: not an object, a mistyped field, a missing field, an unknown field.
+export function findBodyRefusal(body: unknown, label: string, fields: BodyField[]): ErrorBody | undefined {
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+        return refusal(INVALID_BODY, 'Request body must be a JSON object.');
+    }
+    const record = body as Record<string, unknown>;
+    const mistyped = fields.find(field => isPresent(record[field.name]) && !field.accepts(record[field.name]));
+    if (mistyped !== undefined) {
+        return refusal(VALIDATION_ERROR, `${label} ${mistyped.name} must be ${mistyped.expected}.`);
+    }
+    const missing = fields.find(field => !isPresent(record[field.name]));
+    if (missing !== undefined) {
+        return refusal(VALIDATION_ERROR, `${label} ${missing.name} is required.`);
+    }
+    const unknownFields = Object.keys(record).filter(key => !fields.some(field => field.name === key));
+    return unknownFields.length > 0 ? refusal(UNKNOWN_FIELDS, `Unknown field(s): ${unknownFields.join(', ')}.`) : undefined;
+}
