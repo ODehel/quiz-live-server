@@ -49,3 +49,12 @@ describe("US-008/CA-1, CA-9, CA-10 and CA-11 - DefaultQuizService.createQuiz(inp
         });
     });
 });
+
+describe("US-008/CA-2 - DefaultQuizService.createQuiz(input) normalizes the name", () => {
+    it("should trim the name and collapse its repeated blanks, in the returned quiz and in the stored one", () => {
+        const created = service.createQuiz({ name: "  Mon   quiz  ", question_ids: QUESTION_IDS });
+
+        expect(created.name).toBe("Mon quiz");
+        expect(quizRepository.insert).toHaveBeenCalledWith(expect.objectContaining({ name: "Mon quiz" }));
+    });
+});
