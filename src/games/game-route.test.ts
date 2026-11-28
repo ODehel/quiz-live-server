@@ -1,0 +1,220 @@
+import Fastify, { FastifyInstance, LightMyRequestResponse } from "fastify";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import gameRoute from "./game-route";
+import { GameService } from "./game-service.interface";
+import { Game } from "./game.interface";
+import { TokenValidator } from "../authentication/token-validator.interface";
+import { TokenDecoder } from "../authentication/token-decoder.interface";
+import { UserRole } from "../users/user-role";
+import authenticationMiddleware from "../authentication/authentication-middleware";
+import { ValidationError } from "./validation-error";
+import { InvalidUuidError } from "./invalid-uuid-error";
+import { QuizNotFoundError } from "./quiz-not-found-error";
+import { ActiveGameExistsError } from "./active-game-exists-error";
+
+const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+const CREATED: Game = {
+    id: "019d9a00-0000-7000-8000-000000000001", quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null,
+    participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }]
+};
+const VALID_PAYLOAD = JSON.stringify({ quiz_id: QUIZ_ID, participants: ["Alice", "Bob"] });
+
+let app: FastifyInstance;
+let gameService: GameService;
+let tokenValidator: TokenValidator;
+let tokenDecoder: TokenDecoder;
+
+beforeEach(() => {
+    gameService = { createGame: vi.fn().mockReturnValue(CREATED) };
+    tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
+    tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
+    app = Fastify();
+    app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: async () => { } });
+});
+
+function postGame(payload: string): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "POST", url: "/api/v1/games", headers: { "content-type": "application/json" }, payload });
+}
+
+async function expectRefusal(payload: string, body: { status: number, error: string, message: string }) {
+    const response = await postGame(payload);
+
+    expect(response.statusCode).toBe(body.status);
+    expect(response.json()).toEqual(body);
+    expect(gameService.createGame).not.toHaveBeenCalled();
+}
+
+describe("US-010/CA-1 - Create a game", () => {
+    it("should answer 201 with the game created by the service", async () => {
+        const response = await postGame(VALID_PAYLOAD);
+
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toEqual(CREATED);
+    });
+    it("should hand the quiz id and the participants of the body to the service", async () => {
+        await postGame(VALID_PAYLOAD);
+
+        expect(gameService.createGame).toHaveBeenCalledExactlyOnceWith({ quiz_id: QUIZ_ID, participants: ["Alice", "Bob"] });
+    });
+});
+
+describe("US-010/CA-5 to CA-9a - The refusals of the service are answered with their code", () => {
+    it.each([
+        ["a validation error", new ValidationError("Game participants is wrong."), 400, { status: 400, error: "VALIDATION_ERROR", message: "Game participants is wrong." }],
+        ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
+        ["an unknown quiz", new QuizNotFoundError(), 404, { status: 404, error: "QUIZ_NOT_FOUND", message: "The requested quiz was not found." }],
+        ["an active game", new ActiveGameExistsError(), 409, { status: 409, error: "ACTIVE_GAME_EXISTS", message: "A game is already active. Delete it before creating a new one." }]
+    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
+        vi.mocked(gameService.createGame).mockImplementation(() => { throw error; });
+
+        const response = await postGame(VALID_PAYLOAD);
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(body);
+    });
+});
+
+describe("US-010/CA-57 - An unexpected error is answered with the standard 500 and logged", () => {
+    let logLines: string[];
+
+    beforeEach(() => {
+        logLines = [];
+        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logLines.push(line); } } } });
+        app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: async () => { } });
+    });
+
+    it("should answer the standard body, without the technical message, and log the technical message at error level", async () => {
+        vi.mocked(gameService.createGame).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+
+        const response = await postGame(VALID_PAYLOAD);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        const logs = logLines.map(line => JSON.parse(line) as Record<string, unknown>);
+        expect(logs).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
+    });
+    it("should not log a refusal of the service", async () => {
+        vi.mocked(gameService.createGame).mockImplementation(() => { throw new ActiveGameExistsError(); });
+
+        await postGame(VALID_PAYLOAD);
+
+        expect(logLines).toEqual([]);
+    });
+});
+
+describe("US-010/CA-13 - A body that is valid JSON but not an object is refused with INVALID_BODY", () => {
+    it.each(["null", "[]", `["${QUIZ_ID}"]`, `"${QUIZ_ID}"`, "42", "true"])("should answer 400 INVALID_BODY for %s without calling the service", async (payload) => {
+        await expectRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
+    });
+});
+
+const QUIZ_ID_NOT_A_STRING = { status: 400, error: "VALIDATION_ERROR", message: "Game quiz_id must be a string." };
+const PARTICIPANTS_NOT_AN_ARRAY = { status: 400, error: "VALIDATION_ERROR", message: "Game participants must be an array." };
+
+describe("US-010/CA-5 and CA-8 - A mistyped field is refused with VALIDATION_ERROR before a missing or an unknown one", () => {
+    it.each(["42", "true", "0", "false", `["${QUIZ_ID}"]`, `{"first":"${QUIZ_ID}"}`])("should refuse a quiz_id written %s", async (quizId) => {
+        await expectRefusal(`{"quiz_id":${quizId},"participants":["Alice"]}`, QUIZ_ID_NOT_A_STRING);
+    });
+    it.each(["42", "true", "0", "false", '"Alice"', '{"first":"Alice"}'])("should refuse participants written %s", async (participants) => {
+        await expectRefusal(`{"quiz_id":"${QUIZ_ID}","participants":${participants}}`, PARTICIPANTS_NOT_AN_ARRAY);
+    });
+    it.each([
+        ["a mistyped quiz_id before mistyped participants", '{"quiz_id":42,"participants":"x"}', QUIZ_ID_NOT_A_STRING],
+        ["a mistyped quiz_id before missing participants", '{"quiz_id":42}', QUIZ_ID_NOT_A_STRING],
+        ["mistyped participants before a missing quiz_id", '{"participants":"x"}', PARTICIPANTS_NOT_AN_ARRAY],
+        ["a mistyped field before an unknown field", '{"quiz_id":42,"extra":true}', QUIZ_ID_NOT_A_STRING]
+    ])("should judge %s", async (_label, payload, body) => {
+        await expectRefusal(payload, body);
+    });
+});
+
+const QUIZ_ID_REQUIRED = { status: 400, error: "VALIDATION_ERROR", message: "Game quiz_id is required." };
+const PARTICIPANTS_REQUIRED = { status: 400, error: "VALIDATION_ERROR", message: "Game participants is required." };
+
+describe("US-010/CA-14 - A missing or null field is refused with VALIDATION_ERROR before an unknown one", () => {
+    it.each(["{}", '{"quiz_id":null}', '{"participants":["Alice"]}', '{"quiz_id":null,"participants":["Alice"]}', '{"extra":true}'])("should refuse %s for its quiz_id", async (payload) => {
+        await expectRefusal(payload, QUIZ_ID_REQUIRED);
+    });
+    it.each([`{"quiz_id":"${QUIZ_ID}"}`, `{"quiz_id":"${QUIZ_ID}","participants":null}`, `{"quiz_id":"${QUIZ_ID}","extra":true}`])("should refuse %s for its participants", async (payload) => {
+        await expectRefusal(payload, PARTICIPANTS_REQUIRED);
+    });
+});
+
+describe("US-010/CA-11 - A body that holds a field other than quiz_id and participants is refused with UNKNOWN_FIELDS", () => {
+    const withExtra = (extra: Record<string, unknown>) => JSON.stringify({ quiz_id: QUIZ_ID, participants: ["Alice"], ...extra });
+
+    it("should name the unknown field", async () => {
+        await expectRefusal(withExtra({ status: "OPEN" }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): status." });
+    });
+    it("should name every unknown field, in the order of the body", async () => {
+        await expectRefusal(withExtra({ zeta: 1, alpha: 2 }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): zeta, alpha." });
+    });
+    it("should refuse an id, which the creation generates, and judge an unknown field before the form of the quiz id", async () => {
+        await expectRefusal(JSON.stringify({ id: CREATED.id, quiz_id: "pas-un-uuid", participants: ["Alice"] }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): id." });
+    });
+});
+
+const UNSUPPORTED_MEDIA_TYPE = { code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", error: "Unsupported Media Type", message: "Unsupported Media Type", statusCode: 415 };
+
+describe("US-010/CA-12 - A creation whose content type is not application/json in utf-8 is refused with 415", () => {
+    it.each(["text/plain", "application/xml", "application/x-www-form-urlencoded", "application/json; charset=latin1"])("should answer the native 415 to the content type %s", async (contentType) => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/games", headers: { "content-type": contentType }, payload: VALID_PAYLOAD });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+        expect(gameService.createGame).not.toHaveBeenCalled();
+    });
+    it("should answer the native 415 to a creation without content type and without body", async () => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/games" });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+    });
+    it.each(["application/json", "application/json; charset=utf-8"])("should accept the content type %s", async (contentType) => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/games", headers: { "content-type": contentType }, payload: VALID_PAYLOAD });
+
+        expect(response.statusCode).toBe(201);
+    });
+});
+
+describe("US-010/CA-53 and CA-54 - Only an administrator with a valid token creates a game, whatever the content type", () => {
+    const UNAUTHORIZED = { status: 401, error: "UNAUTHORIZED", message: "Authentication token is missing or invalid." };
+    const FORBIDDEN = { status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." };
+    const CONTENT_TYPES = [{}, { "content-type": "application/json" }];
+
+    beforeEach(() => {
+        app = Fastify();
+        app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
+    });
+
+    it.each([
+        ["without token", {}],
+        ["with a token that is not valid", { authorization: "Bearer invalid" }]
+    ])("should answer 401 to a creation %s, without content type as with it", async (_label, headers) => {
+        vi.mocked(tokenValidator.validateToken).mockReturnValue(false);
+
+        for (const contentType of CONTENT_TYPES) {
+            const response = await app.inject({ method: "POST", url: "/api/v1/games", headers: { ...headers, ...contentType }, payload: VALID_PAYLOAD });
+
+            expect(response.statusCode).toBe(401);
+            expect(response.json()).toEqual(UNAUTHORIZED);
+        }
+        expect(gameService.createGame).not.toHaveBeenCalled();
+    });
+    it("should answer 403 to a creation by a user who is not an administrator, without content type as with it", async () => {
+        vi.mocked(tokenDecoder.decode).mockReturnValue({ role: UserRole.PLAYER });
+
+        for (const contentType of CONTENT_TYPES) {
+            const response = await app.inject({ method: "POST", url: "/api/v1/games", headers: { authorization: "Bearer player", ...contentType }, payload: VALID_PAYLOAD });
+
+            expect(response.statusCode).toBe(403);
+            expect(response.json()).toEqual(FORBIDDEN);
+        }
+        expect(gameService.createGame).not.toHaveBeenCalled();
+    });
+    it("should create the game for an administrator", async () => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/games", headers: { authorization: "Bearer admin", "content-type": "application/json" }, payload: VALID_PAYLOAD });
+
+        expect(response.statusCode).toBe(201);
+    });
+});
