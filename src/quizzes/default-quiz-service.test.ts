@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Clock } from "../common/clock.interface";
+import { NotFoundError } from "../common/not-found-error";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { DefaultQuizService } from "./default-quiz-service";
@@ -9,6 +10,7 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizListItem } from "./quiz-list-item.interface";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
@@ -22,7 +24,7 @@ let service: DefaultQuizService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(QUIZ_ID) };
-    quizRepository = { insert: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false) };
+    quizRepository = { insert: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false), getById: vi.fn(), getAll: vi.fn(), count: vi.fn() };
     questionExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     service = new DefaultQuizService(clock, uuidGenerator, quizRepository, questionExistenceChecker, new UuidFormatValidator());
 });
@@ -168,5 +170,44 @@ describe("US-008/CA-4 - DefaultQuizService.createQuiz(input) refuses a name alre
 
         expect(() => service.createQuiz({ name: "  Culture   générale ", question_ids: QUESTION_IDS })).toThrow(QuizAlreadyExistsError);
         expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-008/CA-15 - DefaultQuizService.getAll(page, limit, name)", () => {
+    const ITEM: QuizListItem = {
+        id: QUIZ_ID, name: "Culture générale", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null,
+        question_summary: { total: 10, by_level: { "1": { MCQ: 0, SPEED: 10 } } }
+    };
+
+    it("should return the quizzes of the page with the page, the limit, the total of quizzes and the number of pages", () => {
+        vi.mocked(quizRepository.getAll).mockReturnValue([ITEM]);
+        vi.mocked(quizRepository.count).mockReturnValue(41);
+
+        expect(service.getAll(2, 20, "cul")).toEqual({ data: [ITEM], page: 2, limit: 20, total: 41, total_pages: 3 });
+    });
+    it("should ask the repository for the page and the name, and count the quizzes of that name", () => {
+        service.getAll(2, 20, "cul");
+
+        expect(quizRepository.getAll).toHaveBeenCalledExactlyOnceWith(2, 20, "cul");
+        expect(quizRepository.count).toHaveBeenCalledExactlyOnceWith("cul");
+    });
+});
+
+describe("US-008/CA-24 to CA-26 - DefaultQuizService.getQuizById(id)", () => {
+    it("should refuse an id that is not the id of a quiz with a not found error", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue(undefined);
+
+        expect(() => service.getQuizById(QUIZ_ID)).toThrow(NotFoundError);
+    });
+    it.each(["pas-un-uuid", "", "019d6cdd-30db-7437-ac57-5826c069522"])("should refuse the id %j, which is not well formed, without looking it up", (id) => {
+        expect(() => service.getQuizById(id)).toThrow(InvalidUuidError);
+        expect(quizRepository.getById).not.toHaveBeenCalled();
+    });
+    it("should return the quiz the repository holds under the id, with its questions in order", () => {
+        const quiz = { id: QUIZ_ID, name: "Culture générale", question_ids: [...QUESTION_IDS].reverse(), created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
+        vi.mocked(quizRepository.getById).mockReturnValue(quiz);
+
+        expect(service.getQuizById(QUIZ_ID)).toEqual(quiz);
+        expect(quizRepository.getById).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
     });
 });

@@ -1,6 +1,11 @@
 import { Database } from 'better-sqlite3'
+import { pageOffset } from "../common/page-offset";
+import { buildQuestionSummary } from "./question-summary";
+import { QuestionCount, QuestionSummary, QuizListItem } from "./quiz-list-item.interface";
 import { Quiz } from "./quiz.interface";
 import { QuizRepository } from "./quiz-repository.interface";
+
+const NAME_CONTAINS_TEXT = "instr(lower(QUZ_NAME), lower(?)) > 0";
 
 export class SqliteQuizRepository implements QuizRepository {
     private db: Database;
@@ -22,6 +27,32 @@ export class SqliteQuizRepository implements QuizRepository {
     isNameTaken(name: string): boolean {
         const count = this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE QUZ_NAME = ? COLLATE NOCASE").pluck().get(name) as number;
         return count > 0;
+    }
+
+    count(name: string): number {
+        return this.db.prepare(`SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE ${NAME_CONTAINS_TEXT}`).pluck().get(name) as number;
+    }
+
+    getAll(page: number, limit: number, name: string): QuizListItem[] {
+        const rows = this.db.prepare(`SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ
+            WHERE ${NAME_CONTAINS_TEXT} ORDER BY QUZ_CREATED_AT DESC, QUZ_ID DESC LIMIT ? OFFSET ?`)
+            .all(name, limit, pageOffset(page, limit)) as Omit<QuizListItem, "question_summary">[];
+        return rows.map(row => ({ ...row, question_summary: this.summariseQuestions(row.id) }));
+    }
+
+    getById(id: string): Quiz | undefined {
+        const row = this.db.prepare("SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ WHERE QUZ_ID = ?").get(id) as Omit<Quiz, "question_ids"> | undefined;
+        if (row === undefined) {
+            return undefined;
+        }
+        const questionIds = this.db.prepare("SELECT QQN_QUESTION_ID FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ? ORDER BY QQN_ORDER").pluck().all(id) as string[];
+        return { ...row, question_ids: questionIds };
+    }
+
+    private summariseQuestions(quizId: string): QuestionSummary {
+        const counts = this.db.prepare(`SELECT QST_LEVEL as level, QST_TYPE as type, COUNT(QST_ID) as count FROM T_QUIZ_QUESTION_QQN
+            JOIN T_QUESTION_QST ON QST_ID = QQN_QUESTION_ID WHERE QQN_QUIZ_ID = ? GROUP BY QST_LEVEL, QST_TYPE`).all(quizId) as QuestionCount[];
+        return buildQuestionSummary(counts);
     }
 
     private createTablesIfNotExist() {

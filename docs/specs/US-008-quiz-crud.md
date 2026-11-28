@@ -153,7 +153,24 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - `QQN_ORDER` vaut le rang de l'identifiant dans le tableau, à partir de 0.
 - `question_ids` n'a pas de maximum ; l'existence se vérifie une question à la fois.
 - Le quiz et ses liaisons s'écrivent dans une seule transaction : un échec ne laisse aucune ligne.
-- `Allow` de `/api/v1/quizzes` : le code ne sert que `POST` tant que la lecture (CA-15) n'est pas livrée ; la réponse `405` annonce donc `Allow: POST`, et non `GET, POST` (CA-48).
+- `Allow` de `/api/v1/quizzes` : `GET, POST` depuis la lecture de la liste (CA-15, CA-48). Celui de `/api/v1/quizzes/:id` est `GET` seul tant que `PUT` et `DELETE` (CA-27 à CA-41) ne sont pas livrés : le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, DELETE`.
+
+### Lecture — constats reportés (décision #125)
+
+> Constats reportés d'office : le maître du jeu et les buzzers ne lisent jamais un quiz par ces routes (administration). Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté.** Les listes de thèmes et de questions n'ont pas de filtre : pour le tri, la pagination et un paramètre inconnu, le quiz fait comme elles.
+
+**Liste — `GET /api/v1/quizzes`**
+- **Départage** : à `created_at` égal, le quiz dont l'`id` est le plus grand vient d'abord (`created_at DESC, id DESC`, comme thèmes et questions). Cela ne signifie « le plus récent » que pour un UUIDv7, que le dépôt ne vérifie pas.
+- **`?name=`** (CA-18) : le texte est cherché tel qu'écrit dans le nom, sans distinction de casse des lettres ASCII seulement (comme CA-4 : `"GÉNÉRALE"` ne trouve pas `"générale"`). Les jokers `%` et `_` sont des caractères ordinaires : aucun nom ne peut en contenir (CA-3), donc `?name=%` répond une liste vide. Un `?name=` vide ne filtre rien. Les blancs autour du texte sont gardés (ni trim ni collapse, contrairement au `name` du `POST`, CA-2) : `?name=%20Histoire` ne trouve pas `"Histoire de France"`. Un `name` donné plusieurs fois (`?name=a&name=b`) est ignoré, comme s'il était absent. `total` et `total_pages` comptent les quiz qui passent le filtre.
+- **Paramètre inconnu** (`?sort=name`) : ignoré, comme sur thèmes et questions.
+- **Pagination** : les règles de thèmes et de questions (CA-20 à CA-23). Une `page` d'au moins `9223372036854775808` fait lever `datatype mismatch` au dépôt (sondé au dépôt). Ce que la route répond n'est pas prouvé : le `500` standard est une lecture de `sendPage`, non rejoué sur le serveur assemblé ; le comportement voulu (`400 INVALID_PAGINATION` ou `200` vide) reste à décider avec les thèmes (`DEBTS.md`).
+- **`question_summary`** (CA-19) : compté au moment de la lecture, par jointure sur les questions ; les niveaux `1` à `5` et les deux types `MCQ` et `SPEED` figurent toujours, à `0` quand aucune question ne les occupe ; `total` est le nombre de questions du quiz.
+
+**Par identifiant — `GET /api/v1/quizzes/:id`**
+- La réponse est le quiz et ses `question_ids` dans l'ordre de `QQN_ORDER` (CA-24), sans `question_summary` ni `question_count`.
+- `404 NOT_FOUND` porte le message `The requested quiz was not found.` (libellé de l'agent, comme celui des thèmes et des questions) ; `400 INVALID_UUID` celui du `POST`. Un `:id` vide (`/api/v1/quizzes/`) est un `:id` mal formé (décision #93), non la liste.
+- Le contrôle de la forme de l'identifiant (CA-26) précède la recherche.
+- L'identifiant est comparé tel que reçu, casse comprise (comme ceux de `question_ids`, constats de création) : la forme en majuscules d'un identifiant existant, bien formée, répond `404` (sondé au dépôt).
 
 ---
 

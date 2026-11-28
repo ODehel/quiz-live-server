@@ -3,11 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import quizRoute from "./quiz-route";
 import { QuizService } from "./quiz-service.interface";
 import { CreatedQuiz } from "./created-quiz.interface";
+import { QuizListItem } from "./quiz-list-item.interface";
+import { Quiz } from "./quiz.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { UserRole } from "../users/user-role";
 import authenticationMiddleware from "../authentication/authentication-middleware";
 import { ValidationError } from "./validation-error";
+import { NotFoundError } from "../common/not-found-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
@@ -21,7 +24,7 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    quizService = { createQuiz: vi.fn().mockReturnValue(CREATED) };
+    quizService = { createQuiz: vi.fn().mockReturnValue(CREATED), getQuizById: vi.fn(), getAll: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
@@ -85,6 +88,19 @@ describe("US-008/CA-49 - An unexpected error is answered with the standard 500 a
 
         const logs = logLines.map(line => JSON.parse(line) as Record<string, unknown>);
         expect(logs).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
+    });
+    it.each([
+        ["the list", "/api/v1/quizzes"],
+        ["a quiz", `/api/v1/quizzes/${CREATED.id}`]
+    ])("should answer the standard 500, without the technical message, and log it, when reading %s fails", async (_label, url) => {
+        vi.mocked(quizService.getAll).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+        vi.mocked(quizService.getQuizById).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+
+        const response = await app.inject({ method: "GET", url });
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        expect(logLines.map(line => JSON.parse(line) as Record<string, unknown>)).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
     });
     it("should not log a refusal of the service", async () => {
         vi.mocked(quizService.createQuiz).mockImplementation(() => { throw new QuizAlreadyExistsError(); });
@@ -232,5 +248,95 @@ describe("US-008/CA-45 and CA-46 - Only an administrator with a valid token crea
         const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { authorization: "Bearer admin", "content-type": "application/json" }, payload: CREATION_PAYLOAD });
 
         expect(response.statusCode).toBe(201);
+    });
+});
+
+const LISTED: QuizListItem = {
+    id: CREATED.id, name: "Culture générale", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null,
+    question_summary: { total: 10, by_level: { "1": { MCQ: 0, SPEED: 10 } } }
+};
+const PAGE = { data: [LISTED], page: 1, limit: 20, total: 1, total_pages: 1 };
+
+describe("US-008/CA-15 and CA-20 - List the quizzes", () => {
+    beforeEach(() => {
+        vi.mocked(quizService.getAll).mockReturnValue(PAGE);
+    });
+
+    it("should answer 200 with the page the service returns", async () => {
+        const response = await app.inject({ method: "GET", url: "/api/v1/quizzes" });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(PAGE);
+    });
+    it("should ask the service for the first page of 20 quizzes without a name when the request gives none", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/quizzes" });
+
+        expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 20, "");
+    });
+    it("should ignore a name given more than once, as if no name were given (the CDC says nothing)", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/quizzes?name=cul&name=hist" });
+
+        expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 20, "");
+    });
+    it("should hand the page, the limit and the name of the query to the service", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/quizzes?page=2&limit=5&name=cul" });
+
+        expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(2, 5, "cul");
+    });
+    it("should look for nothing in particular when the name is empty, and ignore a query parameter it does not know (the CDC says nothing)", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/quizzes?name=&sort=name" });
+
+        expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 20, "");
+    });
+});
+
+describe("US-008/CA-21 and CA-22 - The pagination of the list of quizzes is checked before the service is called", () => {
+    beforeEach(() => {
+        vi.mocked(quizService.getAll).mockReturnValue(PAGE);
+    });
+
+    it.each(["limit=101", "limit=200", "limit=0", "limit=-3", "limit=A", "limit=1.5", "limit=", "page=0", "page=-1", "page=A", "page=1.5", "page="])(
+        "should answer 400 INVALID_PAGINATION to ?%s without calling the service", async (query) => {
+            const response = await app.inject({ method: "GET", url: `/api/v1/quizzes?${query}` });
+
+            expect(response.statusCode).toBe(400);
+            expect(response.json()).toEqual({ status: 400, error: "INVALID_PAGINATION", message: "Invalid pagination parameters." });
+            expect(quizService.getAll).not.toHaveBeenCalled();
+        });
+    it("should accept the greatest limit, 100", async () => {
+        const response = await app.inject({ method: "GET", url: "/api/v1/quizzes?limit=100" });
+
+        expect(response.statusCode).toBe(200);
+        expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 100, "");
+    });
+});
+
+describe("US-008/CA-24 - Read a quiz", () => {
+    const QUIZ: Quiz = { id: CREATED.id, name: "Culture générale", question_ids: [...QUESTION_IDS].reverse(), created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
+
+    it("should answer 200 with the quiz the service returns, its questions in order", async () => {
+        vi.mocked(quizService.getQuizById).mockReturnValue(QUIZ);
+
+        const response = await app.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ.id}` });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(QUIZ);
+        expect(quizService.getQuizById).toHaveBeenCalledExactlyOnceWith(QUIZ.id);
+    });
+    it("should answer 404 NOT_FOUND with the standard body when the service finds no such quiz", async () => {
+        vi.mocked(quizService.getQuizById).mockImplementation(() => { throw new NotFoundError(); });
+
+        const response = await app.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ.id}` });
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested quiz was not found." });
+    });
+    it("should answer 400 INVALID_UUID with the standard body when the service finds the id malformed", async () => {
+        vi.mocked(quizService.getQuizById).mockImplementation(() => { throw new InvalidUuidError(); });
+
+        const response = await app.inject({ method: "GET", url: "/api/v1/quizzes/pas-un-uuid" });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
     });
 });

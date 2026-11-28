@@ -2143,3 +2143,28 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `DEBTS.md` : section `quizzes/` (ordre et messages, casse ASCII, maximum, erreurs dupliquées), lignes `questions/` et `spec` mises à jour (suppression d'une question d'un quiz, `Allow`, « trois tables »).
 - Condition de réouverture : un client qui lit les messages ou l'ordre ; un public qui écrit des noms accentués en majuscules ; l'arbitrage de CA-14 avec `INVALID_JSON`.
 - À challenger : (a) CA-4 n'est plus à valider (tranché par Olivier, CDC aligné) ; (b) CA-14 : corps natif et non `INVALID_BODY` pour le JSON non parseable ; (c) les libellés et l'ordre des rangs 8 à 13 sont de l'agent ; (d) `null` compte comme manquant, un élément de `question_ids` qui n'est pas une chaîne répond `INVALID_UUID` ; (e) `Allow: POST` seul tant que la lecture n'est pas livrée (CA-48 dit `GET, POST`) ; (f) `QQN_ORDER` à partir de 0.
+
+---
+
+## #125 — Lecture des quiz : le départage, le filtre `?name=`, les paramètres inconnus et le résumé des questions sont des constats reportés d'office
+
+*`feat(quizzes): read a quiz and list quizzes` — US-008 CA-15 à 26, 45 à 49 (section « Lecture — constats reportés »), tranche 3 du jalon. Applique #1, #93, #105, #123 et #124 ; #1 à #124 ne sont pas modifiées.*
+
+**Contexte.** Le CDC d'US-008 ne dit pas comment départager deux quiz de même `created_at`, ce que `?name=` fait d'un joker `%` ou `_`, d'un texte vide ou entouré de blancs, ni d'un paramètre de requête inconnu ; il ne dit pas non plus où se juge la forme de l'identifiant. Les listes de thèmes et de questions n'ont pas de filtre : seuls le tri et le paramètre inconnu se comparent. Aucun de ces cas n'est joué : ni le maître du jeu ni un buzzer ne lisent un quiz par ces routes.
+
+**Décision.** Constat reporté d'office, la session n'ouvre pas de question à Olivier (comme #105 et #124). Le code fait ce que la section « Lecture — constats reportés » d'US-008 écrit :
+1. **Départage** : `created_at DESC, id DESC`, comme thèmes et questions.
+2. **`?name=`** : `instr(lower(nom), lower(texte)) > 0`. Les jokers sont littéraux, un texte vide ne filtre rien, les blancs sont gardés, un `name` répété est ignoré, la casse ne se replie que pour l'ASCII (comme CA-4, #105). Choix de l'agent : `LIKE '%' || texte || '%'` aurait traité `%` et `_` comme jokers, ce que CA-18 (« contient la chaîne ») ne dit pas ; `instr` n'a pas besoin d'échappement.
+3. **Paramètre inconnu** : ignoré, comme thèmes et questions.
+4. **Pagination** : `sendPage` (`common/`), partagé avec thèmes et questions ; `pageOffset` (`common/`) remplace le décalage `(page - 1) * limit` des deux dépôts existants, ce qui solde la dette « Décalage `(page - 1) * limit` et défauts de pagination écrits deux fois » (les défauts vivaient déjà dans `sendPage`).
+5. **Résumé des questions (CA-19)** : une jointure du dépôt de quiz sur `T_QUESTION_QST`, une requête de résumé par quiz de la page (au plus 100), mise en forme (niveaux 1 à 5, deux types, zéros inclus) par `buildQuestionSummary`, fonction pure.
+6. **Identifiant** : sa forme se juge au service (`getQuizById`), comme `rejectMalformedIds` du `POST`, avant la recherche, et il est comparé tel que reçu (casse comprise) ; l'absence lève le `NotFoundError` de `common/` (traduit en `404 NOT_FOUND` à la route).
+
+**Alternatives écartées.** Un second port local (`QuestionSummaryReader`) à la place de la jointure (#123 l'envisageait : plus de code pour un seul consommateur, et le CDC demande « une jointure SQL ») ; `LIKE` avec échappement des jokers ; un `?name=` vide refusé en `400` (le CDC ne le dit pas) ; une seule requête groupée pour tous les quiz de la page (une construction de placeholders pour un gain non mesuré).
+
+**Conséquences.**
+- Le dépôt de quiz lit `T_QUESTION_QST` : c'est la condition de réouverture de #123, tranchée par la jointure. Le couplage au schéma des questions est nommé dans `DEBTS.md`.
+- `Allow` : `GET, POST` sur `/api/v1/quizzes` ; `GET` seul sur `/api/v1/quizzes/:id` jusqu'à `PUT` et `DELETE`. Le test de bout en bout `quiz-creation-server.test.ts` devient `quiz-routes-server.test.ts` (#123 (d) le citait sous l'ancien nom) ; il n'était dans aucun état de la duplication.
+- `DEBTS.md` : section `quizzes/` (filtre, départage, requête par quiz, jointure), dette du décalage soldée, ligne de la `page` géante étendue aux quiz, ligne du `405` mise à jour.
+- Condition de réouverture : un client qui lit le filtre ou l'ordre ; un quiz de plusieurs centaines de questions ou une `limit` relevée (requête par quiz) ; un changement du schéma de `T_QUESTION_QST`.
+- À challenger : (a) `instr` et non `LIKE` ; (b) un `name` répété ignoré plutôt que refusé ; (c) la jointure dans le dépôt de quiz plutôt qu'un second port ; (d) la requête de résumé par quiz ; (e) la forme de l'identifiant jugée au service, alors que `themes/` la juge à la route.

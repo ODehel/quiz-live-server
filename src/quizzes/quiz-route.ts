@@ -1,6 +1,8 @@
 import { FastifyInstance, FastifyReply } from "fastify";
-import { INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
+import { INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
+import { NotFoundError } from "../common/not-found-error";
 import { sendErrorBody } from "../common/send-error-body";
+import { sendPage } from "../common/send-page";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { CreateQuizInput } from "./create-quiz-input.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
@@ -15,6 +17,20 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
     await middleware(app, { tokenValidator: tokenValidator, tokenDecoder: tokenDecoder });
 
     app.removeContentTypeParser('text/plain');
+
+    app.get('/api/v1/quizzes/:id', async (request, reply) => {
+        const { id } = request.params as { id: string };
+        try {
+            reply.status(200).send(quizService.getQuizById(id));
+        } catch (error) {
+            sendError(error, reply);
+        }
+    });
+
+    app.get('/api/v1/quizzes', async (request, reply) => {
+        const name = readName((request.query as { name?: unknown }).name);
+        sendPage(request.query as { page?: string, limit?: string }, reply, { getAll: (page, limit) => quizService.getAll(page, limit, name) }, sendError);
+    });
 
     app.post('/api/v1/quizzes', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         if (typeof request.body !== 'object' || request.body === null || Array.isArray(request.body)) {
@@ -51,6 +67,8 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             sendErrorBody(reply, { status: 404, error: QUESTION_NOT_FOUND, message: `Question not found: ${error.questionId}.` });
         } else if (error instanceof QuizAlreadyExistsError) {
             sendErrorBody(reply, { status: 409, error: QUIZ_ALREADY_EXISTS, message: 'A quiz with this name already exists.' });
+        } else if (error instanceof NotFoundError) {
+            sendErrorBody(reply, { status: 404, error: NOT_FOUND, message: 'The requested quiz was not found.' });
         } else {
             reply.log.error(error);
             sendErrorBody(reply, { status: 500, error: INTERNAL_SERVER_ERROR, message: 'An unexpected error occurred. Please try again later.' });
@@ -59,6 +77,11 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
 }
 
 const FIELDS = ['name', 'question_ids'];
+
+// A name that is absent, or given more than once, filters nothing.
+function readName(name: unknown): string {
+    return typeof name === 'string' ? name : '';
+}
 
 // A field that is absent or null is not mistyped: it is missing.
 function isPresent(value: unknown): boolean {

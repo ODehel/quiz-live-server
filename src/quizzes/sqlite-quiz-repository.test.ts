@@ -9,6 +9,8 @@ const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
 const QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa399";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
 
+const NO_QUESTION = { MCQ: 0, SPEED: 0 };
+
 let database: Database.Database;
 let repository: SqliteQuizRepository;
 
@@ -98,5 +100,150 @@ describe("US-008/schema - the name of a quiz is unique whatever the case of its 
         repository.insert(quizOf());
 
         expect(() => repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3aa", name: "CULTURE générale" }))).toThrow(/UNIQUE/);
+    });
+});
+
+describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
+    it("should return the quiz with its questions in the order they were stored, and not in the order of their ids", () => {
+        const reversed = [...QUESTION_IDS].reverse();
+        repository.insert(quizOf({ question_ids: reversed }));
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf({ question_ids: reversed }));
+    });
+    it("should return nothing for an id that is not the id of a quiz", () => {
+        repository.insert(quizOf());
+
+        expect(repository.getById("019d6c17-1c08-7161-9358-fe4a116fa3bb")).toBeUndefined();
+    });
+    it("should return only the questions of the quiz asked for when another quiz exists", () => {
+        const otherQuizId = "019d6c17-1c08-7161-9358-fe4a116fa3cc";
+        repository.insert(quizOf());
+        repository.insert(quizOf({ id: otherQuizId, name: "Autre quiz", question_ids: [...QUESTION_IDS].reverse() }));
+
+        expect(repository.getById(QUIZ_ID)?.question_ids).toEqual(QUESTION_IDS);
+    });
+});
+
+describe("US-008/CA-15, CA-16 and CA-18 - SqliteQuizRepository.count(name)", () => {
+    it("should count no quiz when there is none", () => {
+        expect(repository.count("")).toBe(0);
+    });
+    it("should count every stored quiz", () => {
+        repository.insert(quizOf());
+        repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3dd", name: "Autre quiz" }));
+
+        expect(repository.count("")).toBe(2);
+    });
+    it("should count only the quizzes whose name contains the text, whatever the case of its ASCII letters", () => {
+        insertQuizNumber(1, "2026-11-28T10:00:00.000Z", "Culture générale");
+        insertQuizNumber(2, "2026-11-28T11:00:00.000Z", "Histoire de France");
+        insertQuizNumber(3, "2026-11-28T12:00:00.000Z", "Ma CULTURE");
+
+        expect(repository.count("culture")).toBe(2);
+    });
+});
+
+describe("US-008/CA-15 and CA-19 - SqliteQuizRepository.getAll(page, limit)", () => {
+    it("should return the quiz with its identity and the summary of its questions", () => {
+        repository.insert(quizOf());
+
+        expect(repository.getAll(1, 20, "")).toEqual([{
+            id: QUIZ_ID,
+            name: "Culture générale",
+            created_at: "2026-11-28T10:00:00.000Z",
+            last_updated_at: null,
+            question_summary: {
+                total: 10,
+                by_level: { "1": { MCQ: 0, SPEED: 10 }, "2": NO_QUESTION, "3": NO_QUESTION, "4": NO_QUESTION, "5": NO_QUESTION }
+            }
+        }]);
+    });
+});
+
+function insertQuizNumber(number: number, createdAt: string, name = `Quiz numéro ${number}`): string {
+    const id = `019d6c17-1c08-7161-9358-fe4a116fa4${String(number).padStart(2, "0")}`;
+    repository.insert(quizOf({ id, name, created_at: createdAt }));
+    return id;
+}
+
+describe("US-008/CA-17 - SqliteQuizRepository.getAll(page, limit) orders the quizzes from the newest", () => {
+    it("should list the quizzes by decreasing creation date, whatever the order they were stored in", () => {
+        const oldest = insertQuizNumber(1, "2026-11-28T10:00:00.000Z");
+        const newest = insertQuizNumber(2, "2026-11-28T12:00:00.000Z");
+        const middle = insertQuizNumber(3, "2026-11-28T11:00:00.000Z");
+
+        expect(repository.getAll(1, 20, "").map(quiz => quiz.id)).toEqual([newest, middle, oldest]);
+    });
+    it("should list first, among quizzes created at the same instant, the one with the greatest id (the most recent id of a UUIDv7)", () => {
+        const first = insertQuizNumber(1, "2026-11-28T10:00:00.000Z");
+        const second = insertQuizNumber(2, "2026-11-28T10:00:00.000Z");
+        const third = insertQuizNumber(3, "2026-11-28T10:00:00.000Z");
+
+        expect(repository.getAll(1, 20, "").map(quiz => quiz.id)).toEqual([third, second, first]);
+    });
+});
+
+describe("US-008/CA-20 and CA-23 - SqliteQuizRepository.getAll(page, limit) returns the page asked for", () => {
+    it.each([
+        [1, 2, [5, 4]],
+        [2, 2, [3, 2]],
+        [3, 2, [1]],
+        [4, 2, []],
+        [1, 20, [5, 4, 3, 2, 1]]
+    ])("should return, for page %i of %i quizzes, the quizzes numbered %j", (page, limit, numbers) => {
+        const ids = [1, 2, 3, 4, 5].map(number => insertQuizNumber(number, `2026-11-28T1${number}:00:00.000Z`));
+
+        expect(repository.getAll(page, limit, "").map(quiz => quiz.id)).toEqual(numbers.map(number => ids[number - 1]));
+    });
+});
+
+describe("US-008/CA-19 - SqliteQuizRepository.getAll(page, limit) summarises the questions of each quiz", () => {
+    function insertQuestion(number: number, type: "MCQ" | "SPEED", level: number): string {
+        const id = `019d6c17-1c08-7161-9358-fe4a116fc3${String(number).padStart(2, "0")}`;
+        const base = { id, theme_id: THEME_ID, title: `Question de résumé ${number}`, correct_answer: "A", level, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: "2026-11-28T09:30:00.000Z", last_updated_at: null };
+        new SqliteQuestionRepository(database).insert(type === "MCQ" ? { ...base, type, choices: ["A", "B", "C", "D"] } : { ...base, type });
+        return id;
+    }
+
+    it("should count the questions of each quiz by level and by type, and only the questions of that quiz", () => {
+        const questionIds = [insertQuestion(1, "MCQ", 2), insertQuestion(2, "MCQ", 2), insertQuestion(3, "SPEED", 5), insertQuestion(4, "MCQ", 4)];
+        insertQuizNumber(1, "2026-11-28T10:00:00.000Z");
+        repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa4ff", name: "Quiz mêlé", created_at: "2026-11-28T11:00:00.000Z", question_ids: questionIds }));
+
+        const [mixed, plain] = repository.getAll(1, 20, "");
+
+        expect(mixed?.question_summary).toEqual({
+            total: 4,
+            by_level: { "1": { MCQ: 0, SPEED: 0 }, "2": { MCQ: 2, SPEED: 0 }, "3": { MCQ: 0, SPEED: 0 }, "4": { MCQ: 1, SPEED: 0 }, "5": { MCQ: 0, SPEED: 1 } }
+        });
+        expect(plain?.question_summary.total).toBe(10);
+    });
+});
+
+describe("US-008/CA-18 - SqliteQuizRepository.getAll(page, limit, name) keeps the quizzes whose name contains the text", () => {
+    it.each([
+        ["culture", [3, 1]],
+        ["CULTURE", [3, 1]],
+        ["ulTUR", [3, 1]],
+        ["Culture générale", [1]]
+    ])("should keep the quizzes whose name contains %s, whatever the case of its ASCII letters: the quizzes numbered %j", (name, numbers) => {
+        const ids = [
+            insertQuizNumber(1, "2026-11-28T10:00:00.000Z", "Culture générale"),
+            insertQuizNumber(2, "2026-11-28T11:00:00.000Z", "Histoire de France"),
+            insertQuizNumber(3, "2026-11-28T12:00:00.000Z", "Ma CULTURE")
+        ];
+
+        expect(repository.getAll(1, 20, name).map(quiz => quiz.id)).toEqual(numbers.map(number => ids[number - 1]));
+    });
+
+    it.each(["%", "_", "C%e", "Cultur_"])("should read %s as the characters it is, and not as a wildcard of LIKE (no name can hold them)", (name) => {
+        insertQuizNumber(1, "2026-11-28T10:00:00.000Z", "Culture générale");
+
+        expect(repository.getAll(1, 20, name)).toEqual([]);
+    });
+    it.each([" Histoire", "Histoire "])("should keep the blanks around the text %j: the text is looked for as written", (name) => {
+        insertQuizNumber(1, "2026-11-28T10:00:00.000Z", "Histoire");
+
+        expect(repository.getAll(1, 20, name)).toEqual([]);
     });
 });

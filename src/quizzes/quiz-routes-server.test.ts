@@ -22,13 +22,15 @@ import { SqliteQuizRepository } from "./sqlite-quiz-repository";
 import { QuestionRepositoryExistenceChecker } from "./question-repository-existence-checker";
 import { DefaultQuizService } from "./default-quiz-service";
 
-// The quiz creation on the whole hub (real service, real repositories on an in-memory database), asked as an administrator would.
+// The quiz routes on the whole hub (real service, real repositories on an in-memory database), asked as an administrator would.
 const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const ADMIN = { authorization: "Bearer admin", "content-type": "application/json" };
 
 let database: Database.Database;
 let questionIds: string[];
+let now: string;
+let nextQuizId: string;
 let server: QuizServer;
 let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
@@ -38,7 +40,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
     const protection = { tokenValidator, tokenDecoder, middleware: authenticationMiddleware };
     const quizRouteConfiguration: QuizRouteConfiguration = {
         ...protection,
-        quizService: new DefaultQuizService({ now: () => new Date("2026-11-28T10:00:00Z") }, { generate: () => QUIZ_ID }, new SqliteQuizRepository(database),
+        quizService: new DefaultQuizService({ now: () => new Date(now) }, { generate: () => nextQuizId }, new SqliteQuizRepository(database),
             new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
     };
     const configuration: QuizServerConfiguration = {
@@ -50,6 +52,8 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
 }
 
 beforeEach(async () => {
+    now = "2026-11-28T10:00:00Z";
+    nextQuizId = QUIZ_ID;
     vi.spyOn(console, "log").mockImplementation(() => { });
     database = new Database(":memory:");
     const themeRepository = new SqliteThemeRepository(database);
@@ -117,6 +121,102 @@ describe("US-008/CA-7 and CA-8 - The questions of a quiz are judged by the form 
     });
 });
 
+const OTHER_QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695333";
+
+async function createQuizAt(id: string, date: string, name: string, ids: string[] = questionIds) {
+    nextQuizId = id;
+    now = date;
+    return createQuiz(name, ids);
+}
+
+function readQuizzes(query = "") {
+    return server.inject({ method: "GET", url: `/api/v1/quizzes${query}`, headers: ADMIN });
+}
+
+describe("US-008/CA-15, CA-17 and CA-19 - The quizzes are listed from the newest with the summary of their questions on the assembled server", () => {
+    it("answers 200 with the page of quizzes, the newest first, each with the count of its questions by level and type", async () => {
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T11:00:00Z", "Histoire de France");
+
+        const response = await readQuizzes();
+
+        const noQuestion = { MCQ: 0, SPEED: 0 };
+        const summary = { total: 10, by_level: { "1": { MCQ: 0, SPEED: 10 }, "2": noQuestion, "3": noQuestion, "4": noQuestion, "5": noQuestion } };
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+            data: [
+                { id: OTHER_QUIZ_ID, name: "Histoire de France", created_at: "2026-11-28T11:00:00.000Z", last_updated_at: null, question_summary: summary },
+                { id: QUIZ_ID, name: "Culture générale", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null, question_summary: summary }
+            ],
+            page: 1, limit: 20, total: 2, total_pages: 1
+        });
+    });
+});
+
+describe("US-008/CA-16 and CA-23 - An empty list, and a page past the last one, are answered with the metadata on the assembled server", () => {
+    it("answers 200 with no quiz and no page when there is no quiz", async () => {
+        const response = await readQuizzes();
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
+    });
+    it("answers 200 with no quiz, and the real total, to a page past the last one", async () => {
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+
+        const response = await readQuizzes("?page=3&limit=5");
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ data: [], page: 3, limit: 5, total: 1, total_pages: 1 });
+    });
+});
+
+describe("US-008/CA-18, CA-21 and CA-22 - The list is filtered by name and its pagination is checked on the assembled server", () => {
+    it("keeps the quizzes whose name contains the text, whatever the case of its ASCII letters, and counts only those", async () => {
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T11:00:00Z", "Histoire de France");
+
+        const response = await readQuizzes("?name=CULTURE");
+
+        expect(response.json()).toMatchObject({ data: [{ id: QUIZ_ID }], total: 1, total_pages: 1 });
+    });
+    it.each(["limit=200", "limit=0", "page=0", "page=A"])("answers 400 INVALID_PAGINATION to ?%s", async (query) => {
+        const response = await readQuizzes(`?${query}`);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_PAGINATION", message: "Invalid pagination parameters." });
+    });
+});
+
+describe("US-008/CA-24, CA-25 and CA-26 - A quiz is read with its ordered questions on the assembled server", () => {
+    it("answers 200 with the quiz and the ids of its questions in the order of its creation, not in the order of their ids", async () => {
+        const reversed = [...questionIds].reverse();
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale", reversed);
+
+        const response = await server.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ_ID}`, headers: ADMIN });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ id: QUIZ_ID, name: "Culture générale", question_ids: reversed, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null });
+    });
+    it("answers 404 NOT_FOUND to the id of no quiz", async () => {
+        const response = await server.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ_ID}`, headers: ADMIN });
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested quiz was not found." });
+    });
+    it.each(["pas-un-uuid", "019d6cdd-30db-7437-ac57-5826c069522"])("answers 400 INVALID_UUID to the id %s, which is not well formed", async (id) => {
+        const response = await server.inject({ method: "GET", url: `/api/v1/quizzes/${id}`, headers: ADMIN });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+    });
+    it("answers 400 INVALID_UUID to the empty id of /api/v1/quizzes/, which is not the list", async () => {
+        const response = await server.inject({ method: "GET", url: "/api/v1/quizzes/", headers: ADMIN });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toMatchObject({ error: "INVALID_UUID" });
+    });
+});
+
 describe("US-008/CA-45, CA-46 and CA-48 - The quiz resource is protected and names its methods on the assembled server", () => {
     it("answers 401 without a valid token and 403 to a token that is not an administrator's", async () => {
         const withoutToken = await server.inject({ method: "POST", url: "/api/v1/quizzes", headers: { "content-type": "application/json" }, payload: "{}" });
@@ -124,11 +224,25 @@ describe("US-008/CA-45, CA-46 and CA-48 - The quiz resource is protected and nam
 
         expect([withoutToken.statusCode, player.statusCode]).toEqual([401, 403]);
     });
+    it.each(["/api/v1/quizzes", `/api/v1/quizzes/${QUIZ_ID}`])("answers 401 to a GET on %s without a valid token and 403 to a token that is not an administrator's", async (url) => {
+        const withoutToken = await server.inject({ method: "GET", url });
+        const invalid = await server.inject({ method: "GET", url, headers: { authorization: "Bearer invalid" } });
+        const player = await server.inject({ method: "GET", url, headers: { authorization: "Bearer player" } });
+
+        expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
+    });
+    it.each(["POST", "PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow GET to an administrator's %s on a quiz, the only method served on it for now", async (method) => {
+        const response = await server.inject({ method, url: `/api/v1/quizzes/${QUIZ_ID}`, headers: { authorization: "Bearer admin" } });
+
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("GET");
+        expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
+    });
     it.each(["PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with the methods the resource supports to an administrator's %s", async (method) => {
         const response = await server.inject({ method, url: "/api/v1/quizzes", headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("POST");
+        expect(response.headers["allow"]).toBe("GET, POST");
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
     });
 });
@@ -146,5 +260,17 @@ describe("US-008/CA-47 - The creation of a quiz is counted by the rate limit on 
         expect(refused.statusCode).toBe(429);
         expect(refused.headers["retry-after"]).toBe("60");
         expect(refused.json()).toEqual({ status: 429, error: "RATE_LIMIT_EXCEEDED", message: "Too many requests. Please retry in 60 seconds." });
+    });
+    it("counts the reading of the quizzes too: answers 429 to the GET that passes the limit", async () => {
+        await server.stop();
+        server = buildServer(3);
+        await server.start();
+
+        const answered = [await readQuizzes(), await readQuizzes(), await readQuizzes()];
+        const refused = await readQuizzes();
+
+        expect(answered.map(response => response.statusCode)).toEqual([200, 200, 200]);
+        expect(refused.statusCode).toBe(429);
+        expect(refused.headers["retry-after"]).toBe("60");
     });
 });
