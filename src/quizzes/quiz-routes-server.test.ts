@@ -217,6 +217,20 @@ describe("US-008/CA-45, CA-46 and CA-48 - The quiz resource is protected and nam
 
         expect([withoutToken.statusCode, player.statusCode]).toEqual([401, 403]);
     });
+    it.each(["/api/v1/quizzes", `/api/v1/quizzes/${QUIZ_ID}`])("answers 401 to a GET on %s without a valid token and 403 to a token that is not an administrator's", async (url) => {
+        const withoutToken = await server.inject({ method: "GET", url });
+        const invalid = await server.inject({ method: "GET", url, headers: { authorization: "Bearer invalid" } });
+        const player = await server.inject({ method: "GET", url, headers: { authorization: "Bearer player" } });
+
+        expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
+    });
+    it.each(["POST", "PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow GET to an administrator's %s on a quiz, the only method served on it for now", async (method) => {
+        const response = await server.inject({ method, url: `/api/v1/quizzes/${QUIZ_ID}`, headers: { authorization: "Bearer admin" } });
+
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("GET");
+        expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
+    });
     it.each(["PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with the methods the resource supports to an administrator's %s", async (method) => {
         const response = await server.inject({ method, url: "/api/v1/quizzes", headers: { authorization: "Bearer admin" } });
 
@@ -239,5 +253,17 @@ describe("US-008/CA-47 - The creation of a quiz is counted by the rate limit on 
         expect(refused.statusCode).toBe(429);
         expect(refused.headers["retry-after"]).toBe("60");
         expect(refused.json()).toEqual({ status: 429, error: "RATE_LIMIT_EXCEEDED", message: "Too many requests. Please retry in 60 seconds." });
+    });
+    it("counts the reading of the quizzes too: answers 429 to the GET that passes the limit", async () => {
+        await server.stop();
+        server = buildServer(3);
+        await server.start();
+
+        const answered = [await readQuizzes(), await readQuizzes(), await readQuizzes()];
+        const refused = await readQuizzes();
+
+        expect(answered.map(response => response.statusCode)).toEqual([200, 200, 200]);
+        expect(refused.statusCode).toBe(429);
+        expect(refused.headers["retry-after"]).toBe("60");
     });
 });
