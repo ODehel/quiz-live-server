@@ -258,4 +258,9 @@ describe("US-008/CA-15 and CA-20 - List the quizzes", () => {
 
         expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 20, "");
     });
+    it("should ignore a name given more than once, as if no name were given (the CDC says nothing)", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/quizzes?name=cul&name=hist" });
+
+        expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 20, "");
+    });
 });
