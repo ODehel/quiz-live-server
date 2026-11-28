@@ -16,7 +16,8 @@ let failure: Error;
 
 beforeEach(() => {
     logged = [];
-    app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logged.push(line); } } } });
+    const stream = { write: (line: string) => { logged.push(line); } };
+    app = Fastify({ logger: { level: "error", stream } });
     app.get("/refuse", (_request, reply) => sendRefusal(reply, failure, REFUSALS));
 });
 
