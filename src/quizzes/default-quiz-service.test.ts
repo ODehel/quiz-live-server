@@ -7,6 +7,7 @@ import { QuizRepository } from "./quiz-repository.interface";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
 import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
+import { QuestionNotFoundError } from "./question-not-found-error";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
@@ -139,5 +140,23 @@ describe("US-008/CA-7 - DefaultQuizService.createQuiz(input) requires every ques
         const notVersion7 = "018e4f5a-0000-0000-0000-000000000000";
 
         expect(service.createQuiz({ name: "Culture générale", question_ids: [...QUESTION_IDS.slice(0, 9), notVersion7] }).question_count).toBe(10);
+    });
+});
+
+describe("US-008/CA-8 - DefaultQuizService.createQuiz(input) requires every question to exist", () => {
+    it("should name the first unknown question of the list, in the order given, and store nothing", () => {
+        const unknown = [QUESTION_IDS[6], QUESTION_IDS[3]];
+        vi.mocked(questionExistenceChecker.exists).mockImplementation(id => !unknown.includes(id));
+
+        const create = () => service.createQuiz({ name: "Culture générale", question_ids: QUESTION_IDS });
+
+        expect(create).toThrow(QuestionNotFoundError);
+        expect(create).toThrow(expect.objectContaining({ questionId: QUESTION_IDS[3] }));
+        expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+    it("should look every question of the quiz up", () => {
+        service.createQuiz({ name: "Culture générale", question_ids: QUESTION_IDS });
+
+        expect(vi.mocked(questionExistenceChecker.exists).mock.calls.map(([id]) => id)).toEqual(QUESTION_IDS);
     });
 });
