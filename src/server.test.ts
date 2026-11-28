@@ -151,7 +151,8 @@ const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {
 }
 
 const mockQuizService: QuizService = {
-	createQuiz: vi.fn()
+	createQuiz: vi.fn(),
+	getAll: vi.fn()
 }
 const mockQuizRouteConfiguration: QuizRouteConfiguration = {
 	tokenValidator: mockTokenValidator,

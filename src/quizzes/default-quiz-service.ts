@@ -1,4 +1,6 @@
 import { Clock } from "../common/clock.interface";
+import { paginate } from "../common/paginate";
+import { Pagination } from "../common/pagination.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { CreateQuizInput } from "./create-quiz-input.interface";
@@ -7,6 +9,7 @@ import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizListItem } from "./quiz-list-item.interface";
 import { QuizRepository } from "./quiz-repository.interface";
 import { QuizService } from "./quiz-service.interface";
 import { Quiz } from "./quiz.interface";
@@ -38,6 +41,10 @@ export class DefaultQuizService implements QuizService {
         this.quizRepository.insert(quiz);
 
         return { id: quiz.id, name: quiz.name, question_count: quiz.question_ids.length, created_at: quiz.created_at, last_updated_at: quiz.last_updated_at };
+    }
+
+    getAll(page: number, limit: number, name: string): Pagination<QuizListItem> {
+        return paginate({ getAll: (pageAsked, limitAsked) => this.quizRepository.getAll(pageAsked, limitAsked, name), count: () => this.quizRepository.count(name) }, page, limit);
     }
 
     private rejectTooFewQuestions(questionIds: string[]): void {
