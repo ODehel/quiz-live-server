@@ -232,4 +232,15 @@ describe("US-008/CA-18 - SqliteQuizRepository.getAll(page, limit, name) keeps th
 
         expect(repository.getAll(1, 20, name).map(quiz => quiz.id)).toEqual(numbers.map(number => ids[number - 1]));
     });
+
+    it.each(["%", "_", "C%e", "Cultur_"])("should read %s as the characters it is, and not as a wildcard of LIKE (no name can hold them)", (name) => {
+        insertQuizNumber(1, "2026-11-28T10:00:00.000Z", "Culture générale");
+
+        expect(repository.getAll(1, 20, name)).toEqual([]);
+    });
+    it.each([" Histoire", "Histoire "])("should keep the blanks around the text %j: the text is looked for as written", (name) => {
+        insertQuizNumber(1, "2026-11-28T10:00:00.000Z", "Histoire");
+
+        expect(repository.getAll(1, 20, name)).toEqual([]);
+    });
 });
