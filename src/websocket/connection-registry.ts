@@ -32,4 +32,8 @@ export class ConnectionRegistry {
     admin(): Connection | undefined {
         return [...this.connections.values()].find(connection => connection.role === UserRole.ADMIN);
     }
+
+    get size(): number {
+        return this.connections.size;
+    }
 }
