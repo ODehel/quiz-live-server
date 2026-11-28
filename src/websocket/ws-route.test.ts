@@ -27,6 +27,7 @@ import { WsEventReporter } from "./ws-event-reporter.interface";
 import { WsConnectionPolicy } from "./ws-connection-policy";
 import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { QuestionService } from "../questions/question-service.interface";
+import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 
 describe("WebSocket", () => {
     let mockClock: Clock;
@@ -160,7 +161,13 @@ describe("WebSocket", () => {
             questionService: mockQuestionService,
             middleware: mockMiddleware
         };
-        server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration);
+        const mockQuizRouteConfiguration: QuizRouteConfiguration = {
+            quizService: { createQuiz: vi.fn() },
+            tokenValidator: mockTokenValidator,
+            tokenDecoder: mockTokenDecoder,
+            middleware: mockMiddleware
+        };
+        server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration);
         await server.start();
     });
     it("can connect to web socket", async () => {

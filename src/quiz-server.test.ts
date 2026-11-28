@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuizServer } from "./quiz-server";
 import { ThemeRouteConfiguration } from "./themes/theme-route-configuration.interface";
 import { QuestionRouteConfiguration } from "./questions/question-route-configuration.interface";
+import { QuizRouteConfiguration } from "./quizzes/quiz-route-configuration.interface";
 import { TokenRouteConfiguration } from "./authentication/token-route-configuration.interface";
 import { WsRouteConfiguration } from "./websocket/ws-route-configuration.interface";
 
@@ -15,7 +16,8 @@ describe("The assembled hub", () => {
             {} as TokenRouteConfiguration,
             routeConfiguration as unknown as ThemeRouteConfiguration,
             {} as WsRouteConfiguration,
-            routeConfiguration as unknown as QuestionRouteConfiguration
+            routeConfiguration as unknown as QuestionRouteConfiguration,
+            routeConfiguration as unknown as QuizRouteConfiguration
         );
     });
     afterEach(async () => {

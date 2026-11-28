@@ -30,6 +30,10 @@ import { QuestionRouteConfiguration } from './questions/question-route-configura
 import { DefaultQuestionService } from './questions/default-question-service';
 import { ThemeRepositoryExistenceChecker } from './questions/theme-repository-existence-checker';
 import { SqliteQuestionRepository } from './questions/sqlite-question-repository';
+import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.interface';
+import { DefaultQuizService } from './quizzes/default-quiz-service';
+import { SqliteQuizRepository } from './quizzes/sqlite-quiz-repository';
+import { QuestionRepositoryExistenceChecker } from './quizzes/question-repository-existence-checker';
 import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readPort } from './common/read-port';
@@ -52,6 +56,7 @@ function createServer(): QuizServer {
     const userRepository = new SqliteUserRepository(database);
     const themeRepository = new SqliteThemeRepository(database);
     const questionRepository = new SqliteQuestionRepository(database);
+    const quizRepository = new SqliteQuizRepository(database);
     const clock = new SystemClock();
 
     const quizServerConfiguration: QuizServerConfiguration = {
@@ -91,7 +96,13 @@ function createServer(): QuizServer {
         uuidValidator: new UuidFormatValidator(),
         middleware: authenticationMiddleware
     };
-    return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration);
+    const quizRouteConfiguration: QuizRouteConfiguration = {
+        tokenDecoder: new JwtDecoder(),
+        tokenValidator: new JwtValidator(jwtSettings.secret),
+        quizService: new DefaultQuizService(clock, new Uuidv7Generator(), quizRepository, new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator()),
+        middleware: authenticationMiddleware
+    };
+    return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration);
 }
 
 let server: QuizServer;

@@ -10,6 +10,8 @@ import { ThemeRouteConfiguration } from './themes/theme-route-configuration.inte
 import { WsRouteConfiguration } from './websocket/ws-route-configuration.interface';
 import { QuestionRouteConfiguration } from './questions/question-route-configuration.interface';
 import questionRoute from './questions/question-route';
+import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.interface';
+import quizRoute from './quizzes/quiz-route';
 import notFoundRoute from './routes/not-found-route';
 import { RouteCatalog } from './routes/route-catalog';
 
@@ -20,19 +22,22 @@ export class QuizServer {
     private themeRouteConfiguration: ThemeRouteConfiguration;
     private wsRouteConfiguration: WsRouteConfiguration;
     private questionRouteConfiguration: QuestionRouteConfiguration;
+    private quizRouteConfiguration: QuizRouteConfiguration;
     private routeCatalog: RouteCatalog = new RouteCatalog();
 
     constructor(configuration: QuizServerConfiguration,
         tokenRouteConfiguration: TokenRouteConfiguration,
         themeRouteConfiguration: ThemeRouteConfiguration,
         wsRouteConfiguration: WsRouteConfiguration,
-        questionRouteConfiguration: QuestionRouteConfiguration) {
+        questionRouteConfiguration: QuestionRouteConfiguration,
+        quizRouteConfiguration: QuizRouteConfiguration) {
         this.app = Fastify({ logger: true, exposeHeadRoutes: false });
         this.configuration = configuration;
         this.tokenRouteConfiguration = tokenRouteConfiguration;
         this.themeRouteConfiguration = themeRouteConfiguration;
         this.wsRouteConfiguration = wsRouteConfiguration;
         this.questionRouteConfiguration = questionRouteConfiguration;
+        this.quizRouteConfiguration = quizRouteConfiguration;
     }
 
     async start(): Promise<void> {
@@ -66,6 +71,7 @@ export class QuizServer {
             api.register(tokenRoute, this.tokenRouteConfiguration);
             api.register(themeRoute, this.themeRouteConfiguration);
             api.register(questionRoute, this.questionRouteConfiguration);
+            api.register(quizRoute, this.quizRouteConfiguration);
             api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.themeRouteConfiguration.tokenValidator, tokenDecoder: this.themeRouteConfiguration.tokenDecoder, publicUrls: ['/api/v1/token'] });
         });
     }
