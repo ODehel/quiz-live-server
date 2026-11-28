@@ -144,3 +144,16 @@ describe("US-010/CA-18 - SqliteGameRepository.getById(id) lists the participants
         expect(repository.getById(GAME_ID)?.participants).toEqual([{ order: 1, name: "Zoé" }, { order: 2, name: "Bob" }, { order: 3, name: "Alice" }]);
     });
 });
+
+describe("US-010/CA-19 - SqliteGameRepository.getById(id) reads the game of the id among the others", () => {
+    it("should return the status and the last update date of the game asked for, with its participants only", () => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED', GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run("2026-11-28T11:30:00.000Z", OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(repository.getById(OTHER_GAME_ID)).toEqual(gameOf({
+            id: OTHER_GAME_ID, status: "COMPLETED", last_updated_at: "2026-11-28T11:30:00.000Z", participants: [{ order: 1, name: "Zoé" }]
+        }));
+        expect(repository.getById(GAME_ID)).toEqual(gameOf());
+    });
+});
