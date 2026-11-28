@@ -210,6 +210,25 @@ const layerCases: Case[] = [
         violations: []
     },
     {
+        name: 'the quizzes feature imports common and the interfaces of another feature',
+        files: {
+            'src/quizzes/a.ts': VALUE('../common/leaf') + TYPE_ONLY('../questions/question-repository.interface'),
+            'src/common/leaf.ts': LEAF,
+            'src/questions/question-repository.interface.ts': 'export interface T {}\n'
+        },
+        violations: []
+    },
+    {
+        name: 'the quizzes feature imports a concrete file of another feature',
+        files: { 'src/quizzes/a.ts': VALUE('../questions/sqlite-question-repository'), 'src/questions/sqlite-question-repository.ts': LEAF },
+        violations: ['error feature-does-not-import-concrete-of-another-feature: src/quizzes/a.ts -> src/questions/sqlite-question-repository.ts']
+    },
+    {
+        name: 'another feature imports a concrete file of the quizzes feature',
+        files: { 'src/questions/a.ts': VALUE('../quizzes/default-quiz-service'), 'src/quizzes/default-quiz-service.ts': LEAF },
+        violations: ['error feature-does-not-import-concrete-of-another-feature: src/questions/a.ts -> src/quizzes/default-quiz-service.ts']
+    },
+    {
         name: 'tests import concrete files of another feature and of their own feature',
         files: {
             'src/questions/a.test.ts': VALUE('../themes/sqlite-theme-repository') + VALUE('./sqlite-question-repository', 'second'),
