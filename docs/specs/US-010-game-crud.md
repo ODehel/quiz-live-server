@@ -30,7 +30,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-4 | L'horodatage `created_at` est en ISO 8601 UTC (millisecondes), généré côté Node.js | Exemple : "2026-03-14T10:00:00.000Z" |
 | CA-5 | `quiz_id` doit être un UUID valide | Sinon → `400 INVALID_UUID` |
 | CA-6 | `quiz_id` doit référencer un quiz existant en base | Sinon → `404 QUIZ_NOT_FOUND` |
-| CA-7 | Il ne peut exister qu'une seule partie active (`PENDING` ou `OPEN`) à la fois | Si une partie active existe → `409 ACTIVE_GAME_EXISTS` |
+| CA-7 | Il ne peut exister qu'une seule partie active à la fois. Une partie est active quand son statut n'est ni `COMPLETED` ni `IN_ERROR` (`PENDING`, `OPEN`, `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`) (décision #117) | Si une partie active existe → `409 ACTIVE_GAME_EXISTS` |
 | CA-8 | `participants` doit être un tableau de 1 à 10 éléments | Tableau vide ou plus de 10 éléments → `400 VALIDATION_ERROR` |
 | CA-9 | Chaque nom de participant est une chaîne non vide d'au maximum 50 caractères | Sinon → `400 VALIDATION_ERROR` |
 | CA-9a | Chaque nom de participant doit être unique au sein d'une partie | Sinon → `400 VALIDATION_ERROR` avec message "Participant name "X" is not unique." |
@@ -65,9 +65,9 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-22 | Modifier l'ensemble des participants d'une partie | `200 OK` avec la partie mise à jour |
-| CA-23 | Modifier le statut d'une partie | `200 OK` avec la partie mise à jour |
+| CA-23 | Modifier le statut d'une partie vers `COMPLETED` (seule transition de statut permise par `PUT`, CA-25) | `200 OK` avec la partie mise à jour |
 | CA-24 | `quiz_id` est immuable — s'il est présent dans le body, il doit correspondre à l'ID en base | Sinon → `400 IMMUTABLE_FIELD` |
-| CA-25 | Transitions de statut autorisées : `PENDING → OPEN`, `OPEN → COMPLETED` | `200 OK` |
+| CA-25 | Transition de statut autorisée via `PUT` : `OPEN → COMPLETED`. `PENDING → OPEN` ne passe que par `POST /api/v1/games/:id/start` (CA-59) ; un `status: "OPEN"` envoyé à `PUT` sur une partie `PENDING` est refusé (décision #116) | `OPEN → COMPLETED` : `200 OK` ; `PENDING → OPEN` : `422 INVALID_TRANSITION` |
 | CA-26 | Transition `PENDING → COMPLETED` interdite | `422 INVALID_TRANSITION` |
 | CA-27 | Toute transition depuis `COMPLETED` est interdite | `422 INVALID_TRANSITION` |
 | CA-28 | Toute transition vers `IN_ERROR` via PUT est interdite | `422 INVALID_TRANSITION` |
@@ -83,7 +83,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-36 | Modifier le statut seul | `200 OK` avec la partie mise à jour |
+| CA-36 | Modifier le statut seul vers `COMPLETED` (partie `OPEN`). `status: "OPEN"` est refusé comme en CA-25 (décision #116) | `200 OK` avec la partie mise à jour ; `PENDING → OPEN` : `422 INVALID_TRANSITION` |
 | CA-37 | Modifier un ou plusieurs participants individuellement via `{ "participants": [{ "order": 2, "name": "Nouveau nom" }] }` | `200 OK` avec la partie mise à jour |
 | CA-38 | `order` doit correspondre à un participant existant dans la partie | Sinon → `404 PARTICIPANT_NOT_FOUND` |
 | CA-39 | `order` doit être un entier entre 1 et 10 | Sinon → `400 VALIDATION_ERROR` |
@@ -108,6 +108,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-65 | Au démarrage de la partie, le serveur assigne les buzzers connectés aux participants par ordre de connexion (`connectedAt` croissant) | Le N-ième buzzer connecté est assigné au participant d'ordre N. La colonne `GPA_BUZZER_SUB` est mise à jour avec le `sub` (UUIDv7) du buzzer assigné |
 | CA-66 | Si moins de buzzers sont connectés que de participants, les participants restants n'ont pas de buzzer assigné | `GPA_BUZZER_SUB` reste `NULL` — ces participants sont traités comme non-connectés pendant la partie |
 | CA-67 | Si plus de buzzers sont connectés que de participants, les buzzers excédentaires ne sont pas assignés | Seuls les N premiers buzzers (par ordre de connexion) sont assignés, où N = nombre de participants |
+| CA-68 | La réponse de `POST /api/v1/games/:id/start` expose, pour chaque participant, le `buzzer_username` du buzzer assigné (décision #118) | `participants: [{ "order": 1, "name": "Alice", "buzzer_username": "quiz_buzzer_03" }, …]` ; `buzzer_username: null` pour un participant sans buzzer (CA-66). Les réponses des autres routes de parties ne portent pas ce champ |
 
 ### Suppression — `DELETE /api/v1/games/:id`
 
@@ -121,11 +122,11 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ### Garde de suppression des quiz — Implémentation de la protection `QUIZ_IN_USE`
 
-> ⚠️ **Activation de la garde définie en US-008** — Le CA-31 de l'US-008 définit la garde `QUIZ_IN_USE` qui empêche la suppression d'un quiz référencé par une partie active. Cette US-010, qui introduit les parties et leurs états `PENDING` et `OPEN`, doit **activer cette garde** côté implémentation pour que le CA-31 de l'US-008 soit effectif.
+> ⚠️ **Activation de la garde définie en US-008** — Les CA-38 et CA-39 de l'US-008 définissent la garde `QUIZ_IN_USE` qui empêche la suppression d'un quiz référencé par une partie active. Cette US-010, qui introduit les parties et leurs états `PENDING` et `OPEN`, doit **activer cette garde** côté implémentation pour que le CA-31 de l'US-008 soit effectif.
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-52 | La garde `QUIZ_IN_USE` (US-008 CA-31) est activée : suppression d'un quiz avec `DELETE /api/v1/quizzes/:id` échoue si la partie est en état actif (`GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')`, cf. [US-011](#dépendance-dimplémentation-avec-us-011)) | `403 FORBIDDEN` avec code `QUIZ_IN_USE` (voir détail en US-008 CA-31) |
+| CA-52 | La garde `QUIZ_IN_USE` (US-008 CA-38 et CA-39) est activée : suppression d'un quiz avec `DELETE /api/v1/quizzes/:id` échoue si la partie est en état actif (`GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')`, cf. [US-011](#dépendance-dimplémentation-avec-us-011)) | `403 FORBIDDEN` avec code `QUIZ_IN_USE` (voir détail en US-008 CA-38) |
 
 ### Sécurité et transversalité
 
@@ -158,7 +159,7 @@ PENDING ──► OPEN ──► COMPLETED          IN_ERROR (statut final)
 
 | Transition | Via PUT/PATCH | Via serveur | Autorisée |
 |---|---|---|---|
-| `PENDING → OPEN` | ✅ | ✅ | ✅ |
+| `PENDING → OPEN` | ❌ (`422 INVALID_TRANSITION`, décision #116) | ✅ (`POST /start` seul) | ✅ |
 | `OPEN → COMPLETED` | ✅ | ✅ | ✅ |
 | `PENDING → COMPLETED` | ❌ | ❌ | ❌ |
 | `COMPLETED → *` | ❌ | ❌ | ❌ |
@@ -227,7 +228,7 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/games" \
 **CA-7** — Partie active déjà existante → `409 ACTIVE_GAME_EXISTS`
 
 ```bash
-# Prérequis : une partie en statut PENDING ou OPEN existe déjà
+# Prérequis : une partie active existe déjà (statut ni COMPLETED ni IN_ERROR)
 curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/games" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
@@ -301,16 +302,27 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X GET "$BASE_URL/api/v1/games/018e4f5a-0
 
 ### Modification complète — `PUT /api/v1/games/:id`
 
-**CA-23 + CA-25** — Passer la partie en `OPEN` → `200 OK`
+**CA-23 + CA-25** — Passer la partie `OPEN` en `COMPLETED` → `200 OK`
 
 ```bash
 curl -s -w "\n→ HTTP %{http_code}\n" -X PUT "$BASE_URL/api/v1/games/$GAME_ID" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "status": "OPEN",
+    "status": "COMPLETED",
     "participants": ["Alice", "Bob", "Charlie"]
   }'
+# Prérequis : partie en statut OPEN
+```
+
+**CA-25** — `PENDING → OPEN` via `PUT` → `422 INVALID_TRANSITION`
+
+```bash
+curl -s -w "\n→ HTTP %{http_code}\n" -X PUT "$BASE_URL/api/v1/games/$GAME_ID" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "OPEN", "participants": ["Alice", "Bob", "Charlie"]}'
+# Prérequis : partie en statut PENDING
 ```
 
 **CA-26** — Transition `PENDING → COMPLETED` interdite → `422 INVALID_TRANSITION`
@@ -353,7 +365,17 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X PATCH "$BASE_URL/api/v1/games/$GAME_ID
 # Prérequis : la partie n'a pas de participant en position 9
 ```
 
-**CA-36** — Modifier le statut seul → `200 OK`
+**CA-36** — Modifier le statut seul (`OPEN → COMPLETED`) → `200 OK`
+
+```bash
+curl -s -w "\n→ HTTP %{http_code}\n" -X PATCH "$BASE_URL/api/v1/games/$GAME_ID" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "COMPLETED"}'
+# Prérequis : partie en statut OPEN
+```
+
+**CA-36** — `PENDING → OPEN` via `PATCH` → `422 INVALID_TRANSITION`
 
 ```bash
 curl -s -w "\n→ HTTP %{http_code}\n" -X PATCH "$BASE_URL/api/v1/games/$GAME_ID" \
@@ -521,7 +543,7 @@ CREATE TABLE IF NOT EXISTS T_GAME_PARTICIPANT_GPA
 
 ```json
 {
-  "status": "OPEN",
+  "status": "COMPLETED",
   "participants": ["Alice", "Robert", "Charlie"]
 }
 ```
@@ -542,7 +564,24 @@ Modifier le statut seul :
 
 ```json
 {
-  "status": "OPEN"
+  "status": "COMPLETED"
+}
+```
+
+### Format JSON — Réponse `POST /api/v1/games/:id/start`
+
+```json
+{
+  "id": "018e4f5d-0000-7000-8000-000000000001",
+  "quiz_id": "018e4f5c-0000-7000-8000-000000000001",
+  "status": "OPEN",
+  "created_at": "2026-03-14T10:00:00.000Z",
+  "last_updated_at": "2026-03-14T10:05:00.000Z",
+  "participants": [
+    { "order": 1, "name": "Alice", "buzzer_username": "quiz_buzzer_03" },
+    { "order": 2, "name": "Bob", "buzzer_username": "quiz_buzzer_01" },
+    { "order": 3, "name": "Charlie", "buzzer_username": null }
+  ]
 }
 ```
 
@@ -588,7 +627,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 | Code erreur | Code HTTP | Message | Contexte |
 |---|---|---|---|
 | `QUIZ_NOT_FOUND` | `404` | `"The requested quiz was not found."` | Quiz référencé inexistant |
-| `ACTIVE_GAME_EXISTS` | `409` | `"A game is already active. Delete it before creating a new one."` | Création impossible : une partie active (`PENDING` ou `OPEN`) existe déjà |
+| `ACTIVE_GAME_EXISTS` | `409` | `"A game is already active. Delete it before creating a new one."` | Création impossible : une partie active (statut ni `COMPLETED` ni `IN_ERROR`) existe déjà |
 | `PARTICIPANT_NOT_FOUND` | `404` | `"No participant found at order <n> for this game."` | Position de participant inexistante (PATCH) |
 | `INVALID_TRANSITION` | `422` | `"Cannot transition from <current> to <target>."` | Transition de statut interdite par la machine à états |
 | `INVALID_PAGINATION` | `400` | `"Invalid pagination parameters."` | Paramètres `page` ou `limit` invalides (page < 1, limit < 1, limit > 100, ou non-entier) |
@@ -609,7 +648,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 | Suppression avec cascade | Interface Angular |
 | Machine à états avec transitions gardées | |
 | Statut `IN_ERROR` réservé au serveur | |
-| **Activation de la garde `QUIZ_IN_USE`** (définie en US-008 CA-31) — implémentation côté application pour vérifier qu'un quiz ne peut pas être supprimé si une partie active (`PENDING` ou `OPEN`) le référence | |
+| **Activation de la garde `QUIZ_IN_USE`** (définie en US-008 CA-38 et CA-39) — implémentation côté application pour vérifier qu'un quiz ne peut pas être supprimé si une partie active (statut ni `COMPLETED` ni `IN_ERROR`) le référence | |
 | **Assignation buzzer → participant** au démarrage de la partie (CA-65 à CA-67) — colonne `GPA_BUZZER_SUB` persistée pour la résolution `sub → participant_order` lors du traitement des réponses et la reprise après crash | |
 | Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
@@ -685,7 +724,7 @@ Les transitions utilisant cette colonne seront **progressivement activées** dan
 La contrainte de CA-7 est vérifiée côté application avant toute insertion :
 
 ```sql
-SELECT COUNT(*) FROM T_GAME_GAM WHERE GAM_STATUS IN ('PENDING', 'OPEN')
+SELECT COUNT(*) FROM T_GAME_GAM WHERE GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')
 ```
 
 Si le résultat est supérieur à 0 → `409 ACTIVE_GAME_EXISTS`.
@@ -782,7 +821,7 @@ L'implémentation doit signaler la suppression à la couche orchestrateur via un
 
 ### Activation de la garde `QUIZ_IN_USE`
 
-La garde définie dans l'US-008 CA-31 doit être activée par cette US-010. Lors de l'implémentation du handler `DELETE /api/v1/quizzes/:id` en US-008, un contrôle doit vérifier l'existence d'une partie active :
+La garde définie dans l'US-008 (CA-38 et CA-39) doit être activée par cette US-010. Lors de l'implémentation du handler `DELETE /api/v1/quizzes/:id` en US-008, un contrôle doit vérifier l'existence d'une partie active :
 
 ```sql
 SELECT COUNT(*) FROM T_GAME_GAM
@@ -790,12 +829,12 @@ WHERE GAM_QUIZ_ID = ?
   AND GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')
 ```
 
-- Si le résultat > 0 → `403 FORBIDDEN` avec code `QUIZ_IN_USE` (voir message exact en US-008 CA-31)
+- Si le résultat > 0 → `403 FORBIDDEN` avec code `QUIZ_IN_USE` (voir message exact en US-008 CA-38)
 - Si le résultat = 0 → suppression autorisée
 
 > **Timing** : Bien que définie en US-008, cette vérification n'est fonctionnelle qu'après US-010 car la table `T_GAME_GAM` n'existe pas avant.
 >
-> **Clarification US-011** : À l'introduction initiale (US-010), une partie active englobait `PENDING` ou `OPEN`. Lors de l'extension du workflow (US-011), les états intermédiaires (`QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_CLOSED`) deviennent également actifs. La formulation générique `GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')` couvre tous ces états présents et futurs sans nécessiter une mise à jour du code. Voir [US-011 — Points de vigilance](US-011-mcq-question-workflow.md#dépendance-dimplémentation-avec-us-010-et-clarification-de-la-garde-quiz_in_use).
+> **Clarification (décision #117)** : une partie active est une partie dont le statut n'est ni `COMPLETED` ni `IN_ERROR`, y compris les états intermédiaires (`QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`). La même définition vaut pour CA-7, CA-52 et le pilotage WebSocket d'US-011 et US-012 : une seule partie active à la fois, donc aucun `game_id` dans les messages de pilotage. La formulation `GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')` couvre tous ces états sans mise à jour du code. Voir [US-011 — Points de vigilance](US-011-mcq-question-workflow.md#dépendance-dimplémentation-avec-us-010-et-clarification-de-la-garde-quiz_in_use).
 
 ### Ordre d'implémentation recommandé
 

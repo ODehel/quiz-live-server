@@ -67,7 +67,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-23 | Le maître du jeu envoie `trigger_correction` depuis Angular | **Seul déclencheur** de la transition `QUESTION_OPEN → QUESTION_CLOSED`. Condition : tous les joueurs ont répondu **ou** le chrono est expiré (`timer_end` reçu). Sinon : `error` avec code `ANSWERS_PENDING`. Attendre `timer_end` ne suffit pas — le maître doit explicitement envoyer `trigger_correction` |
-| CA-24 | Le serveur calcule les scores, les persiste en base et diffuse les résultats | Voir section Persistance |
+| CA-24 | Le serveur calcule les scores, les persiste en base et diffuse les résultats | Points d'une réponse correcte = `points` de la question, `0` sinon, sans bonus de rapidité ([VISION.md — Points et classement](../shared/VISION.md#-points-et-classement), décision #119) ; voir section Persistance |
 | CA-25 | Le serveur envoie `question_result` individuellement à chaque buzzer | Contient : la bonne réponse, la réponse du joueur, un indicateur `correct` (booléen), les points gagnés sur la question, le score cumulé du joueur |
 | CA-26 | Le serveur envoie `question_result_summary` à Angular | Contient : la bonne réponse, le détail complet de tous les joueurs (nom, réponse, temps de réponse, points gagnés, score cumulé), le classement mis à jour |
 | CA-27 | La partie passe en `QUESTION_CLOSED` | `GAM_STATUS` mis à jour en base |
@@ -79,7 +79,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-30 | Le maître du jeu envoie `trigger_next_question` depuis Angular | Si questions restantes : `GAM_CURRENT_QUESTION_INDEX` incrémenté, partie repasse en `OPEN` |
-| CA-31 | Si c'était la dernière question, la partie passe en `COMPLETED` | `GAM_STATUS` mis à jour en base à `COMPLETED` |
+| CA-31 | Si c'était la dernière question, la partie passe en `COMPLETED`, puis le serveur diffuse `game_completed` à tous les buzzers connectés et à Angular (décision #120) | `GAM_STATUS` mis à jour en base à `COMPLETED` avant la diffusion ; `game_completed` porte le classement final calculé sur les scores persistés (format ci-dessous) |
 | CA-32 | `trigger_next_question` reçu alors que l'état n'est pas `QUESTION_CLOSED` | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 
 ### Persistance des scores
@@ -182,7 +182,7 @@ IN_ERROR  ← depuis tout état en cas d'erreur SQLite après 3 tentatives
 | `QUESTION_TITLE → QUESTION_OPEN` | `trigger_choices` (admin) | État = `QUESTION_TITLE` |
 | `QUESTION_OPEN → QUESTION_CLOSED` | `trigger_correction` (admin) | Tous ont répondu **ou** chrono expiré (`timer_end` reçu) — le `trigger_correction` **doit** être envoyé pour effectuer la transition |
 | `QUESTION_CLOSED → OPEN` | `trigger_next_question` (admin) | Questions restantes disponibles |
-| `QUESTION_CLOSED → COMPLETED` | `trigger_next_question` (admin) | Dernière question atteinte |
+| `QUESTION_CLOSED → COMPLETED` | `trigger_next_question` (admin) | Dernière question atteinte ; le serveur diffuse ensuite `game_completed` |
 | `* → IN_ERROR` | Serveur | Échec SQLite après 3 tentatives |
 
 > ⚠️ **Clarification importante** — `timer_end` est purement **informatif** : il signale au maître que le chrono a expiré, mais **ne déclenche pas automatiquement la transition**. Le maître doit explicitement envoyer `trigger_correction` pour passer à `QUESTION_CLOSED`.
@@ -335,6 +335,21 @@ Les réponses des buzzers et l'expiration du chrono sont traitées de manière a
 }
 ```
 
+**Fin de partie — Serveur → Buzzers + Angular**
+
+```json
+{
+  "type": "game_completed",
+  "ranking": [
+    { "rank": 1, "participant_name": "Alice", "cumulative_score": 45, "total_time_ms": 8300 },
+    { "rank": 2, "participant_name": "Charlie", "cumulative_score": 30, "total_time_ms": 45000 },
+    { "rank": 3, "participant_name": "Bob", "cumulative_score": 25, "total_time_ms": 12400 }
+  ]
+}
+```
+
+> Même contenu et même ordre que le `ranking` de `question_result_summary` (tri de [VISION.md](../shared/VISION.md#-points-et-classement)), tous les participants y figurent. Le message est identique pour les buzzers et pour Angular. Il est diffusé pour une dernière question MCQ comme pour une dernière question SPEED (US-012 CA-33).
+
 **Erreurs — Serveur → Client émetteur**
 
 ```json
@@ -484,7 +499,7 @@ src/
 
 [Angular] trigger_next_question
   → Questions restantes → QUESTION_CLOSED → OPEN
-  → Dernière question → QUESTION_CLOSED → COMPLETED
+  → Dernière question → QUESTION_CLOSED → COMPLETED, puis broadcast game_completed (tous buzzers + Angular)
 ```
 
 ### Clarification : Rôle de `timer_end` et de `trigger_correction`
@@ -570,6 +585,6 @@ Un participant dont le buzzer n'est plus connecté (déconnexion définitive apr
 
 ### Dépendance d'implémentation avec US-010 et clarification de la garde `QUIZ_IN_USE`
 
-La garde `QUIZ_IN_USE` de l'US-008 (CA-31) — qui empêche la suppression d'un quiz référencé par une partie active — est **définie en US-008** mais **activée (implémentée) en US-010**.
+La garde `QUIZ_IN_USE` de l'US-008 (CA-38 et CA-39) — qui empêche la suppression d'un quiz référencé par une partie active — est **définie en US-008** mais **activée (implémentée) en US-010**.
 
 Cette US-011 étend les états d'une partie active aux états intermédiaires (`QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_CLOSED`). La garde s'applique désormais à tous ces états également, sans changement d'implémentation requis en US-011 : le contrôle en US-010 vérifiera l'existence de parties avec `GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')`, ce qui englobera automatiquement les nouveaux états de US-011.

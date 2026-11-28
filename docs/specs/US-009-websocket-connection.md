@@ -45,7 +45,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-12 | Un buzzer authentifié est enregistré dans le registre des connexions en mémoire | Maximum 10 buzzers simultanés |
+| CA-12 | Un buzzer authentifié est enregistré dans le registre des connexions en mémoire | Maximum 10 buzzers simultanés. Seuls les buzzers comptent contre ce plafond : l'admin n'y compte pas, donc 10 buzzers et 1 admin peuvent être connectés ensemble (décision #122) |
 | CA-13 | Si un buzzer déjà connecté se reconnecte (même `sub`), l'ancienne connexion est fermée silencieusement | Code de fermeture `4004` avec raison "Session replaced." — La nouvelle connexion prend sa place |
 | CA-14 | Un buzzer déconnecté libère son slot | Le buzzer peut se reconnecter librement |
 
@@ -54,7 +54,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-15 | L'application Angular (rôle `admin`) s'authentifie avec le même format de message que les buzzers | `{ "type": "auth", "token": "<JWT admin>" }` |
-| CA-16 | Maximum 1 connexion admin simultanée | Le slot admin est unique |
+| CA-16 | Maximum 1 connexion admin simultanée | Le slot admin est unique et distinct du plafond des buzzers (CA-12) : un admin n'est jamais refusé en `4005`, même avec 10 buzzers connectés (décision #122) |
 | CA-17 | Si une deuxième connexion admin arrive, l'ancienne est fermée silencieusement | Code de fermeture `4004` avec raison "Session replaced." — La nouvelle connexion prend sa place |
 
 ### Logging structuré
@@ -188,7 +188,7 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 | `4002` | `WS_CLOSE_TOKEN_EXPIRED` | "Token expired." | Token JWT expiré |
 | `4003` | `WS_CLOSE_AUTH_TIMEOUT` | "Authentication timeout." | Pas de message d'authentification dans les 60 secondes |
 | `4004` | `WS_CLOSE_SESSION_REPLACED` | "Session replaced." | Même utilisateur connecté depuis un autre client |
-| `4005` | `WS_CLOSE_SERVER_FULL` | "Server is full." | Le registre a atteint sa capacité maximale (10 buzzers) |
+| `4005` | `WS_CLOSE_SERVER_FULL` | "Server is full." | 10 buzzers sont déjà connectés (l'admin n'est pas compté, CA-12 ; ne vise jamais un admin) |
 | `4006` | `WS_CLOSE_RATE_LIMITED` | "Rate limit exceeded." | L'IP a dépassé 15 tentatives de connexion par minute |
 | `1011` | — | "Internal server error." | Erreur serveur inattendue |
 

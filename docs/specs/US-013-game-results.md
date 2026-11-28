@@ -30,7 +30,7 @@ Actuellement, les resultats sont diffuses question par question via WebSocket (`
 |---|---|---|
 | CA-1 | Recuperer les resultats d'une partie en statut `COMPLETED` | `200 OK` avec le classement final et le detail par question |
 | CA-2 | La reponse contient `game_id`, `quiz_id`, `status`, `ranking` et `questions` | Tous les champs presents |
-| CA-3 | Le classement (`ranking`) est trie par score decroissant, puis par temps cumule croissant en cas d'egalite | Le participant avec le score le plus eleve a le `rank` 1 ; a score egal, le plus rapide est classe devant |
+| CA-3 | Le classement (`ranking`) est trie par score decroissant, puis par temps cumule croissant en cas d'egalite | Le participant avec le score le plus eleve a le `rank` 1 ; a score egal, le plus rapide est classe devant. Regle commune a tous les classements : [VISION.md — Points et classement](../shared/VISION.md#-points-et-classement) (decision #119) |
 | CA-4 | Chaque entree du classement contient `rank`, `order`, `name`, `score`, `total_time_ms` | Tous les champs presents |
 | CA-5 | Le detail par question (`questions`) contient `question_id` et `answers` (liste, possiblement vide) | Tous les champs presents ; `answers` peut contenir 0 a N entrees selon le type et le resultat de la question |
 | CA-6 | Chaque entree de `answers` contient `participant_order`, `answer`, `time_ms`, `points_earned`, `cumulative_score` | Tous les champs presents ; pour SPEED, `answer` vaut `"SPEED_WIN"` uniquement pour le gagnant |
