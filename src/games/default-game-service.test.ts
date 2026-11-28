@@ -9,6 +9,7 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
@@ -164,5 +165,13 @@ describe("US-010/CA-21 - DefaultGameService.getGameById(id) judges the form of t
     it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, without looking for a game", (id) => {
         expect(() => service.getGameById(id)).toThrow(InvalidUuidError);
         expect(gameRepository.getById).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-20 - DefaultGameService.getGameById(id) refuses a game that does not exist", () => {
+    it("should refuse an id the repository holds no game for with NotFoundError", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(undefined);
+
+        expect(() => service.getGameById(GAME_ID)).toThrow(NotFoundError);
     });
 });
