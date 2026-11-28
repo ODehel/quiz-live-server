@@ -37,7 +37,10 @@ export class SqliteGameRepository implements GameRepository {
     }
 
     getById(id: string): Game | undefined {
-        const row = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM WHERE GAM_ID = ?").get(id) as GameRow;
+        const row = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM WHERE GAM_ID = ?").get(id) as GameRow | undefined;
+        if (row === undefined) {
+            return undefined;
+        }
         const participants = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ?").all(id) as ParticipantRow[];
         return {
             id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
