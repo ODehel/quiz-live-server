@@ -1,14 +1,14 @@
-import { QuestionCount, QuestionSummary } from "./quiz-list-item.interface";
+import { QuestionCount, QuestionSummary, QuestionType } from "./quiz-list-item.interface";
+
+const LEVELS = [1, 2, 3, 4, 5];
 
 export function buildQuestionSummary(counts: QuestionCount[]): QuestionSummary {
     return {
-        total: counts.length,
-        by_level: {
-            "1": { MCQ: 0, SPEED: 0 },
-            "2": { MCQ: 0, SPEED: 0 },
-            "3": { MCQ: 0, SPEED: 0 },
-            "4": { MCQ: 0, SPEED: 0 },
-            "5": { MCQ: 0, SPEED: 0 }
-        }
+        total: counts.reduce((total, { count }) => total + count, 0),
+        by_level: Object.fromEntries(LEVELS.map(level => [String(level), { MCQ: countOf(counts, level, "MCQ"), SPEED: countOf(counts, level, "SPEED") }]))
     };
+}
+
+function countOf(counts: QuestionCount[], level: number, type: QuestionType): number {
+    return counts.filter(count => count.level === level && count.type === type).reduce((total, { count }) => total + count, 0);
 }
