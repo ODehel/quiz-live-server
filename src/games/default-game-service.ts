@@ -43,6 +43,10 @@ export class DefaultGameService implements GameService {
         return game;
     }
 
+    getGameById(id: string): Game {
+        return this.gameRepository.getById(id) as Game;
+    }
+
     private rejectMalformedQuizId(quizId: string): void {
         if (!this.uuidValidator.validate(quizId)) {
             throw new InvalidUuidError();
