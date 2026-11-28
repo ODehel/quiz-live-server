@@ -114,3 +114,11 @@ describe("US-010/CA-1 - SqliteGameRepository.insertIfNoActiveGame(game) writes a
         expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
     });
 });
+
+describe("US-010/CA-19 - SqliteGameRepository.getById(id) reads a game", () => {
+    it("should return the game as it was stored, with its six fields and its participants", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf());
+    });
+});
