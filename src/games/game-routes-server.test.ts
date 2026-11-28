@@ -72,6 +72,10 @@ function createGame(participants: unknown, quizId: unknown = QUIZ_ID) {
     return server.inject({ method: "POST", url: "/api/v1/games", headers: ADMIN, payload: JSON.stringify({ quiz_id: quizId, participants }) });
 }
 
+function getGame(id: string) {
+    return server.inject({ method: "GET", url: `/api/v1/games/${id}`, headers: ADMIN });
+}
+
 describe("US-010/CA-1, CA-2, CA-4 and CA-10 - A game is created for a quiz and its participants on the assembled server", () => {
     it("answers 201 with the PENDING game, then keeps the participants in the order of the request", async () => {
         const response = await createGame(["Zoé", "Alice", "Bob"]);
@@ -197,11 +201,120 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
         expect(response.headers["allow"]).toBe("POST");
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
     });
-    it.each(["GET", "PUT", "PATCH", "DELETE"] as const)("answers 404 NOT_FOUND to an administrator's %s on a game by id, which no route serves yet", async (method) => {
+    it.each(["POST", "PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow GET to an administrator's %s on a game by id, the only method served on it for now", async (method) => {
         const response = await server.inject({ method, url: `/api/v1/games/${GAME_ID}`, headers: { authorization: "Bearer admin" } });
 
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("GET");
+        expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
+    });
+    it.each(["HEAD", "OPTIONS"] as const)("answers 405 with Allow GET, without HEAD or OPTIONS in it, to an administrator's %s on a game by id", async (method) => {
+        const response = await server.inject({ method, url: `/api/v1/games/${GAME_ID}`, headers: { authorization: "Bearer admin" } });
+
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("GET");
+    });
+    it("answers 401 to a PUT on a game by id without a valid token, before the 405", async () => {
+        const response = await server.inject({ method: "PUT", url: `/api/v1/games/${GAME_ID}`, headers: { authorization: `Bearer ${INVALID_TOKEN}` } });
+
+        expect(response.statusCode).toBe(401);
+    });
+});
+
+describe("US-010/CA-19 - A game is read by its id, on the assembled server", () => {
+    it("answers 200 with the game as it was created, its participants in the order of the request, and nothing else than its six fields", async () => {
+        const created = await createGame(["Zoé", "Alice", "Bob"]);
+
+        const response = await getGame(GAME_ID);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(created.json());
+        expect(Object.keys(response.json() as object).sort()).toEqual(["created_at", "id", "last_updated_at", "participants", "quiz_id", "status"]);
+    });
+    it("answers the status and the last update date the game has now, and the game of the id among several", async () => {
+        await createGame(["Alice"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED', GAM_LAST_UPDATED_AT = ?").run("2026-11-28T11:30:00.000Z");
+        nextGameId = OTHER_GAME_ID;
+        await createGame(["Bob", "Charlie"]);
+
+        const completed = await getGame(GAME_ID);
+        const pending = await getGame(OTHER_GAME_ID);
+
+        expect(completed.json()).toMatchObject({ id: GAME_ID, status: "COMPLETED", last_updated_at: "2026-11-28T11:30:00.000Z", participants: [{ order: 1, name: "Alice" }] });
+        expect(pending.json()).toMatchObject({ id: OTHER_GAME_ID, status: "PENDING", last_updated_at: null, participants: [{ order: 1, name: "Bob" }, { order: 2, name: "Charlie" }] });
+    });
+    it("ignores the query string of the request", async () => {
+        await createGame(["Alice"]);
+
+        const response = await server.inject({ method: "GET", url: `/api/v1/games/${GAME_ID}?page=2`, headers: ADMIN });
+
+        expect(response.statusCode).toBe(200);
+    });
+});
+
+describe("US-010/CA-20 and CA-21 - A game that does not exist or an id that is not well formed is refused, on the assembled server", () => {
+    it("answers 404 NOT_FOUND to a well formed id that is not the id of a game", async () => {
+        await createGame(["Alice"]);
+
+        const response = await getGame(OTHER_GAME_ID);
+
         expect(response.statusCode).toBe(404);
-        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested resource was not found." });
+        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested game was not found." });
+    });
+    it("answers 404 NOT_FOUND to the id of an existing game written in uppercase: the id is compared as received", async () => {
+        await createGame(["Alice"]);
+
+        const response = await getGame(GAME_ID.toUpperCase());
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toMatchObject({ error: "NOT_FOUND" });
+    });
+    it.each(["pas-un-uuid", "019d9a00-0000-7000-8000-00000000000", "%20", ""])("answers 400 INVALID_UUID to the id %j", async (id) => {
+        const response = await getGame(id);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+    });
+});
+
+describe("US-010/CA-53 and CA-54 - Reading a game is protected, before the id is judged, on the assembled server", () => {
+    it("answers 401 without a valid token and 403 to a token that is not an administrator's, even for an id that is not well formed", async () => {
+        await createGame(["Alice"]);
+
+        const withoutToken = await server.inject({ method: "GET", url: `/api/v1/games/${GAME_ID}` });
+        const invalid = await server.inject({ method: "GET", url: "/api/v1/games/pas-un-uuid", headers: { authorization: `Bearer ${INVALID_TOKEN}` } });
+        const player = await server.inject({ method: "GET", url: "/api/v1/games/pas-un-uuid", headers: { authorization: "Bearer player" } });
+
+        expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
+        expect(player.json()).toEqual({ status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." });
+    });
+});
+
+describe("US-010/CA-57 - A failure of the database is answered with the standard 500 when a game is read, on the assembled server", () => {
+    it("answers the standard body, without the technical message", async () => {
+        memoryDatabase.prepare("DROP TABLE T_GAME_PARTICIPANT_GPA").run();
+        memoryDatabase.prepare("DROP TABLE T_GAME_GAM").run();
+
+        const response = await getGame(GAME_ID);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+    });
+});
+
+describe("US-010/CA-55 - The reading of a game is counted by the rate limit, on the assembled server", () => {
+    it("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the request that passes the limit", async () => {
+        await server.stop();
+        server = buildServer(3);
+        await server.start();
+
+        const answered = [await getGame(GAME_ID), await getGame(GAME_ID), await getGame(GAME_ID)];
+        const refused = await getGame(GAME_ID);
+
+        expect(answered.map(response => response.statusCode)).toEqual([404, 404, 404]);
+        expect(refused.statusCode).toBe(429);
+        expect(refused.json()).toEqual({ status: 429, error: "RATE_LIMIT_EXCEEDED", message: "Too many requests. Please retry in 60 seconds." });
+        expect(refused.headers["retry-after"]).toBe("60");
     });
 });
 
