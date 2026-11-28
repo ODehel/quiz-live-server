@@ -6,6 +6,7 @@ import { CreatedQuiz } from "./created-quiz.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { UserRole } from "../users/user-role";
+import authenticationMiddleware from "../authentication/authentication-middleware";
 import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
@@ -188,6 +189,47 @@ describe("US-008/CA-13 - A creation whose content type is not application/json i
     });
     it.each(["application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8"])("should accept the content type %s", async (contentType) => {
         const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { "content-type": contentType }, payload: CREATION_PAYLOAD });
+
+        expect(response.statusCode).toBe(201);
+    });
+});
+
+describe("US-008/CA-45 and CA-46 - Only an administrator with a valid token creates a quiz, whatever the content type", () => {
+    const UNAUTHORIZED = { status: 401, error: "UNAUTHORIZED", message: "Authentication token is missing or invalid." };
+    const FORBIDDEN = { status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." };
+
+    beforeEach(() => {
+        app = Fastify();
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
+    });
+
+    it.each([
+        ["without token", {}],
+        ["with a token that is not valid", { authorization: "Bearer invalid" }]
+    ])("should answer 401 to a creation %s, without content type as with it", async (_label, headers) => {
+        vi.mocked(tokenValidator.validateToken).mockReturnValue(false);
+
+        for (const contentType of [{}, { "content-type": "application/json" }]) {
+            const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { ...headers, ...contentType }, payload: CREATION_PAYLOAD });
+
+            expect(response.statusCode).toBe(401);
+            expect(response.json()).toEqual(UNAUTHORIZED);
+        }
+        expect(quizService.createQuiz).not.toHaveBeenCalled();
+    });
+    it("should answer 403 to a creation by a user who is not an administrator, without content type as with it", async () => {
+        vi.mocked(tokenDecoder.decode).mockReturnValue({ role: UserRole.PLAYER });
+
+        for (const contentType of [{}, { "content-type": "application/json" }]) {
+            const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { authorization: "Bearer player", ...contentType }, payload: CREATION_PAYLOAD });
+
+            expect(response.statusCode).toBe(403);
+            expect(response.json()).toEqual(FORBIDDEN);
+        }
+        expect(quizService.createQuiz).not.toHaveBeenCalled();
+    });
+    it("should create the quiz for an administrator", async () => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { authorization: "Bearer admin", "content-type": "application/json" }, payload: CREATION_PAYLOAD });
 
         expect(response.statusCode).toBe(201);
     });
