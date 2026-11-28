@@ -10,10 +10,12 @@ export class SqliteQuizRepository {
     }
 
     insert(quiz: Quiz): void {
-        this.db.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT, QUZ_LAST_UPDATED_AT) VALUES (?, ?, ?, ?)")
-            .run(quiz.id, quiz.name, quiz.created_at, quiz.last_updated_at);
-        const insertLink = this.db.prepare("INSERT INTO T_QUIZ_QUESTION_QQN (QQN_QUIZ_ID, QQN_QUESTION_ID, QQN_ORDER) VALUES (?, ?, ?)");
-        quiz.question_ids.forEach((questionId, order) => insertLink.run(quiz.id, questionId, order));
+        this.db.transaction(() => {
+            this.db.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT, QUZ_LAST_UPDATED_AT) VALUES (?, ?, ?, ?)")
+                .run(quiz.id, quiz.name, quiz.created_at, quiz.last_updated_at);
+            const insertLink = this.db.prepare("INSERT INTO T_QUIZ_QUESTION_QQN (QQN_QUIZ_ID, QQN_QUESTION_ID, QQN_ORDER) VALUES (?, ?, ?)");
+            quiz.question_ids.forEach((questionId, order) => insertLink.run(quiz.id, questionId, order));
+        })();
     }
 
     private createTablesIfNotExist() {
