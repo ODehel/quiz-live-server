@@ -194,18 +194,14 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
         expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
         expect(countOf("T_GAME_GAM")).toBe(0);
     });
-    it.each(["GET", "PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow POST to an administrator's %s on /api/v1/games, the only method served on it for now", async (method) => {
-        const response = await server.inject({ method, url: "/api/v1/games", headers: { authorization: "Bearer admin" } });
+    it.each([
+        ["GET", "/api/v1/games", "POST"], ["PUT", "/api/v1/games", "POST"], ["PATCH", "/api/v1/games", "POST"], ["DELETE", "/api/v1/games", "POST"],
+        ["POST", `/api/v1/games/${GAME_ID}`, "GET"], ["PUT", `/api/v1/games/${GAME_ID}`, "GET"], ["PATCH", `/api/v1/games/${GAME_ID}`, "GET"], ["DELETE", `/api/v1/games/${GAME_ID}`, "GET"]
+    ] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on %s, with the only method served on it for now in Allow (%s)", async (method, url, allow) => {
+        const response = await server.inject({ method, url, headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("POST");
-        expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
-    });
-    it.each(["POST", "PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow GET to an administrator's %s on a game by id, the only method served on it for now", async (method) => {
-        const response = await server.inject({ method, url: `/api/v1/games/${GAME_ID}`, headers: { authorization: "Bearer admin" } });
-
-        expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("GET");
+        expect(response.headers["allow"]).toBe(allow);
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
     });
     it.each(["HEAD", "OPTIONS"] as const)("answers 405 with Allow GET, without HEAD or OPTIONS in it, to an administrator's %s on a game by id", async (method) => {
@@ -229,7 +225,7 @@ describe("US-010/CA-19 - A game is read by its id, on the assembled server", () 
 
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(created.json());
-        expect(Object.keys(response.json() as object).sort()).toEqual(["created_at", "id", "last_updated_at", "participants", "quiz_id", "status"]);
+        expect(Object.keys(response.json<object>()).sort()).toEqual(["created_at", "id", "last_updated_at", "participants", "quiz_id", "status"]);
     });
     it("answers the status and the last update date the game has now, and the game of the id among several", async () => {
         await createGame(["Alice"]);

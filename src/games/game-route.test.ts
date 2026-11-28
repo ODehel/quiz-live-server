@@ -84,10 +84,13 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
         app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: async () => { } });
     });
 
-    it("should answer the standard body, without the technical message, and log the technical message at error level", async () => {
-        vi.mocked(gameService.createGame).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+    it.each([
+        ["POST", () => postGame(VALID_PAYLOAD), () => vi.mocked(gameService.createGame)],
+        ["GET", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)]
+    ])("should answer the standard body to a %s, without the technical message, and log the technical message at error level", async (_method, ask, serviceCall) => {
+        serviceCall().mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
 
-        const response = await postGame(VALID_PAYLOAD);
+        const response = await ask();
 
         expect(response.statusCode).toBe(500);
         expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
@@ -247,21 +250,5 @@ describe("US-010/CA-20 and CA-21 - GET /api/v1/games/:id answers the refusals of
 
         expect(response.statusCode).toBe(status);
         expect(response.json()).toEqual(body);
-    });
-});
-
-describe("US-010/CA-57 - GET /api/v1/games/:id answers an unexpected error with the standard 500 and logs it", () => {
-    it("should answer the standard body, without the technical message, and log the technical message at error level", async () => {
-        const logged: string[] = [];
-        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logged.push(line); } } } });
-        app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: async () => { } });
-        vi.mocked(gameService.getGameById).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
-
-        const response = await getGame(CREATED.id);
-
-        expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
-        const logs = logged.map(line => JSON.parse(line) as Record<string, unknown>);
-        expect(logs).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
     });
 });

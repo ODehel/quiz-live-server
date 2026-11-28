@@ -1820,10 +1820,14 @@ describe('hub games (US-010)', () => {
         return requestAs(port, (await login.json() as { token: string }).token)
     }
 
+    async function createQuizOf(request: HubRequest): Promise<{ id: string }> {
+        const questionIds = await createTenQuestions(request)
+        return await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }
+    }
+
     it('US-010/CA-1, CA-6 and CA-7 creates a game for a quiz of the hub, then refuses a second game and a game for an unknown quiz', async () => {
         const request = await startSeededHubAsAdmin()
-        const questionIds = await createTenQuestions(request)
-        const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }
+        const quiz = await createQuizOf(request)
 
         const created = await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })
         const second = await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Charlie'] })
@@ -1840,8 +1844,7 @@ describe('hub games (US-010)', () => {
 
     it('US-010/CA-19 and CA-20 reads the game it created by its id, and answers 404 for an id that is not the id of a game', async () => {
         const request = await startSeededHubAsAdmin()
-        const questionIds = await createTenQuestions(request)
-        const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }
+        const quiz = await createQuizOf(request)
         const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Zoé', 'Alice'] })).json() as { id: string }
 
         const read = await request('GET', '/api/v1/games/' + created.id)
