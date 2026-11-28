@@ -69,6 +69,25 @@ describe("ConnectionRegistry", () => {
         expect(registry.get("sub-A")).toBeUndefined();
         expect(registry.get("sub-B")?.username).toBe("quiz_buzzer_02");
     });
+
+    it("takes the admin connection out of the registry and gives it back", () => {
+        const adminSocket = fakeSocket();
+        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        registry.register("sub-admin", adminSocket, { id: "id-admin", username: "admin", role: UserRole.ADMIN });
+
+        const taken = registry.removeAdmin();
+
+        expect(taken?.ws).toBe(adminSocket);
+        expect(registry.get("sub-admin")).toBeUndefined();
+        expect(registry.size).toBe(1);
+    });
+
+    it("takes nothing out of the registry when no admin is connected", () => {
+        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+
+        expect(registry.removeAdmin()).toBeUndefined();
+        expect(registry.size).toBe(1);
+    });
 });
 
 function fakeSocket(): WebSocket {
