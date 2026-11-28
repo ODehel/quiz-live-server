@@ -1517,13 +1517,18 @@ async function expectRefusedAfter(limit: number, request: () => Promise<Response
 // Starts a hub and returns a function that sends one request to a route with a valid admin token, signed with the JWT_SECRET of
 // the hub (no login: independent of the seed and of the counter of the tokens). POST and PUT send `{}`: the status under the limit is not asserted.
 async function startHubRequestingAsAdmin(overrides: Record<string, string | undefined>, route: { method: string, path: string, hasBody: boolean }): Promise<() => Promise<Response>> {
-    const port = await freePort()
-    const hub = startHub(String(port), overrides)
-    await waitUntilListening(hub, port)
-    const token = jwt.sign({ sub: 'an-admin', role: 'admin' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
+    const { port, token } = await startHubForAdmin(overrides)
     const headers: Record<string, string> = { Authorization: 'Bearer ' + token }
     if (route.hasBody) headers['Content-Type'] = 'application/json'
     return () => fetch('http://127.0.0.1:' + port + route.path, { method: route.method, headers, body: route.hasBody ? '{}' : undefined })
+}
+
+// Starts a hub on a free port and signs a valid admin token with the JWT_SECRET of the hub.
+async function startHubForAdmin(overrides: Record<string, string | undefined>): Promise<{ port: number, token: string }> {
+    const port = await freePort()
+    const hub = startHub(String(port), overrides)
+    await waitUntilListening(hub, port)
+    return { port, token: jwt.sign({ sub: 'an-admin', role: 'admin' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 }) }
 }
 
 // US-003/CA-13 on the real process: the real hub lets the limit of requests of a minute through `POST /api/v1/token` from one
@@ -1746,10 +1751,7 @@ describe('hub unknown route rate limit (MAX_REQUESTS_PER_MINUTE)', () => {
 // valid admin token signed with the JWT_SECRET of the hub. Out of scope: the other checks of the creation (proved on the assembled server).
 describe('hub quizzes (US-008)', () => {
     async function startQuizzesHub(overrides: Record<string, string | undefined> = {}): Promise<(method: string, path: string, body?: unknown) => Promise<Response>> {
-        const port = await freePort()
-        const hub = startHub(String(port), overrides)
-        await waitUntilListening(hub, port)
-        const token = jwt.sign({ sub: 'an-admin', role: 'admin' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
+        const { port, token } = await startHubForAdmin(overrides)
         return (method, path, body) => fetch('http://127.0.0.1:' + port + path, {
             method,
             headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
