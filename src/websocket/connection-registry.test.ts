@@ -1,0 +1,28 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WebSocket } from "ws";
+import { Clock } from "../common/clock.interface";
+import { UserRole } from "../users/user-role";
+import { ConnectionRegistry } from "./connection-registry";
+
+describe("ConnectionRegistry", () => {
+    let now: Date;
+    let registry: ConnectionRegistry;
+
+    beforeEach(() => {
+        now = new Date("2026-11-29T10:00:00Z");
+        const clock: Clock = { now: () => now };
+        registry = new ConnectionRegistry(clock);
+    });
+
+    it("records the connection time of a participant as an ISO 8601 UTC string", () => {
+        const ws = fakeSocket();
+
+        registry.register("sub-A", ws, { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+
+        expect(registry.get("sub-A")).toEqual({ ws, role: UserRole.PLAYER, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
+    });
+});
+
+function fakeSocket(): WebSocket {
+    return { close: vi.fn() } as unknown as WebSocket;
+}
