@@ -7,6 +7,10 @@ import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { UserRole } from "../users/user-role";
+import { ValidationError } from "./validation-error";
+import { InvalidUuidError } from "./invalid-uuid-error";
+import { QuestionNotFoundError } from "./question-not-found-error";
+import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
 
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
 const CREATED: CreatedQuiz = { id: "019d92d2-e1f6-7d05-9803-3948dbc4c416", name: "Culture générale", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
@@ -39,5 +43,23 @@ describe("US-008/CA-1 - Create a quiz", () => {
         await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
 
         expect(quizService.createQuiz).toHaveBeenCalledExactlyOnceWith({ name: "Culture générale", question_ids: QUESTION_IDS });
+    });
+});
+
+describe("US-008/CA-3 to CA-8 - The refusals of the service are answered with their code", () => {
+    const UNKNOWN_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb399";
+
+    it.each([
+        ["a validation error", new ValidationError("Quiz name is wrong."), 400, { status: 400, error: "VALIDATION_ERROR", message: "Quiz name is wrong." }],
+        ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
+        ["an unknown question", new QuestionNotFoundError(UNKNOWN_QUESTION_ID), 404, { status: 404, error: "QUESTION_NOT_FOUND", message: `Question not found: ${UNKNOWN_QUESTION_ID}.` }],
+        ["a name already taken", new QuizAlreadyExistsError(), 409, { status: 409, error: "QUIZ_ALREADY_EXISTS", message: "A quiz with this name already exists." }]
+    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
+        vi.mocked(quizService.createQuiz).mockImplementation(() => { throw error; });
+
+        const response = await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(body);
     });
 });
