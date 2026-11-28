@@ -1,6 +1,7 @@
 import { FastifyInstance } from "fastify";
-import { ACTIVE_GAME_EXISTS, INVALID_UUID, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
+import { ACTIVE_GAME_EXISTS, INVALID_UUID, NOT_FOUND, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal } from "../common/find-body-refusal";
+import { NotFoundError } from "../common/not-found-error";
 import { sendErrorBody } from "../common/send-error-body";
 import { Refusal, sendRefusal } from "../common/send-refusal";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
@@ -19,6 +20,7 @@ const BODY_FIELDS: BodyField[] = [
 const REFUSALS: Refusal[] = [
     { type: ValidationError, status: 400, error: VALIDATION_ERROR, message: error => error.message },
     { type: InvalidUuidError, status: 400, error: INVALID_UUID, message: 'The provided ID is not a valid UUID.' },
+    { type: NotFoundError, status: 404, error: NOT_FOUND, message: 'The requested game was not found.' },
     { type: QuizNotFoundError, status: 404, error: QUIZ_NOT_FOUND, message: 'The requested quiz was not found.' },
     { type: ActiveGameExistsError, status: 409, error: ACTIVE_GAME_EXISTS, message: 'A game is already active. Delete it before creating a new one.' }
 ];
@@ -30,7 +32,11 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
 
     app.get('/api/v1/games/:id', async (request, reply) => {
         const { id } = request.params as { id: string };
-        reply.status(200).send(options.gameService.getGameById(id));
+        try {
+            reply.status(200).send(options.gameService.getGameById(id));
+        } catch (error) {
+            sendRefusal(reply, error, REFUSALS);
+        }
     });
 
     app.post('/api/v1/games', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
