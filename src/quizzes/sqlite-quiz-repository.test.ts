@@ -122,7 +122,7 @@ describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
     });
 });
 
-describe("US-008/CA-15 and CA-16 - SqliteQuizRepository.count(name)", () => {
+describe("US-008/CA-15, CA-16 and CA-18 - SqliteQuizRepository.count(name)", () => {
     it("should count no quiz when there is none", () => {
         expect(repository.count()).toBe(0);
     });
@@ -131,6 +131,13 @@ describe("US-008/CA-15 and CA-16 - SqliteQuizRepository.count(name)", () => {
         repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3dd", name: "Autre quiz" }));
 
         expect(repository.count()).toBe(2);
+    });
+    it("should count only the quizzes whose name contains the text, whatever the case of its ASCII letters", () => {
+        insertQuizNumber(1, "2026-11-28T10:00:00.000Z", "Culture générale");
+        insertQuizNumber(2, "2026-11-28T11:00:00.000Z", "Histoire de France");
+        insertQuizNumber(3, "2026-11-28T12:00:00.000Z", "Ma CULTURE");
+
+        expect(repository.count("culture")).toBe(2);
     });
 });
 
