@@ -3,6 +3,7 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { CreateQuizInput } from "./create-quiz-input.interface";
 import { CreatedQuiz } from "./created-quiz.interface";
+import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
 import { QuizRepository } from "./quiz-repository.interface";
 import { Quiz } from "./quiz.interface";
@@ -19,6 +20,7 @@ export class DefaultQuizService {
         const name = this.formatName(input.name);
         this.rejectTooFewQuestions(input.question_ids);
         this.rejectDuplicates(input.question_ids);
+        this.rejectMalformedIds(input.question_ids);
 
         const quiz: Quiz = {
             id: this.uuidGenerator.generate(),
@@ -45,9 +47,16 @@ export class DefaultQuizService {
         }
     }
 
+    // The ids come from a request body: the type of the array says string[], not what its entries are.
+    private rejectMalformedIds(questionIds: unknown[]): void {
+        if (questionIds.some(id => typeof id !== "string" || !this.uuidValidator.validate(id))) {
+            throw new InvalidUuidError();
+        }
+    }
+
     private formatName(name: string): string {
         const trimmedName = name.trim().replace(/\s+/g, ' ');
-        if (!/^[\p{Lu}][\p{L}\p{N} '\-]{1,38}[\p{L}\p{N}]$/u.test(trimmedName)) {
+        if (!/^[\p{Lu}][\p{L}\p{N} '-]{1,38}[\p{L}\p{N}]$/u.test(trimmedName)) {
             throw new ValidationError("Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.");
         }
         return trimmedName;

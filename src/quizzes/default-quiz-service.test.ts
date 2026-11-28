@@ -113,7 +113,7 @@ describe("US-008/CA-5 - DefaultQuizService.createQuiz(input) requires at least 1
 
 describe("US-008/CA-6 - DefaultQuizService.createQuiz(input) refuses a question twice", () => {
     it("should refuse a list where a question appears twice and store nothing", () => {
-        const withDuplicate = [...QUESTION_IDS.slice(0, 9), QUESTION_IDS[0]];
+        const withDuplicate = [...QUESTION_IDS.slice(0, 9), ...QUESTION_IDS.slice(0, 1)];
         const create = () => service.createQuiz({ name: "Culture générale", question_ids: withDuplicate });
 
         expect(create).toThrow(ValidationError);
