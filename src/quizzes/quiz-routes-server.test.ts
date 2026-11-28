@@ -22,7 +22,7 @@ import { SqliteQuizRepository } from "./sqlite-quiz-repository";
 import { QuestionRepositoryExistenceChecker } from "./question-repository-existence-checker";
 import { DefaultQuizService } from "./default-quiz-service";
 
-// The quiz creation on the whole hub (real service, real repositories on an in-memory database), asked as an administrator would.
+// The quiz routes on the whole hub (real service, real repositories on an in-memory database), asked as an administrator would.
 const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const ADMIN = { authorization: "Bearer admin", "content-type": "application/json" };
@@ -128,7 +128,7 @@ describe("US-008/CA-45, CA-46 and CA-48 - The quiz resource is protected and nam
         const response = await server.inject({ method, url: "/api/v1/quizzes", headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("POST");
+        expect(response.headers["allow"]).toBe("GET, POST");
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
     });
 });
