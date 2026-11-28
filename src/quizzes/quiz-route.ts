@@ -19,9 +19,9 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             return;
         }
 
-        const mistypedField = findMistypedField(request.body as Record<string, unknown>);
-        if (mistypedField !== undefined) {
-            sendErrorBody(reply, { status: 400, error: VALIDATION_ERROR, message: `Quiz ${mistypedField.field} must be ${mistypedField.expected}.` });
+        const fault = findFieldFault(request.body as Record<string, unknown>);
+        if (fault !== undefined) {
+            sendErrorBody(reply, { status: 400, error: VALIDATION_ERROR, message: fault });
             return;
         }
 
@@ -49,17 +49,29 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
     }
 }
 
+const FIELDS = ['name', 'question_ids'];
+
 // A field that is absent or null is not mistyped: it is missing.
 function isPresent(value: unknown): boolean {
     return value !== undefined && value !== null;
 }
 
-function findMistypedField(body: Record<string, unknown>): { field: string, expected: string } | undefined {
+// A mistyped field is judged before a missing one (decision #10).
+function findFieldFault(body: Record<string, unknown>): string | undefined {
+    return findMistypedField(body) ?? findMissingField(body);
+}
+
+function findMistypedField(body: Record<string, unknown>): string | undefined {
     if (isPresent(body.name) && typeof body.name !== 'string') {
-        return { field: 'name', expected: 'a string' };
+        return 'Quiz name must be a string.';
     }
     if (isPresent(body.question_ids) && !Array.isArray(body.question_ids)) {
-        return { field: 'question_ids', expected: 'an array' };
+        return 'Quiz question_ids must be an array.';
     }
     return undefined;
+}
+
+function findMissingField(body: Record<string, unknown>): string | undefined {
+    const missing = FIELDS.find(field => !isPresent(body[field]));
+    return missing === undefined ? undefined : `Quiz ${missing} is required.`;
 }
