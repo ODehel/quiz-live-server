@@ -59,6 +59,16 @@ describe("ConnectionRegistry", () => {
 
         expect(registry.size).toBe(2);
     });
+
+    it("forgets a connection that is deleted", () => {
+        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        registry.register("sub-B", fakeSocket(), { id: "id-B", username: "quiz_buzzer_02", role: UserRole.PLAYER });
+
+        registry.delete("sub-A");
+
+        expect(registry.get("sub-A")).toBeUndefined();
+        expect(registry.get("sub-B")?.username).toBe("quiz_buzzer_02");
+    });
 });
 
 function fakeSocket(): WebSocket {
