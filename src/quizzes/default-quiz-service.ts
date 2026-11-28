@@ -18,6 +18,7 @@ export class DefaultQuizService {
     createQuiz(input: CreateQuizInput): CreatedQuiz {
         const name = this.formatName(input.name);
         this.rejectTooFewQuestions(input.question_ids);
+        this.rejectDuplicates(input.question_ids);
 
         const quiz: Quiz = {
             id: this.uuidGenerator.generate(),
@@ -35,6 +36,12 @@ export class DefaultQuizService {
     private rejectTooFewQuestions(questionIds: string[]): void {
         if (questionIds.length < MIN_QUESTIONS) {
             throw new ValidationError(`Quiz question_ids must contain at least ${MIN_QUESTIONS} entries.`);
+        }
+    }
+
+    private rejectDuplicates(questionIds: string[]): void {
+        if (new Set(questionIds).size !== questionIds.length) {
+            throw new ValidationError("Quiz question_ids must not contain duplicates.");
         }
     }
 
