@@ -1,4 +1,5 @@
 import { Clock } from "../common/clock.interface";
+import { NotFoundError } from "../common/not-found-error";
 import { paginate } from "../common/paginate";
 import { Pagination } from "../common/pagination.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
@@ -41,6 +42,14 @@ export class DefaultQuizService implements QuizService {
         this.quizRepository.insert(quiz);
 
         return { id: quiz.id, name: quiz.name, question_count: quiz.question_ids.length, created_at: quiz.created_at, last_updated_at: quiz.last_updated_at };
+    }
+
+    getQuizById(id: string): Quiz {
+        const quiz = this.quizRepository.getById(id);
+        if (quiz === undefined) {
+            throw new NotFoundError();
+        }
+        return quiz;
     }
 
     getAll(page: number, limit: number, name: string): Pagination<QuizListItem> {
