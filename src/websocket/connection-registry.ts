@@ -28,4 +28,8 @@ export class ConnectionRegistry {
     players(): Connection[] {
         return [...this.connections.values()].filter(connection => connection.role === UserRole.PLAYER);
     }
+
+    admin(): Connection | undefined {
+        return [...this.connections.values()].find(connection => connection.role === UserRole.ADMIN);
+    }
 }
