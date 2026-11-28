@@ -5,6 +5,7 @@ import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { DefaultQuizService } from "./default-quiz-service";
 import { QuizRepository } from "./quiz-repository.interface";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
+import { ValidationError } from "./validation-error";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
@@ -56,5 +57,37 @@ describe("US-008/CA-2 - DefaultQuizService.createQuiz(input) normalizes the name
 
         expect(created.name).toBe("Mon quiz");
         expect(quizRepository.insert).toHaveBeenCalledWith(expect.objectContaining({ name: "Mon quiz" }));
+    });
+});
+
+describe("US-008/CA-3 - DefaultQuizService.createQuiz(input) judges the form of the name", () => {
+    const NAME_RULES = "Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.";
+
+    it.each([
+        ["an empty name", ""],
+        ["a name of blanks only", "   "],
+        ["a name of 2 characters", "Ab"],
+        ["a name of 41 characters", "A" + "b".repeat(40)],
+        ["a name that starts with a lowercase letter", "culture générale"],
+        ["a name that starts with a digit", "1 Culture"],
+        ["a name that ends with a hyphen", "Culture-"],
+        ["a name that ends with an apostrophe", "Culture'"],
+        ["a name with a character out of the alphabet", "Culture@générale"]
+    ])("should refuse %s, with the rules of the name, and store nothing", (_label, name) => {
+        const create = () => service.createQuiz({ name, question_ids: QUESTION_IDS });
+
+        expect(create).toThrow(ValidationError);
+        expect(create).toThrow(NAME_RULES);
+        expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["a name of 3 characters", "Abc"],
+        ["a name of 40 characters", "A" + "b".repeat(39)],
+        ["a name that starts with an accented uppercase letter", "École"],
+        ["a name with spaces, apostrophes, hyphens and digits inside", "Quiz d'été-2 saison"],
+        ["a name that ends with a digit", "Saison 1"]
+    ])("should accept %s", (_label, name) => {
+        expect(service.createQuiz({ name, question_ids: QUESTION_IDS }).name).toBe(name);
     });
 });
