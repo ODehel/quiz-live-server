@@ -6,6 +6,7 @@ import { DefaultQuizService } from "./default-quiz-service";
 import { QuizRepository } from "./quiz-repository.interface";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
 import { ValidationError } from "./validation-error";
+import { InvalidUuidError } from "./invalid-uuid-error";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
@@ -118,5 +119,25 @@ describe("US-008/CA-6 - DefaultQuizService.createQuiz(input) refuses a question 
         expect(create).toThrow(ValidationError);
         expect(create).toThrow("Quiz question_ids must not contain duplicates.");
         expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-008/CA-7 - DefaultQuizService.createQuiz(input) requires every question id to be a well formed UUID", () => {
+    it.each([
+        ["a string that is not a UUID", "pas-un-uuid"],
+        ["a number", 42],
+        ["null", null],
+        ["an array that holds a well formed UUID", ["019d6c17-1c08-7161-9358-fe4a116fb3ff"]]
+    ])("should refuse %s among the ids, look no question up and store nothing", (_label, malformed) => {
+        const questionIds = [...QUESTION_IDS.slice(0, 9), malformed as string];
+
+        expect(() => service.createQuiz({ name: "Culture générale", question_ids: questionIds })).toThrow(InvalidUuidError);
+        expect(questionExistenceChecker.exists).not.toHaveBeenCalled();
+        expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+    it("should judge the form of an id and not its version", () => {
+        const notVersion7 = "018e4f5a-0000-0000-0000-000000000000";
+
+        expect(service.createQuiz({ name: "Culture générale", question_ids: [...QUESTION_IDS.slice(0, 9), notVersion7] }).question_count).toBe(10);
     });
 });
