@@ -11,6 +11,7 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { NotFoundError } from "../common/not-found-error";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const CREATED: Game = {
@@ -25,7 +26,7 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    gameService = { createGame: vi.fn().mockReturnValue(CREATED) };
+    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
@@ -83,10 +84,13 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
         app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: async () => { } });
     });
 
-    it("should answer the standard body, without the technical message, and log the technical message at error level", async () => {
-        vi.mocked(gameService.createGame).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+    it.each([
+        ["POST", () => postGame(VALID_PAYLOAD), () => vi.mocked(gameService.createGame)],
+        ["GET", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)]
+    ])("should answer the standard body to a %s, without the technical message, and log the technical message at error level", async (_method, ask, serviceCall) => {
+        serviceCall().mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
 
-        const response = await postGame(VALID_PAYLOAD);
+        const response = await ask();
 
         expect(response.statusCode).toBe(500);
         expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
@@ -216,5 +220,35 @@ describe("US-010/CA-53 and CA-54 - Only an administrator with a valid token crea
         const response = await app.inject({ method: "POST", url: "/api/v1/games", headers: { authorization: "Bearer admin", "content-type": "application/json" }, payload: VALID_PAYLOAD });
 
         expect(response.statusCode).toBe(201);
+    });
+});
+
+function getGame(id: string): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "GET", url: `/api/v1/games/${id}` });
+}
+
+describe("US-010/CA-19 - GET /api/v1/games/:id answers the game", () => {
+    it("should answer 200 with the game of the service, asked for the id of the path", async () => {
+        vi.mocked(gameService.getGameById).mockReturnValue(CREATED);
+
+        const response = await getGame(CREATED.id);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(CREATED);
+        expect(gameService.getGameById).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
+
+describe("US-010/CA-20 and CA-21 - GET /api/v1/games/:id answers the refusals of the service with their code", () => {
+    it.each([
+        ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
+        ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }]
+    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
+        vi.mocked(gameService.getGameById).mockImplementation(() => { throw error; });
+
+        const response = await getGame(CREATED.id);
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(body);
     });
 });

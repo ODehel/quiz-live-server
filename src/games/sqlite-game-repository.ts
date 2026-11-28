@@ -2,6 +2,19 @@ import { Database } from 'better-sqlite3'
 import { Game } from "./game.interface";
 import { GameRepository } from "./game-repository.interface";
 
+interface GameRow {
+    GAM_ID: string;
+    GAM_QUIZ_ID: string;
+    GAM_STATUS: string;
+    GAM_CREATED_AT: string;
+    GAM_LAST_UPDATED_AT: string | null;
+}
+
+interface ParticipantRow {
+    GPA_ORDER: number;
+    GPA_NAME: string;
+}
+
 export class SqliteGameRepository implements GameRepository {
     private db: Database;
 
@@ -21,6 +34,18 @@ export class SqliteGameRepository implements GameRepository {
             game.participants.forEach(participant => insertParticipant.run(game.id, participant.name, participant.order));
             return true;
         })();
+    }
+
+    getById(id: string): Game | undefined {
+        const row = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM WHERE GAM_ID = ?").get(id) as GameRow | undefined;
+        if (row === undefined) {
+            return undefined;
+        }
+        const participants = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").all(id) as ParticipantRow[];
+        return {
+            id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
+            participants: participants.map(participant => ({ order: participant.GPA_ORDER, name: participant.GPA_NAME }))
+        };
     }
 
     private hasActiveGame(): boolean {

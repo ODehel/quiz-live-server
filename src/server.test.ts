@@ -159,7 +159,7 @@ const mockQuizService: QuizService = {
 const mockGameRouteConfiguration: GameRouteConfiguration = {
 	tokenValidator: mockTokenValidator,
 	tokenDecoder: mockTokenDecoder,
-	gameService: { createGame: vi.fn() },
+	gameService: { createGame: vi.fn(), getGameById: vi.fn() },
 	middleware: mockMiddleware
 }
 const mockQuizRouteConfiguration: QuizRouteConfiguration = {

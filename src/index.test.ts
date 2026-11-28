@@ -1804,9 +1804,9 @@ describe('hub quizzes (US-008)', () => {
     }, TEST_TIMEOUT_MS)
 })
 
-// US-010/CA-1, CA-6 and CA-7 on the real process: index.ts wires the game route to the real service and repositories of the hub (the same
+// US-010/CA-1, CA-6, CA-7, CA-19 and CA-20 on the real process: index.ts wires the game route to the real service and repositories of the hub (the same
 // database as the quizzes). The rules are proved by the tests of src/games/; here the hub is seeded, the administrator logs in, a quiz is
-// created from questions created by the real API, then a game is created for it and a second one is refused while the first is active.
+// created from questions created by the real API, then a game is created for it and a second one is refused while the first is active; the game created is read back by its id.
 describe('hub games (US-010)', () => {
     const ADMIN = { username: 'admin', password: 'an-admin-password-1' }
 
@@ -1820,10 +1820,14 @@ describe('hub games (US-010)', () => {
         return requestAs(port, (await login.json() as { token: string }).token)
     }
 
+    async function createQuizOf(request: HubRequest): Promise<{ id: string }> {
+        const questionIds = await createTenQuestions(request)
+        return await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }
+    }
+
     it('US-010/CA-1, CA-6 and CA-7 creates a game for a quiz of the hub, then refuses a second game and a game for an unknown quiz', async () => {
         const request = await startSeededHubAsAdmin()
-        const questionIds = await createTenQuestions(request)
-        const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }
+        const quiz = await createQuizOf(request)
 
         const created = await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })
         const second = await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Charlie'] })
@@ -1836,5 +1840,17 @@ describe('hub games (US-010)', () => {
         }])
         expect([second.status, await second.json()]).toEqual([409, { status: 409, error: 'ACTIVE_GAME_EXISTS', message: 'A game is already active. Delete it before creating a new one.' }])
         expect([unknownQuiz.status, (await unknownQuiz.json() as { error: string }).error]).toEqual([404, 'QUIZ_NOT_FOUND'])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-010/CA-19 and CA-20 reads the game it created by its id, and answers 404 for an id that is not the id of a game', async () => {
+        const request = await startSeededHubAsAdmin()
+        const quiz = await createQuizOf(request)
+        const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Zoé', 'Alice'] })).json() as { id: string }
+
+        const read = await request('GET', '/api/v1/games/' + created.id)
+        const unknown = await request('GET', '/api/v1/games/018e4f5a-0000-0000-0000-000000000000')
+
+        expect([read.status, await read.json()]).toEqual([200, created])
+        expect([unknown.status, await unknown.json()]).toEqual([404, { status: 404, error: 'NOT_FOUND', message: 'The requested game was not found.' }])
     }, TEST_TIMEOUT_MS)
 })

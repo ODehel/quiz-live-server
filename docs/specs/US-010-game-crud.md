@@ -177,8 +177,31 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - La partie, ses participants et le contrôle de la partie active (CA-7) s'écrivent dans une seule transaction du dépôt : un échec ne laisse aucune ligne, et deux créations ne peuvent pas être toutes deux acceptées.
 - Une partie créée a `last_updated_at: null` (colonne `GAM_LAST_UPDATED_AT`, ajoutée à la DDL ci-dessus : le CDC la renvoyait sans la déclarer), `GAM_CURRENT_QUESTION_INDEX` à `0` et `GPA_BUZZER_SUB` à `NULL` (l'assignation vient avec le démarrage, CA-65 à CA-67).
 - Les deux tables sont créées au démarrage par le dépôt SQLite des parties (comme `T_QUIZ_QUZ`), non par `src/database/database.js`, que le hub n'a pas.
-- `Allow` de `/api/v1/games` : `POST` seul tant que la liste (CA-15) n'est pas livrée ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, POST`. `/api/v1/games/:id` n'a aucune route tant que la lecture n'est pas livrée : toute méthode y répond le `404 NOT_FOUND` générique (`The requested resource was not found.`), et non `405`.
+- `Allow` de `/api/v1/games` : `POST` seul tant que la liste (CA-15) n'est pas livrée ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, POST`. `/api/v1/games/:id` répond `GET` depuis la lecture par ID (voir « Lecture — constats reportés ») : toute autre méthode y répond `405`, `Allow: GET`.
 - L'existence du quiz se juge par le port `QuizExistenceChecker` de `games/`, qui enveloppe `QuizRepository.getById` : la lecture du quiz et de ses questions sert ici à répondre oui ou non.
+
+### Lecture — constats reportés (décision #127)
+
+> Constats reportés d'office : seul l'administrateur lit une partie par cette route, avec un identifiant que le hub lui a rendu ; ni le maître du jeu ni un buzzer ne l'appellent avec un identifiant vide, en majuscules ou mal formé. Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté.** La lecture de la liste (CA-15 à 18c) n'est pas livrée : `GET /api/v1/games` répond `405`, `Allow: POST`.
+
+**Ordre des contrôles du `GET /api/v1/games/:id`** (le CDC n'en fixe aucun ; rang 1 comme pour le `POST`, #96 et #92).
+
+| Rang | Contrôle | Réponse |
+|---|---|---|
+| 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-53 à 55) |
+| 2 | Forme de l'identifiant (`8-4-4-4-12`, toute version, décision #1) | `400 INVALID_UUID` (CA-21) |
+| 3 | Aucune partie sous cet identifiant | `404 NOT_FOUND` (CA-20) |
+
+**Réponse.** `200` avec les six champs de CA-1 et CA-18 : `id`, `quiz_id`, `status`, `created_at`, `last_updated_at` et `participants`, un tableau trié par `order` croissant dont chaque élément porte `order` et `name`. CA-19 dit « tous les champs de la partie » : ni `GAM_CURRENT_QUESTION_INDEX` ni `GPA_BUZZER_SUB` ne sont rendus (CA-68 réserve `buzzer_username` à `POST /start`). Le statut et `last_updated_at` sont ceux de la base, quel que soit le statut (`COMPLETED` et `IN_ERROR` comprises) ; `last_updated_at` vaut `null` tant que la partie n'a pas été modifiée.
+
+**Message du `404`** : `The requested game was not found.` (le catalogue dit `The requested <resource> was not found.`, `NOT_FOUND` à ressource nommée comme pour les thèmes et les quiz). Le service lève le `NotFoundError` de `common/`.
+
+**Autres constats.**
+- L'identifiant est comparé tel que reçu, casse comprise : l'identifiant d'une partie existante écrit en majuscules répond `404`, non `200`. L'identifiant d'exemple de CA-6 (`018e4f5a-0000-0000-0000-000000000000`) est bien formé : `404`, pas `400`.
+- Segment vide : `GET /api/v1/games/` est jugé comme un `:id` vide, donc mal formé (`400 INVALID_UUID`), et non comme la liste. `/api/v1/games//` et `/api/v1/games/a/b` répondent le `404` générique (`The requested resource was not found.`). Le texte d'une requête (`?page=2`) est ignoré.
+- Conséquence sur les autres méthodes : `POST`, `PUT`, `PATCH` et `DELETE` sur `/api/v1/games/` (barre finale) répondent `405`, `Allow: GET`, parce que la route de lecture capte le segment vide ; `POST` répondait le `404` générique avant cette lecture. Constaté à la sonde (2026-11-28, les quatre méthodes), non testé.
+- `HEAD` et `OPTIONS` sur `/api/v1/games/:id` répondent `405`, `Allow: GET` (sans `HEAD` ni `OPTIONS`), comme partout (décision #32). `POST`, `PUT`, `PATCH` et `DELETE` aussi, tant que `PUT`, `PATCH` et `DELETE` (CA-22 à CA-51) ne sont pas livrés ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, PATCH, DELETE`.
+- Un identifiant dont l'encodage en pour-cent est invalide (`%E0%A4%A`) reçoit la réponse native de Fastify (`400 FST_ERR_BAD_URL`), avant toute route, comme sur les autres ressources.
 
 ---
 
@@ -644,6 +667,8 @@ Modifier le statut seul :
 | `/api/v1/games` | `GET, POST` |
 | `/api/v1/games/:id` | `GET, PUT, PATCH, DELETE` |
 | `/api/v1/games/:id/start` | `POST` |
+
+Livré à ce jour (décision #127) : `/api/v1/games` répond `POST` et `/api/v1/games/:id` répond `GET` ; la cible du tableau se complète avec la liste (CA-15) et `PUT`, `PATCH`, `DELETE` (CA-22 à CA-51).
 
 ---
 

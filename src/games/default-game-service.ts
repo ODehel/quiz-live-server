@@ -1,4 +1,5 @@
 import { Clock } from "../common/clock.interface";
+import { NotFoundError } from "../common/not-found-error";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { ActiveGameExistsError } from "./active-game-exists-error";
@@ -22,7 +23,7 @@ export class DefaultGameService implements GameService {
 
     createGame(input: CreateGameInput): Game {
         const { quiz_id: quizId, participants } = input;
-        this.rejectMalformedQuizId(quizId);
+        this.rejectMalformedId(quizId);
         this.rejectBadParticipantCount(participants);
         this.rejectBadNames(participants);
         this.rejectDuplicateNames(participants);
@@ -43,8 +44,17 @@ export class DefaultGameService implements GameService {
         return game;
     }
 
-    private rejectMalformedQuizId(quizId: string): void {
-        if (!this.uuidValidator.validate(quizId)) {
+    getGameById(id: string): Game {
+        this.rejectMalformedId(id);
+        const game = this.gameRepository.getById(id);
+        if (game === undefined) {
+            throw new NotFoundError();
+        }
+        return game;
+    }
+
+    private rejectMalformedId(id: string): void {
+        if (!this.uuidValidator.validate(id)) {
             throw new InvalidUuidError();
         }
     }

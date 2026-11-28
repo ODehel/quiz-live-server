@@ -114,3 +114,46 @@ describe("US-010/CA-1 - SqliteGameRepository.insertIfNoActiveGame(game) writes a
         expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
     });
 });
+
+describe("US-010/CA-19 - SqliteGameRepository.getById(id) reads a game", () => {
+    it("should return the game as it was stored, with its six fields and its participants", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf());
+    });
+});
+
+describe("US-010/CA-20 - SqliteGameRepository.getById(id) answers undefined for a game that is not stored", () => {
+    it("should return undefined for an id that is not the id of a game, whether or not another game is stored", () => {
+        expect(repository.getById(GAME_ID)).toBeUndefined();
+
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(repository.getById(OTHER_GAME_ID)).toBeUndefined();
+    });
+});
+
+describe("US-010/CA-18 - SqliteGameRepository.getById(id) lists the participants by their order", () => {
+    it("should list the participants by order, whatever the order they were written in and whatever their names", () => {
+        insertRowWithStatus(GAME_ID, "PENDING");
+        const insertParticipant = database.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)");
+        insertParticipant.run(GAME_ID, "Alice", 3);
+        insertParticipant.run(GAME_ID, "Zoé", 1);
+        insertParticipant.run(GAME_ID, "Bob", 2);
+
+        expect(repository.getById(GAME_ID)?.participants).toEqual([{ order: 1, name: "Zoé" }, { order: 2, name: "Bob" }, { order: 3, name: "Alice" }]);
+    });
+});
+
+describe("US-010/CA-19 - SqliteGameRepository.getById(id) reads the game of the id among the others", () => {
+    it("should return the status and the last update date of the game asked for, with its participants only", () => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED', GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run("2026-11-28T11:30:00.000Z", OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(repository.getById(OTHER_GAME_ID)).toEqual(gameOf({
+            id: OTHER_GAME_ID, status: "COMPLETED", last_updated_at: "2026-11-28T11:30:00.000Z", participants: [{ order: 1, name: "Zoé" }]
+        }));
+        expect(repository.getById(GAME_ID)).toEqual(gameOf());
+    });
+});
