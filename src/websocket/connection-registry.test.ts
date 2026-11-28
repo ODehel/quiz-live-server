@@ -32,6 +32,15 @@ describe("ConnectionRegistry", () => {
 
         expect(registry.get("sub-A")).toEqual({ ws: secondSocket, role: UserRole.PLAYER, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
     });
+
+    it("lists the players only, in the order of their first connection", () => {
+        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        registry.register("sub-admin", fakeSocket(), { id: "id-admin", username: "admin", role: UserRole.ADMIN });
+        registry.register("sub-B", fakeSocket(), { id: "id-B", username: "quiz_buzzer_02", role: UserRole.PLAYER });
+        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+
+        expect(registry.players().map(player => player.username)).toEqual(["quiz_buzzer_01", "quiz_buzzer_02"]);
+    });
 });
 
 function fakeSocket(): WebSocket {
