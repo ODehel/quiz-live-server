@@ -22,7 +22,7 @@ let service: DefaultQuizService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(QUIZ_ID) };
-    quizRepository = { insert: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false) };
+    quizRepository = { insert: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false), getById: vi.fn() };
     questionExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     service = new DefaultQuizService(clock, uuidGenerator, quizRepository, questionExistenceChecker, new UuidFormatValidator());
 });
