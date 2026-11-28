@@ -94,3 +94,19 @@ describe("US-008/CA-49 - An unexpected error is answered with the standard 500 a
         expect(logLines).toEqual([]);
     });
 });
+
+const VALID_NAME = "Culture générale";
+
+async function expectRefusal(payload: string, body: { status: number, error: string, message: string }) {
+    const response = await postQuiz(payload);
+
+    expect(response.statusCode).toBe(body.status);
+    expect(response.json()).toEqual(body);
+    expect(quizService.createQuiz).not.toHaveBeenCalled();
+}
+
+describe("US-008/CA-14 - A body that is valid JSON but not an object is refused with INVALID_BODY", () => {
+    it.each(["null", "[]", `["${VALID_NAME}"]`, `"${VALID_NAME}"`, "42", "true"])("should answer 400 INVALID_BODY for %s without calling the service", async (payload) => {
+        await expectRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
+    });
+});
