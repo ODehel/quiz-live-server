@@ -97,6 +97,13 @@ describe("US-010/CA-6 - The quiz of a game must exist, on the assembled server",
         expect(response.json()).toEqual({ status: 404, error: "QUIZ_NOT_FOUND", message: "The requested quiz was not found." });
         expect(countOf("T_GAME_GAM")).toBe(0);
     });
+    it("answers 404 QUIZ_NOT_FOUND to the id of an existing quiz written in uppercase: the id is compared as received", async () => {
+        const response = await createGame(["Alice"], QUIZ_ID.toUpperCase());
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toMatchObject({ error: "QUIZ_NOT_FOUND" });
+        expect(countOf("T_GAME_GAM")).toBe(0);
+    });
 });
 
 describe("US-010/CA-7 - A single game is active at a time, on the assembled server", () => {
