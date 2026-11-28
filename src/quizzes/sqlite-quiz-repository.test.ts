@@ -60,3 +60,14 @@ describe("US-008/CA-9 - SqliteQuizRepository.insert(quiz) keeps the order of the
         expect(links).toEqual(reversed.map(id => ({ QQN_QUIZ_ID: QUIZ_ID, QQN_QUESTION_ID: id })));
     });
 });
+
+describe("US-008/CA-1 - SqliteQuizRepository.insert(quiz) writes all or nothing", () => {
+    it("should leave neither the quiz nor any link when one question cannot be linked", () => {
+        const unknownQuestionId = "019d6c17-1c08-7161-9358-fe4a116fb999";
+
+        expect(() => repository.insert(quizOf({ question_ids: [...QUESTION_IDS.slice(0, 9), unknownQuestionId] }))).toThrow();
+
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUZ").pluck().get()).toBe(0);
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUESTION_QQN").pluck().get()).toBe(0);
+    });
+});
