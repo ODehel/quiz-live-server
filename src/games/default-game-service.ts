@@ -21,19 +21,20 @@ export class DefaultGameService implements GameService {
     }
 
     createGame(input: CreateGameInput): Game {
-        this.rejectMalformedQuizId(input.quiz_id);
-        this.rejectBadParticipantCount(input.participants);
-        this.rejectBadNames(input.participants);
-        this.rejectDuplicateNames(input.participants);
-        this.rejectUnknownQuiz(input.quiz_id);
+        const { quiz_id: quizId, participants } = input;
+        this.rejectMalformedQuizId(quizId);
+        this.rejectBadParticipantCount(participants);
+        this.rejectBadNames(participants);
+        this.rejectDuplicateNames(participants);
+        this.rejectUnknownQuiz(quizId);
 
         const game: Game = {
             id: this.uuidGenerator.generate(),
-            quiz_id: input.quiz_id,
+            quiz_id: quizId,
             status: "PENDING",
             created_at: this.clock.now().toISOString(),
             last_updated_at: null,
-            participants: input.participants.map((name, index) => ({ order: index + 1, name }))
+            participants: participants.map((name, index) => ({ order: index + 1, name }))
         };
 
         if (!this.gameRepository.insertIfNoActiveGame(game)) {

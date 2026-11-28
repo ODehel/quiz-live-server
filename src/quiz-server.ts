@@ -74,12 +74,17 @@ export class QuizServer {
         this.app.register(async (api) => {
             await this.configuration.rateLimitMiddleware(api);
             api.register(tokenRoute, this.tokenRouteConfiguration);
-            api.register(themeRoute, this.themeRouteConfiguration);
-            api.register(questionRoute, this.questionRouteConfiguration);
-            api.register(quizRoute, this.quizRouteConfiguration);
-            api.register(gameRoute, this.gameRouteConfiguration);
+            this.registerResourceRoutes(api);
             api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.themeRouteConfiguration.tokenValidator, tokenDecoder: this.themeRouteConfiguration.tokenDecoder, publicUrls: ['/api/v1/token'] });
         });
+    }
+
+    // The routes of the resources, in the order of their registration: the one of the 405 and the 404 comes after them all.
+    private registerResourceRoutes(api: FastifyInstance) {
+        api.register(themeRoute, this.themeRouteConfiguration);
+        api.register(questionRoute, this.questionRouteConfiguration);
+        api.register(quizRoute, this.quizRouteConfiguration);
+        api.register(gameRoute, this.gameRouteConfiguration);
     }
 
     private formatDateNow() {
