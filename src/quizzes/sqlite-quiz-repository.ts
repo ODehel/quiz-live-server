@@ -32,7 +32,7 @@ export class SqliteQuizRepository implements QuizRepository {
     }
 
     getAll(page: number, limit: number): QuizListItem[] {
-        const rows = this.db.prepare("SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ LIMIT ? OFFSET ?")
+        const rows = this.db.prepare("SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ ORDER BY QUZ_CREATED_AT DESC LIMIT ? OFFSET ?")
             .all(limit, pageOffset(page, limit)) as Omit<QuizListItem, "question_summary">[];
         return rows.map(row => ({ ...row, question_summary: this.summariseQuestions(row.id) }));
     }
