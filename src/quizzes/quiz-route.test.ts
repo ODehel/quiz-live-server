@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import quizRoute from "./quiz-route";
 import { QuizService } from "./quiz-service.interface";
 import { CreatedQuiz } from "./created-quiz.interface";
+import { QuizListItem } from "./quiz-list-item.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { UserRole } from "../users/user-role";
@@ -232,5 +233,29 @@ describe("US-008/CA-45 and CA-46 - Only an administrator with a valid token crea
         const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { authorization: "Bearer admin", "content-type": "application/json" }, payload: CREATION_PAYLOAD });
 
         expect(response.statusCode).toBe(201);
+    });
+});
+
+const LISTED: QuizListItem = {
+    id: CREATED.id, name: "Culture générale", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null,
+    question_summary: { total: 10, by_level: { "1": { MCQ: 0, SPEED: 10 } } }
+};
+const PAGE = { data: [LISTED], page: 1, limit: 20, total: 1, total_pages: 1 };
+
+describe("US-008/CA-15 and CA-20 - List the quizzes", () => {
+    beforeEach(() => {
+        vi.mocked(quizService.getAll).mockReturnValue(PAGE);
+    });
+
+    it("should answer 200 with the page the service returns", async () => {
+        const response = await app.inject({ method: "GET", url: "/api/v1/quizzes" });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(PAGE);
+    });
+    it("should ask the service for the first page of 20 quizzes without a name when the request gives none", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/quizzes" });
+
+        expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 20, "");
     });
 });
