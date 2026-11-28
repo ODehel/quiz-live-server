@@ -121,6 +121,95 @@ describe("US-008/CA-7 and CA-8 - The questions of a quiz are judged by the form 
     });
 });
 
+const OTHER_QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695333";
+
+async function createQuizAt(id: string, date: string, name: string, ids: string[] = questionIds) {
+    nextQuizId = id;
+    now = date;
+    return createQuiz(name, ids);
+}
+
+function readQuizzes(query = "") {
+    return server.inject({ method: "GET", url: `/api/v1/quizzes${query}`, headers: ADMIN });
+}
+
+describe("US-008/CA-15, CA-17 and CA-19 - The quizzes are listed from the newest with the summary of their questions on the assembled server", () => {
+    it("answers 200 with the page of quizzes, the newest first, each with the count of its questions by level and type", async () => {
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T11:00:00Z", "Histoire de France");
+
+        const response = await readQuizzes();
+
+        const summary = { total: 10, by_level: { "1": { MCQ: 0, SPEED: 10 }, "2": { MCQ: 0, SPEED: 0 }, "3": { MCQ: 0, SPEED: 0 }, "4": { MCQ: 0, SPEED: 0 }, "5": { MCQ: 0, SPEED: 0 } } };
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+            data: [
+                { id: OTHER_QUIZ_ID, name: "Histoire de France", created_at: "2026-11-28T11:00:00.000Z", last_updated_at: null, question_summary: summary },
+                { id: QUIZ_ID, name: "Culture générale", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null, question_summary: summary }
+            ],
+            page: 1, limit: 20, total: 2, total_pages: 1
+        });
+    });
+});
+
+describe("US-008/CA-16 and CA-23 - An empty list, and a page past the last one, are answered with the metadata on the assembled server", () => {
+    it("answers 200 with no quiz and no page when there is no quiz", async () => {
+        const response = await readQuizzes();
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
+    });
+    it("answers 200 with no quiz, and the real total, to a page past the last one", async () => {
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+
+        const response = await readQuizzes("?page=3&limit=5");
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ data: [], page: 3, limit: 5, total: 1, total_pages: 1 });
+    });
+});
+
+describe("US-008/CA-18, CA-21 and CA-22 - The list is filtered by name and its pagination is checked on the assembled server", () => {
+    it("keeps the quizzes whose name contains the text, whatever the case of its ASCII letters, and counts only those", async () => {
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T11:00:00Z", "Histoire de France");
+
+        const response = await readQuizzes("?name=CULTURE");
+
+        expect(response.json()).toMatchObject({ data: [{ id: QUIZ_ID }], total: 1, total_pages: 1 });
+    });
+    it.each(["limit=200", "limit=0", "page=0", "page=A"])("answers 400 INVALID_PAGINATION to ?%s", async (query) => {
+        const response = await readQuizzes(`?${query}`);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_PAGINATION", message: "Invalid pagination parameters." });
+    });
+});
+
+describe("US-008/CA-24, CA-25 and CA-26 - A quiz is read with its ordered questions on the assembled server", () => {
+    it("answers 200 with the quiz and the ids of its questions in the order of its creation, not in the order of their ids", async () => {
+        const reversed = [...questionIds].reverse();
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale", reversed);
+
+        const response = await server.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ_ID}`, headers: ADMIN });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ id: QUIZ_ID, name: "Culture générale", question_ids: reversed, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null });
+    });
+    it("answers 404 NOT_FOUND to the id of no quiz", async () => {
+        const response = await server.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ_ID}`, headers: ADMIN });
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested quiz was not found." });
+    });
+    it.each(["pas-un-uuid", "019d6cdd-30db-7437-ac57-5826c069522"])("answers 400 INVALID_UUID to the id %s, which is not well formed", async (id) => {
+        const response = await server.inject({ method: "GET", url: `/api/v1/quizzes/${id}`, headers: ADMIN });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+    });
+});
+
 describe("US-008/CA-45, CA-46 and CA-48 - The quiz resource is protected and names its methods on the assembled server", () => {
     it("answers 401 without a valid token and 403 to a token that is not an administrator's", async () => {
         const withoutToken = await server.inject({ method: "POST", url: "/api/v1/quizzes", headers: { "content-type": "application/json" }, payload: "{}" });
