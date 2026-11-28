@@ -1,4 +1,5 @@
 import { Clock } from "../common/clock.interface";
+import { NotFoundError } from "../common/not-found-error";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { ActiveGameExistsError } from "./active-game-exists-error";
@@ -45,7 +46,11 @@ export class DefaultGameService implements GameService {
 
     getGameById(id: string): Game {
         this.rejectMalformedId(id);
-        return this.gameRepository.getById(id) as Game;
+        const game = this.gameRepository.getById(id);
+        if (game === undefined) {
+            throw new NotFoundError();
+        }
+        return game;
     }
 
     private rejectMalformedId(id: string): void {
