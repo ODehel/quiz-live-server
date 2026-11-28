@@ -18,8 +18,8 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
     app.removeContentTypeParser('text/plain');
 
     app.get('/api/v1/quizzes', async (request, reply) => {
-        const { name = "" } = request.query as { name?: string };
-        sendPage(request.query as { page?: string, limit?: string }, reply, { getAll: (page, limit) => quizService.getAll(page, limit, name) }, sendError);
+        const { name } = request.query as { name?: unknown };
+        sendPage(request.query as { page?: string, limit?: string }, reply, { getAll: (page, limit) => quizService.getAll(page, limit, typeof name === 'string' ? name : "") }, sendError);
     });
 
     app.post('/api/v1/quizzes', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
