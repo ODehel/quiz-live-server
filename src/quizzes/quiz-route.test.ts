@@ -263,4 +263,35 @@ describe("US-008/CA-15 and CA-20 - List the quizzes", () => {
 
         expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 20, "");
     });
+    it("should hand the page, the limit and the name of the query to the service", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/quizzes?page=2&limit=5&name=cul" });
+
+        expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(2, 5, "cul");
+    });
+    it("should look for nothing in particular when the name is empty, and ignore a query parameter it does not know (the CDC says nothing)", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/quizzes?name=&sort=name" });
+
+        expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 20, "");
+    });
+});
+
+describe("US-008/CA-21 and CA-22 - The pagination of the list of quizzes is checked before the service is called", () => {
+    beforeEach(() => {
+        vi.mocked(quizService.getAll).mockReturnValue(PAGE);
+    });
+
+    it.each(["limit=101", "limit=200", "limit=0", "limit=-3", "limit=A", "limit=1.5", "limit=", "page=0", "page=-1", "page=A", "page=1.5", "page="])(
+        "should answer 400 INVALID_PAGINATION to ?%s without calling the service", async (query) => {
+            const response = await app.inject({ method: "GET", url: `/api/v1/quizzes?${query}` });
+
+            expect(response.statusCode).toBe(400);
+            expect(response.json()).toEqual({ status: 400, error: "INVALID_PAGINATION", message: "Invalid pagination parameters." });
+            expect(quizService.getAll).not.toHaveBeenCalled();
+        });
+    it("should accept the greatest limit, 100", async () => {
+        const response = await app.inject({ method: "GET", url: "/api/v1/quizzes?limit=100" });
+
+        expect(response.statusCode).toBe(200);
+        expect(quizService.getAll).toHaveBeenCalledExactlyOnceWith(1, 100, "");
+    });
 });
