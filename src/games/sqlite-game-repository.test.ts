@@ -1,0 +1,116 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import Database from "better-sqlite3";
+import { SqliteGameRepository } from "./sqlite-game-repository";
+import { Game } from "./game.interface";
+import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
+
+const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
+const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
+
+const ACTIVE_STATUSES = ["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"];
+const FINAL_STATUSES = ["COMPLETED", "IN_ERROR"];
+
+let database: Database.Database;
+let repository: SqliteGameRepository;
+
+function gameOf(overrides: Partial<Game> = {}): Game {
+    return {
+        id: GAME_ID,
+        quiz_id: QUIZ_ID,
+        status: "PENDING",
+        created_at: "2026-11-28T10:00:00.000Z",
+        last_updated_at: null,
+        participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }, { order: 3, name: "Charlie" }],
+        ...overrides
+    };
+}
+
+// A game written as a later slice will leave it, without going through the repository under test.
+function insertRowWithStatus(id: string, status: string): void {
+    database.prepare("INSERT INTO T_GAME_GAM (GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT) VALUES (?, ?, ?, ?)")
+        .run(id, QUIZ_ID, status, "2026-11-28T09:00:00.000Z");
+}
+
+function countOf(table: string): unknown {
+    return database.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get();
+}
+
+beforeEach(() => {
+    database = new Database(":memory:");
+    new SqliteQuizRepository(database);
+    database.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT) VALUES (?, ?, ?)").run(QUIZ_ID, "Culture générale", "2026-11-28T08:00:00.000Z");
+    repository = new SqliteGameRepository(database);
+});
+
+describe("US-010/schema - SqliteGameRepository creates its two tables", () => {
+    it("should create T_GAME_GAM and T_GAME_PARTICIPANT_GPA", () => {
+        const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'T_GAME%' ORDER BY name").pluck().all();
+
+        expect(tables).toEqual(["T_GAME_GAM", "T_GAME_PARTICIPANT_GPA"]);
+    });
+    it.each([...ACTIVE_STATUSES, ...FINAL_STATUSES])("should let a game be written with the status %s", (status) => {
+        expect(() => insertRowWithStatus(GAME_ID, status)).not.toThrow();
+    });
+    it("should refuse a game written with a status the machine does not know", () => {
+        expect(() => insertRowWithStatus(GAME_ID, "PAUSED")).toThrow();
+    });
+});
+
+describe("US-010/CA-1, CA-2 and CA-4 - SqliteGameRepository.insertIfNoActiveGame(game) stores the game", () => {
+    it("should store the id, the quiz, the status, the creation date, a null last update date and a first question index of 0", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        const rows = database.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM").all();
+        expect(rows).toEqual([{
+            GAM_ID: GAME_ID, GAM_QUIZ_ID: QUIZ_ID, GAM_STATUS: "PENDING", GAM_CURRENT_QUESTION_INDEX: 0,
+            GAM_CREATED_AT: "2026-11-28T10:00:00.000Z", GAM_LAST_UPDATED_AT: null
+        }]);
+    });
+    it("should answer true when it stores the game", () => {
+        expect(repository.insertIfNoActiveGame(gameOf())).toBe(true);
+    });
+});
+
+describe("US-010/CA-10 - SqliteGameRepository.insertIfNoActiveGame(game) stores the participants with their order", () => {
+    it("should store each participant under the game, with its order and no buzzer", () => {
+        repository.insertIfNoActiveGame(gameOf({ participants: [{ order: 1, name: "Zoé" }, { order: 2, name: "Alice" }] }));
+
+        const rows = database.prepare("SELECT GPA_GAME_ID, GPA_NAME, GPA_ORDER, GPA_BUZZER_SUB FROM T_GAME_PARTICIPANT_GPA ORDER BY GPA_ORDER").all();
+        expect(rows).toEqual([
+            { GPA_GAME_ID: GAME_ID, GPA_NAME: "Zoé", GPA_ORDER: 1, GPA_BUZZER_SUB: null },
+            { GPA_GAME_ID: GAME_ID, GPA_NAME: "Alice", GPA_ORDER: 2, GPA_BUZZER_SUB: null }
+        ]);
+    });
+});
+
+describe("US-010/CA-7 - SqliteGameRepository.insertIfNoActiveGame(game) keeps a single active game", () => {
+    it.each(ACTIVE_STATUSES)("should answer false and store nothing when a game is %s", (status) => {
+        insertRowWithStatus(OTHER_GAME_ID, status);
+
+        const stored = repository.insertIfNoActiveGame(gameOf());
+
+        expect(stored).toBe(false);
+        expect(countOf("T_GAME_GAM")).toBe(1);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
+    });
+    it.each(FINAL_STATUSES)("should store the game when the only other game is %s", (status) => {
+        insertRowWithStatus(OTHER_GAME_ID, status);
+
+        const stored = repository.insertIfNoActiveGame(gameOf());
+
+        expect(stored).toBe(true);
+        expect(countOf("T_GAME_GAM")).toBe(2);
+    });
+});
+
+describe("US-010/CA-1 - SqliteGameRepository.insertIfNoActiveGame(game) writes all or nothing", () => {
+    it("should leave neither the game nor any participant when a participant cannot be stored", () => {
+        const sameNameTwice = gameOf({ participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Alice" }] });
+
+        expect(() => repository.insertIfNoActiveGame(sameNameTwice)).toThrow();
+
+        expect(countOf("T_GAME_GAM")).toBe(0);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
+    });
+});
