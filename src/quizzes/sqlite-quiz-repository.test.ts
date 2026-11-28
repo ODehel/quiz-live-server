@@ -133,3 +133,26 @@ describe("US-008/CA-15 and CA-16 - SqliteQuizRepository.count(name)", () => {
         expect(repository.count()).toBe(2);
     });
 });
+
+describe("US-008/CA-15 and CA-19 - SqliteQuizRepository.getAll(page, limit)", () => {
+    it("should return the quiz with its identity and the summary of its questions", () => {
+        repository.insert(quizOf());
+
+        expect(repository.getAll(1, 20)).toEqual([{
+            id: QUIZ_ID,
+            name: "Culture générale",
+            created_at: "2026-11-28T10:00:00.000Z",
+            last_updated_at: null,
+            question_summary: {
+                total: 10,
+                by_level: {
+                    "1": { MCQ: 0, SPEED: 10 },
+                    "2": { MCQ: 0, SPEED: 0 },
+                    "3": { MCQ: 0, SPEED: 0 },
+                    "4": { MCQ: 0, SPEED: 0 },
+                    "5": { MCQ: 0, SPEED: 0 }
+                }
+            }
+        }]);
+    });
+});
