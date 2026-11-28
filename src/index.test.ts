@@ -1739,3 +1739,57 @@ describe('hub unknown route rate limit (MAX_REQUESTS_PER_MINUTE)', () => {
         await expectNotFoundThenRefusedAfter(100, await startUnknownRouteHub({ MAX_REQUESTS_PER_MINUTE: undefined }))
     }, TEST_TIMEOUT_MS)
 })
+
+// US-008/CA-1 to CA-9, CA-45 and CA-47 on the real process: index.ts wires the quiz route to the real service and repositories of the hub
+// (the same database as the questions) and to the limit of requests of a minute. The rules are proved by the tests of src/quizzes/; here
+// a quiz is created from questions created by the real API, then refused for its name and for an unknown question. The requests carry a
+// valid admin token signed with the JWT_SECRET of the hub. Out of scope: the other checks of the creation (proved on the assembled server).
+describe('hub quizzes (US-008)', () => {
+    async function startQuizzesHub(overrides: Record<string, string | undefined> = {}): Promise<(method: string, path: string, body?: unknown) => Promise<Response>> {
+        const port = await freePort()
+        const hub = startHub(String(port), overrides)
+        await waitUntilListening(hub, port)
+        const token = jwt.sign({ sub: 'an-admin', role: 'admin' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
+        return (method, path, body) => fetch('http://127.0.0.1:' + port + path, {
+            method,
+            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body)
+        })
+    }
+
+    async function createTenQuestions(request: Awaited<ReturnType<typeof startQuizzesHub>>): Promise<string[]> {
+        const theme = await (await request('POST', '/api/v1/themes', { name: 'Géographie' })).json() as { id: string }
+        const ids: string[] = []
+        for (let number = 1; number <= 10; number++) {
+            const created = await request('POST', '/api/v1/questions', {
+                type: 'SPEED', theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: 30, points: 10
+            })
+            ids.push((await created.json() as { id: string }).id)
+        }
+        return ids
+    }
+
+    it('US-008/CA-1, CA-4 and CA-8 creates a quiz from ten questions of the hub, then refuses the same name and an unknown question', async () => {
+        const request = await startQuizzesHub()
+        const questionIds = await createTenQuestions(request)
+
+        const created = await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: [...questionIds].reverse() })
+        const sameName = await request('POST', '/api/v1/quizzes', { name: 'CULTURE générale', question_ids: questionIds })
+        const unknown = await request('POST', '/api/v1/quizzes', { name: 'Autre quiz', question_ids: ['018e4f5a-0000-0000-0000-000000000000', ...questionIds.slice(1)] })
+
+        expect([created.status, await created.json()]).toEqual([201, {
+            id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) as unknown,
+            name: 'Culture générale', question_count: 10, created_at: expect.any(String) as unknown, last_updated_at: null
+        }])
+        expect([sameName.status, (await sameName.json() as { error: string }).error]).toEqual([409, 'QUIZ_ALREADY_EXISTS'])
+        expect([unknown.status, (await unknown.json() as { error: string }).error]).toEqual([404, 'QUESTION_NOT_FOUND'])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-008/CA-47 answers the 4th POST /api/v1/quizzes of a minute from the same address with 429 RATE_LIMIT_EXCEEDED and Retry-After 60 when MAX_REQUESTS_PER_MINUTE is 3', async () => {
+        const send = await startHubRequestingAsAdmin({ MAX_REQUESTS_PER_MINUTE: '3' }, { method: 'POST', path: '/api/v1/quizzes', hasBody: true })
+
+        // The route is reached (the body `{}` misses the name: 400, where an unknown route would answer 404), and counted.
+        for (let attempt = 0; attempt < 3; attempt++) expect((await send()).status).toBe(400)
+        await expectRefusedAfter(0, send)
+    }, TEST_TIMEOUT_MS)
+})
