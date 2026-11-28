@@ -8,6 +8,8 @@ import { QuizRepository } from "./quiz-repository.interface";
 import { Quiz } from "./quiz.interface";
 import { ValidationError } from "./validation-error";
 
+const MIN_QUESTIONS = 10;
+
 export class DefaultQuizService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private quizRepository: QuizRepository,
         private questionExistenceChecker: QuestionExistenceChecker, private uuidValidator: UuidValidator) {
@@ -15,6 +17,7 @@ export class DefaultQuizService {
 
     createQuiz(input: CreateQuizInput): CreatedQuiz {
         const name = this.formatName(input.name);
+        this.rejectTooFewQuestions(input.question_ids);
 
         const quiz: Quiz = {
             id: this.uuidGenerator.generate(),
@@ -27,6 +30,12 @@ export class DefaultQuizService {
         this.quizRepository.insert(quiz);
 
         return { id: quiz.id, name: quiz.name, question_count: quiz.question_ids.length, created_at: quiz.created_at, last_updated_at: quiz.last_updated_at };
+    }
+
+    private rejectTooFewQuestions(questionIds: string[]): void {
+        if (questionIds.length < MIN_QUESTIONS) {
+            throw new ValidationError(`Quiz question_ids must contain at least ${MIN_QUESTIONS} entries.`);
+        }
     }
 
     private formatName(name: string): string {
