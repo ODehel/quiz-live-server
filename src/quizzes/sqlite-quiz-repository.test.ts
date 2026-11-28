@@ -71,3 +71,32 @@ describe("US-008/CA-1 - SqliteQuizRepository.insert(quiz) writes all or nothing"
         expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUESTION_QQN").pluck().get()).toBe(0);
     });
 });
+
+describe("US-008/CA-4 - SqliteQuizRepository.isNameTaken(name)", () => {
+    it("should say that no name is taken when there is no quiz", () => {
+        expect(repository.isNameTaken("Culture générale")).toBe(false);
+    });
+    it("should say that the name of a stored quiz is taken", () => {
+        repository.insert(quizOf());
+
+        expect(repository.isNameTaken("Culture générale")).toBe(true);
+    });
+    it("should say that the name of a stored quiz is taken whatever the case of its ASCII letters", () => {
+        repository.insert(quizOf());
+
+        expect(repository.isNameTaken("CULTURE générale")).toBe(true);
+    });
+    it("should say that another name is not taken", () => {
+        repository.insert(quizOf());
+
+        expect(repository.isNameTaken("Culture générale bis")).toBe(false);
+    });
+});
+
+describe("US-008/schema - the name of a quiz is unique whatever the case of its ASCII letters", () => {
+    it("should refuse a second quiz whose name differs from the first by case only", () => {
+        repository.insert(quizOf());
+
+        expect(() => repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3aa", name: "CULTURE générale" }))).toThrow(/UNIQUE/);
+    });
+});
