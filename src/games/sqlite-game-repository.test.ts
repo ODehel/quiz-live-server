@@ -132,3 +132,15 @@ describe("US-010/CA-20 - SqliteGameRepository.getById(id) answers undefined for 
         expect(repository.getById(OTHER_GAME_ID)).toBeUndefined();
     });
 });
+
+describe("US-010/CA-18 - SqliteGameRepository.getById(id) lists the participants by their order", () => {
+    it("should list the participants by order, whatever the order they were written in and whatever their names", () => {
+        insertRowWithStatus(GAME_ID, "PENDING");
+        const insertParticipant = database.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)");
+        insertParticipant.run(GAME_ID, "Alice", 3);
+        insertParticipant.run(GAME_ID, "Zoé", 1);
+        insertParticipant.run(GAME_ID, "Bob", 2);
+
+        expect(repository.getById(GAME_ID)?.participants).toEqual([{ order: 1, name: "Zoé" }, { order: 2, name: "Bob" }, { order: 3, name: "Alice" }]);
+    });
+});
