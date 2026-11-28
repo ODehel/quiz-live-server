@@ -2195,3 +2195,27 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `DEBTS.md` : section `games/`, dette de `last_updated_at` soldée, ligne `INVALID_BODY` complétée.
 - Condition de réouverture : un client qui lit les messages ou l'ordre ; un public qui écrit des noms avec blancs, casse ou accents qui prêtent à confusion à l'écran ; la migration des routes de quiz, de questions et de thèmes vers `findBodyRefusal` et `sendRefusal` ; la lecture de la liste (`Allow: GET, POST`).
 - À challenger : (a) le nom du port et le fait qu'il lise le quiz entier pour répondre oui ou non ; (b) `insertIfNoActiveGame` porte la règle CA-7 dans le dépôt (le contrôle et l'écriture doivent partager la transaction) ; (c) `findBodyRefusal` et `sendRefusal` n'ont qu'un consommateur et laissent la même règle écrite dans trois routes ; (d) les erreurs recopiées, 4ᵉ occurrence, condition de #123 atteinte ; (e) un nom comparé tel que reçu, un nom de blancs seuls accepté, la longueur en points de code ; (f) `Allow: POST` seul ; (g) les libellés et l'ordre des rangs 8 à 11 ; (h) `status` typé `string` plutôt que l'union des huit statuts.
+
+---
+
+## #127 — Lecture d'une partie par son identifiant : l'ordre des contrôles, le champ rendu, la casse et le segment vide sont des constats reportés d'office
+
+*`feat(games): read a game by id` — US-010 CA-19 à 21 et 53 à 58 sur cette route (section « Lecture — constats reportés »), tranche 5 du jalon. Applique #1, #32, #96, #125 et #126 ; #1 à #126 ne sont pas modifiées.*
+
+**Contexte.** Le CDC d'US-010 dit « tous les champs de la partie » (CA-19) sans lister ceux que la lecture rend, ne fixe aucun ordre entre les contrôles, ne dit pas si l'identifiant se compare avec ou sans la casse, ni ce que devient un segment vide. Les `Allow` de `/api/v1/games/:id` passent de « aucune route » (`404` générique) à `GET`. Aucun de ces cas n'est joué : l'administrateur relit une partie avec l'identifiant que le hub lui a rendu, et ni le maître du jeu ni un buzzer ne passent par cette route.
+
+**Décision.** Constat reporté d'office, la session n'ouvre pas de question à Olivier (les champs rendus ont été validés avec le cadrage). Le code fait ce que la section « Lecture — constats reportés » d'US-010 écrit :
+1. **Champs rendus** : les six champs de CA-1 et CA-18, participants triés par `GPA_ORDER` ; ni `GAM_CURRENT_QUESTION_INDEX` ni `buzzer_username` (CA-68 le réserve à `POST /start`).
+2. **Ordre** : limite de débit, authentification, rôle ; puis forme de l'identifiant (`400 INVALID_UUID`) ; puis existence (`404 NOT_FOUND`, `The requested game was not found.`). Le service juge la forme puis lève le `NotFoundError` de `common/`, comme `getQuizById` (#125 point 6).
+3. **Identifiant** comparé tel que reçu, casse comprise ; forme `8-4-4-4-12`, toute version (#1).
+4. **Segment vide** : `GET /api/v1/games/` est un `:id` vide, `400 INVALID_UUID` ; `POST /api/v1/games/` répond désormais `405`, `Allow: GET` (il répondait `404`).
+5. **`Allow`** : `GET` sur `/api/v1/games/:id`, `POST` seul sur `/api/v1/games`.
+6. **Dépôt** : `SqliteGameRepository.getById(id)` lit la partie puis ses participants (deux requêtes, `ORDER BY GPA_ORDER`) et rend `undefined` si aucune ligne ; le port `GameRepository` et `GameService` gagnent chacun une méthode, consommée par le service et par la route.
+
+**Alternatives écartées.** Rendre `GAM_CURRENT_QUESTION_INDEX` (le CDC ne le liste pas) ; une jointure unique partie-participants (une construction de ligne en plus pour une partie de dix participants au plus) ; un `404` générique de la route (`The requested resource was not found.`) à la place du message nommé ; refuser la casse différente par un repli en minuscules (une règle de plus que le CDC ne demande pas, #105) ; un `NotFoundError` propre à `games/` (la classe de `common/` existe, la dette des erreurs locales ne grossit pas).
+
+**Conséquences.**
+- Le test qui exigeait le `404` générique sur `/api/v1/games/:id` est remplacé par les tests de lecture et de `Allow: GET` (`game-routes-server.test.ts`) ; `index.test.ts` relit la partie créée sur le hub lancé.
+- `DEBTS.md` : section `games/` (champ d'index de question non rendu, deux requêtes, segment vide, `Allow`).
+- Condition de réouverture : un client qui lit l'ordre des contrôles ou le message du `404` ; un lien ou un client qui envoie l'identifiant en majuscules ; la lecture de la liste, `PUT`, `PATCH` ou `DELETE` (`Allow`).
+- À challenger : (a) les six champs, sans l'index de question courant ; (b) le message nommé `The requested game was not found.` ; (c) l'identifiant comparé tel que reçu ; (d) le segment vide jugé comme un identifiant mal formé, et le `405` de `POST /api/v1/games/` qui en découle ; (e) deux requêtes plutôt qu'une jointure ; (f) la table de refus de la route partagée entre `POST` et `GET` (`NotFoundError` y figure alors que le `POST` ne la lève pas).
