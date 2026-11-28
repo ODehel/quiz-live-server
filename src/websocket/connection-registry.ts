@@ -40,4 +40,13 @@ export class ConnectionRegistry {
     delete(sub: string): void {
         this.connections.delete(sub);
     }
+
+    removeAdmin(): Connection | undefined {
+        const entry = [...this.connections.entries()].find(([, connection]) => connection.role === UserRole.ADMIN);
+        if (entry === undefined) {
+            return undefined;
+        }
+        this.connections.delete(entry[0]);
+        return entry[1];
+    }
 }
