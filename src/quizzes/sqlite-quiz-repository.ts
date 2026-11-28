@@ -27,8 +27,8 @@ export class SqliteQuizRepository implements QuizRepository {
         return count > 0;
     }
 
-    count(): number {
-        return this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ").pluck().get() as number;
+    count(name: string): number {
+        return this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE instr(lower(QUZ_NAME), lower(?)) > 0").pluck().get(name) as number;
     }
 
     getAll(page: number, limit: number, name: string): QuizListItem[] {

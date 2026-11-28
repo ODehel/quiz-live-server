@@ -124,13 +124,13 @@ describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
 
 describe("US-008/CA-15, CA-16 and CA-18 - SqliteQuizRepository.count(name)", () => {
     it("should count no quiz when there is none", () => {
-        expect(repository.count()).toBe(0);
+        expect(repository.count("")).toBe(0);
     });
     it("should count every stored quiz", () => {
         repository.insert(quizOf());
         repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3dd", name: "Autre quiz" }));
 
-        expect(repository.count()).toBe(2);
+        expect(repository.count("")).toBe(2);
     });
     it("should count only the quizzes whose name contains the text, whatever the case of its ASCII letters", () => {
         insertQuizNumber(1, "2026-11-28T10:00:00.000Z", "Culture générale");
