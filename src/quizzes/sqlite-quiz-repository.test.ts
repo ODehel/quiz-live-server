@@ -156,3 +156,19 @@ describe("US-008/CA-15 and CA-19 - SqliteQuizRepository.getAll(page, limit)", ()
         }]);
     });
 });
+
+function insertQuizNumber(number: number, createdAt: string, name = `Quiz numéro ${number}`): string {
+    const id = `019d6c17-1c08-7161-9358-fe4a116fa4${String(number).padStart(2, "0")}`;
+    repository.insert(quizOf({ id, name, created_at: createdAt }));
+    return id;
+}
+
+describe("US-008/CA-17 - SqliteQuizRepository.getAll(page, limit) orders the quizzes from the newest", () => {
+    it("should list the quizzes by decreasing creation date, whatever the order they were stored in", () => {
+        const oldest = insertQuizNumber(1, "2026-11-28T10:00:00.000Z");
+        const newest = insertQuizNumber(2, "2026-11-28T12:00:00.000Z");
+        const middle = insertQuizNumber(3, "2026-11-28T11:00:00.000Z");
+
+        expect(repository.getAll(1, 20).map(quiz => quiz.id)).toEqual([newest, middle, oldest]);
+    });
+});
