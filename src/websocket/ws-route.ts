@@ -2,10 +2,11 @@ import { FastifyInstance } from "fastify";
 import '@fastify/websocket';
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 import { toRoleLabel } from "../users/role-label";
-import { RawData, WebSocket } from "ws";
+import { RawData } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
+import { ConnectionRegistry } from "./connection-registry";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_INVALID_TOKEN = { code: 4001, reason: "Invalid token." } as const;
@@ -32,7 +33,7 @@ function readAuthToken(data: RawData): string | undefined {
 }
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
-    const registry = new Map<string, { ws: WebSocket, role: UserRole, username: string }>();
+    const registry = new ConnectionRegistry(config.clock);
     app.get('/ws', { websocket: true }, (socket, request) => {
         if (!config.wsConnectionPolicy.admit(request.ip, config.clock.now())) {
             config.wsEventReporter.rateLimited(request.ip);
@@ -52,7 +53,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             try {
                 const syncMessage = JSON.parse(rawDataToString(data)) as { type?: string };
                 if (syncMessage.type === "request_game_state") {
-                    const connectedBuzzers = [...registry.values()].filter(e => e.role === UserRole.PLAYER).map(e => ({ username: e.username }));
+                    const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
                     socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
                 }
             } catch { /* a non-json message is ignored */ }
@@ -64,12 +65,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // Returns false, registry untouched by the newcomer, when the server is full.
         const register = (sub: string, participant: Participant): boolean => {
             if (participant.role === UserRole.ADMIN) {
-                const oldAdmin = [...registry.entries()].find(([, entry]) => entry.role === UserRole.ADMIN);
-                if (oldAdmin !== undefined) {
-                    const [oldSub, oldEntry] = oldAdmin;
-                    registry.delete(oldSub);
-                    oldEntry.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
-                }
+                const oldAdmin = registry.removeAdmin();
+                oldAdmin?.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
             }
             const existing = registry.get(sub);
             if (existing === undefined && registry.size >= config.maxConnections) {
@@ -79,7 +76,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 existing.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
             }
             username = participant.username;
-            registry.set(sub, { ws: socket, role: participant.role, username: participant.username });
+            registry.register(sub, socket, participant);
             return true;
         };
         const announce = (participant: Participant, token: string) => {
@@ -92,8 +89,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 role: toRoleLabel(participant.role),
                 expires_in: expiresIn
             }));
-            const admin = [...registry.values()].find(e => e.role === UserRole.ADMIN);
-            const buzzersConnected = [...registry.values()].filter(e => e.role === UserRole.PLAYER).length;
+            const admin = registry.admin();
+            const buzzersConnected = registry.players().length;
             const adminConnected = admin !== undefined;
             admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: participant.username }));
             config.wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: config.maxConnections });
@@ -150,9 +147,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 }
                 registry.delete(subject);
                 // The admin left in the registry is told that a buzzer left; when the admin itself leaves, there is no other one (a second admin replaces the first).
-                const admin = [...registry.values()].find(e => e.role === UserRole.ADMIN);
+                const admin = registry.admin();
                 admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username }));
-                const buzzersConnected = [...registry.values()].filter(e => e.role === UserRole.PLAYER).length;
+                const buzzersConnected = registry.players().length;
                 config.wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: config.maxConnections });
             }
         });
