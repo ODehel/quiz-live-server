@@ -91,3 +91,21 @@ describe("US-008/CA-3 - DefaultQuizService.createQuiz(input) judges the form of 
         expect(service.createQuiz({ name, question_ids: QUESTION_IDS }).name).toBe(name);
     });
 });
+
+describe("US-008/CA-5 - DefaultQuizService.createQuiz(input) requires at least 10 questions", () => {
+    it.each([
+        ["no question", 0],
+        ["9 questions", 9]
+    ])("should refuse %s and store nothing", (_label, count) => {
+        const create = () => service.createQuiz({ name: "Culture générale", question_ids: QUESTION_IDS.slice(0, count) });
+
+        expect(create).toThrow(ValidationError);
+        expect(create).toThrow("Quiz question_ids must contain at least 10 entries.");
+        expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+    it("should accept more than 10 questions", () => {
+        const eleven = [...QUESTION_IDS, "019d6c17-1c08-7161-9358-fe4a116fb310"];
+
+        expect(service.createQuiz({ name: "Culture générale", question_ids: eleven }).question_count).toBe(11);
+    });
+});
