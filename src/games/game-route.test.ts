@@ -11,6 +11,7 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { NotFoundError } from "../common/not-found-error";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const CREATED: Game = {
@@ -232,5 +233,35 @@ describe("US-010/CA-19 - GET /api/v1/games/:id answers the game", () => {
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(CREATED);
         expect(gameService.getGameById).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
+
+describe("US-010/CA-20 and CA-21 - GET /api/v1/games/:id answers the refusals of the service with their code", () => {
+    it.each([
+        ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
+        ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }]
+    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
+        vi.mocked(gameService.getGameById).mockImplementation(() => { throw error; });
+
+        const response = await getGame(CREATED.id);
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(body);
+    });
+});
+
+describe("US-010/CA-57 - GET /api/v1/games/:id answers an unexpected error with the standard 500 and logs it", () => {
+    it("should answer the standard body, without the technical message, and log the technical message at error level", async () => {
+        const logged: string[] = [];
+        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logged.push(line); } } } });
+        app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: async () => { } });
+        vi.mocked(gameService.getGameById).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+
+        const response = await getGame(CREATED.id);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        const logs = logged.map(line => JSON.parse(line) as Record<string, unknown>);
+        expect(logs).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
     });
 });
