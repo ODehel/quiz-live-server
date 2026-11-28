@@ -28,6 +28,11 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
 
     app.removeContentTypeParser('text/plain');
 
+    app.get('/api/v1/games/:id', async (request, reply) => {
+        const { id } = request.params as { id: string };
+        reply.status(200).send(options.gameService.getGameById(id));
+    });
+
     app.post('/api/v1/games', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         const refusal = findBodyRefusal(request.body, 'Game', BODY_FIELDS);
         if (refusal !== undefined) {
