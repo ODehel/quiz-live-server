@@ -1831,7 +1831,7 @@ describe('hub games (US-010)', () => {
 
         expect([created.status, await created.json()]).toEqual([201, {
             id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) as unknown,
-            quiz_id: quiz.id, status: 'PENDING', created_at: expect.any(String) as unknown, last_updated_at: null,
+            quiz_id: quiz.id, status: 'PENDING', created_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) as unknown, last_updated_at: null,
             participants: [{ order: 1, name: 'Alice' }, { order: 2, name: 'Bob' }]
         }])
         expect([second.status, await second.json()]).toEqual([409, { status: 409, error: 'ACTIVE_GAME_EXISTS', message: 'A game is already active. Delete it before creating a new one.' }])
