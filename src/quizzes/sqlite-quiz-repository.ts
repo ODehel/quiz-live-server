@@ -5,6 +5,8 @@ import { QuestionCount, QuestionSummary, QuizListItem } from "./quiz-list-item.i
 import { Quiz } from "./quiz.interface";
 import { QuizRepository } from "./quiz-repository.interface";
 
+const NAME_CONTAINS_TEXT = "instr(lower(QUZ_NAME), lower(?)) > 0";
+
 export class SqliteQuizRepository implements QuizRepository {
     private db: Database;
 
@@ -28,11 +30,12 @@ export class SqliteQuizRepository implements QuizRepository {
     }
 
     count(name: string): number {
-        return this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE instr(lower(QUZ_NAME), lower(?)) > 0").pluck().get(name) as number;
+        return this.db.prepare(`SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE ${NAME_CONTAINS_TEXT}`).pluck().get(name) as number;
     }
 
     getAll(page: number, limit: number, name: string): QuizListItem[] {
-        const rows = this.db.prepare("SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ WHERE instr(lower(QUZ_NAME), lower(?)) > 0 ORDER BY QUZ_CREATED_AT DESC, QUZ_ID DESC LIMIT ? OFFSET ?")
+        const rows = this.db.prepare(`SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ
+            WHERE ${NAME_CONTAINS_TEXT} ORDER BY QUZ_CREATED_AT DESC, QUZ_ID DESC LIMIT ? OFFSET ?`)
             .all(name, limit, pageOffset(page, limit)) as Omit<QuizListItem, "question_summary">[];
         return rows.map(row => ({ ...row, question_summary: this.summariseQuestions(row.id) }));
     }
