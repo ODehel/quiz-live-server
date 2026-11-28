@@ -1174,6 +1174,21 @@ describe("WebSocket", () => {
         expect(received).toEqual(["game_state_sync"]);
         staying.close();
     });
+    it("keeps the place of a buzzer in the connection order when it reconnects", async () => {
+        acceptAnyToken({ "token-A": UserRole.PLAYER, "token-B": UserRole.PLAYER });
+        const first = await connectAuthenticated(port, "token-A");
+        const second = await connectAuthenticated(port, "token-B");
+        const reconnected = await connectAuthenticated(port, "token-A");
+        const gameState = waitForMessage(second.client, "game_state_sync");
+        second.client.send(JSON.stringify({ type: "request_game_state" }));
+        await expect(gameState).resolves.toEqual({
+            type: "game_state_sync",
+            connected_buzzers: [{ username: "user of token-A" }, { username: "user of token-B" }]
+        });
+        first.client.close();
+        second.client.close();
+        reconnected.client.close();
+    });
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
