@@ -71,12 +71,15 @@ function createServer(): QuizServer {
         authenticationService: new JwtAuthenticationService(userRepository, hasher),
         tokenGenerator: new JwtGenerator(jwtSettings.secret, jwtSettings.expiration)
     };
-    const themeRouteConfiguration: ThemeRouteConfiguration = {
-        themeService: new DefaultThemeService(clock, new Uuidv7Generator(), themeRepository),
-        uuidValidator: new UuidFormatValidator(),
+    const adminProtection = {
         tokenValidator: new JwtValidator(jwtSettings.secret),
         tokenDecoder: new JwtDecoder(),
         middleware: authenticationMiddleware
+    };
+    const themeRouteConfiguration: ThemeRouteConfiguration = {
+        ...adminProtection,
+        themeService: new DefaultThemeService(clock, new Uuidv7Generator(), themeRepository),
+        uuidValidator: new UuidFormatValidator()
     };
     const wsRouteConfiguration: WsRouteConfiguration = {
         tokenValidator: new JwtValidator(jwtSettings.secret),
@@ -90,17 +93,13 @@ function createServer(): QuizServer {
         maxConnections: 10
     };
     const questionRouteConfiguration: QuestionRouteConfiguration = {
-        tokenDecoder: new JwtDecoder(),
-        tokenValidator: new JwtValidator(jwtSettings.secret),
+        ...adminProtection,
         questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator()),
-        uuidValidator: new UuidFormatValidator(),
-        middleware: authenticationMiddleware
+        uuidValidator: new UuidFormatValidator()
     };
     const quizRouteConfiguration: QuizRouteConfiguration = {
-        tokenDecoder: new JwtDecoder(),
-        tokenValidator: new JwtValidator(jwtSettings.secret),
-        quizService: new DefaultQuizService(clock, new Uuidv7Generator(), quizRepository, new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator()),
-        middleware: authenticationMiddleware
+        ...adminProtection,
+        quizService: new DefaultQuizService(clock, new Uuidv7Generator(), quizRepository, new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration);
 }
