@@ -113,4 +113,11 @@ describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
 
         expect(repository.getById("019d6c17-1c08-7161-9358-fe4a116fa3bb")).toBeUndefined();
     });
+    it("should return only the questions of the quiz asked for when another quiz exists", () => {
+        const otherQuizId = "019d6c17-1c08-7161-9358-fe4a116fa3cc";
+        repository.insert(quizOf());
+        repository.insert(quizOf({ id: otherQuizId, name: "Autre quiz", question_ids: [...QUESTION_IDS].reverse() }));
+
+        expect(repository.getById(QUIZ_ID)?.question_ids).toEqual(QUESTION_IDS);
+    });
 });
