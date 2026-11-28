@@ -36,5 +36,9 @@ module.exports = {
     // Without it, an `import type` is dropped before the check and a layer can be crossed through a type unseen.
     tsPreCompilationDeps: true,
     tsConfig: { fileName: 'tsconfig.json' },
+    // dependency-cruiser ignores the `exports` map of a package unless told to, and then misses any subpath that only the map reaches
+    // (`dotenv/config` from dotenv 18). With the map read, the conditions must leave out `types`, which would lead to a `.d.ts` file
+    // (vitest, bcryptjs): `require`, `node` and `default` lead to the code the hub runs.
+    enhancedResolveOptions: { exportsFields: ['exports'], conditionNames: ['require', 'node', 'default'] },
   },
 };
