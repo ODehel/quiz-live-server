@@ -152,3 +152,20 @@ describe("US-008/CA-3 and CA-5 - A missing or null field is refused with VALIDAT
         await expectRefusal(`{"name":"${VALID_NAME}","extra":true}`, IDS_REQUIRED);
     });
 });
+
+describe("US-008/CA-12 - A body that holds a field other than name and question_ids is refused with UNKNOWN_FIELDS", () => {
+    const withExtra = (extra: Record<string, unknown>) => JSON.stringify({ name: VALID_NAME, question_ids: QUESTION_IDS, ...extra });
+
+    it("should name the unknown field", async () => {
+        await expectRefusal(withExtra({ difficulty: 3 }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): difficulty." });
+    });
+    it("should name every unknown field, in the order of the body", async () => {
+        await expectRefusal(withExtra({ zeta: 1, alpha: 2 }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): zeta, alpha." });
+    });
+    it("should refuse an id, which the creation generates", async () => {
+        await expectRefusal(withExtra({ id: CREATED.id }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): id." });
+    });
+    it("should judge an unknown field before the form of the name, which only the service judges", async () => {
+        await expectRefusal(JSON.stringify({ name: "m", question_ids: QUESTION_IDS, extra: true }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): extra." });
+    });
+});
