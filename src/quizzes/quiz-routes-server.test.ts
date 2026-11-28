@@ -208,6 +208,12 @@ describe("US-008/CA-24, CA-25 and CA-26 - A quiz is read with its ordered questi
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
     });
+    it("answers 400 INVALID_UUID to the empty id of /api/v1/quizzes/, which is not the list", async () => {
+        const response = await server.inject({ method: "GET", url: "/api/v1/quizzes/", headers: ADMIN });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toMatchObject({ error: "INVALID_UUID" });
+    });
 });
 
 describe("US-008/CA-45, CA-46 and CA-48 - The quiz resource is protected and names its methods on the assembled server", () => {
