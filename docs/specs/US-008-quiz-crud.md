@@ -27,7 +27,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-1 | Créer un quiz avec un nom valide et au moins 10 questions | `201 Created` avec le quiz créé (`id`, `name`, `question_count`, `created_at`, `last_updated_at: null`) |
 | CA-2 | Le nom est normalisé avant validation (trim + collapse des espaces multiples) | `"  Mon   quiz  " → "Mon quiz"` |
 | CA-3 | Le nom doit respecter la regex `/^[\p{Lu}][\p{L}\p{N} '\-]{1,38}[\p{L}\p{N}]$/u` | Entre 3 et 40 caractères, commence par une majuscule, finit par une lettre ou un chiffre. Sinon → `400 VALIDATION_ERROR` |
-| CA-4 | L'unicité du nom est insensible à la casse | `"Culture générale"` existe → `"CULTURE GÉNÉRALE"` retourne `409 QUIZ_ALREADY_EXISTS` |
+| CA-4 | L'unicité du nom est insensible à la casse des lettres ASCII (`COLLATE NOCASE`, comme les thèmes et les questions ; le repli des lettres accentuées est reporté, voir « constats reportés ») | `"Culture générale"` existe → `"CULTURE générale"` retourne `409 QUIZ_ALREADY_EXISTS` ; `"CULTURE GÉNÉRALE"` retourne `201` (`É` et `é` sont deux lettres distinctes) |
 | CA-5 | `question_ids` doit être un tableau d'au moins 10 éléments | Moins de 10 éléments → `400 VALIDATION_ERROR` |
 | CA-6 | `question_ids` ne doit pas contenir de doublons | Doublon détecté → `400 VALIDATION_ERROR` |
 | CA-7 | Chaque `question_id` doit être un UUID valide | Sinon → `400 INVALID_UUID` |
@@ -119,6 +119,44 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 
 ---
 
+### Création — constats reportés (décision #124)
+
+> Constats reportés d'office : le maître du jeu et les buzzers ne passent par aucun de ces cas (administration, entrées qu'aucun client n'envoie). Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté.**
+
+**Ordre des contrôles du `POST`** (le CDC n'en fixe aucun). Les rangs 1 à 7 reprennent les décisions #96, #92, #82, #10 et #101 ; les rangs 8 à 13 suivent l'ordre numérique des CA, avec l'existence des questions avant le nom déjà pris (comme #26 pour les questions).
+
+| Rang | Contrôle | Réponse |
+|---|---|---|
+| 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-45 à 47) |
+| 2 | `Content-Type` autre que `application/json` en `utf-8`, ou absent | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` (CA-13) |
+| 3 | Corps non parseable | corps natif de Fastify (voir CA-14 ci-dessous) |
+| 4 | Corps JSON qui n'est pas un objet (tableau, `null`, nombre, chaîne, booléen) | `400 INVALID_BODY` |
+| 5 | `name` présent et non `null` qui n'est pas une chaîne, puis `question_ids` présent et non `null` qui n'est pas un tableau | `400 VALIDATION_ERROR` |
+| 6 | `name` manquant ou `null`, puis `question_ids` manquant ou `null` | `400 VALIDATION_ERROR` |
+| 7 | Champ autre que `name` et `question_ids` (`id` compris) | `400 UNKNOWN_FIELDS` (CA-12) |
+| 8 | Forme du `name` après normalisation (CA-2, CA-3) | `400 VALIDATION_ERROR` |
+| 9 | Moins de 10 identifiants (CA-5) | `400 VALIDATION_ERROR` |
+| 10 | Un identifiant répété (CA-6) | `400 VALIDATION_ERROR` |
+| 11 | Un identifiant qui n'est pas une chaîne bien formée (CA-7) | `400 INVALID_UUID` |
+| 12 | Un identifiant qui n'est pas celui d'une question (CA-8) | `404 QUESTION_NOT_FOUND` |
+| 13 | Nom déjà pris (CA-4) | `409 QUIZ_ALREADY_EXISTS` |
+
+**Messages des `400 VALIDATION_ERROR`** (le CDC n'en prescrit aucun ; libellés de l'agent) : `Quiz name must be a string.` (rang 5), `Quiz question_ids must be an array.` (rang 5), `Quiz name is required.` et `Quiz question_ids is required.` (rang 6, un seul champ nommé, `name` d'abord), `Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.` (rang 8, même texte que les thèmes), `Quiz question_ids must contain at least 10 entries.` (rang 9), `Quiz question_ids must not contain duplicates.` (rang 10). `null` compte comme manquant (comme #22, #86 et #100).
+
+**CA-14, « body non parseable → `400 INVALID_BODY` »** contredit [le catalogue des codes](error-codes.md) (`INVALID_JSON` pour un corps non parseable, `INVALID_BODY` pour du JSON valide qui n'est pas un objet). Le code répond `INVALID_BODY` au JSON valide qui n'est pas un objet et, pour un corps non parseable, le corps natif de Fastify (`400 FST_ERR_CTP_INVALID_JSON_BODY`), comme `themes/` et `questions/` (dette `INVALID_JSON`, `DEBTS.md`).
+
+**CA-4, « insensible à la casse »** (tranché par Olivier : constat reporté) : l'unicité est tenue par `COLLATE NOCASE` de la DDL ci-dessus, qui ne replie que l'ASCII, comme pour les thèmes et les questions (décision #105 pour la règle de casse). `"CULTURE générale"` est refusé quand `"Culture générale"` existe ; `"CULTURE GÉNÉRALE"` ne l'est pas : le code répond `201` et deux quiz coexistent. Le repli de casse des lettres accentuées est à traiter pour les thèmes, les questions et les quiz ensemble, dans une session dédiée (`DEBTS.md`).
+
+**Autres constats.**
+- `QUESTION_NOT_FOUND` nomme le premier identifiant inconnu, dans l'ordre du tableau. Un identifiant est jugé par sa forme (`8-4-4-4-12`, toute version, décision #1) : l'identifiant d'exemple de CA-8 (`018e4f5a-0000-0000-0000-000000000000`, version 0) répond `404`, pas `400`.
+- Les identifiants sont comparés tels que reçus, casse comprise : la même question écrite en majuscules puis en minuscules n'est pas un doublon, et la forme en majuscules, bien formée, répond `404`.
+- `QQN_ORDER` vaut le rang de l'identifiant dans le tableau, à partir de 0.
+- `question_ids` n'a pas de maximum ; l'existence se vérifie une question à la fois.
+- Le quiz et ses liaisons s'écrivent dans une seule transaction : un échec ne laisse aucune ligne.
+- `Allow` de `/api/v1/quizzes` : le code ne sert que `POST` tant que la lecture (CA-15) n'est pas livrée ; la réponse `405` annonce donc `Allow: POST`, et non `GET, POST` (CA-48).
+
+---
+
 ## 🔄 Diagramme de flux
 
 ![Diagramme de flux — US-008 — CRUD des quiz](diagrams/US-008-quiz-crud.png)
@@ -168,13 +206,13 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/quizzes" \
   -d '{"name": "culture générale", "question_ids": ["'$Q1'","'$Q2'","'$Q3'","'$Q4'","'$Q5'","'$Q6'","'$Q7'","'$Q8'","'$Q9'","'$Q10'"]}'
 ```
 
-**CA-4** — Nom déjà existant (insensible à la casse) → `409 QUIZ_ALREADY_EXISTS`
+**CA-4** — Nom déjà existant (insensible à la casse des lettres ASCII) → `409 QUIZ_ALREADY_EXISTS`
 
 ```bash
 curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/quizzes" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"name": "CULTURE GÉNÉRALE SAISON 1", "question_ids": ["'$Q1'","'$Q2'","'$Q3'","'$Q4'","'$Q5'","'$Q6'","'$Q7'","'$Q8'","'$Q9'","'$Q10'"]}'
+  -d '{"name": "CULTURE générale saison 1", "question_ids": ["'$Q1'","'$Q2'","'$Q3'","'$Q4'","'$Q5'","'$Q6'","'$Q7'","'$Q8'","'$Q9'","'$Q10'"]}'
 ```
 
 **CA-5** — Moins de 10 questions → `400 VALIDATION_ERROR`

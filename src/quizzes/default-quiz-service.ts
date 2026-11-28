@@ -1,0 +1,82 @@
+import { Clock } from "../common/clock.interface";
+import { UuidGenerator } from "../common/uuid-generator.interface";
+import { UuidValidator } from "../common/uuid-validator.interface";
+import { CreateQuizInput } from "./create-quiz-input.interface";
+import { CreatedQuiz } from "./created-quiz.interface";
+import { InvalidUuidError } from "./invalid-uuid-error";
+import { QuestionNotFoundError } from "./question-not-found-error";
+import { QuestionExistenceChecker } from "./question-existence-checker.interface";
+import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizRepository } from "./quiz-repository.interface";
+import { QuizService } from "./quiz-service.interface";
+import { Quiz } from "./quiz.interface";
+import { ValidationError } from "./validation-error";
+
+const MIN_QUESTIONS = 10;
+
+export class DefaultQuizService implements QuizService {
+    constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private quizRepository: QuizRepository,
+        private questionExistenceChecker: QuestionExistenceChecker, private uuidValidator: UuidValidator) {
+    }
+
+    createQuiz(input: CreateQuizInput): CreatedQuiz {
+        const name = this.formatName(input.name);
+        this.rejectTooFewQuestions(input.question_ids);
+        this.rejectDuplicates(input.question_ids);
+        this.rejectMalformedIds(input.question_ids);
+        this.rejectUnknownQuestion(input.question_ids);
+        this.rejectTakenName(name);
+
+        const quiz: Quiz = {
+            id: this.uuidGenerator.generate(),
+            name: name,
+            question_ids: input.question_ids,
+            created_at: this.clock.now().toISOString(),
+            last_updated_at: null
+        };
+
+        this.quizRepository.insert(quiz);
+
+        return { id: quiz.id, name: quiz.name, question_count: quiz.question_ids.length, created_at: quiz.created_at, last_updated_at: quiz.last_updated_at };
+    }
+
+    private rejectTooFewQuestions(questionIds: string[]): void {
+        if (questionIds.length < MIN_QUESTIONS) {
+            throw new ValidationError(`Quiz question_ids must contain at least ${MIN_QUESTIONS} entries.`);
+        }
+    }
+
+    private rejectDuplicates(questionIds: string[]): void {
+        if (new Set(questionIds).size !== questionIds.length) {
+            throw new ValidationError("Quiz question_ids must not contain duplicates.");
+        }
+    }
+
+    // The ids come from a request body: the type of the array says string[], not what its entries are.
+    private rejectMalformedIds(questionIds: unknown[]): void {
+        if (questionIds.some(id => typeof id !== "string" || !this.uuidValidator.validate(id))) {
+            throw new InvalidUuidError();
+        }
+    }
+
+    private rejectUnknownQuestion(questionIds: string[]): void {
+        const unknownId = questionIds.find(id => !this.questionExistenceChecker.exists(id));
+        if (unknownId !== undefined) {
+            throw new QuestionNotFoundError(unknownId);
+        }
+    }
+
+    private rejectTakenName(name: string): void {
+        if (this.quizRepository.isNameTaken(name)) {
+            throw new QuizAlreadyExistsError();
+        }
+    }
+
+    private formatName(name: string): string {
+        const trimmedName = name.trim().replace(/\s+/g, ' ');
+        if (!/^[\p{Lu}][\p{L}\p{N} '-]{1,38}[\p{L}\p{N}]$/u.test(trimmedName)) {
+            throw new ValidationError("Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.");
+        }
+        return trimmedName;
+    }
+}

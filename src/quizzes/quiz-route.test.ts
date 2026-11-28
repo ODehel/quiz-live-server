@@ -1,0 +1,236 @@
+import Fastify, { FastifyInstance, LightMyRequestResponse } from "fastify";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import quizRoute from "./quiz-route";
+import { QuizService } from "./quiz-service.interface";
+import { CreatedQuiz } from "./created-quiz.interface";
+import { TokenValidator } from "../authentication/token-validator.interface";
+import { TokenDecoder } from "../authentication/token-decoder.interface";
+import { UserRole } from "../users/user-role";
+import authenticationMiddleware from "../authentication/authentication-middleware";
+import { ValidationError } from "./validation-error";
+import { InvalidUuidError } from "./invalid-uuid-error";
+import { QuestionNotFoundError } from "./question-not-found-error";
+import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+
+const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
+const CREATED: CreatedQuiz = { id: "019d92d2-e1f6-7d05-9803-3948dbc4c416", name: "Culture générale", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
+
+let app: FastifyInstance;
+let quizService: QuizService;
+let tokenValidator: TokenValidator;
+let tokenDecoder: TokenDecoder;
+
+beforeEach(() => {
+    quizService = { createQuiz: vi.fn().mockReturnValue(CREATED) };
+    tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
+    tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
+    app = Fastify();
+    app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: async () => { } });
+});
+
+function postQuiz(payload: string): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { "content-type": "application/json" }, payload });
+}
+
+describe("US-008/CA-1 - Create a quiz", () => {
+    it("should answer 201 with the quiz created by the service", async () => {
+        const response = await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toEqual(CREATED);
+    });
+    it("should hand the name and the question ids of the body to the service", async () => {
+        await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        expect(quizService.createQuiz).toHaveBeenCalledExactlyOnceWith({ name: "Culture générale", question_ids: QUESTION_IDS });
+    });
+});
+
+describe("US-008/CA-3 to CA-8 - The refusals of the service are answered with their code", () => {
+    const UNKNOWN_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb399";
+
+    it.each([
+        ["a validation error", new ValidationError("Quiz name is wrong."), 400, { status: 400, error: "VALIDATION_ERROR", message: "Quiz name is wrong." }],
+        ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
+        ["an unknown question", new QuestionNotFoundError(UNKNOWN_QUESTION_ID), 404, { status: 404, error: "QUESTION_NOT_FOUND", message: `Question not found: ${UNKNOWN_QUESTION_ID}.` }],
+        ["a name already taken", new QuizAlreadyExistsError(), 409, { status: 409, error: "QUIZ_ALREADY_EXISTS", message: "A quiz with this name already exists." }]
+    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
+        vi.mocked(quizService.createQuiz).mockImplementation(() => { throw error; });
+
+        const response = await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(body);
+    });
+});
+
+describe("US-008/CA-49 - An unexpected error is answered with the standard 500 and logged", () => {
+    let logLines: string[];
+
+    beforeEach(() => {
+        logLines = [];
+        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logLines.push(line); } } } });
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: async () => { } });
+        vi.mocked(quizService.createQuiz).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+    });
+
+    it("should answer the standard body, without the technical message", async () => {
+        const response = await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+    });
+    it("should log the technical message at error level", async () => {
+        await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        const logs = logLines.map(line => JSON.parse(line) as Record<string, unknown>);
+        expect(logs).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
+    });
+    it("should not log a refusal of the service", async () => {
+        vi.mocked(quizService.createQuiz).mockImplementation(() => { throw new QuizAlreadyExistsError(); });
+
+        await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        expect(logLines).toEqual([]);
+    });
+});
+
+const VALID_NAME = "Culture générale";
+
+async function expectRefusal(payload: string, body: { status: number, error: string, message: string }) {
+    const response = await postQuiz(payload);
+
+    expect(response.statusCode).toBe(body.status);
+    expect(response.json()).toEqual(body);
+    expect(quizService.createQuiz).not.toHaveBeenCalled();
+}
+
+describe("US-008/CA-14 - A body that is valid JSON but not an object is refused with INVALID_BODY", () => {
+    it.each(["null", "[]", `["${VALID_NAME}"]`, `"${VALID_NAME}"`, "42", "true"])("should answer 400 INVALID_BODY for %s without calling the service", async (payload) => {
+        await expectRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
+    });
+});
+
+const NAME_NOT_A_STRING = { status: 400, error: "VALIDATION_ERROR", message: "Quiz name must be a string." };
+const IDS_NOT_AN_ARRAY = { status: 400, error: "VALIDATION_ERROR", message: "Quiz question_ids must be an array." };
+
+describe("US-008/CA-3 and CA-5 - A mistyped field is refused with VALIDATION_ERROR before a missing or an unknown one", () => {
+    it.each(["42", "true", "0", "false", `["${VALID_NAME}"]`, `{"first":"${VALID_NAME}"}`])("should refuse a name written %s", async (name) => {
+        await expectRefusal(`{"name":${name},"question_ids":${JSON.stringify(QUESTION_IDS)}}`, NAME_NOT_A_STRING);
+    });
+    it.each(["42", "true", "0", "false", `"${QUESTION_IDS[0]}"`, `{"first":"${QUESTION_IDS[0]}"}`])("should refuse question_ids written %s", async (ids) => {
+        await expectRefusal(`{"name":"${VALID_NAME}","question_ids":${ids}}`, IDS_NOT_AN_ARRAY);
+    });
+    it("should judge a mistyped name before mistyped question_ids", async () => {
+        await expectRefusal('{"name":42,"question_ids":"x"}', NAME_NOT_A_STRING);
+    });
+    it("should judge a mistyped name before missing question_ids", async () => {
+        await expectRefusal('{"name":42}', NAME_NOT_A_STRING);
+    });
+    it("should judge mistyped question_ids before a missing name", async () => {
+        await expectRefusal('{"question_ids":"x"}', IDS_NOT_AN_ARRAY);
+    });
+    it("should judge a mistyped field before an unknown field", async () => {
+        await expectRefusal('{"name":42,"extra":true}', NAME_NOT_A_STRING);
+    });
+});
+
+const NAME_REQUIRED = { status: 400, error: "VALIDATION_ERROR", message: "Quiz name is required." };
+const IDS_REQUIRED = { status: 400, error: "VALIDATION_ERROR", message: "Quiz question_ids is required." };
+
+describe("US-008/CA-3 and CA-5 - A missing or null field is refused with VALIDATION_ERROR before an unknown one", () => {
+    it.each(["{}", '{"name":null}', `{"question_ids":${JSON.stringify(QUESTION_IDS)}}`, `{"name":null,"question_ids":${JSON.stringify(QUESTION_IDS)}}`])("should refuse %s for its name", async (payload) => {
+        await expectRefusal(payload, NAME_REQUIRED);
+    });
+    it.each([`{"name":"${VALID_NAME}"}`, `{"name":"${VALID_NAME}","question_ids":null}`])("should refuse %s for its question_ids", async (payload) => {
+        await expectRefusal(payload, IDS_REQUIRED);
+    });
+    it("should judge a missing name before missing question_ids", async () => {
+        await expectRefusal('{"extra":true}', NAME_REQUIRED);
+    });
+    it("should judge missing question_ids before an unknown field", async () => {
+        await expectRefusal(`{"name":"${VALID_NAME}","extra":true}`, IDS_REQUIRED);
+    });
+});
+
+describe("US-008/CA-12 - A body that holds a field other than name and question_ids is refused with UNKNOWN_FIELDS", () => {
+    const withExtra = (extra: Record<string, unknown>) => JSON.stringify({ name: VALID_NAME, question_ids: QUESTION_IDS, ...extra });
+
+    it("should name the unknown field", async () => {
+        await expectRefusal(withExtra({ difficulty: 3 }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): difficulty." });
+    });
+    it("should name every unknown field, in the order of the body", async () => {
+        await expectRefusal(withExtra({ zeta: 1, alpha: 2 }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): zeta, alpha." });
+    });
+    it("should refuse an id, which the creation generates", async () => {
+        await expectRefusal(withExtra({ id: CREATED.id }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): id." });
+    });
+    it("should judge an unknown field before the form of the name, which only the service judges", async () => {
+        await expectRefusal(JSON.stringify({ name: "m", question_ids: QUESTION_IDS, extra: true }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): extra." });
+    });
+});
+
+const UNSUPPORTED_MEDIA_TYPE = { code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", error: "Unsupported Media Type", message: "Unsupported Media Type", statusCode: 415 };
+const CREATION_PAYLOAD = JSON.stringify({ name: VALID_NAME, question_ids: QUESTION_IDS });
+
+describe("US-008/CA-13 - A creation whose content type is not application/json in utf-8 is refused with 415", () => {
+    it.each(["text/plain", "application/xml", "application/x-www-form-urlencoded", "application/json; charset=latin1", "Application/JSON; CHARSET=ISO-8859-1"])("should answer the native 415 to the content type %s", async (contentType) => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { "content-type": contentType }, payload: CREATION_PAYLOAD });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+        expect(quizService.createQuiz).not.toHaveBeenCalled();
+    });
+    it("should answer the native 415 to a creation without content type and without body", async () => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/quizzes" });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+    });
+    it.each(["application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8"])("should accept the content type %s", async (contentType) => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { "content-type": contentType }, payload: CREATION_PAYLOAD });
+
+        expect(response.statusCode).toBe(201);
+    });
+});
+
+describe("US-008/CA-45 and CA-46 - Only an administrator with a valid token creates a quiz, whatever the content type", () => {
+    const UNAUTHORIZED = { status: 401, error: "UNAUTHORIZED", message: "Authentication token is missing or invalid." };
+    const FORBIDDEN = { status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." };
+
+    beforeEach(() => {
+        app = Fastify();
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
+    });
+
+    it.each([
+        ["without token", {}],
+        ["with a token that is not valid", { authorization: "Bearer invalid" }]
+    ])("should answer 401 to a creation %s, without content type as with it", async (_label, headers) => {
+        vi.mocked(tokenValidator.validateToken).mockReturnValue(false);
+
+        for (const contentType of [{}, { "content-type": "application/json" }]) {
+            const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { ...headers, ...contentType }, payload: CREATION_PAYLOAD });
+
+            expect(response.statusCode).toBe(401);
+            expect(response.json()).toEqual(UNAUTHORIZED);
+        }
+        expect(quizService.createQuiz).not.toHaveBeenCalled();
+    });
+    it("should answer 403 to a creation by a user who is not an administrator, without content type as with it", async () => {
+        vi.mocked(tokenDecoder.decode).mockReturnValue({ role: UserRole.PLAYER });
+
+        for (const contentType of [{}, { "content-type": "application/json" }]) {
+            const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { authorization: "Bearer player", ...contentType }, payload: CREATION_PAYLOAD });
+
+            expect(response.statusCode).toBe(403);
+            expect(response.json()).toEqual(FORBIDDEN);
+        }
+        expect(quizService.createQuiz).not.toHaveBeenCalled();
+    });
+    it("should create the quiz for an administrator", async () => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { authorization: "Bearer admin", "content-type": "application/json" }, payload: CREATION_PAYLOAD });
+
+        expect(response.statusCode).toBe(201);
+    });
+});

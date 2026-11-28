@@ -1,0 +1,172 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Clock } from "../common/clock.interface";
+import { UuidGenerator } from "../common/uuid-generator.interface";
+import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import { DefaultQuizService } from "./default-quiz-service";
+import { QuizRepository } from "./quiz-repository.interface";
+import { QuestionExistenceChecker } from "./question-existence-checker.interface";
+import { ValidationError } from "./validation-error";
+import { InvalidUuidError } from "./invalid-uuid-error";
+import { QuestionNotFoundError } from "./question-not-found-error";
+import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+
+const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
+
+let clock: Clock;
+let uuidGenerator: UuidGenerator;
+let quizRepository: QuizRepository;
+let questionExistenceChecker: QuestionExistenceChecker;
+let service: DefaultQuizService;
+
+beforeEach(() => {
+    clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
+    uuidGenerator = { generate: vi.fn().mockReturnValue(QUIZ_ID) };
+    quizRepository = { insert: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false) };
+    questionExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
+    service = new DefaultQuizService(clock, uuidGenerator, quizRepository, questionExistenceChecker, new UuidFormatValidator());
+});
+
+describe("US-008/CA-1, CA-9, CA-10 and CA-11 - DefaultQuizService.createQuiz(input)", () => {
+    it("should return the created quiz with a generated id, the number of questions, the current date as creation date and no last update", () => {
+        const created = service.createQuiz({ name: "Culture générale", question_ids: QUESTION_IDS });
+
+        expect(created).toEqual({
+            id: QUIZ_ID,
+            name: "Culture générale",
+            question_count: 10,
+            created_at: "2026-11-28T10:00:00.000Z",
+            last_updated_at: null
+        });
+    });
+    it("should hand the quiz and its questions, in the order given, to the repository", () => {
+        const reversed = [...QUESTION_IDS].reverse();
+
+        service.createQuiz({ name: "Culture générale", question_ids: reversed });
+
+        expect(quizRepository.insert).toHaveBeenCalledExactlyOnceWith({
+            id: QUIZ_ID,
+            name: "Culture générale",
+            question_ids: reversed,
+            created_at: "2026-11-28T10:00:00.000Z",
+            last_updated_at: null
+        });
+    });
+});
+
+describe("US-008/CA-2 - DefaultQuizService.createQuiz(input) normalizes the name", () => {
+    it("should trim the name and collapse its repeated blanks, in the returned quiz and in the stored one", () => {
+        const created = service.createQuiz({ name: "  Mon   quiz  ", question_ids: QUESTION_IDS });
+
+        expect(created.name).toBe("Mon quiz");
+        expect(quizRepository.insert).toHaveBeenCalledWith(expect.objectContaining({ name: "Mon quiz" }));
+    });
+});
+
+describe("US-008/CA-3 - DefaultQuizService.createQuiz(input) judges the form of the name", () => {
+    const NAME_RULES = "Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.";
+
+    it.each([
+        ["an empty name", ""],
+        ["a name of blanks only", "   "],
+        ["a name of 2 characters", "Ab"],
+        ["a name of 41 characters", "A" + "b".repeat(40)],
+        ["a name that starts with a lowercase letter", "culture générale"],
+        ["a name that starts with a digit", "1 Culture"],
+        ["a name that ends with a hyphen", "Culture-"],
+        ["a name that ends with an apostrophe", "Culture'"],
+        ["a name with a character out of the alphabet", "Culture@générale"]
+    ])("should refuse %s, with the rules of the name, and store nothing", (_label, name) => {
+        const create = () => service.createQuiz({ name, question_ids: QUESTION_IDS });
+
+        expect(create).toThrow(ValidationError);
+        expect(create).toThrow(NAME_RULES);
+        expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["a name of 3 characters", "Abc"],
+        ["a name of 40 characters", "A" + "b".repeat(39)],
+        ["a name that starts with an accented uppercase letter", "École"],
+        ["a name with spaces, apostrophes, hyphens and digits inside", "Quiz d'été-2 saison"],
+        ["a name that ends with a digit", "Saison 1"]
+    ])("should accept %s", (_label, name) => {
+        expect(service.createQuiz({ name, question_ids: QUESTION_IDS }).name).toBe(name);
+    });
+});
+
+describe("US-008/CA-5 - DefaultQuizService.createQuiz(input) requires at least 10 questions", () => {
+    it.each([
+        ["no question", 0],
+        ["9 questions", 9]
+    ])("should refuse %s and store nothing", (_label, count) => {
+        const create = () => service.createQuiz({ name: "Culture générale", question_ids: QUESTION_IDS.slice(0, count) });
+
+        expect(create).toThrow(ValidationError);
+        expect(create).toThrow("Quiz question_ids must contain at least 10 entries.");
+        expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+    it("should accept more than 10 questions", () => {
+        const eleven = [...QUESTION_IDS, "019d6c17-1c08-7161-9358-fe4a116fb310"];
+
+        expect(service.createQuiz({ name: "Culture générale", question_ids: eleven }).question_count).toBe(11);
+    });
+});
+
+describe("US-008/CA-6 - DefaultQuizService.createQuiz(input) refuses a question twice", () => {
+    it("should refuse a list where a question appears twice and store nothing", () => {
+        const withDuplicate = [...QUESTION_IDS.slice(0, 9), ...QUESTION_IDS.slice(0, 1)];
+        const create = () => service.createQuiz({ name: "Culture générale", question_ids: withDuplicate });
+
+        expect(create).toThrow(ValidationError);
+        expect(create).toThrow("Quiz question_ids must not contain duplicates.");
+        expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-008/CA-7 - DefaultQuizService.createQuiz(input) requires every question id to be a well formed UUID", () => {
+    it.each([
+        ["a string that is not a UUID", "pas-un-uuid"],
+        ["a number", 42],
+        ["null", null],
+        ["an array that holds a well formed UUID", ["019d6c17-1c08-7161-9358-fe4a116fb3ff"]]
+    ])("should refuse %s among the ids, look no question up and store nothing", (_label, malformed) => {
+        const questionIds = [...QUESTION_IDS.slice(0, 9), malformed as string];
+
+        expect(() => service.createQuiz({ name: "Culture générale", question_ids: questionIds })).toThrow(InvalidUuidError);
+        expect(questionExistenceChecker.exists).not.toHaveBeenCalled();
+        expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+    it("should judge the form of an id and not its version", () => {
+        const notVersion7 = "018e4f5a-0000-0000-0000-000000000000";
+
+        expect(service.createQuiz({ name: "Culture générale", question_ids: [...QUESTION_IDS.slice(0, 9), notVersion7] }).question_count).toBe(10);
+    });
+});
+
+describe("US-008/CA-8 - DefaultQuizService.createQuiz(input) requires every question to exist", () => {
+    it("should name the first unknown question of the list, in the order given, and store nothing", () => {
+        const unknown = [QUESTION_IDS[6], QUESTION_IDS[3]];
+        vi.mocked(questionExistenceChecker.exists).mockImplementation(id => !unknown.includes(id));
+
+        const create = () => service.createQuiz({ name: "Culture générale", question_ids: QUESTION_IDS });
+
+        expect(create).toThrow(QuestionNotFoundError);
+        expect(create).toThrow(expect.objectContaining({ questionId: QUESTION_IDS[3] }));
+        expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+    it("should look every question of the quiz up", () => {
+        service.createQuiz({ name: "Culture générale", question_ids: QUESTION_IDS });
+
+        expect(vi.mocked(questionExistenceChecker.exists).mock.calls.map(([id]) => id)).toEqual(QUESTION_IDS);
+    });
+});
+
+describe("US-008/CA-4 - DefaultQuizService.createQuiz(input) refuses a name already taken", () => {
+    it("should refuse the name when the repository says it is taken, asking about the normalized name, and store nothing", () => {
+        vi.mocked(quizRepository.isNameTaken).mockImplementation(name => name === "Culture générale");
+
+        expect(() => service.createQuiz({ name: "  Culture   générale ", question_ids: QUESTION_IDS })).toThrow(QuizAlreadyExistsError);
+        expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+});

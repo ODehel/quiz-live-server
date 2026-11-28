@@ -1,0 +1,102 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import Database from "better-sqlite3";
+import { SqliteQuizRepository } from "./sqlite-quiz-repository";
+import { Quiz } from "./quiz.interface";
+import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
+import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
+
+const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
+const QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa399";
+const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
+
+let database: Database.Database;
+let repository: SqliteQuizRepository;
+
+function quizOf(overrides: Partial<Quiz> = {}): Quiz {
+    return {
+        id: QUIZ_ID,
+        name: "Culture générale",
+        question_ids: QUESTION_IDS,
+        created_at: "2026-11-28T10:00:00.000Z",
+        last_updated_at: null,
+        ...overrides
+    };
+}
+
+beforeEach(() => {
+    database = new Database(":memory:");
+    new SqliteThemeRepository(database).insert({ id: THEME_ID, name: "Géographie", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: null });
+    const questionRepository = new SqliteQuestionRepository(database);
+    QUESTION_IDS.forEach((id, index) => questionRepository.insert({
+        id, type: "SPEED", theme_id: THEME_ID, title: `Question numéro ${index}`, correct_answer: "Réponse", level: 1, time_limit: 30, points: 10,
+        image_path: null, audio_path: null, created_at: "2026-11-28T09:30:00.000Z", last_updated_at: null
+    }));
+    repository = new SqliteQuizRepository(database);
+});
+
+describe("US-008/schema - SqliteQuizRepository creates its two tables", () => {
+    it("should create T_QUIZ_QUZ and T_QUIZ_QUESTION_QQN", () => {
+        const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'T_QUIZ%' ORDER BY name").pluck().all();
+        expect(tables).toEqual(["T_QUIZ_QUESTION_QQN", "T_QUIZ_QUZ"]);
+    });
+});
+
+describe("US-008/CA-1 and CA-11 - SqliteQuizRepository.insert(quiz)", () => {
+    it("should store the id, the name, the creation date and a null last update date of the quiz", () => {
+        repository.insert(quizOf());
+
+        const rows = database.prepare("SELECT QUZ_ID, QUZ_NAME, QUZ_CREATED_AT, QUZ_LAST_UPDATED_AT FROM T_QUIZ_QUZ").all();
+        expect(rows).toEqual([{ QUZ_ID: QUIZ_ID, QUZ_NAME: "Culture générale", QUZ_CREATED_AT: "2026-11-28T10:00:00.000Z", QUZ_LAST_UPDATED_AT: null }]);
+    });
+});
+
+describe("US-008/CA-9 - SqliteQuizRepository.insert(quiz) keeps the order of the questions", () => {
+    it("should store the questions of the quiz under the quiz, in the order of the array and not in the order of their ids", () => {
+        const reversed = [...QUESTION_IDS].reverse();
+
+        repository.insert(quizOf({ question_ids: reversed }));
+
+        const links = database.prepare("SELECT QQN_QUIZ_ID, QQN_QUESTION_ID FROM T_QUIZ_QUESTION_QQN ORDER BY QQN_ORDER").all();
+        expect(links).toEqual(reversed.map(id => ({ QQN_QUIZ_ID: QUIZ_ID, QQN_QUESTION_ID: id })));
+    });
+});
+
+describe("US-008/CA-1 - SqliteQuizRepository.insert(quiz) writes all or nothing", () => {
+    it("should leave neither the quiz nor any link when one question cannot be linked", () => {
+        const unknownQuestionId = "019d6c17-1c08-7161-9358-fe4a116fb999";
+
+        expect(() => repository.insert(quizOf({ question_ids: [...QUESTION_IDS.slice(0, 9), unknownQuestionId] }))).toThrow();
+
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUZ").pluck().get()).toBe(0);
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUESTION_QQN").pluck().get()).toBe(0);
+    });
+});
+
+describe("US-008/CA-4 - SqliteQuizRepository.isNameTaken(name)", () => {
+    it("should say that no name is taken when there is no quiz", () => {
+        expect(repository.isNameTaken("Culture générale")).toBe(false);
+    });
+    it("should say that the name of a stored quiz is taken", () => {
+        repository.insert(quizOf());
+
+        expect(repository.isNameTaken("Culture générale")).toBe(true);
+    });
+    it("should say that the name of a stored quiz is taken whatever the case of its ASCII letters", () => {
+        repository.insert(quizOf());
+
+        expect(repository.isNameTaken("CULTURE générale")).toBe(true);
+    });
+    it("should say that another name is not taken", () => {
+        repository.insert(quizOf());
+
+        expect(repository.isNameTaken("Culture générale bis")).toBe(false);
+    });
+});
+
+describe("US-008/schema - the name of a quiz is unique whatever the case of its ASCII letters", () => {
+    it("should refuse a second quiz whose name differs from the first by case only", () => {
+        repository.insert(quizOf());
+
+        expect(() => repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3aa", name: "CULTURE générale" }))).toThrow(/UNIQUE/);
+    });
+});

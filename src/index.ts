@@ -30,6 +30,10 @@ import { QuestionRouteConfiguration } from './questions/question-route-configura
 import { DefaultQuestionService } from './questions/default-question-service';
 import { ThemeRepositoryExistenceChecker } from './questions/theme-repository-existence-checker';
 import { SqliteQuestionRepository } from './questions/sqlite-question-repository';
+import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.interface';
+import { DefaultQuizService } from './quizzes/default-quiz-service';
+import { SqliteQuizRepository } from './quizzes/sqlite-quiz-repository';
+import { QuestionRepositoryExistenceChecker } from './quizzes/question-repository-existence-checker';
 import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readPort } from './common/read-port';
@@ -52,6 +56,7 @@ function createServer(): QuizServer {
     const userRepository = new SqliteUserRepository(database);
     const themeRepository = new SqliteThemeRepository(database);
     const questionRepository = new SqliteQuestionRepository(database);
+    const quizRepository = new SqliteQuizRepository(database);
     const clock = new SystemClock();
 
     const quizServerConfiguration: QuizServerConfiguration = {
@@ -66,12 +71,15 @@ function createServer(): QuizServer {
         authenticationService: new JwtAuthenticationService(userRepository, hasher),
         tokenGenerator: new JwtGenerator(jwtSettings.secret, jwtSettings.expiration)
     };
-    const themeRouteConfiguration: ThemeRouteConfiguration = {
-        themeService: new DefaultThemeService(clock, new Uuidv7Generator(), themeRepository),
-        uuidValidator: new UuidFormatValidator(),
+    const adminProtection = {
         tokenValidator: new JwtValidator(jwtSettings.secret),
         tokenDecoder: new JwtDecoder(),
         middleware: authenticationMiddleware
+    };
+    const themeRouteConfiguration: ThemeRouteConfiguration = {
+        ...adminProtection,
+        themeService: new DefaultThemeService(clock, new Uuidv7Generator(), themeRepository),
+        uuidValidator: new UuidFormatValidator()
     };
     const wsRouteConfiguration: WsRouteConfiguration = {
         tokenValidator: new JwtValidator(jwtSettings.secret),
@@ -85,13 +93,15 @@ function createServer(): QuizServer {
         maxConnections: 10
     };
     const questionRouteConfiguration: QuestionRouteConfiguration = {
-        tokenDecoder: new JwtDecoder(),
-        tokenValidator: new JwtValidator(jwtSettings.secret),
+        ...adminProtection,
         questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator()),
-        uuidValidator: new UuidFormatValidator(),
-        middleware: authenticationMiddleware
+        uuidValidator: new UuidFormatValidator()
     };
-    return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration);
+    const quizRouteConfiguration: QuizRouteConfiguration = {
+        ...adminProtection,
+        quizService: new DefaultQuizService(clock, new Uuidv7Generator(), quizRepository, new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
+    };
+    return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration);
 }
 
 let server: QuizServer;

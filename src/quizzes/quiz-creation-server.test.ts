@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import Database from "better-sqlite3";
+import { QuizServer } from "../quiz-server";
+import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
+import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
+import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
+import { WsRouteConfiguration } from "../websocket/ws-route-configuration.interface";
+import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
+import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
+import { TokenValidator } from "../authentication/token-validator.interface";
+import { TokenDecoder } from "../authentication/token-decoder.interface";
+import authenticationMiddleware from "../authentication/authentication-middleware";
+import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
+import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import { UserRole } from "../users/user-role";
+import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
+import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
+import { DefaultQuestionService } from "../questions/default-question-service";
+import { ThemeRepositoryExistenceChecker } from "../questions/theme-repository-existence-checker";
+import { Uuidv7Generator } from "../infrastructure/uuidv7-generator";
+import { SqliteQuizRepository } from "./sqlite-quiz-repository";
+import { QuestionRepositoryExistenceChecker } from "./question-repository-existence-checker";
+import { DefaultQuizService } from "./default-quiz-service";
+
+// The quiz creation on the whole hub (real service, real repositories on an in-memory database), asked as an administrator would.
+const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
+const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+const ADMIN = { authorization: "Bearer admin", "content-type": "application/json" };
+
+let database: Database.Database;
+let questionIds: string[];
+let server: QuizServer;
+let tokenValidator: TokenValidator;
+let tokenDecoder: TokenDecoder;
+
+function buildServer(maxRequestsPerMinute: number): QuizServer {
+    const questionRepository = new SqliteQuestionRepository(database);
+    const protection = { tokenValidator, tokenDecoder, middleware: authenticationMiddleware };
+    const quizRouteConfiguration: QuizRouteConfiguration = {
+        ...protection,
+        quizService: new DefaultQuizService({ now: () => new Date("2026-11-28T10:00:00Z") }, { generate: () => QUIZ_ID }, new SqliteQuizRepository(database),
+            new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
+    };
+    const configuration: QuizServerConfiguration = {
+        clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, port: 0,
+        rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) }
+    };
+    return new QuizServer(configuration, {} as TokenRouteConfiguration, protection as unknown as ThemeRouteConfiguration, {} as WsRouteConfiguration,
+        protection as unknown as QuestionRouteConfiguration, quizRouteConfiguration);
+}
+
+beforeEach(async () => {
+    vi.spyOn(console, "log").mockImplementation(() => { });
+    database = new Database(":memory:");
+    const themeRepository = new SqliteThemeRepository(database);
+    themeRepository.insert({ id: THEME_ID, name: "Géographie", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: null });
+    const questionService = new DefaultQuestionService({ now: () => new Date() }, new Uuidv7Generator(), new SqliteQuestionRepository(database),
+        new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator());
+    questionIds = Array.from({ length: 10 }, (_, index) => questionService.createQuestion({
+        type: "SPEED", theme_id: THEME_ID, title: `Quelle est la capitale numéro ${index}`, correct_answer: "Paris", level: 1, time_limit: 30, points: 10
+    }).id);
+    tokenValidator = { validateToken: vi.fn((token: string) => token !== "invalid"), inspectToken: vi.fn() };
+    tokenDecoder = { decode: vi.fn((token: string) => ({ role: token === "admin" ? UserRole.ADMIN : UserRole.PLAYER })) };
+    server = buildServer(1000);
+    await server.start();
+});
+
+afterEach(async () => {
+    await server.stop();
+    database.close();
+    vi.restoreAllMocks();
+});
+
+function createQuiz(name: string, ids: string[]) {
+    return server.inject({ method: "POST", url: "/api/v1/quizzes", headers: ADMIN, payload: JSON.stringify({ name, question_ids: ids }) });
+}
+
+describe("US-008/CA-1, CA-9, CA-10 and CA-11 - A quiz is created from its ordered questions on the assembled server", () => {
+    it("answers 201 with the quiz, then keeps the questions in the order of the request", async () => {
+        const reversed = [...questionIds].reverse();
+
+        const response = await createQuiz("Culture générale", reversed);
+
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toEqual({ id: QUIZ_ID, name: "Culture générale", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null });
+        expect(database.prepare("SELECT QQN_QUESTION_ID FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ? ORDER BY QQN_ORDER").pluck().all(QUIZ_ID)).toEqual(reversed);
+    });
+});
+
+describe("US-008/CA-4 - A quiz name already taken is refused on the assembled server", () => {
+    it("answers 409 QUIZ_ALREADY_EXISTS to the same name written in another case, and keeps a single quiz", async () => {
+        await createQuiz("Culture générale", questionIds);
+
+        const response = await createQuiz("CULTURE générale", questionIds);
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toEqual({ status: 409, error: "QUIZ_ALREADY_EXISTS", message: "A quiz with this name already exists." });
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUZ").pluck().get()).toBe(1);
+    });
+});
+
+describe("US-008/CA-7 and CA-8 - The questions of a quiz are judged by the form of their ids and by their existence on the assembled server", () => {
+    it("answers 404 QUESTION_NOT_FOUND to a well formed id that is not the id of a question, the id of the example of the CDC included", async () => {
+        const unknown = "018e4f5a-0000-0000-0000-000000000000";
+
+        const response = await createQuiz("Culture générale", [unknown, ...questionIds.slice(1)]);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ status: 404, error: "QUESTION_NOT_FOUND", message: `Question not found: ${unknown}.` });
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUZ").pluck().get()).toBe(0);
+    });
+    it("answers 400 INVALID_UUID to an id that is not well formed", async () => {
+        const response = await createQuiz("Culture générale", ["pas-un-uuid", ...questionIds.slice(1)]);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+    });
+});
+
+describe("US-008/CA-45, CA-46 and CA-48 - The quiz resource is protected and names its methods on the assembled server", () => {
+    it("answers 401 without a valid token and 403 to a token that is not an administrator's", async () => {
+        const withoutToken = await server.inject({ method: "POST", url: "/api/v1/quizzes", headers: { "content-type": "application/json" }, payload: "{}" });
+        const player = await server.inject({ method: "POST", url: "/api/v1/quizzes", headers: { authorization: "Bearer player", "content-type": "application/json" }, payload: "{}" });
+
+        expect([withoutToken.statusCode, player.statusCode]).toEqual([401, 403]);
+    });
+    it.each(["PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with the methods the resource supports to an administrator's %s", async (method) => {
+        const response = await server.inject({ method, url: "/api/v1/quizzes", headers: { authorization: "Bearer admin" } });
+
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("POST");
+        expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
+    });
+});
+
+describe("US-008/CA-47 - The creation of a quiz is counted by the rate limit on the assembled server", () => {
+    it("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the request that passes the limit", async () => {
+        await server.stop();
+        server = buildServer(3);
+        await server.start();
+
+        const answered = [await createQuiz("Culture générale", []), await createQuiz("Culture générale", []), await createQuiz("Culture générale", [])];
+        const refused = await createQuiz("Culture générale", questionIds);
+
+        expect(answered.map(response => response.statusCode)).toEqual([400, 400, 400]);
+        expect(refused.statusCode).toBe(429);
+        expect(refused.headers["retry-after"]).toBe("60");
+        expect(refused.json()).toEqual({ status: 429, error: "RATE_LIMIT_EXCEEDED", message: "Too many requests. Please retry in 60 seconds." });
+    });
+});

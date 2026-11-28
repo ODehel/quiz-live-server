@@ -2101,3 +2101,45 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 **Conséquences.** La dette B de `DEBTS.md` est reformulée : le CDC est tranché, le code reste à corriger.
 - Condition de réouverture : plus de 10 buzzers physiques ; un second écran d'admin.
 - À challenger : (a) l'admin est exclu du plafond mais le hub n'a aucune limite de mémoire autre que le débit par IP (15 connexions par minute) ; (b) la tranche 14 est indépendante : on peut la faire plus tôt.
+
+---
+
+## #123 — `quizzes/` est une fonctionnalité nommée dans `.dependency-cruiser.cjs` ; l'existence d'une question lui vient d'un port local
+
+*`feat(quizzes): create a quiz from at least ten ordered questions` — US-008 CA-1 à 14 et 45 à 50, tranche 2 du jalon. Applique #103 (un dossier sous `src/` se nomme par une décision de conception) ; #1 à #122 ne sont pas modifiées.*
+
+**Contexte.** #103 fait échouer `npm run layers` pour tout dossier de `src/` absent de la liste des couches. Le jalon (tranche 2) crée `src/quizzes/`. CA-8 exige qu'un quiz ne référence que des questions existantes : `quizzes/` doit les connaître sans importer un fichier concret de `questions/` (règle `feature-does-not-import-concrete-of-another-feature`).
+
+**Décision.** Proposée par l'agent, à valider par Olivier à la revue (pas tranchée avec lui).
+1. **`quizzes` rejoint la liste des fonctionnalités** de `.dependency-cruiser.cjs` (`FEATURES`) ; aucune règle n'est ajoutée ni relâchée. `src/dependency-layers.test.ts` gagne trois cas : `quizzes/` importe `common/` et les interfaces d'une autre fonctionnalité ; il n'importe pas un fichier concret d'une autre ; une autre n'importe pas un fichier concret de `quizzes/`.
+2. **L'existence d'une question passe par un port de `quizzes/`** : `QuestionExistenceChecker.exists(questionId)`, implémenté par `QuestionRepositoryExistenceChecker` qui enveloppe l'interface `QuestionRepository` de `questions/` (même motif que `ThemeExistenceChecker`, #26). Écartées : le dépôt de quiz qui lit `T_QUESTION_QST` (il couplerait le dépôt aux tables d'une autre fonctionnalité) ; l'import du `SqliteQuestionRepository` (refusé par la couche).
+3. **Le quiz et ses liaisons s'écrivent dans une transaction** (un seul `insert` du dépôt), comme le CDC le demande pour le `PUT` et le `DELETE` ; le `POST` ne le disait pas.
+4. **Les erreurs de `quizzes/` sont locales** : `ValidationError` (3ᵉ occurrence après `themes/` et `questions/`) et `InvalidUuidError` (2ᵉ) ne sont pas migrées dans `common/` par cette PR, car la migration modifierait `themes/` et `questions/` (fichiers de production relus par la garde des mutants, #104). Dette nommée.
+5. **Câblage** : `QuizServer` reçoit un sixième paramètre, `QuizRouteConfiguration` ; `index.ts` factorise `adminProtection` (validateur, décodeur, middleware) entre thèmes, questions et quiz, le contrôle de duplication de la production (#109, #113) ayant signalé la copie.
+
+**Conséquences.** Le hub crée cinq tables au démarrage (`T_QUIZ_QUZ`, `T_QUIZ_QUESTION_QQN` en plus) : le test d'US-001 CA-9 (fichier de zéro octet) les attend. La DDL d'US-008 est reprise telle quelle, sans `ON DELETE CASCADE` : la suppression d'une question d'un quiz répond `500` (clé étrangère, activée par défaut sous `better-sqlite3`, sondé le 2026-11-28) tant que CA-43 est repoussé (`DEBTS.md`, `questions/` et `spec`).
+- Condition de réouverture : une fonctionnalité qui doit lire autre chose d'une question que son existence (le résumé par niveau et type de CA-19 : une jointure, ou un second port) ; la 4ᵉ occurrence d'une erreur générique.
+- À challenger : (a) le nom du port et sa forme (`exists` par identifiant, une requête par question) ; (b) les erreurs dupliquées plutôt que migrées ; (c) `adminProtection` partagée par trois configurations dont deux ne sont pas touchées par la tranche ; (d) les tests de bout en bout du `POST` vivent dans `src/quizzes/quiz-creation-server.test.ts` et non dans `server.test.ts`.
+
+---
+
+## #124 — Création d'un quiz : l'ordre des contrôles, les messages, `null`, la casse des noms et le JSON non parseable sont des constats reportés d'office
+
+*`feat(quizzes): create a quiz from at least ten ordered questions` — US-008 (section « Création — constats reportés »), CA-4, CA-8 et CA-14. Applique #1, #10, #26, #82, #92, #96, #100, #101 et #105 ; #1 à #123 ne sont pas modifiées.*
+
+**Contexte.** Le CDC d'US-008 ne dit pas dans quel ordre juger une requête qui cumule plusieurs défauts, ne prescrit aucun message de `400 VALIDATION_ERROR`, ne dit pas si `null` est un champ manquant, et se contredit en deux endroits : CA-14 (« body non parseable → `400 INVALID_BODY` ») contre le catalogue (`INVALID_JSON` pour un corps non parseable) ; CA-4 (`"CULTURE GÉNÉRALE"` refusé quand `"Culture générale"` existe, avec un `curl`) contre la DDL (`COLLATE NOCASE` ne replie que l'ASCII, #105). Aucun de ces cas n'est joué : le maître du jeu et les buzzers n'envoient jamais une requête à plusieurs défauts, un corps non parseable, ni deux noms qui ne diffèrent que par un accent.
+
+**Décision.** Constat reporté d'office, la session n'ouvre pas de question à Olivier (comme #105). Le code fait ce que la section d'US-008 écrit :
+1. **Ordre en treize rangs** : limite de débit, authentification et rôle, `415`, JSON non parseable, corps non objet (`INVALID_BODY`), champ mal typé, champ manquant ou `null`, champ inconnu (rangs de #10, #101), puis forme du nom, moins de 10 identifiants, doublon, forme des identifiants, question inconnue (`404`), nom déjà pris (`409`).
+2. **Messages** de l'agent, du modèle de ceux des thèmes (`Quiz name must be a string.`, `Quiz name is required.`, et leurs équivalents pour `question_ids`, le nombre minimal et les doublons) ; `null` compte comme manquant (#22, #86, #100).
+3. **CA-14** : `INVALID_BODY` pour le JSON valide qui n'est pas un objet (catalogue, #101) ; le corps natif de Fastify pour un JSON non parseable, comme `themes/` et `questions/` (dette `INVALID_JSON`).
+4. **CA-4** : sur choix d'Olivier (revue de la PR), constat reporté ; `COLLATE NOCASE` de la DDL, reprise telle quelle, ASCII seul comme `themes/` et `questions/`. Le CDC est aligné sur le code : l'exemple de CA-4 et son `curl` passent à `"CULTURE générale"` (`409`) et notent que `"CULTURE GÉNÉRALE"` répond `201`. Le repli des accents est une dette commune aux thèmes, aux questions et aux quiz, à traiter dans une session dédiée.
+5. **Identifiants** jugés par leur forme, toute version (#1) : l'identifiant d'exemple de CA-8 répond `404` ; comparés tels que reçus (casse comprise) ; premier identifiant inconnu nommé ; `QQN_ORDER` à partir de 0 ; aucun maximum de `question_ids`.
+
+**Alternatives écartées.** Arrêter la session pour trancher chaque point (aucun n'est joué) ; l'unicité par `toLowerCase()` en JavaScript, qui satisferait l'ancien exemple de CA-4 mais s'écarterait de la DDL (une règle de casse de plus, #105) ; un `INVALID_JSON` sur le seul `POST` des quiz (un quatrième comportement pour le même défaut).
+
+**Conséquences.**
+- Les tests figent les rangs 4 à 7 (corps non objet, champ mal typé, manquant, inconnu, et leur ordre, #10 et #101) ; les rangs 8 à 13 ne sont pas figés entre eux, seul l'ordre du code les fixe.
+- `DEBTS.md` : section `quizzes/` (ordre et messages, casse ASCII, maximum, erreurs dupliquées), lignes `questions/` et `spec` mises à jour (suppression d'une question d'un quiz, `Allow`, « trois tables »).
+- Condition de réouverture : un client qui lit les messages ou l'ordre ; un public qui écrit des noms accentués en majuscules ; l'arbitrage de CA-14 avec `INVALID_JSON`.
+- À challenger : (a) CA-4 n'est plus à valider (tranché par Olivier, CDC aligné) ; (b) CA-14 : corps natif et non `INVALID_BODY` pour le JSON non parseable ; (c) les libellés et l'ordre des rangs 8 à 13 sont de l'agent ; (d) `null` compte comme manquant, un élément de `question_ids` qui n'est pas une chaîne répond `INVALID_UUID` ; (e) `Allow: POST` seul tant que la lecture n'est pas livrée (CA-48 dit `GET, POST`) ; (f) `QQN_ORDER` à partir de 0.
