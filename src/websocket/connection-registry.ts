@@ -36,4 +36,8 @@ export class ConnectionRegistry {
     get size(): number {
         return this.connections.size;
     }
+
+    delete(sub: string): void {
+        this.connections.delete(sub);
+    }
 }
