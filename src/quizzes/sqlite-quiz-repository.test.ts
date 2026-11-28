@@ -216,3 +216,20 @@ describe("US-008/CA-19 - SqliteQuizRepository.getAll(page, limit) summarises the
         expect(plain?.question_summary.total).toBe(10);
     });
 });
+
+describe("US-008/CA-18 - SqliteQuizRepository.getAll(page, limit, name) keeps the quizzes whose name contains the text", () => {
+    it.each([
+        ["culture", [3, 1]],
+        ["CULTURE", [3, 1]],
+        ["ulTUR", [3, 1]],
+        ["Culture générale", [1]]
+    ])("should keep the quizzes whose name contains %s, whatever the case of its ASCII letters: the quizzes numbered %j", (name, numbers) => {
+        const ids = [
+            insertQuizNumber(1, "2026-11-28T10:00:00.000Z", "Culture générale"),
+            insertQuizNumber(2, "2026-11-28T11:00:00.000Z", "Histoire de France"),
+            insertQuizNumber(3, "2026-11-28T12:00:00.000Z", "Ma CULTURE")
+        ];
+
+        expect(repository.getAll(1, 20, name).map(quiz => quiz.id)).toEqual(numbers.map(number => ids[number - 1]));
+    });
+});
