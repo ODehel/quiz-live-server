@@ -121,3 +121,15 @@ describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
         expect(repository.getById(QUIZ_ID)?.question_ids).toEqual(QUESTION_IDS);
     });
 });
+
+describe("US-008/CA-15 and CA-16 - SqliteQuizRepository.count(name)", () => {
+    it("should count no quiz when there is none", () => {
+        expect(repository.count()).toBe(0);
+    });
+    it("should count every stored quiz", () => {
+        repository.insert(quizOf());
+        repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3dd", name: "Autre quiz" }));
+
+        expect(repository.count()).toBe(2);
+    });
+});
