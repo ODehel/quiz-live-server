@@ -9,6 +9,7 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { Game } from "./game.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -22,7 +23,7 @@ let service: DefaultGameService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
-    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true) };
+    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator());
 });
@@ -146,5 +147,15 @@ describe("US-010/CA-9a - DefaultGameService.createGame(input) requires unique na
         const game = service.createGame({ quiz_id: QUIZ_ID, participants: ["Alice", "alice", "Alicé", "Alice "] });
 
         expect(game.participants.map(participant => participant.name)).toEqual(["Alice", "alice", "Alicé", "Alice "]);
+    });
+});
+
+describe("US-010/CA-19 - DefaultGameService.getGameById(id) reads a game", () => {
+    it("should return the game the repository holds under the id", () => {
+        const stored: Game = { id: GAME_ID, quiz_id: QUIZ_ID, status: "OPEN", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-28T10:05:00.000Z", participants: [{ order: 1, name: "Alice" }] };
+        vi.mocked(gameRepository.getById).mockReturnValue(stored);
+
+        expect(service.getGameById(GAME_ID)).toBe(stored);
+        expect(gameRepository.getById).toHaveBeenCalledExactlyOnceWith(GAME_ID);
     });
 });
