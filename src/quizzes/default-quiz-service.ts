@@ -15,7 +15,7 @@ export class DefaultQuizService {
     createQuiz(input: CreateQuizInput): CreatedQuiz {
         const quiz: Quiz = {
             id: this.uuidGenerator.generate(),
-            name: input.name,
+            name: this.trimBlanks(input.name),
             question_ids: input.question_ids,
             created_at: this.clock.now().toISOString(),
             last_updated_at: null
@@ -24,5 +24,9 @@ export class DefaultQuizService {
         this.quizRepository.insert(quiz);
 
         return { id: quiz.id, name: quiz.name, question_count: quiz.question_ids.length, created_at: quiz.created_at, last_updated_at: quiz.last_updated_at };
+    }
+
+    private trimBlanks(name: string): string {
+        return name.trim().replace(/\s+/g, ' ');
     }
 }
