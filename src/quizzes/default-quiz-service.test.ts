@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Clock } from "../common/clock.interface";
+import { NotFoundError } from "../common/not-found-error";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { DefaultQuizService } from "./default-quiz-service";
@@ -189,5 +190,13 @@ describe("US-008/CA-15 - DefaultQuizService.getAll(page, limit, name)", () => {
 
         expect(quizRepository.getAll).toHaveBeenCalledExactlyOnceWith(2, 20, "cul");
         expect(quizRepository.count).toHaveBeenCalledExactlyOnceWith("cul");
+    });
+});
+
+describe("US-008/CA-24 to CA-26 - DefaultQuizService.getQuizById(id)", () => {
+    it("should refuse an id that is not the id of a quiz with a not found error", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue(undefined);
+
+        expect(() => service.getQuizById(QUIZ_ID)).toThrow(NotFoundError);
     });
 });
