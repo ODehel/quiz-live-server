@@ -75,11 +75,11 @@ describe("US-010/CA-5 to CA-9a - The refusals of the service are answered with t
 });
 
 describe("US-010/CA-57 - An unexpected error is answered with the standard 500 and logged", () => {
-    let logLines: string[];
+    let logged: string[];
 
     beforeEach(() => {
-        logLines = [];
-        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logLines.push(line); } } } });
+        logged = [];
+        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logged.push(line); } } } });
         app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: async () => { } });
     });
 
@@ -90,7 +90,7 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
 
         expect(response.statusCode).toBe(500);
         expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
-        const logs = logLines.map(line => JSON.parse(line) as Record<string, unknown>);
+        const logs = logged.map(line => JSON.parse(line) as Record<string, unknown>);
         expect(logs).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
     });
     it("should not log a refusal of the service", async () => {
@@ -98,7 +98,7 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
 
         await postGame(VALID_PAYLOAD);
 
-        expect(logLines).toEqual([]);
+        expect(logged).toEqual([]);
     });
 });
 
@@ -147,7 +147,7 @@ describe("US-010/CA-11 - A body that holds a field other than quiz_id and partic
         await expectRefusal(withExtra({ status: "OPEN" }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): status." });
     });
     it("should name every unknown field, in the order of the body", async () => {
-        await expectRefusal(withExtra({ zeta: 1, alpha: 2 }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): zeta, alpha." });
+        await expectRefusal(withExtra({ omega: 1, beta: 2 }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): omega, beta." });
     });
     it("should refuse an id, which the creation generates, and judge an unknown field before the form of the quiz id", async () => {
         await expectRefusal(JSON.stringify({ id: CREATED.id, quiz_id: "pas-un-uuid", participants: ["Alice"] }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): id." });
@@ -190,11 +190,11 @@ describe("US-010/CA-53 and CA-54 - Only an administrator with a valid token crea
     it.each([
         ["without token", {}],
         ["with a token that is not valid", { authorization: "Bearer invalid" }]
-    ])("should answer 401 to a creation %s, without content type as with it", async (_label, headers) => {
+    ])("should answer 401 to a creation %s, without content type as with it", async (_label, credentials) => {
         vi.mocked(tokenValidator.validateToken).mockReturnValue(false);
 
         for (const contentType of CONTENT_TYPES) {
-            const response = await app.inject({ method: "POST", url: "/api/v1/games", headers: { ...headers, ...contentType }, payload: VALID_PAYLOAD });
+            const response = await app.inject({ method: "POST", url: "/api/v1/games", headers: { ...credentials, ...contentType }, payload: VALID_PAYLOAD });
 
             expect(response.statusCode).toBe(401);
             expect(response.json()).toEqual(UNAUTHORIZED);

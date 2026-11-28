@@ -40,12 +40,12 @@ describe("US-010/CA-1 to CA-4 and CA-10 - DefaultGameService.createGame(input)",
         const game = service.createGame({ quiz_id: QUIZ_ID, participants: ["Alice", "Bob", "Charlie"] });
 
         expect(game).toEqual({
-            id: GAME_ID,
-            quiz_id: QUIZ_ID,
+            participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }, { order: 3, name: "Charlie" }],
             status: "PENDING",
-            created_at: "2026-11-28T10:00:00.000Z",
             last_updated_at: null,
-            participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }, { order: 3, name: "Charlie" }]
+            created_at: "2026-11-28T10:00:00.000Z",
+            quiz_id: QUIZ_ID,
+            id: GAME_ID
         });
     });
     it("should hand the game it returns to the repository", () => {

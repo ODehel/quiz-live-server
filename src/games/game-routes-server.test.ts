@@ -1,5 +1,3 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Database from "better-sqlite3";
 import { QuizServer } from "../quiz-server";
 import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
 import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
@@ -18,14 +16,18 @@ import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-checker";
 import { DefaultGameService } from "./default-game-service";
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The game routes on the whole hub (real service, real repositories on an in-memory database), asked as an administrator would.
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
+const INVALID_TOKEN = "invalid";
+const ADMIN_TOKEN = "admin";
 const ADMIN = { authorization: "Bearer admin", "content-type": "application/json" };
 
-let database: Database.Database;
+let memoryDatabase: Database.Database;
 let now: string;
 let nextGameId: string;
 let server: QuizServer;
@@ -33,37 +35,37 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 function buildServer(maxRequestsPerMinute: number): QuizServer {
-    const protection = { tokenValidator, tokenDecoder, middleware: authenticationMiddleware };
+    const adminProtection = { tokenValidator, tokenDecoder, middleware: authenticationMiddleware };
     const gameRouteConfiguration: GameRouteConfiguration = {
-        ...protection,
-        gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(database),
-            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator())
+        ...adminProtection,
+        gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(memoryDatabase),
+            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator())
     };
-    const configuration: QuizServerConfiguration = {
+    const hubConfiguration: QuizServerConfiguration = {
         clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, port: 0,
         rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) }
     };
-    return new QuizServer(configuration, {} as TokenRouteConfiguration, protection as unknown as ThemeRouteConfiguration, {} as WsRouteConfiguration,
-        protection as unknown as QuestionRouteConfiguration, protection as unknown as QuizRouteConfiguration, gameRouteConfiguration);
+    return new QuizServer(hubConfiguration, {} as TokenRouteConfiguration, adminProtection as unknown as ThemeRouteConfiguration, {} as WsRouteConfiguration,
+        adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, gameRouteConfiguration);
 }
 
 beforeEach(async () => {
     now = "2026-11-28T10:00:00Z";
     nextGameId = GAME_ID;
     vi.spyOn(console, "log").mockImplementation(() => { });
-    database = new Database(":memory:");
-    new SqliteQuizRepository(database);
-    database.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT) VALUES (?, ?, ?)").run(QUIZ_ID, "Culture générale", "2026-11-28T08:00:00.000Z");
-    tokenValidator = { validateToken: vi.fn((token: string) => token !== "invalid"), inspectToken: vi.fn() };
-    tokenDecoder = { decode: vi.fn((token: string) => ({ role: token === "admin" ? UserRole.ADMIN : UserRole.PLAYER })) };
+    memoryDatabase = new Database(":memory:");
+    new SqliteQuizRepository(memoryDatabase);
+    memoryDatabase.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT) VALUES (?, ?, ?)").run(QUIZ_ID, "Culture générale", "2026-11-28T08:00:00.000Z");
+    tokenValidator = { validateToken: vi.fn((token: string) => token !== INVALID_TOKEN), inspectToken: vi.fn() };
+    tokenDecoder = { decode: vi.fn((token: string) => ({ role: token === ADMIN_TOKEN ? UserRole.ADMIN : UserRole.PLAYER })) };
     server = buildServer(1000);
     await server.start();
 });
 
 afterEach(async () => {
-    await server.stop();
-    database.close();
     vi.restoreAllMocks();
+    await server.stop();
+    memoryDatabase.close();
 });
 
 function createGame(participants: unknown, quizId: unknown = QUIZ_ID) {
@@ -79,12 +81,12 @@ describe("US-010/CA-1, CA-2, CA-4 and CA-10 - A game is created for a quiz and i
             id: GAME_ID, quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null,
             participants: [{ order: 1, name: "Zoé" }, { order: 2, name: "Alice" }, { order: 3, name: "Bob" }]
         });
-        expect(database.prepare("SELECT GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").pluck().all(GAME_ID)).toEqual(["Zoé", "Alice", "Bob"]);
+        expect(memoryDatabase.prepare("SELECT GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").pluck().all(GAME_ID)).toEqual(["Zoé", "Alice", "Bob"]);
     });
 });
 
 function countOf(table: string): unknown {
-    return database.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get();
+    return memoryDatabase.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get();
 }
 
 describe("US-010/CA-6 - The quiz of a game must exist, on the assembled server", () => {
@@ -106,12 +108,12 @@ describe("US-010/CA-7 - A single game is active at a time, on the assembled serv
 
         expect(response.statusCode).toBe(409);
         expect(response.json()).toEqual({ status: 409, error: "ACTIVE_GAME_EXISTS", message: "A game is already active. Delete it before creating a new one." });
-        expect(database.prepare("SELECT GAM_ID FROM T_GAME_GAM").pluck().all()).toEqual([GAME_ID]);
-        expect(database.prepare("SELECT GPA_NAME FROM T_GAME_PARTICIPANT_GPA").pluck().all()).toEqual(["Alice"]);
+        expect(memoryDatabase.prepare("SELECT GAM_ID FROM T_GAME_GAM").pluck().all()).toEqual([GAME_ID]);
+        expect(memoryDatabase.prepare("SELECT GPA_NAME FROM T_GAME_PARTICIPANT_GPA").pluck().all()).toEqual(["Alice"]);
     });
     it.each(["COMPLETED", "IN_ERROR"])("answers 201 to a creation when the only other game is %s", async (status) => {
         await createGame(["Alice"]);
-        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?").run(status);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?").run(status);
         nextGameId = OTHER_GAME_ID;
 
         const response = await createGame(["Alice"]);
@@ -121,7 +123,7 @@ describe("US-010/CA-7 - A single game is active at a time, on the assembled serv
     });
     it.each(["OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("answers 409 to a creation when the other game is %s", async (status) => {
         await createGame(["Alice"]);
-        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?").run(status);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?").run(status);
         nextGameId = OTHER_GAME_ID;
 
         const response = await createGame(["Bob"]);
@@ -175,7 +177,7 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
 
     it("answers 401 to a creation without a valid token, 403 to a token that is not an administrator's, and creates nothing", async () => {
         const withoutToken = await server.inject({ method: "POST", url: "/api/v1/games", headers: { "content-type": "application/json" }, payload: PAYLOAD });
-        const invalid = await server.inject({ method: "POST", url: "/api/v1/games", headers: { authorization: "Bearer invalid", "content-type": "application/json" }, payload: PAYLOAD });
+        const invalid = await server.inject({ method: "POST", url: "/api/v1/games", headers: { authorization: `Bearer ${INVALID_TOKEN}`, "content-type": "application/json" }, payload: PAYLOAD });
         const player = await server.inject({ method: "POST", url: "/api/v1/games", headers: { authorization: "Bearer player", "content-type": "application/json" }, payload: PAYLOAD });
 
         expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
@@ -206,9 +208,9 @@ describe("US-010/CA-55 - The creation of a game is counted by the rate limit, on
         const refused = await createGame(["Alice"]);
 
         expect(answered.map(response => response.statusCode)).toEqual([400, 400, 400]);
-        expect(refused.statusCode).toBe(429);
-        expect(refused.headers["retry-after"]).toBe("60");
         expect(refused.json()).toEqual({ status: 429, error: "RATE_LIMIT_EXCEEDED", message: "Too many requests. Please retry in 60 seconds." });
+        expect(refused.headers["retry-after"]).toBe("60");
+        expect(refused.statusCode).toBe(429);
         expect(countOf("T_GAME_GAM")).toBe(0);
     });
 });
