@@ -143,6 +143,43 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | CA-57 | Erreur serveur (voir annexe CA-InternalError) | `500 INTERNAL_SERVER_ERROR` sans détails techniques |
 | CA-58 | Tests unitaires et d'intégration | Couverture ≥ 90% |
 
+### Création — constats reportés (décision #126)
+
+> Constats reportés d'office : le maître du jeu et les buzzers ne passent par aucun de ces cas (administration, entrées qu'aucun client n'envoie). Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté.**
+
+**Ordre des contrôles du `POST`** (le CDC n'en fixe aucun). Les rangs 1 à 7 reprennent les décisions #96, #92, #82, #10 et #101 comme pour les quiz (#124) ; les rangs 8 à 13 jugent la forme des champs, puis le quiz, puis la partie active.
+
+| Rang | Contrôle | Réponse |
+|---|---|---|
+| 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-53 à 55) |
+| 2 | `Content-Type` autre que `application/json` en `utf-8`, ou absent | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` (CA-12) |
+| 3 | Corps non parseable | corps natif de Fastify (voir CA-13 ci-dessous) |
+| 4 | Corps JSON qui n'est pas un objet (tableau, `null`, nombre, chaîne, booléen) | `400 INVALID_BODY` |
+| 5 | `quiz_id` présent et non `null` qui n'est pas une chaîne, puis `participants` présent et non `null` qui n'est pas un tableau | `400 VALIDATION_ERROR` |
+| 6 | `quiz_id` manquant ou `null`, puis `participants` manquant ou `null` | `400 VALIDATION_ERROR` (CA-14) |
+| 7 | Champ autre que `quiz_id` et `participants` (`id` et `status` compris) | `400 UNKNOWN_FIELDS` (CA-11) |
+| 8 | `quiz_id` qui n'est pas un identifiant bien formé | `400 INVALID_UUID` (CA-5) |
+| 9 | Moins de 1 ou plus de 10 participants | `400 VALIDATION_ERROR` (CA-8) |
+| 10 | Un nom qui n'est pas une chaîne de 1 à 50 caractères | `400 VALIDATION_ERROR` (CA-9) |
+| 11 | Un nom répété | `400 VALIDATION_ERROR` (CA-9a) |
+| 12 | Quiz inexistant | `404 QUIZ_NOT_FOUND` (CA-6) |
+| 13 | Une partie active existe | `409 ACTIVE_GAME_EXISTS` (CA-7) |
+
+**Messages des `400 VALIDATION_ERROR`** (libellés de l'agent, sauf celui de CA-9a qui est normatif) : `Game quiz_id must be a string.` et `Game participants must be an array.` (rang 5), `Game quiz_id is required.` et `Game participants is required.` (rang 6, un seul champ nommé, `quiz_id` d'abord), `Game participants must contain 1 to 10 entries.` (rang 9), `Participant name must be a string of 1 to 50 characters.` (rang 10), `Participant name "X" is not unique.` (rang 11, `X` est le premier nom, dans l'ordre du tableau, déjà vu plus tôt). `null` compte comme manquant (comme #22, #86, #100 et #124). Les messages du `404` et du `409` sont ceux du catalogue.
+
+**CA-13, « body non parseable → `400 INVALID_BODY` »** contredit [le catalogue des codes](error-codes.md) (`INVALID_JSON` pour un corps non parseable, `INVALID_BODY` pour du JSON valide qui n'est pas un objet), comme CA-14 d'US-008. Le code répond `INVALID_BODY` au JSON valide qui n'est pas un objet et, pour un corps non parseable, le corps natif de Fastify (`400 FST_ERR_CTP_INVALID_JSON_BODY`), comme `themes/`, `questions/` et `quizzes/`. Ce dernier cas n'est pas testé.
+
+**Autres constats.**
+- Les noms de participants sont comparés et stockés tels que reçus : pas de retrait des blancs de bordure, pas de repli de la casse ni des accents (`"Alice"`, `"alice"`, `"Alicé"` et `"Alice "` sont quatre noms), comme la contrainte `UNIQUE (GPA_GAME_ID, GPA_NAME)` de la DDL. Un nom de blancs seuls (`"   "`) n'est pas vide : il est accepté.
+- La longueur d'un nom se compte en caractères Unicode (points de code) : `"🦄"` compte pour 1.
+- Un élément de `participants` qui n'est pas une chaîne répond `VALIDATION_ERROR` (CA-9), non `INVALID_UUID` comme un élément de `question_ids` d'un quiz.
+- `quiz_id` est jugé par sa forme (`8-4-4-4-12`, toute version, décision #1) : l'identifiant d'exemple de CA-6 (`018e4f5a-0000-0000-0000-000000000000`) répond `404`, pas `400`. Il est comparé tel que reçu, casse comprise.
+- La partie, ses participants et le contrôle de la partie active (CA-7) s'écrivent dans une seule transaction du dépôt : un échec ne laisse aucune ligne, et deux créations ne peuvent pas être toutes deux acceptées.
+- Une partie créée a `last_updated_at: null` (colonne `GAM_LAST_UPDATED_AT`, ajoutée à la DDL ci-dessus : le CDC la renvoyait sans la déclarer), `GAM_CURRENT_QUESTION_INDEX` à `0` et `GPA_BUZZER_SUB` à `NULL` (l'assignation vient avec le démarrage, CA-65 à CA-67).
+- Les deux tables sont créées au démarrage par le dépôt SQLite des parties (comme `T_QUIZ_QUZ`), non par `src/database/database.js`, que le hub n'a pas.
+- `Allow` de `/api/v1/games` : `POST` seul tant que la liste (CA-15) n'est pas livrée ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, POST`. `/api/v1/games/:id` n'a aucune route tant que la lecture n'est pas livrée : toute méthode y répond le `404 NOT_FOUND` générique (`The requested resource was not found.`), et non `405`.
+- L'existence du quiz se juge par le port `QuizExistenceChecker` de `games/`, qui enveloppe `QuizRepository.getById` : la lecture du quiz et de ses questions sert ici à répondre oui ou non.
+
 ---
 
 ## 🔀 Machine à états — `GAM_STATUS`
@@ -465,7 +502,8 @@ CREATE TABLE IF NOT EXISTS T_GAME_GAM
                                         'IN_ERROR'
                                     )),
     GAM_CURRENT_QUESTION_INDEX  INTEGER NOT NULL DEFAULT 0,
-    GAM_CREATED_AT              TEXT NOT NULL
+    GAM_CREATED_AT              TEXT NOT NULL,
+    GAM_LAST_UPDATED_AT         TEXT DEFAULT NULL
 );
 
 CREATE TABLE IF NOT EXISTS T_GAME_PARTICIPANT_GPA

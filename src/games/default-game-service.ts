@@ -1,0 +1,80 @@
+import { Clock } from "../common/clock.interface";
+import { UuidGenerator } from "../common/uuid-generator.interface";
+import { UuidValidator } from "../common/uuid-validator.interface";
+import { ActiveGameExistsError } from "./active-game-exists-error";
+import { CreateGameInput } from "./create-game-input.interface";
+import { GameRepository } from "./game-repository.interface";
+import { GameService } from "./game-service.interface";
+import { Game } from "./game.interface";
+import { InvalidUuidError } from "./invalid-uuid-error";
+import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
+import { QuizNotFoundError } from "./quiz-not-found-error";
+import { ValidationError } from "./validation-error";
+
+const MIN_PARTICIPANTS = 1;
+const MAX_PARTICIPANTS = 10;
+const MAX_NAME_LENGTH = 50;
+
+export class DefaultGameService implements GameService {
+    constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
+        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator) {
+    }
+
+    createGame(input: CreateGameInput): Game {
+        const { quiz_id: quizId, participants } = input;
+        this.rejectMalformedQuizId(quizId);
+        this.rejectBadParticipantCount(participants);
+        this.rejectBadNames(participants);
+        this.rejectDuplicateNames(participants);
+        this.rejectUnknownQuiz(quizId);
+
+        const game: Game = {
+            id: this.uuidGenerator.generate(),
+            quiz_id: quizId,
+            status: "PENDING",
+            created_at: this.clock.now().toISOString(),
+            last_updated_at: null,
+            participants: participants.map((name, index) => ({ order: index + 1, name }))
+        };
+
+        if (!this.gameRepository.insertIfNoActiveGame(game)) {
+            throw new ActiveGameExistsError();
+        }
+        return game;
+    }
+
+    private rejectMalformedQuizId(quizId: string): void {
+        if (!this.uuidValidator.validate(quizId)) {
+            throw new InvalidUuidError();
+        }
+    }
+
+    private rejectBadParticipantCount(participants: string[]): void {
+        if (participants.length < MIN_PARTICIPANTS || participants.length > MAX_PARTICIPANTS) {
+            throw new ValidationError(`Game participants must contain ${MIN_PARTICIPANTS} to ${MAX_PARTICIPANTS} entries.`);
+        }
+    }
+
+    // The names come from a request body: the type of the array says string[], not what its entries are.
+    private rejectBadNames(participants: unknown[]): void {
+        if (participants.some(name => typeof name !== "string" || [...name].length < 1 || [...name].length > MAX_NAME_LENGTH)) {
+            throw new ValidationError(`Participant name must be a string of 1 to ${MAX_NAME_LENGTH} characters.`);
+        }
+    }
+
+    private rejectDuplicateNames(participants: string[]): void {
+        const seen = new Set<string>();
+        for (const name of participants) {
+            if (seen.has(name)) {
+                throw new ValidationError(`Participant name "${name}" is not unique.`);
+            }
+            seen.add(name);
+        }
+    }
+
+    private rejectUnknownQuiz(quizId: string): void {
+        if (!this.quizExistenceChecker.exists(quizId)) {
+            throw new QuizNotFoundError();
+        }
+    }
+}

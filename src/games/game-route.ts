@@ -1,0 +1,44 @@
+import { FastifyInstance } from "fastify";
+import { ACTIVE_GAME_EXISTS, INVALID_UUID, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
+import { BodyField, findBodyRefusal } from "../common/find-body-refusal";
+import { sendErrorBody } from "../common/send-error-body";
+import { Refusal, sendRefusal } from "../common/send-refusal";
+import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
+import { ActiveGameExistsError } from "./active-game-exists-error";
+import { CreateGameInput } from "./create-game-input.interface";
+import { GameRouteConfiguration } from "./game-route-configuration.interface";
+import { InvalidUuidError } from "./invalid-uuid-error";
+import { QuizNotFoundError } from "./quiz-not-found-error";
+import { ValidationError } from "./validation-error";
+
+const BODY_FIELDS: BodyField[] = [
+    { name: 'quiz_id', expected: 'a string', accepts: value => typeof value === 'string' },
+    { name: 'participants', expected: 'an array', accepts: Array.isArray }
+];
+
+const REFUSALS: Refusal[] = [
+    { type: ValidationError, status: 400, error: VALIDATION_ERROR, message: error => error.message },
+    { type: InvalidUuidError, status: 400, error: INVALID_UUID, message: 'The provided ID is not a valid UUID.' },
+    { type: QuizNotFoundError, status: 404, error: QUIZ_NOT_FOUND, message: 'The requested quiz was not found.' },
+    { type: ActiveGameExistsError, status: 409, error: ACTIVE_GAME_EXISTS, message: 'A game is already active. Delete it before creating a new one.' }
+];
+
+export default async function gameRoute(app: FastifyInstance, options: GameRouteConfiguration) {
+    await options.middleware(app, { tokenValidator: options.tokenValidator, tokenDecoder: options.tokenDecoder });
+
+    app.removeContentTypeParser('text/plain');
+
+    app.post('/api/v1/games', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
+        const refusal = findBodyRefusal(request.body, 'Game', BODY_FIELDS);
+        if (refusal !== undefined) {
+            sendErrorBody(reply, refusal);
+            return;
+        }
+
+        try {
+            reply.status(201).send(options.gameService.createGame(request.body as CreateGameInput));
+        } catch (error) {
+            sendRefusal(reply, error, REFUSALS);
+        }
+    });
+}

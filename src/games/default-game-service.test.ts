@@ -1,0 +1,150 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Clock } from "../common/clock.interface";
+import { UuidGenerator } from "../common/uuid-generator.interface";
+import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import { DefaultGameService } from "./default-game-service";
+import { GameRepository } from "./game-repository.interface";
+import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
+import { ValidationError } from "./validation-error";
+import { InvalidUuidError } from "./invalid-uuid-error";
+import { QuizNotFoundError } from "./quiz-not-found-error";
+import { ActiveGameExistsError } from "./active-game-exists-error";
+
+const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
+const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+
+let clock: Clock;
+let uuidGenerator: UuidGenerator;
+let gameRepository: GameRepository;
+let quizExistenceChecker: QuizExistenceChecker;
+let service: DefaultGameService;
+
+beforeEach(() => {
+    clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
+    uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
+    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true) };
+    quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator());
+});
+
+function create(participants: string[], quizId = QUIZ_ID) {
+    return () => service.createGame({ quiz_id: quizId, participants });
+}
+
+function namesOf(count: number): string[] {
+    return Array.from({ length: count }, (_, index) => `Joueur ${index + 1}`);
+}
+
+describe("US-010/CA-1 to CA-4 and CA-10 - DefaultGameService.createGame(input)", () => {
+    it("should return the game with a generated id, the quiz, the PENDING status, the current date as creation date, no last update and the participants numbered from 1", () => {
+        const game = service.createGame({ quiz_id: QUIZ_ID, participants: ["Alice", "Bob", "Charlie"] });
+
+        expect(game).toEqual({
+            participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }, { order: 3, name: "Charlie" }],
+            status: "PENDING",
+            last_updated_at: null,
+            created_at: "2026-11-28T10:00:00.000Z",
+            quiz_id: QUIZ_ID,
+            id: GAME_ID
+        });
+    });
+    it("should hand the game it returns to the repository", () => {
+        const game = service.createGame({ quiz_id: QUIZ_ID, participants: ["Zoé", "Alice"] });
+
+        expect(gameRepository.insertIfNoActiveGame).toHaveBeenCalledExactlyOnceWith(game);
+    });
+});
+
+describe("US-010/CA-5 - DefaultGameService.createGame(input) judges the form of the quiz id", () => {
+    it.each(["pas-un-uuid", "", "019d6cdd-30db-7437-ac57-5826c069522"])("should refuse the quiz id %j with INVALID_UUID and store nothing", (quizId) => {
+        expect(create(["Alice"], quizId)).toThrow(InvalidUuidError);
+        expect(quizExistenceChecker.exists).not.toHaveBeenCalled();
+        expect(gameRepository.insertIfNoActiveGame).not.toHaveBeenCalled();
+    });
+    it("should judge the form of the id, not its version: the id of the example of CA-6 is a quiz to look for", () => {
+        vi.mocked(quizExistenceChecker.exists).mockReturnValue(false);
+
+        expect(create(["Alice"], "018e4f5a-0000-0000-0000-000000000000")).toThrow(QuizNotFoundError);
+    });
+});
+
+describe("US-010/CA-6 - DefaultGameService.createGame(input) requires an existing quiz", () => {
+    it("should ask whether the quiz of the request exists", () => {
+        create(["Alice"])();
+
+        expect(quizExistenceChecker.exists).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
+    });
+    it("should refuse an unknown quiz with QUIZ_NOT_FOUND, before looking for an active game, and store nothing", () => {
+        vi.mocked(quizExistenceChecker.exists).mockReturnValue(false);
+
+        expect(create(["Alice"])).toThrow(QuizNotFoundError);
+        expect(gameRepository.insertIfNoActiveGame).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-7 - DefaultGameService.createGame(input) keeps a single active game", () => {
+    it("should refuse the game the repository does not store because a game is active", () => {
+        vi.mocked(gameRepository.insertIfNoActiveGame).mockReturnValue(false);
+
+        expect(create(["Alice"])).toThrow(ActiveGameExistsError);
+    });
+});
+
+describe("US-010/CA-8 - DefaultGameService.createGame(input) requires 1 to 10 participants", () => {
+    it.each([
+        ["no participant", 0],
+        ["11 participants", 11]
+    ])("should refuse %s and store nothing", (_label, count) => {
+        expect(create(namesOf(count))).toThrow(ValidationError);
+        expect(create(namesOf(count))).toThrow("Game participants must contain 1 to 10 entries.");
+        expect(gameRepository.insertIfNoActiveGame).not.toHaveBeenCalled();
+    });
+    it.each([1, 10])("should accept %i participant(s) and number them up to that count", (count) => {
+        const game = service.createGame({ quiz_id: QUIZ_ID, participants: namesOf(count) });
+
+        expect(game.participants.map(participant => participant.order)).toEqual(Array.from({ length: count }, (_, index) => index + 1));
+    });
+});
+
+describe("US-010/CA-9 - DefaultGameService.createGame(input) judges the form of each participant name", () => {
+    const NAME_RULES = "Participant name must be a string of 1 to 50 characters.";
+
+    it.each([
+        ["an empty name", ""],
+        ["a name of 51 characters", "A".repeat(51)],
+        ["a name of 51 characters made of emoji", "🦄".repeat(51)],
+        ["a number", 42],
+        ["null", null],
+        ["an array", ["Alice"]],
+        ["an object", { name: "Alice" }]
+    ])("should refuse %s, with the rules of the name, and store nothing", (_label, name) => {
+        const create = () => service.createGame({ quiz_id: QUIZ_ID, participants: ["Alice", name as string] });
+
+        expect(create).toThrow(ValidationError);
+        expect(create).toThrow(NAME_RULES);
+        expect(gameRepository.insertIfNoActiveGame).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["a name of 1 character", "A"],
+        ["a name of 50 characters", "A".repeat(50)],
+        ["a name of 50 characters made of emoji, counted as characters", "🦄".repeat(50)]
+    ])("should accept %s", (_label, name) => {
+        expect(service.createGame({ quiz_id: QUIZ_ID, participants: [name] }).participants).toEqual([{ order: 1, name }]);
+    });
+});
+
+describe("US-010/CA-9a - DefaultGameService.createGame(input) requires unique names", () => {
+    it("should refuse a name that appears twice, naming it, and store nothing", () => {
+        expect(create(["Alice", "Bob", "Alice"])).toThrow(ValidationError);
+        expect(create(["Alice", "Bob", "Alice"])).toThrow('Participant name "Alice" is not unique.');
+        expect(gameRepository.insertIfNoActiveGame).not.toHaveBeenCalled();
+    });
+    it("should name the first name that appears again, in the order of the request", () => {
+        expect(create(["Bob", "Alice", "Alice", "Bob"])).toThrow('Participant name "Alice" is not unique.');
+    });
+    it("should compare names as written: another case, an accent or a blank at the edge makes another name (the CDC says nothing)", () => {
+        const game = service.createGame({ quiz_id: QUIZ_ID, participants: ["Alice", "alice", "Alicé", "Alice "] });
+
+        expect(game.participants.map(participant => participant.name)).toEqual(["Alice", "alice", "Alicé", "Alice "]);
+    });
+});

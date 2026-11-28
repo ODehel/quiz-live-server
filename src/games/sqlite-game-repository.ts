@@ -1,0 +1,62 @@
+import { Database } from 'better-sqlite3'
+import { Game } from "./game.interface";
+import { GameRepository } from "./game-repository.interface";
+
+export class SqliteGameRepository implements GameRepository {
+    private db: Database;
+
+    constructor(db: Database) {
+        this.db = db;
+        this.createTablesIfNotExist();
+    }
+
+    insertIfNoActiveGame(game: Game): boolean {
+        return this.db.transaction(() => {
+            if (this.hasActiveGame()) {
+                return false;
+            }
+            this.db.prepare("INSERT INTO T_GAME_GAM (GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT) VALUES (?, ?, ?, ?, ?)")
+                .run(game.id, game.quiz_id, game.status, game.created_at, game.last_updated_at);
+            const insertParticipant = this.db.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)");
+            game.participants.forEach(participant => insertParticipant.run(game.id, participant.name, participant.order));
+            return true;
+        })();
+    }
+
+    private hasActiveGame(): boolean {
+        const count = this.db.prepare("SELECT COUNT(GAM_ID) FROM T_GAME_GAM WHERE GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')").pluck().get() as number;
+        return count > 0;
+    }
+
+    private createTablesIfNotExist() {
+        this.db.prepare(`CREATE TABLE IF NOT EXISTS T_GAME_GAM
+(
+    GAM_ID                      TEXT PRIMARY KEY,
+    GAM_QUIZ_ID                 TEXT NOT NULL REFERENCES T_QUIZ_QUZ (QUZ_ID),
+    GAM_STATUS                  TEXT NOT NULL DEFAULT 'PENDING'
+                                    CHECK (GAM_STATUS IN (
+                                        'PENDING',
+                                        'OPEN',
+                                        'QUESTION_TITLE',
+                                        'QUESTION_OPEN',
+                                        'QUESTION_BUZZED',
+                                        'QUESTION_CLOSED',
+                                        'COMPLETED',
+                                        'IN_ERROR'
+                                    )),
+    GAM_CURRENT_QUESTION_INDEX  INTEGER NOT NULL DEFAULT 0,
+    GAM_CREATED_AT              TEXT NOT NULL,
+    GAM_LAST_UPDATED_AT         TEXT DEFAULT NULL
+)`).run();
+        this.db.prepare(`CREATE TABLE IF NOT EXISTS T_GAME_PARTICIPANT_GPA
+(
+    GPA_GAME_ID    TEXT    NOT NULL REFERENCES T_GAME_GAM (GAM_ID) ON DELETE CASCADE,
+    GPA_NAME       TEXT    NOT NULL,
+    GPA_ORDER      INTEGER NOT NULL CHECK (GPA_ORDER BETWEEN 1 AND 10),
+    GPA_BUZZER_SUB TEXT    DEFAULT NULL,
+    PRIMARY KEY (GPA_GAME_ID, GPA_ORDER),
+    UNIQUE (GPA_GAME_ID, GPA_NAME),
+    UNIQUE (GPA_GAME_ID, GPA_BUZZER_SUB)
+)`).run();
+    }
+}

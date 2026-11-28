@@ -1159,7 +1159,7 @@ describe('hub startup: unusable database', () => {
     // US-001 CA-9, decision #58: the file is treated as a new database, so the tables are created in it. Born green: the behaviour
     // existed before this test (until now only the CA-8 test above saw the tables of such a file). The hub is stopped
     // before the file is read, so that the tables seen are those the startup left on disk.
-    it('US-001/CA-9 creates the tables of the hub, the two of the quizzes included, in an existing database file of zero bytes and then listens', async () => {
+    it('US-001/CA-9 creates the tables of the hub, those of the quizzes and of the games included, in an existing database file of zero bytes and then listens', async () => {
         const emptyFile = join(workDirectory, 'empty.db')
         writeFileSync(emptyFile, '')
         const port = await freePort()
@@ -1170,7 +1170,7 @@ describe('hub startup: unusable database', () => {
         killProcessTree(hub)
         await hub.exited
 
-        expect(Object.keys(rowCounts(emptyFile)).sort()).toEqual(['T_QUESTION_QST', 'T_QUIZ_QUESTION_QQN', 'T_QUIZ_QUZ', 'T_THEME_THM', 'T_USER_USR'])
+        expect(Object.keys(rowCounts(emptyFile)).sort()).toEqual(['T_GAME_GAM', 'T_GAME_PARTICIPANT_GPA', 'T_QUESTION_QST', 'T_QUIZ_QUESTION_QQN', 'T_QUIZ_QUZ', 'T_THEME_THM', 'T_USER_USR'])
         expect(hub.errors()).not.toMatch(STARTUP_FAILURE)
     }, TEST_TIMEOUT_MS)
 })
@@ -1745,30 +1745,38 @@ describe('hub unknown route rate limit (MAX_REQUESTS_PER_MINUTE)', () => {
     }, TEST_TIMEOUT_MS)
 })
 
+// A request to a hub, sent with a bearer token: JSON in, the raw response out.
+type HubRequest = (method: string, path: string, body?: unknown) => Promise<Response>
+
+function requestAs(port: number, token: string): HubRequest {
+    return (method, path, body) => fetch('http://127.0.0.1:' + port + path, {
+        method,
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body)
+    })
+}
+
+// Ten questions of a new theme, created by the real API: the least a quiz is made of (US-008 CA-5).
+async function createTenQuestions(request: HubRequest): Promise<string[]> {
+    const theme = await (await request('POST', '/api/v1/themes', { name: 'Géographie' })).json() as { id: string }
+    const ids: string[] = []
+    for (let number = 1; number <= 10; number++) {
+        const created = await request('POST', '/api/v1/questions', {
+            type: 'SPEED', theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: 30, points: 10
+        })
+        ids.push((await created.json() as { id: string }).id)
+    }
+    return ids
+}
+
 // US-008/CA-1 to CA-9, CA-45 and CA-47 on the real process: index.ts wires the quiz route to the real service and repositories of the hub
 // (the same database as the questions) and to the limit of requests of a minute. The rules are proved by the tests of src/quizzes/; here
 // a quiz is created from questions created by the real API, then refused for its name and for an unknown question. The requests carry a
 // valid admin token signed with the JWT_SECRET of the hub. Out of scope: the other checks of the creation (proved on the assembled server).
 describe('hub quizzes (US-008)', () => {
-    async function startQuizzesHub(overrides: Record<string, string | undefined> = {}): Promise<(method: string, path: string, body?: unknown) => Promise<Response>> {
+    async function startQuizzesHub(overrides: Record<string, string | undefined> = {}): Promise<HubRequest> {
         const { port, token } = await startHubForAdmin(overrides)
-        return (method, path, body) => fetch('http://127.0.0.1:' + port + path, {
-            method,
-            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: body === undefined ? undefined : JSON.stringify(body)
-        })
-    }
-
-    async function createTenQuestions(request: Awaited<ReturnType<typeof startQuizzesHub>>): Promise<string[]> {
-        const theme = await (await request('POST', '/api/v1/themes', { name: 'Géographie' })).json() as { id: string }
-        const ids: string[] = []
-        for (let number = 1; number <= 10; number++) {
-            const created = await request('POST', '/api/v1/questions', {
-                type: 'SPEED', theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: 30, points: 10
-            })
-            ids.push((await created.json() as { id: string }).id)
-        }
-        return ids
+        return requestAs(port, token)
     }
 
     it('US-008/CA-1, CA-4 and CA-8 creates a quiz from ten questions of the hub, then refuses the same name and an unknown question', async () => {
@@ -1793,5 +1801,40 @@ describe('hub quizzes (US-008)', () => {
         // The route is reached (the body `{}` misses the name: 400, where an unknown route would answer 404), and counted.
         for (let attempt = 0; attempt < 3; attempt++) expect((await send()).status).toBe(400)
         await expectRefusedAfter(0, send)
+    }, TEST_TIMEOUT_MS)
+})
+
+// US-010/CA-1, CA-6 and CA-7 on the real process: index.ts wires the game route to the real service and repositories of the hub (the same
+// database as the quizzes). The rules are proved by the tests of src/games/; here the hub is seeded, the administrator logs in, a quiz is
+// created from questions created by the real API, then a game is created for it and a second one is refused while the first is active.
+describe('hub games (US-010)', () => {
+    const ADMIN = { username: 'admin', password: 'an-admin-password-1' }
+
+    async function startSeededHubAsAdmin(): Promise<HubRequest> {
+        const databasePath = join(workDirectory, 'hub.db')
+        seedAccounts(databasePath)
+        const port = await freePort()
+        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
+        await waitUntilListening(hub, port)
+        const login = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
+        return requestAs(port, (await login.json() as { token: string }).token)
+    }
+
+    it('US-010/CA-1, CA-6 and CA-7 creates a game for a quiz of the hub, then refuses a second game and a game for an unknown quiz', async () => {
+        const request = await startSeededHubAsAdmin()
+        const questionIds = await createTenQuestions(request)
+        const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }
+
+        const created = await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })
+        const second = await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Charlie'] })
+        const unknownQuiz = await request('POST', '/api/v1/games', { quiz_id: '018e4f5a-0000-0000-0000-000000000000', participants: ['Charlie'] })
+
+        expect([created.status, await created.json()]).toEqual([201, {
+            id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) as unknown,
+            quiz_id: quiz.id, status: 'PENDING', created_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) as unknown, last_updated_at: null,
+            participants: [{ order: 1, name: 'Alice' }, { order: 2, name: 'Bob' }]
+        }])
+        expect([second.status, await second.json()]).toEqual([409, { status: 409, error: 'ACTIVE_GAME_EXISTS', message: 'A game is already active. Delete it before creating a new one.' }])
+        expect([unknownQuiz.status, (await unknownQuiz.json() as { error: string }).error]).toEqual([404, 'QUIZ_NOT_FOUND'])
     }, TEST_TIMEOUT_MS)
 })

@@ -3,7 +3,7 @@
 const COMPOSITION = '^src/(index|seed|quiz-server|quiz-server-configuration\\.interface)\\.ts$';
 const COMMON = '^src/common/';
 const INFRASTRUCTURE = '^src/infrastructure/';
-const FEATURES = '^src/(authentication|questions|quizzes|themes|users|websocket|routes)/';
+const FEATURES = '^src/(authentication|games|questions|quizzes|themes|users|websocket|routes)/';
 // Concrete files: an adapter (sqlite-*), a default implementation (default-*), a service, a route.
 const ROUTE = '-route\\.ts$|^src/routes/';
 const SERVICE = '/(default-[^/]+|[^/]+-service)\\.ts$';
