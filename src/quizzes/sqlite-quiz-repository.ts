@@ -1,7 +1,8 @@
 import { Database } from 'better-sqlite3'
 import { Quiz } from "./quiz.interface";
+import { QuizRepository } from "./quiz-repository.interface";
 
-export class SqliteQuizRepository {
+export class SqliteQuizRepository implements QuizRepository {
     private db: Database;
 
     constructor(db: Database) {

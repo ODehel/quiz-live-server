@@ -8,12 +8,13 @@ import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
 import { QuizRepository } from "./quiz-repository.interface";
+import { QuizService } from "./quiz-service.interface";
 import { Quiz } from "./quiz.interface";
 import { ValidationError } from "./validation-error";
 
 const MIN_QUESTIONS = 10;
 
-export class DefaultQuizService {
+export class DefaultQuizService implements QuizService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private quizRepository: QuizRepository,
         private questionExistenceChecker: QuestionExistenceChecker, private uuidValidator: UuidValidator) {
     }
