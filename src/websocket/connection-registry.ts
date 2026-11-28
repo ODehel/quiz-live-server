@@ -30,7 +30,7 @@ export class ConnectionRegistry {
     }
 
     admin(): Connection | undefined {
-        return [...this.connections.values()].find(connection => connection.role === UserRole.ADMIN);
+        return this.adminEntry()?.[1];
     }
 
     get size(): number {
@@ -42,11 +42,15 @@ export class ConnectionRegistry {
     }
 
     removeAdmin(): Connection | undefined {
-        const entry = [...this.connections.entries()].find(([, connection]) => connection.role === UserRole.ADMIN);
+        const entry = this.adminEntry();
         if (entry === undefined) {
             return undefined;
         }
         this.connections.delete(entry[0]);
         return entry[1];
+    }
+
+    private adminEntry(): [string, Connection] | undefined {
+        return [...this.connections.entries()].find(([, connection]) => connection.role === UserRole.ADMIN);
     }
 }
