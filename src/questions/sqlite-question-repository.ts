@@ -1,3 +1,4 @@
+import { pageOffset } from "../common/page-offset";
 import { QuestionRepository } from "./question-repository.interface";
 import { Question } from "./question.interface";
 import { Database } from 'better-sqlite3'
@@ -68,7 +69,7 @@ export class SqliteQuestionRepository implements QuestionRepository {
     }
 
     getAll(page: number, limit: number): Question[] {
-        const rows = this.db.prepare(`${SqliteQuestionRepository.selectFrom} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`).all(limit, (page - 1) * limit) as QuestionRow[];
+        const rows = this.db.prepare(`${SqliteQuestionRepository.selectFrom} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`).all(limit, pageOffset(page, limit)) as QuestionRow[];
 
         return rows.map(r => this.rowToQuestion(r));
     }

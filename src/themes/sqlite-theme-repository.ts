@@ -1,3 +1,4 @@
+import { pageOffset } from "../common/page-offset";
 import { ThemeRepository } from "./theme-repository.interface";
 import { Theme } from "./theme.interface";
 import { Database } from 'better-sqlite3'
@@ -11,7 +12,7 @@ export class SqliteThemeRepository implements ThemeRepository {
     }
 
     getAll(page: number, limit: number): Theme[] {
-        const themes = this.db.prepare("SELECT THM_ID as id, THM_NAME as name, THM_CREATED_AT as created_at, THM_LAST_UPDATED_AT as last_updated_at FROM T_THEME_THM ORDER BY THM_CREATED_AT DESC, THM_ID DESC LIMIT ? OFFSET ?").all(limit, (page - 1) * limit) as Theme[];
+        const themes = this.db.prepare("SELECT THM_ID as id, THM_NAME as name, THM_CREATED_AT as created_at, THM_LAST_UPDATED_AT as last_updated_at FROM T_THEME_THM ORDER BY THM_CREATED_AT DESC, THM_ID DESC LIMIT ? OFFSET ?").all(limit, pageOffset(page, limit)) as Theme[];
         return themes;
     }
 
