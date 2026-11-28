@@ -89,6 +89,19 @@ describe("US-008/CA-49 - An unexpected error is answered with the standard 500 a
         const logs = logLines.map(line => JSON.parse(line) as Record<string, unknown>);
         expect(logs).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
     });
+    it.each([
+        ["the list", "/api/v1/quizzes"],
+        ["a quiz", `/api/v1/quizzes/${CREATED.id}`]
+    ])("should answer the standard 500, without the technical message, and log it, when reading %s fails", async (_label, url) => {
+        vi.mocked(quizService.getAll).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+        vi.mocked(quizService.getQuizById).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+
+        const response = await app.inject({ method: "GET", url });
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        expect(logLines.map(line => JSON.parse(line) as Record<string, unknown>)).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
+    });
     it("should not log a refusal of the service", async () => {
         vi.mocked(quizService.createQuiz).mockImplementation(() => { throw new QuizAlreadyExistsError(); });
 
@@ -317,5 +330,13 @@ describe("US-008/CA-24 - Read a quiz", () => {
 
         expect(response.statusCode).toBe(404);
         expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested quiz was not found." });
+    });
+    it("should answer 400 INVALID_UUID with the standard body when the service finds the id malformed", async () => {
+        vi.mocked(quizService.getQuizById).mockImplementation(() => { throw new InvalidUuidError(); });
+
+        const response = await app.inject({ method: "GET", url: "/api/v1/quizzes/pas-un-uuid" });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
     });
 });
