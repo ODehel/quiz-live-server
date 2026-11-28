@@ -24,4 +24,8 @@ export class ConnectionRegistry {
     get(sub: string): Connection | undefined {
         return this.connections.get(sub);
     }
+
+    players(): Connection[] {
+        return [...this.connections.values()].filter(connection => connection.role === UserRole.PLAYER);
+    }
 }
