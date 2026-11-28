@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import quizRoute from "./quiz-route";
 import { QuizService } from "./quiz-service.interface";
 import { CreatedQuiz } from "./created-quiz.interface";
-import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { UserRole } from "../users/user-role";

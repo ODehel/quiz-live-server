@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyReply } from "fastify";
-import { INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, VALIDATION_ERROR } from "../common/error-codes";
+import { INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
 import { sendErrorBody } from "../common/send-error-body";
 import { CreateQuizInput } from "./create-quiz-input.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
@@ -22,6 +22,12 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
         const fault = findFieldFault(request.body as Record<string, unknown>);
         if (fault !== undefined) {
             sendErrorBody(reply, { status: 400, error: VALIDATION_ERROR, message: fault });
+            return;
+        }
+
+        const unknownFields = Object.keys(request.body).filter(key => !FIELDS.includes(key));
+        if (unknownFields.length > 0) {
+            sendErrorBody(reply, { status: 400, error: UNKNOWN_FIELDS, message: `Unknown field(s): ${unknownFields.join(', ')}.` });
             return;
         }
 
