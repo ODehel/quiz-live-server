@@ -41,7 +41,7 @@ export class SqliteGameRepository implements GameRepository {
         if (row === undefined) {
             return undefined;
         }
-        const participants = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ?").all(id) as ParticipantRow[];
+        const participants = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").all(id) as ParticipantRow[];
         return {
             id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
             participants: participants.map(participant => ({ order: participant.GPA_ORDER, name: participant.GPA_NAME }))
