@@ -17,6 +17,11 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
 
     app.removeContentTypeParser('text/plain');
 
+    app.get('/api/v1/quizzes/:id', async (request, reply) => {
+        const { id } = request.params as { id: string };
+        reply.status(200).send(quizService.getQuizById(id));
+    });
+
     app.get('/api/v1/quizzes', async (request, reply) => {
         const { name } = request.query as { name?: unknown };
         sendPage(request.query as { page?: string, limit?: string }, reply, { getAll: (page, limit) => quizService.getAll(page, limit, typeof name === 'string' ? name : "") }, sendError);
