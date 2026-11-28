@@ -2219,3 +2219,26 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `DEBTS.md` : section `games/` (champ d'index de question non rendu, deux requêtes, segment vide, `Allow`).
 - Condition de réouverture : un client qui lit l'ordre des contrôles ou le message du `404` ; un lien ou un client qui envoie l'identifiant en majuscules ; la lecture de la liste, `PUT`, `PATCH` ou `DELETE` (`Allow`).
 - À challenger : (a) les six champs, sans l'index de question courant ; (b) le message nommé `The requested game was not found.` ; (c) l'identifiant comparé tel que reçu ; (d) le segment vide jugé comme un identifiant mal formé, et le `405` de `POST`, `PUT`, `PATCH` et `DELETE` sur `/api/v1/games/` qui en découle ; (e) deux requêtes plutôt qu'une jointure ; (f) la table de refus de la route partagée entre `POST` et `GET` (`NotFoundError` y figure alors que le `POST` ne la lève pas).
+
+---
+
+## #128 — refactor(websocket): extract the connection registry and record the connection time
+
+*Tranche 6 du jalon, US-009 § Registre des connexions (CA-29), US-010 CA-65. Applique #118 ; #1 à #127 ne sont pas modifiées.*
+
+**Contexte.** Le registre des connexions vivait dans la fermeture de `wsRoute` (`Map<sub, { ws, role, username }>`), sans `connectedAt` que le CDC d'US-009 décrit. L'assignation des buzzers (US-010 CA-65) trie par `connectedAt`. Le CDC ne disait pas ce que devient `connectedAt` quand un même `sub` se reconnecte : la `Map` garde la place de la clé, `connectedAt` pouvait être renouvelée (point « à challenger (c) » de #118).
+
+**Décision.** Sur choix d'Olivier (2026-11-28), recommandation de l'agent.
+1. Le registre sort de `wsRoute` dans `ConnectionRegistry` (`src/websocket/connection-registry.ts`), qui prend l'horloge injectée ; chaque entrée porte `connectedAt` (ISO 8601 UTC).
+2. **À la reconnexion d'un même `sub`, l'entrée garde sa place dans l'ordre et sa première `connectedAt`** ; seules la socket (et le reste de l'entrée) sont remplacées. C'est le comportement que la `Map` avait déjà : aucun comportement observable ne change.
+3. L'admin qui se reconnecte avec le même `sub` suit le remplacement d'admin : l'ancienne entrée est retirée puis une neuve créée, à la nouvelle date (comportement du code, conservé ; personne ne lit `connectedAt` de l'admin).
+4. Le plafond (`registry.size >= maxConnections`, admin compris) est inchangé : sa correction est une autre tranche (#122).
+
+- **Écartées** : une nouvelle `connectedAt` à chaque reconnexion (changerait l'ordre vu aujourd'hui dans `connected_buzzers`, donc le comportement : ce serait un `fix`, et une coupure réseau d'un buzzer lui ferait perdre son rang d'assignation) ; une classe par rôle ou un registre générique (rien ne le demande) ; l'assignation des buzzers dans cette tranche (tranche suivante).
+
+**Conséquences.**
+- Le CDC d'US-009 (§ registre) écrit la règle ; US-010 CA-65 et son algorithme y renvoient. Lève le point « à challenger (c) » de #118.
+- `ConnectionRegistry` n'expose que ce que `ws-route.ts` consomme (`register`, `get`, `size`, `delete`, `admin`, `players`, `removeAdmin`) ; la tranche d'assignation ajoutera ce dont elle a besoin.
+- `connectedAt` n'atteint aucun client : le test de `wsRoute` la lit sur les joueurs que le registre rend à la route (espion sur le prototype), `DEBTS.md`.
+- Condition de réouverture : l'assignation lit `connectedAt` (le test passe alors par la sortie réelle) ; un client qui lit l'ordre après une coupure ; un registre qui a besoin d'une autre clé que le `sub`.
+- À challenger : (a) la date de l'admin reconnecté, neuve ; (b) l'interface du registre (`removeAdmin` qui retire et rend, `players()` qui rend des entrées) ; (c) les noms `ConnectionRegistry` et `players` ; (d) l'espion sur le prototype dans le test de `wsRoute`.

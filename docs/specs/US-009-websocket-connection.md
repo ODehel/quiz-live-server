@@ -241,6 +241,8 @@ Map<sub (UUIDv7), { ws, role, username, connectedAt }>
 | `username` | `string` | Nom d'utilisateur |
 | `connectedAt` | `string` | Horodatage ISO 8601 UTC de la connexion |
 
+**Reconnexion d'un même `sub`** (décision #128, 2026-11-28). L'entrée garde sa place dans l'ordre du registre (l'ordre de première connexion) et sa première `connectedAt` ; seule la socket (`ws`) est remplacée par la nouvelle, l'ancienne étant fermée en `4004` (CA-13). L'ordre de connexion est donc celui des premières connexions des `sub` encore présents, et un `sub` qui s'est déconnecté puis reconnecté (entrée supprimée entre les deux) prend une nouvelle place et une nouvelle `connectedAt`. Le remplacement d'un admin par un autre (CA-17), même avec le même `sub`, retire l'ancienne entrée puis en crée une neuve, à la date de la nouvelle connexion : `connectedAt` de l'admin n'est lue par personne.
+
 ### Compteurs
 
 | Compteur | Dérivé de | Max |
