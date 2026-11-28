@@ -51,6 +51,14 @@ describe("ConnectionRegistry", () => {
 
         expect(registry.admin()?.ws).toBe(adminSocket);
     });
+
+    it("counts every connection, the admin included, and a participant that registers again once", () => {
+        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        registry.register("sub-admin", fakeSocket(), { id: "id-admin", username: "admin", role: UserRole.ADMIN });
+        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+
+        expect(registry.size).toBe(2);
+    });
 });
 
 function fakeSocket(): WebSocket {
