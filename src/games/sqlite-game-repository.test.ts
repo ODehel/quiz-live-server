@@ -122,3 +122,13 @@ describe("US-010/CA-19 - SqliteGameRepository.getById(id) reads a game", () => {
         expect(repository.getById(GAME_ID)).toEqual(gameOf());
     });
 });
+
+describe("US-010/CA-20 - SqliteGameRepository.getById(id) answers undefined for a game that is not stored", () => {
+    it("should return undefined for an id that is not the id of a game, whether or not another game is stored", () => {
+        expect(repository.getById(GAME_ID)).toBeUndefined();
+
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(repository.getById(OTHER_GAME_ID)).toBeUndefined();
+    });
+});
