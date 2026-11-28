@@ -6,6 +6,7 @@ import { CreatedQuiz } from "./created-quiz.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
+import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
 import { QuizRepository } from "./quiz-repository.interface";
 import { Quiz } from "./quiz.interface";
 import { ValidationError } from "./validation-error";
@@ -23,6 +24,7 @@ export class DefaultQuizService {
         this.rejectDuplicates(input.question_ids);
         this.rejectMalformedIds(input.question_ids);
         this.rejectUnknownQuestion(input.question_ids);
+        this.rejectTakenName(name);
 
         const quiz: Quiz = {
             id: this.uuidGenerator.generate(),
@@ -60,6 +62,12 @@ export class DefaultQuizService {
         const unknownId = questionIds.find(id => !this.questionExistenceChecker.exists(id));
         if (unknownId !== undefined) {
             throw new QuestionNotFoundError(unknownId);
+        }
+    }
+
+    private rejectTakenName(name: string): void {
+        if (this.quizRepository.isNameTaken(name)) {
+            throw new QuizAlreadyExistsError();
         }
     }
 
