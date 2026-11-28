@@ -78,7 +78,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-27 | À la validation de la réponse, seul le gagnant est persisté dans `T_GAME_ANSWER_GAA` | Une ligne insérée : réponse `"SPEED_WIN"`, temps de réponse en ms depuis `started_at`, points gagnés, score cumulé mis à jour |
+| CA-27 | À la validation de la réponse, seul le gagnant est persisté dans `T_GAME_ANSWER_GAA` | Une ligne insérée : réponse `"SPEED_WIN"`, temps de réponse en ms depuis `started_at`, points gagnés (= `points` de la question, sans bonus de rapidité, [VISION.md — Points et classement](../shared/VISION.md#-points-et-classement), décision #119), score cumulé mis à jour |
 | CA-28 | En cas d'expiration ou de dernier joueur invalidé, aucune ligne n'est insérée dans `T_GAME_ANSWER_GAA` | Aucun point attribué, scores cumulés inchangés |
 | CA-29 | En cas d'erreur SQLite lors de la sauvegarde, le serveur effectue jusqu'à 3 tentatives avec délai exponentiel | Comportement identique à l'US-011 (CA-35) |
 | CA-30 | Après 3 tentatives échouées, la partie passe en `IN_ERROR`, le serveur envoie `error` à Angular avec code `INTERNAL_ERROR` | Log `ERROR` avec détail technique |
@@ -94,7 +94,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-33 | Le maître du jeu envoie `trigger_next_question` depuis Angular en état `QUESTION_CLOSED` | Comportement identique à l'US-011 (CA-30, CA-31) |
+| CA-33 | Le maître du jeu envoie `trigger_next_question` depuis Angular en état `QUESTION_CLOSED` | Comportement identique à l'US-011 (CA-30, CA-31), dont la diffusion de `game_completed` après la dernière question (décision #120) |
 | CA-34 | `trigger_next_question` reçu alors que l'état n'est pas `QUESTION_CLOSED` | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 
 ### Sécurité et transversalité
@@ -516,7 +516,7 @@ Un joueur est considéré "disponible" s'il n'a pas encore été invalidé sur c
   - Cas 1 — Gagnant identifié (CA-26) : une seule ligne est insérée (le gagnant) avec `answer: "SPEED_WIN"`
   - Cas 2 — Aucun gagnant (CA-27) : **aucune ligne n'est insérée** (timer expiré, tous les joueurs invalidés)
 
-**Conséquence pour la reconstruction du classement** : Les requêtes de classement doivent en tenir compte. L'absence de ligne en SPEED ne signifie pas que le score cumulé est nul, mais que la question s'est terminée sans gagnant ou que seul le gagnant est enregistré. Le score cumulé d'un participant qui n'apparaît pas dans une question SPEED reste inchangé par rapport à la question précédente.
+**Conséquence pour la reconstruction du classement** : Les requêtes de classement doivent en tenir compte. L'absence de ligne en SPEED ne signifie pas que le score cumulé est nul, mais que la question s'est terminée sans gagnant ou que seul le gagnant est enregistré. Le temps cumulé d'un participant qui n'a pas gagné une question SPEED n'en compte aucun pour cette question (`0`, décision #119). Le score cumulé d'un participant qui n'apparaît pas dans une question SPEED reste inchangé par rapport à la question précédente.
 
 Cette asymétrie est documentée dans [US-013 — Consultation des résultats d'une partie](US-013-game-results.md#asymetrie-speedmcq-dans-la-liste-questionsanswers) (Point de vigilance : Asymétrie SPEED/MCQ dans la liste `questions[].answers`).
 

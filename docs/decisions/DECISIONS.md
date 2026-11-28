@@ -1970,3 +1970,134 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 **Conséquences.** Aucun comportement du hub ne change ; ni `ci.yml`, ni `package.json`, ni code, ni test touchés. Dettes nommées dans `DEBTS.md` : « Dependabot non prouvé avant la fusion » et « Les PR Dependabot n'ont pas le secret `SONAR_TOKEN` ». Chaque PR Dependabot passe la CI du dépôt comme les autres ; l'analyse SonarQube Cloud s'y saute sans jeton (#114).
 - Condition de réouverture : un lockfile que Dependabot ne sait pas résoudre (`--legacy-peer-deps`) ; plus de PR que la revue n'en absorbe ; une majeure qui passe la revue sans que la CI l'arrête ; une option de Dependabot qui change de sens.
 - À challenger : (a) le mensuel pour les majeures, qui retarde de jusqu'à un mois une majeure utile ; (b) 7 jours de cooldown, valeur non mesurée ; (c) `open-pull-requests-limit: 5` écrit alors que c'est le défaut ; (d) aucune garde : une configuration invalide ne se voit que dans l'onglet Dependabot ; (e) un seul groupe `minor-and-patch` qui mêle production et développement, une régression y devient une PR à bisecter.
+
+---
+
+## #116 — `POST /api/v1/games/:id/start` est la seule porte vers `OPEN` ; `PUT` et `PATCH` refusent `PENDING → OPEN`
+
+*`docs(specs): frame the first playable game` — US-010 CA-23, 25, 36 ; jalon `docs/specs/JALON-premiere-partie-jouable.md`.*
+
+**Contexte.** US-010 CA-23, 25 et 36 laissaient `PUT` et `PATCH` faire passer une partie de `PENDING` à `OPEN`, alors que seul `POST /start` assigne les buzzers aux participants (CA-65 à 67) et prévient la couche WebSocket (CA-61). Une partie ouverte par `PUT` n'aurait aucun `GPA_BUZZER_SUB` : toute réponse serait ignorée pour `UNKNOWN_PARTICIPANT` (US-011 CA-22). Le code ne contient encore aucune route de partie.
+
+**Décision.** Sur choix d'Olivier (2026-11-28), recommandation de l'agent.
+1. `PENDING → OPEN` ne passe que par `POST /start`. `PUT` ou `PATCH` avec `status: "OPEN"` sur une partie `PENDING` répond `422 INVALID_TRANSITION` (code existant, CA-26 à 29).
+2. Via `PUT` et `PATCH`, seule `OPEN → COMPLETED` reste permise (CA-25, utilisée par la fin anticipée du smoke, décision #121).
+3. CA-23, 25 et 36, le tableau de la machine à états, les curl et les corps d'exemple d'US-010 sont réécrits ; aucun CA n'est ajouté ni renuméroté.
+
+- **Écartées** : `PUT`/`PATCH` vers `OPEN` qui fait la même assignation que `/start` (deux chemins à garder identiques, pour un usage que le CDC ne demande pas) ; livrer `/start` seul et repousser `PUT`/`PATCH` (le CDC de `PUT` serait resté faux).
+
+**Conséquences.** `PUT` avec `status` égal au statut courant n'est pas dit par le CDC (constat dans `DEBTS.md`). Les diagrammes d'US-010 ne sont pas régénérés (`DEBTS.md`).
+- Condition de réouverture : un besoin d'ouvrir une partie sans passer par `/start` (par exemple un outil d'administration).
+- À challenger : (a) `422 INVALID_TRANSITION` plutôt qu'un code propre à la porte unique ; (b) le message de l'erreur n'est pas dit.
+
+---
+
+## #117 — Une partie active est une partie ni `COMPLETED` ni `IN_ERROR`, partout ; une seule partie active, sans `game_id` dans le pilotage
+
+*`docs(specs): frame the first playable game` — US-010 CA-7, 52 ; US-008 CA-38, 39.*
+
+**Contexte.** Trois définitions coexistaient : US-010 CA-7 « `PENDING` ou `OPEN` », US-008 CA-38 « pas `COMPLETED` » et US-010 CA-52 / US-011 (§ unicité) « `NOT IN ('COMPLETED', 'IN_ERROR')` ». Lue à la lettre, CA-7 laisse créer une seconde partie pendant `QUESTION_OPEN`, et le pilotage WebSocket, qui n'a pas de `game_id`, ne saurait plus laquelle piloter. US-010 CA-52 renvoyait en outre à « US-008 CA-31 », qui est le CA du `PUT` identique ; la garde est US-008 CA-38 et CA-39.
+
+**Décision.** Sur choix d'Olivier (2026-11-28), recommandation de l'agent.
+1. **Active** : statut ni `COMPLETED` ni `IN_ERROR` (`PENDING`, `OPEN`, `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`). Une seule à la fois (CA-7 réécrit, `409 ACTIVE_GAME_EXISTS`, requête `NOT IN ('COMPLETED', 'IN_ERROR')`).
+2. Même définition pour la garde `QUIZ_IN_USE` : US-008 CA-38 (état ni `COMPLETED` ni `IN_ERROR`) et CA-39 (`COMPLETED` ou `IN_ERROR` seulement : `204`) alignés ; les renvois « CA-31 » d'US-010 et d'US-011 corrigés en CA-38 et CA-39.
+3. **Pas de `game_id`** dans les messages de pilotage WebSocket : le hub résout la partie active.
+
+- **Écartées** : garder « `PENDING` ou `OPEN` » et porter un `game_id` dans le pilotage (messages plus lourds pour un cas que l'unicité exclut) ; tenir `IN_ERROR` pour actif (la partie est finale, DELETE reste possible).
+
+**Conséquences.** Une partie bloquée en `QUESTION_*` ou `OPEN` après un crash bloque `POST /games` tant qu'elle n'est pas supprimée (US-019 repoussée, `DEBTS.md`). Aucun CA n'est ajouté.
+- Condition de réouverture : une seconde partie simultanée voulue (tournoi, deux salles).
+- À challenger : (a) une partie `IN_ERROR` n'est pas active alors qu'elle n'est pas reprenable (US-019 CA-5) ; (b) les messages d'erreur de `409` et `403` ne changent pas.
+
+---
+
+## #118 — Assignation des buzzers par ordre de connexion ; la réponse de `POST /start` expose le `buzzer_username` de chaque participant
+
+*`docs(specs): frame the first playable game` — US-010 CA-65 à 67, nouveau CA-68.*
+
+**Contexte.** US-010 CA-65 assigne les buzzers connectés aux participants par ordre de connexion, mais ni la réponse de `/start`, ni `GET`, ni `game_state_sync` ne disent au maître quel buzzer est quel participant : il ne voit que des usernames (`buzz_locked.buzzer_username`, `connected_buzzers`). Le registre du code (`ws-route.ts`) n'a pas de `connectedAt`, et une reconnexion du même `sub` garde sa place dans la `Map`, alors que `connectedAt` serait renouvelé.
+
+**Décision.** Sur choix d'Olivier (2026-11-28), recommandation de l'agent.
+1. L'assignation reste celle d'US-010 CA-65 à 67 (par `connectedAt` croissant, parmi les buzzers).
+2. **Nouveau CA-68** : la réponse de `POST /api/v1/games/:id/start` porte `buzzer_username` pour chaque participant, `null` s'il n'a pas de buzzer (CA-66). Format ajouté à US-010.
+3. Les autres routes de parties ne portent pas ce champ.
+
+- **Écartées** : exposition nulle (le maître ne peut pas dire qui tient quel buzzer) ; choix du buzzer de chaque participant par le maître (nouveau CA, nouveau message, non demandé).
+
+**Conséquences.** Après un rechargement d'Angular, l'association n'est plus lisible (aucune route ne la rend) : constat dans `DEBTS.md`. Le registre doit porter `connectedAt` : tranche 6 du jalon. Le sens de `connectedAt` après reconnexion (nouvelle date, ou date de la première connexion) n'est pas dit par US-009 (`DEBTS.md`).
+- Condition de réouverture : Angular a besoin de l'association après un rechargement (la rendre par `GET /games/:id` ou `game_state_sync`, US-019 CA-14).
+- À challenger : (a) `buzzer_username` seulement dans la réponse de `/start` ; (b) un buzzer qui se connecte après `/start` n'est jamais assigné (US-011 CA-22) ; (c) l'ordre d'une reconnexion.
+
+---
+
+## #119 — Points d'une question : points entiers de la question, sans bonus ; classement : score décroissant puis temps cumulé croissant ; temps SPEED d'un non-gagnant = 0
+
+*`docs(specs): frame the first playable game` — `docs/shared/VISION.md` (§ Points et classement), US-011 CA-24, US-012 CA-27, US-013 CA-3, US-014 CA-6.*
+
+**Contexte.** Aucun CDC n'écrit la formule des points : les exemples (US-005, US-011, US-012) laissent lire « `points` de la question » sans le dire. US-014 CA-6 renvoie à des « règles de départage définies dans VISION.md » qui n'y étaient pas. En SPEED seul le gagnant a une ligne dans `T_GAME_ANSWER_GAA` (US-012 CA-27), donc le temps cumulé d'un non-gagnant ne compte rien pour la question.
+
+**Décision.** Sur choix d'Olivier (2026-11-28), recommandation de l'agent. La règle s'écrit une fois, dans VISION.md, et les US y renvoient.
+1. MCQ : `points` de la question pour une réponse égale à la bonne, `0` sinon. SPEED : `points` pour le joueur validé, `0` pour les autres. Pas de bonus de rapidité.
+2. Score cumulé = somme des `points_earned` ; temps cumulé = somme des `GAA_TIME_MS` persistés (MCQ sans réponse : `time_limit * 1000` ; SPEED non-gagnant : `0`).
+3. Classement : score décroissant, puis temps cumulé croissant (US-013 CA-3).
+
+- **Écartées** : départage par le seul score avec rangs ex æquo (perd l'information de rapidité que les CDC persistent déjà) ; bonus de rapidité proportionnel sur MCQ (règle neuve, que les exemples ne montrent pas).
+
+**Conséquences.** Deux participants au même score et au même temps : la règle n'existe pas (`DEBTS.md`). Un SPEED non gagné fait gagner du temps relatif à un MCQ raté (`time_limit * 1000`) : conséquence de l'asymétrie décidée par US-012 CA-27, assumée.
+- Condition de réouverture : un bonus de rapidité demandé ; un départage jugé injuste en jeu réel.
+- À challenger : (a) un joueur qui rate un MCQ cumule `time_limit * 1000` alors qu'un non-gagnant SPEED ne cumule rien, ce qui pénalise le MCQ en départage ; (b) l'égalité parfaite ; (c) la règle écrite dans VISION.md et non dans une US.
+
+---
+
+## #120 — Un message `game_completed` porte le classement final aux buzzers et à Angular ; US-013 reste repoussée
+
+*`docs(specs): frame the first playable game` — US-011 CA-31 et format des messages, US-012 CA-33.*
+
+**Contexte.** Aucun message n'était prévu à la transition vers `COMPLETED` (US-011 CA-31, US-012 CA-33) : les buzzers ne recevaient que leur score individuel (`question_result`), et US-014 CA-4 refuse `trigger_intermediate_ranking` en `COMPLETED`. Le classement final n'existait que par la route REST d'US-013, que le jalon repousse.
+
+**Décision.** Sur choix d'Olivier (2026-11-28), recommandation de l'agent.
+1. Après la dernière question, la partie passe en `COMPLETED` (écrit en base), puis le serveur diffuse `game_completed` à tous les buzzers connectés et à Angular.
+2. Format : `{ "type": "game_completed", "ranking": [ { "rank", "participant_name", "cumulative_score", "total_time_ms" } ] }`, mêmes entrées et même ordre que le `ranking` de `question_result_summary` ; tous les participants y figurent ; le classement est calculé sur les scores persistés et selon la règle de la décision #119.
+3. Le message vaut pour une dernière question MCQ et SPEED (US-012 CA-33 renvoie à US-011 CA-30 et CA-31). Aucun CA n'est ajouté : CA-31 est complété.
+4. US-013 (REST) reste repoussée ; son CA-3 est la règle de tri commune.
+
+- **Écartées** : US-013 dans le jalon (les buzzers n'auraient aucun signal de fin) ; `trigger_intermediate_ranking` en `QUESTION_CLOSED` avant la dernière question (US-014 dans le jalon, et toujours aucun message de fin).
+
+**Conséquences.** Le format est une invention de cette session : le firmware et Angular doivent l'accepter (`DEBTS.md`). Un buzzer ou Angular déconnecté à cet instant ne reçoit rien ; US-013 ou US-019 le rattraperont.
+- Condition de réouverture : le firmware ou Angular demandent un autre format ; US-013 livrée (le message et la route doivent alors donner le même classement).
+- À challenger : (a) `participant_order` absent du classement, alors qu'US-013 CA-4 et US-014 CA-3 le portent ; (b) diffusion à tous les buzzers, participants ou non ; (c) le message n'est jamais redit.
+
+---
+
+## #121 — Le minimum de 10 questions par quiz est conservé pour le jalon
+
+*`docs(specs): frame the first playable game` — US-008 CA-1 et 5, aucun CA modifié.*
+
+**Contexte.** Le scénario voulu du jalon (une question MCQ puis une SPEED) tient en deux questions, alors qu'un quiz en exige au moins 10 (US-008 CA-1, CA-5, CA-29).
+
+**Décision.** Sur choix d'Olivier (2026-11-28), recommandation de l'agent. Aucun CA ne change. Le smoke crée 10 questions mêlant MCQ et SPEED, crée un quiz, joue les deux premières, puis termine la partie tôt par `PUT` `OPEN → COMPLETED` (US-010 CA-25 ; la partie doit être revenue en `OPEN` après la dernière correction).
+
+- **Écartées** : abaisser le minimum pour le jalon (CA-1, 5 et 29 à rouvrir puis à remonter) ; minimum configurable (CA neuf, non demandé).
+
+**Conséquences.** Le smoke crée dix questions : un peu long, mais sans CA touché. Le `PUT OPEN → COMPLETED` depuis `QUESTION_*` n'est pas défini (`DEBTS.md`), donc la fin anticipée ne se fait qu'entre deux questions.
+- Condition de réouverture : la création des 10 questions pèse trop pour jouer en famille (script de graine, minimum configurable).
+- À challenger : (a) le smoke ne joue pas la partie jusqu'à la dernière question, donc `game_completed` après la 10e n'est prouvé que par un test du serveur assemblé (tranche 15) ; (b) une fin anticipée par `PUT` ne diffuse pas `game_completed` (le CDC ne le dit pas).
+
+---
+
+## #122 — Seuls les buzzers comptent contre le plafond de 10 connexions WebSocket
+
+*`docs(specs): frame the first playable game` — US-009 CA-12, CA-16, code `4005` ; clôt la dette B.*
+
+**Contexte.** `ws-route.ts` refuse (`4005`) toute entrée quand `registry.size >= maxConnections` (10 dans `index.ts`) et le registre contient l'admin : avec 10 buzzers, l'admin, onzième, est refusé (sondé le 2026-11-20). CA-12 dit « maximum 10 buzzers », CA-16 « maximum 1 admin », le tableau des codes dit « 10 buzzers » ; US-010 CA-8 permet 10 participants.
+
+**Décision.** Sur choix d'Olivier (2026-11-28), recommandation de l'agent.
+1. Le plafond de 10 compte les **buzzers** uniquement ; l'admin a son propre emplacement (CA-16) et n'est jamais refusé en `4005`.
+2. Un buzzer qui se reconnecte avec le même `sub` ne prend pas de place de plus (comportement actuel).
+3. US-009 CA-12, CA-16 et le code `4005` sont précisés. Le code n'est **pas** conforme : la tranche 14 du jalon, `fix(websocket): count only buzzers against the connection cap`, le corrige, avec un test à 10 buzzers et un admin.
+
+- **Écartées** : 10 connexions au total, donc 9 joueurs au plus (US-010 CA-8 serait à abaisser à 9) ; laisser le CDC muet.
+
+**Conséquences.** La dette B de `DEBTS.md` est reformulée : le CDC est tranché, le code reste à corriger.
+- Condition de réouverture : plus de 10 buzzers physiques ; un second écran d'admin.
+- À challenger : (a) l'admin est exclu du plafond mais le hub n'a aucune limite de mémoire autre que le débit par IP (15 connexions par minute) ; (b) la tranche 14 est indépendante : on peut la faire plus tôt.

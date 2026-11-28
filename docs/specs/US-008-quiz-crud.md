@@ -81,14 +81,14 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ### Suppression — `DELETE /api/v1/quizzes/:id`
 
-> ⚠️ **Garde d'intégrité avec parties actives** — Les CA-38 et CA-39 définissent une règle métier : un quiz ne peut être supprimé que s'il n'est pas associé à une partie active (`PENDING` ou `OPEN`). Cette vérification dépend de la création de la table `T_GAME_GAM` en **US-010**. Le contrôle `QUIZ_IN_USE` doit être implémenté lors d'US-010.
+> ⚠️ **Garde d'intégrité avec parties actives** — Les CA-38 et CA-39 définissent une règle métier : un quiz ne peut être supprimé que s'il n'est pas associé à une partie active (statut ni `COMPLETED` ni `IN_ERROR`, décision #117). Cette vérification dépend de la création de la table `T_GAME_GAM` en **US-010**. Le contrôle `QUIZ_IN_USE` doit être implémenté lors d'US-010.
 
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-36 | Supprimer un quiz non référencé par une partie active | `204 No Content` sans body |
 | CA-37 | La suppression efface en cascade les entrées dans `T_QUIZ_QUESTION_QQN` | Les liaisons quiz-questions sont supprimées |
-| CA-38 | Supprimer un quiz référencé par une partie dont l'état n'est pas `COMPLETED` | `403 FORBIDDEN` avec code `QUIZ_IN_USE` |
-| CA-39 | Supprimer un quiz référencé uniquement par des parties en état `COMPLETED` | `204 No Content` (la partie est terminée, le quiz peut être supprimé) |
+| CA-38 | Supprimer un quiz référencé par une partie dont l'état n'est ni `COMPLETED` ni `IN_ERROR` (partie active, décision #117) | `403 FORBIDDEN` avec code `QUIZ_IN_USE` |
+| CA-39 | Supprimer un quiz référencé uniquement par des parties en état `COMPLETED` ou `IN_ERROR` | `204 No Content` (la partie est terminée, le quiz peut être supprimé) |
 | CA-40 | ID inexistant | `404 NOT_FOUND` |
 | CA-41 | ID mal formé | `400 INVALID_UUID` |
 | CA-42 | Un body éventuel est ignoré silencieusement | Aucune erreur |
@@ -473,7 +473,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 | `QUIZ_ALREADY_EXISTS` | `409` | `"A quiz with this name already exists."` | Doublon de nom de quiz (comparaison insensible à la casse) |
 | `QUESTION_NOT_FOUND` | `404` | `"Question not found: <id>."` | Question référencée dans le quiz inexistante |
 | `QUESTION_IN_QUIZ` | `409` | `"Cannot delete this question: it belongs to one or more quizzes."` | Suppression d'une question utilisée dans un quiz |
-| `QUIZ_IN_USE` | `403` | `"Cannot delete this quiz: it is referenced by an active game."` | Suppression d'un quiz référencé par une partie active (`PENDING` ou `OPEN`) |
+| `QUIZ_IN_USE` | `403` | `"Cannot delete this quiz: it is referenced by an active game."` | Suppression d'un quiz référencé par une partie active (statut ni `COMPLETED` ni `IN_ERROR`) |
 
 ---
 

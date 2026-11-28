@@ -106,6 +106,22 @@ Voir [CONVENTIONS-TECHNIQUES.md](CONVENTIONS-TECHNIQUES.md) pour les détails d'
 
 ---
 
+## 🏆 Points et classement
+
+Règle unique, reprise par [US-011](../specs/US-011-mcq-question-workflow.md), [US-012](../specs/US-012-speed-question-workflow.md), [US-013](../specs/US-013-game-results.md) et [US-014](../specs/US-014-intermediate-ranking-display.md) (décision #119).
+
+| Élément | Règle |
+|---|---|
+| Points d'une question MCQ | `points` de la question (entier, 1 à 50) pour une réponse égale à la bonne réponse, `0` sinon. Pas de bonus de rapidité |
+| Points d'une question SPEED | `points` de la question pour le joueur dont le maître valide la réponse (le gagnant), `0` pour les autres. Pas de bonus de rapidité |
+| Score cumulé | Somme des `points_earned` du participant sur les questions terminées |
+| Temps cumulé (`total_time_ms`) | Somme des `GAA_TIME_MS` persistés du participant. MCQ sans réponse : `time_limit * 1000`. SPEED : seul le gagnant a une ligne, donc le temps SPEED d'un non-gagnant vaut `0` |
+| Classement | Score cumulé décroissant, puis temps cumulé croissant (US-013 CA-3) |
+
+> Deux participants au même score et au même temps cumulé : la règle n'est pas définie (voir `DEBTS.md`, section `spec`).
+
+---
+
 ## 🔍 Points de vigilance transversaux
 
 ### Réseau local uniquement
