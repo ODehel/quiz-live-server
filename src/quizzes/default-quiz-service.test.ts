@@ -9,6 +9,7 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizListItem } from "./quiz-list-item.interface";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
@@ -22,7 +23,7 @@ let service: DefaultQuizService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(QUIZ_ID) };
-    quizRepository = { insert: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false), getById: vi.fn() };
+    quizRepository = { insert: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false), getById: vi.fn(), getAll: vi.fn(), count: vi.fn() };
     questionExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     service = new DefaultQuizService(clock, uuidGenerator, quizRepository, questionExistenceChecker, new UuidFormatValidator());
 });
@@ -168,5 +169,25 @@ describe("US-008/CA-4 - DefaultQuizService.createQuiz(input) refuses a name alre
 
         expect(() => service.createQuiz({ name: "  Culture   générale ", question_ids: QUESTION_IDS })).toThrow(QuizAlreadyExistsError);
         expect(quizRepository.insert).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-008/CA-15 - DefaultQuizService.getAll(page, limit, name)", () => {
+    const ITEM: QuizListItem = {
+        id: QUIZ_ID, name: "Culture générale", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null,
+        question_summary: { total: 10, by_level: { "1": { MCQ: 0, SPEED: 10 } } }
+    };
+
+    it("should return the quizzes of the page with the page, the limit, the total of quizzes and the number of pages", () => {
+        vi.mocked(quizRepository.getAll).mockReturnValue([ITEM]);
+        vi.mocked(quizRepository.count).mockReturnValue(41);
+
+        expect(service.getAll(2, 20, "cul")).toEqual({ data: [ITEM], page: 2, limit: 20, total: 41, total_pages: 3 });
+    });
+    it("should ask the repository for the page and the name, and count the quizzes of that name", () => {
+        service.getAll(2, 20, "cul");
+
+        expect(quizRepository.getAll).toHaveBeenCalledExactlyOnceWith(2, 20, "cul");
+        expect(quizRepository.count).toHaveBeenCalledExactlyOnceWith("cul");
     });
 });
