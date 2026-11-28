@@ -45,6 +45,7 @@ export class DefaultQuizService implements QuizService {
     }
 
     getQuizById(id: string): Quiz {
+        this.rejectMalformedId(id);
         const quiz = this.quizRepository.getById(id);
         if (quiz === undefined) {
             throw new NotFoundError();
@@ -65,6 +66,12 @@ export class DefaultQuizService implements QuizService {
     private rejectDuplicates(questionIds: string[]): void {
         if (new Set(questionIds).size !== questionIds.length) {
             throw new ValidationError("Quiz question_ids must not contain duplicates.");
+        }
+    }
+
+    private rejectMalformedId(id: string): void {
+        if (!this.uuidValidator.validate(id)) {
+            throw new InvalidUuidError();
         }
     }
 
