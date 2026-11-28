@@ -19,6 +19,12 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             return;
         }
 
+        const mistypedField = findMistypedField(request.body as Record<string, unknown>);
+        if (mistypedField !== undefined) {
+            sendErrorBody(reply, { status: 400, error: VALIDATION_ERROR, message: `Quiz ${mistypedField.field} must be ${mistypedField.expected}.` });
+            return;
+        }
+
         try {
             const created = quizService.createQuiz(request.body as CreateQuizInput);
             reply.status(201).send(created);
@@ -41,4 +47,19 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             sendErrorBody(reply, { status: 500, error: INTERNAL_SERVER_ERROR, message: 'An unexpected error occurred. Please try again later.' });
         }
     }
+}
+
+// A field that is absent or null is not mistyped: it is missing.
+function isPresent(value: unknown): boolean {
+    return value !== undefined && value !== null;
+}
+
+function findMistypedField(body: Record<string, unknown>): { field: string, expected: string } | undefined {
+    if (isPresent(body.name) && typeof body.name !== 'string') {
+        return { field: 'name', expected: 'a string' };
+    }
+    if (isPresent(body.question_ids) && !Array.isArray(body.question_ids)) {
+        return { field: 'question_ids', expected: 'an array' };
+    }
+    return undefined;
 }
