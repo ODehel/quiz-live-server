@@ -63,3 +63,34 @@ describe("US-008/CA-3 to CA-8 - The refusals of the service are answered with th
         expect(response.json()).toEqual(body);
     });
 });
+
+describe("US-008/CA-49 - An unexpected error is answered with the standard 500 and logged", () => {
+    let logLines: string[];
+
+    beforeEach(() => {
+        logLines = [];
+        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logLines.push(line); } } } });
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: async () => { } });
+        vi.mocked(quizService.createQuiz).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+    });
+
+    it("should answer the standard body, without the technical message", async () => {
+        const response = await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+    });
+    it("should log the technical message at error level", async () => {
+        await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        const logs = logLines.map(line => JSON.parse(line) as Record<string, unknown>);
+        expect(logs).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
+    });
+    it("should not log a refusal of the service", async () => {
+        vi.mocked(quizService.createQuiz).mockImplementation(() => { throw new QuizAlreadyExistsError(); });
+
+        await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        expect(logLines).toEqual([]);
+    });
+});
