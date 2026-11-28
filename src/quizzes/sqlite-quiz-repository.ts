@@ -18,6 +18,11 @@ export class SqliteQuizRepository {
         })();
     }
 
+    isNameTaken(name: string): boolean {
+        const count = this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE QUZ_NAME = ? COLLATE NOCASE").pluck().get(name) as number;
+        return count > 0;
+    }
+
     private createTablesIfNotExist() {
         this.db.prepare(`CREATE TABLE IF NOT EXISTS T_QUIZ_QUZ
 (
