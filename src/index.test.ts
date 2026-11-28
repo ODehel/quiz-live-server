@@ -1745,30 +1745,38 @@ describe('hub unknown route rate limit (MAX_REQUESTS_PER_MINUTE)', () => {
     }, TEST_TIMEOUT_MS)
 })
 
+// A request to a hub, sent with a bearer token: JSON in, the raw response out.
+type HubRequest = (method: string, path: string, body?: unknown) => Promise<Response>
+
+function requestAs(port: number, token: string): HubRequest {
+    return (method, path, body) => fetch('http://127.0.0.1:' + port + path, {
+        method,
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body)
+    })
+}
+
+// Ten questions of a new theme, created by the real API: the least a quiz is made of (US-008 CA-5).
+async function createTenQuestions(request: HubRequest): Promise<string[]> {
+    const theme = await (await request('POST', '/api/v1/themes', { name: 'Géographie' })).json() as { id: string }
+    const ids: string[] = []
+    for (let number = 1; number <= 10; number++) {
+        const created = await request('POST', '/api/v1/questions', {
+            type: 'SPEED', theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: 30, points: 10
+        })
+        ids.push((await created.json() as { id: string }).id)
+    }
+    return ids
+}
+
 // US-008/CA-1 to CA-9, CA-45 and CA-47 on the real process: index.ts wires the quiz route to the real service and repositories of the hub
 // (the same database as the questions) and to the limit of requests of a minute. The rules are proved by the tests of src/quizzes/; here
 // a quiz is created from questions created by the real API, then refused for its name and for an unknown question. The requests carry a
 // valid admin token signed with the JWT_SECRET of the hub. Out of scope: the other checks of the creation (proved on the assembled server).
 describe('hub quizzes (US-008)', () => {
-    async function startQuizzesHub(overrides: Record<string, string | undefined> = {}): Promise<(method: string, path: string, body?: unknown) => Promise<Response>> {
+    async function startQuizzesHub(overrides: Record<string, string | undefined> = {}): Promise<HubRequest> {
         const { port, token } = await startHubForAdmin(overrides)
-        return (method, path, body) => fetch('http://127.0.0.1:' + port + path, {
-            method,
-            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: body === undefined ? undefined : JSON.stringify(body)
-        })
-    }
-
-    async function createTenQuestions(request: Awaited<ReturnType<typeof startQuizzesHub>>): Promise<string[]> {
-        const theme = await (await request('POST', '/api/v1/themes', { name: 'Géographie' })).json() as { id: string }
-        const ids: string[] = []
-        for (let number = 1; number <= 10; number++) {
-            const created = await request('POST', '/api/v1/questions', {
-                type: 'SPEED', theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: 30, points: 10
-            })
-            ids.push((await created.json() as { id: string }).id)
-        }
-        return ids
+        return requestAs(port, token)
     }
 
     it('US-008/CA-1, CA-4 and CA-8 creates a quiz from ten questions of the hub, then refuses the same name and an unknown question', async () => {
