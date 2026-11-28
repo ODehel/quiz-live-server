@@ -49,3 +49,14 @@ describe("US-008/CA-1 and CA-11 - SqliteQuizRepository.insert(quiz)", () => {
         expect(rows).toEqual([{ QUZ_ID: QUIZ_ID, QUZ_NAME: "Culture générale", QUZ_CREATED_AT: "2026-11-28T10:00:00.000Z", QUZ_LAST_UPDATED_AT: null }]);
     });
 });
+
+describe("US-008/CA-9 - SqliteQuizRepository.insert(quiz) keeps the order of the questions", () => {
+    it("should store the questions of the quiz under the quiz, in the order of the array and not in the order of their ids", () => {
+        const reversed = [...QUESTION_IDS].reverse();
+
+        repository.insert(quizOf({ question_ids: reversed }));
+
+        const links = database.prepare("SELECT QQN_QUIZ_ID, QQN_QUESTION_ID FROM T_QUIZ_QUESTION_QQN ORDER BY QQN_ORDER").all();
+        expect(links).toEqual(reversed.map(id => ({ QQN_QUIZ_ID: QUIZ_ID, QQN_QUESTION_ID: id })));
+    });
+});
