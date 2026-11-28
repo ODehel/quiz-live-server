@@ -140,7 +140,8 @@ describe("US-008/CA-15, CA-17 and CA-19 - The quizzes are listed from the newest
 
         const response = await readQuizzes();
 
-        const summary = { total: 10, by_level: { "1": { MCQ: 0, SPEED: 10 }, "2": { MCQ: 0, SPEED: 0 }, "3": { MCQ: 0, SPEED: 0 }, "4": { MCQ: 0, SPEED: 0 }, "5": { MCQ: 0, SPEED: 0 } } };
+        const noQuestion = { MCQ: 0, SPEED: 0 };
+        const summary = { total: 10, by_level: { "1": { MCQ: 0, SPEED: 10 }, "2": noQuestion, "3": noQuestion, "4": noQuestion, "5": noQuestion } };
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual({
             data: [
