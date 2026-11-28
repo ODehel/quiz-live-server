@@ -2208,7 +2208,7 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 1. **Champs rendus** : les six champs de CA-1 et CA-18, participants triés par `GPA_ORDER` ; ni `GAM_CURRENT_QUESTION_INDEX` ni `buzzer_username` (CA-68 le réserve à `POST /start`).
 2. **Ordre** : limite de débit, authentification, rôle ; puis forme de l'identifiant (`400 INVALID_UUID`) ; puis existence (`404 NOT_FOUND`, `The requested game was not found.`). Le service juge la forme puis lève le `NotFoundError` de `common/`, comme `getQuizById` (#125 point 6).
 3. **Identifiant** comparé tel que reçu, casse comprise ; forme `8-4-4-4-12`, toute version (#1).
-4. **Segment vide** : `GET /api/v1/games/` est un `:id` vide, `400 INVALID_UUID` ; `POST /api/v1/games/` répond désormais `405`, `Allow: GET` (il répondait `404`).
+4. **Segment vide** : `GET /api/v1/games/` est un `:id` vide, `400 INVALID_UUID` ; `POST`, `PUT`, `PATCH` et `DELETE` sur `/api/v1/games/` répondent `405`, `Allow: GET` (`POST` répondait `404`), non testé.
 5. **`Allow`** : `GET` sur `/api/v1/games/:id`, `POST` seul sur `/api/v1/games`.
 6. **Dépôt** : `SqliteGameRepository.getById(id)` lit la partie puis ses participants (deux requêtes, `ORDER BY GPA_ORDER`) et rend `undefined` si aucune ligne ; le port `GameRepository` et `GameService` gagnent chacun une méthode, consommée par le service et par la route.
 
@@ -2218,4 +2218,4 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - Le test qui exigeait le `404` générique sur `/api/v1/games/:id` est remplacé par les tests de lecture et de `Allow: GET` (`game-routes-server.test.ts`) ; `index.test.ts` relit la partie créée sur le hub lancé.
 - `DEBTS.md` : section `games/` (champ d'index de question non rendu, deux requêtes, segment vide, `Allow`).
 - Condition de réouverture : un client qui lit l'ordre des contrôles ou le message du `404` ; un lien ou un client qui envoie l'identifiant en majuscules ; la lecture de la liste, `PUT`, `PATCH` ou `DELETE` (`Allow`).
-- À challenger : (a) les six champs, sans l'index de question courant ; (b) le message nommé `The requested game was not found.` ; (c) l'identifiant comparé tel que reçu ; (d) le segment vide jugé comme un identifiant mal formé, et le `405` de `POST /api/v1/games/` qui en découle ; (e) deux requêtes plutôt qu'une jointure ; (f) la table de refus de la route partagée entre `POST` et `GET` (`NotFoundError` y figure alors que le `POST` ne la lève pas).
+- À challenger : (a) les six champs, sans l'index de question courant ; (b) le message nommé `The requested game was not found.` ; (c) l'identifiant comparé tel que reçu ; (d) le segment vide jugé comme un identifiant mal formé, et le `405` de `POST`, `PUT`, `PATCH` et `DELETE` sur `/api/v1/games/` qui en découle ; (e) deux requêtes plutôt qu'une jointure ; (f) la table de refus de la route partagée entre `POST` et `GET` (`NotFoundError` y figure alors que le `POST` ne la lève pas).

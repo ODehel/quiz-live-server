@@ -199,7 +199,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 **Autres constats.**
 - L'identifiant est comparé tel que reçu, casse comprise : l'identifiant d'une partie existante écrit en majuscules répond `404`, non `200`. L'identifiant d'exemple de CA-6 (`018e4f5a-0000-0000-0000-000000000000`) est bien formé : `404`, pas `400`.
 - Segment vide : `GET /api/v1/games/` est jugé comme un `:id` vide, donc mal formé (`400 INVALID_UUID`), et non comme la liste. `/api/v1/games//` et `/api/v1/games/a/b` répondent le `404` générique (`The requested resource was not found.`). Le texte d'une requête (`?page=2`) est ignoré.
-- Conséquence sur le `POST` : `POST /api/v1/games/` (barre finale) répond `405`, `Allow: GET`, là où il répondait le `404` générique avant cette lecture, parce que la route de lecture capte le segment vide. Constaté à la sonde (2026-11-28), non testé.
+- Conséquence sur les autres méthodes : `POST`, `PUT`, `PATCH` et `DELETE` sur `/api/v1/games/` (barre finale) répondent `405`, `Allow: GET`, parce que la route de lecture capte le segment vide ; `POST` répondait le `404` générique avant cette lecture. Constaté à la sonde (2026-11-28, les quatre méthodes), non testé.
 - `HEAD` et `OPTIONS` sur `/api/v1/games/:id` répondent `405`, `Allow: GET` (sans `HEAD` ni `OPTIONS`), comme partout (décision #32). `POST`, `PUT`, `PATCH` et `DELETE` aussi, tant que `PUT`, `PATCH` et `DELETE` (CA-22 à CA-51) ne sont pas livrés ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, PATCH, DELETE`.
 - Un identifiant dont l'encodage en pour-cent est invalide (`%E0%A4%A`) reçoit la réponse native de Fastify (`400 FST_ERR_BAD_URL`), avant toute route, comme sur les autres ressources.
 
