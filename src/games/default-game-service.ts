@@ -22,7 +22,7 @@ export class DefaultGameService implements GameService {
 
     createGame(input: CreateGameInput): Game {
         const { quiz_id: quizId, participants } = input;
-        this.rejectMalformedQuizId(quizId);
+        this.rejectMalformedId(quizId);
         this.rejectBadParticipantCount(participants);
         this.rejectBadNames(participants);
         this.rejectDuplicateNames(participants);
@@ -46,10 +46,6 @@ export class DefaultGameService implements GameService {
     getGameById(id: string): Game {
         this.rejectMalformedId(id);
         return this.gameRepository.getById(id) as Game;
-    }
-
-    private rejectMalformedQuizId(quizId: string): void {
-        this.rejectMalformedId(quizId);
     }
 
     private rejectMalformedId(id: string): void {
