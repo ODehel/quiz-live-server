@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyReply } from "fastify";
 import { INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
 import { sendErrorBody } from "../common/send-error-body";
+import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { CreateQuizInput } from "./create-quiz-input.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
@@ -13,7 +14,9 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
 
     await middleware(app, { tokenValidator: tokenValidator, tokenDecoder: tokenDecoder });
 
-    app.post('/api/v1/quizzes', async (request, reply) => {
+    app.removeContentTypeParser('text/plain');
+
+    app.post('/api/v1/quizzes', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         if (typeof request.body !== 'object' || request.body === null || Array.isArray(request.body)) {
             sendErrorBody(reply, { status: 400, error: INVALID_BODY, message: 'Request body must be a JSON object.' });
             return;
