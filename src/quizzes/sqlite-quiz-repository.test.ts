@@ -100,3 +100,12 @@ describe("US-008/schema - the name of a quiz is unique whatever the case of its 
         expect(() => repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3aa", name: "CULTURE générale" }))).toThrow(/UNIQUE/);
     });
 });
+
+describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
+    it("should return the quiz with its questions in the order they were stored, and not in the order of their ids", () => {
+        const reversed = [...QUESTION_IDS].reverse();
+        repository.insert(quizOf({ question_ids: reversed }));
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf({ question_ids: reversed }));
+    });
+});
