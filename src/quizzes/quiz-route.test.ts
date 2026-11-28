@@ -134,3 +134,21 @@ describe("US-008/CA-3 and CA-5 - A mistyped field is refused with VALIDATION_ERR
         await expectRefusal('{"name":42,"extra":true}', NAME_NOT_A_STRING);
     });
 });
+
+const NAME_REQUIRED = { status: 400, error: "VALIDATION_ERROR", message: "Quiz name is required." };
+const IDS_REQUIRED = { status: 400, error: "VALIDATION_ERROR", message: "Quiz question_ids is required." };
+
+describe("US-008/CA-3 and CA-5 - A missing or null field is refused with VALIDATION_ERROR before an unknown one", () => {
+    it.each(["{}", '{"name":null}', `{"question_ids":${JSON.stringify(QUESTION_IDS)}}`, `{"name":null,"question_ids":${JSON.stringify(QUESTION_IDS)}}`])("should refuse %s for its name", async (payload) => {
+        await expectRefusal(payload, NAME_REQUIRED);
+    });
+    it.each([`{"name":"${VALID_NAME}"}`, `{"name":"${VALID_NAME}","question_ids":null}`])("should refuse %s for its question_ids", async (payload) => {
+        await expectRefusal(payload, IDS_REQUIRED);
+    });
+    it("should judge a missing name before missing question_ids", async () => {
+        await expectRefusal('{"extra":true}', NAME_REQUIRED);
+    });
+    it("should judge missing question_ids before an unknown field", async () => {
+        await expectRefusal(`{"name":"${VALID_NAME}","extra":true}`, IDS_REQUIRED);
+    });
+});
