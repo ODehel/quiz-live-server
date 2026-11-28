@@ -21,6 +21,17 @@ describe("ConnectionRegistry", () => {
 
         expect(registry.get("sub-A")).toEqual({ ws, role: UserRole.PLAYER, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
     });
+
+    it("keeps the first connection time and replaces the socket when a participant registers again", () => {
+        const firstSocket = fakeSocket();
+        const secondSocket = fakeSocket();
+        registry.register("sub-A", firstSocket, { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        now = new Date("2026-11-29T10:05:00Z");
+
+        registry.register("sub-A", secondSocket, { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+
+        expect(registry.get("sub-A")).toEqual({ ws: secondSocket, role: UserRole.PLAYER, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
+    });
 });
 
 function fakeSocket(): WebSocket {
