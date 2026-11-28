@@ -28,8 +28,8 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
     });
 
     app.get('/api/v1/quizzes', async (request, reply) => {
-        const { name } = request.query as { name?: unknown };
-        sendPage(request.query as { page?: string, limit?: string }, reply, { getAll: (page, limit) => quizService.getAll(page, limit, typeof name === 'string' ? name : "") }, sendError);
+        const name = readName((request.query as { name?: unknown }).name);
+        sendPage(request.query as { page?: string, limit?: string }, reply, { getAll: (page, limit) => quizService.getAll(page, limit, name) }, sendError);
     });
 
     app.post('/api/v1/quizzes', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
@@ -77,6 +77,11 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
 }
 
 const FIELDS = ['name', 'question_ids'];
+
+// A name that is absent, or given more than once, filters nothing.
+function readName(name: unknown): string {
+    return typeof name === 'string' ? name : '';
+}
 
 // A field that is absent or null is not mistyped: it is missing.
 function isPresent(value: unknown): boolean {
