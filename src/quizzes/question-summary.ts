@@ -4,11 +4,15 @@ const LEVELS = [1, 2, 3, 4, 5];
 
 export function buildQuestionSummary(counts: QuestionCount[]): QuestionSummary {
     return {
-        total: counts.reduce((total, { count }) => total + count, 0),
+        total: sum(counts),
         by_level: Object.fromEntries(LEVELS.map(level => [String(level), { MCQ: countOf(counts, level, "MCQ"), SPEED: countOf(counts, level, "SPEED") }]))
     };
 }
 
 function countOf(counts: QuestionCount[], level: number, type: QuestionType): number {
-    return counts.filter(count => count.level === level && count.type === type).reduce((total, { count }) => total + count, 0);
+    return sum(counts.filter(count => count.level === level && count.type === type));
+}
+
+function sum(counts: QuestionCount[]): number {
+    return counts.reduce((total, { count }) => total + count, 0);
 }
