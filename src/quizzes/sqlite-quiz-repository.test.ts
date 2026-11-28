@@ -138,7 +138,7 @@ describe("US-008/CA-15 and CA-19 - SqliteQuizRepository.getAll(page, limit)", ()
     it("should return the quiz with its identity and the summary of its questions", () => {
         repository.insert(quizOf());
 
-        expect(repository.getAll(1, 20)).toEqual([{
+        expect(repository.getAll(1, 20, "")).toEqual([{
             id: QUIZ_ID,
             name: "Culture générale",
             created_at: "2026-11-28T10:00:00.000Z",
@@ -169,14 +169,14 @@ describe("US-008/CA-17 - SqliteQuizRepository.getAll(page, limit) orders the qui
         const newest = insertQuizNumber(2, "2026-11-28T12:00:00.000Z");
         const middle = insertQuizNumber(3, "2026-11-28T11:00:00.000Z");
 
-        expect(repository.getAll(1, 20).map(quiz => quiz.id)).toEqual([newest, middle, oldest]);
+        expect(repository.getAll(1, 20, "").map(quiz => quiz.id)).toEqual([newest, middle, oldest]);
     });
     it("should list first, among quizzes created at the same instant, the one with the greatest id (the most recent id of a UUIDv7)", () => {
         const first = insertQuizNumber(1, "2026-11-28T10:00:00.000Z");
         const second = insertQuizNumber(2, "2026-11-28T10:00:00.000Z");
         const third = insertQuizNumber(3, "2026-11-28T10:00:00.000Z");
 
-        expect(repository.getAll(1, 20).map(quiz => quiz.id)).toEqual([third, second, first]);
+        expect(repository.getAll(1, 20, "").map(quiz => quiz.id)).toEqual([third, second, first]);
     });
 });
 
@@ -190,7 +190,7 @@ describe("US-008/CA-20 and CA-23 - SqliteQuizRepository.getAll(page, limit) retu
     ])("should return, for page %i of %i quizzes, the quizzes numbered %j", (page, limit, numbers) => {
         const ids = [1, 2, 3, 4, 5].map(number => insertQuizNumber(number, `2026-11-28T1${number}:00:00.000Z`));
 
-        expect(repository.getAll(page, limit).map(quiz => quiz.id)).toEqual(numbers.map(number => ids[number - 1]));
+        expect(repository.getAll(page, limit, "").map(quiz => quiz.id)).toEqual(numbers.map(number => ids[number - 1]));
     });
 });
 
@@ -207,7 +207,7 @@ describe("US-008/CA-19 - SqliteQuizRepository.getAll(page, limit) summarises the
         insertQuizNumber(1, "2026-11-28T10:00:00.000Z");
         repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa4ff", name: "Quiz mêlé", created_at: "2026-11-28T11:00:00.000Z", question_ids: questionIds }));
 
-        const [mixed, plain] = repository.getAll(1, 20);
+        const [mixed, plain] = repository.getAll(1, 20, "");
 
         expect(mixed?.question_summary).toEqual({
             total: 4,
