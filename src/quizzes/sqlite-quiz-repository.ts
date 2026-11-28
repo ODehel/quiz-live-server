@@ -24,6 +24,10 @@ export class SqliteQuizRepository implements QuizRepository {
         return count > 0;
     }
 
+    count(): number {
+        return this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ").pluck().get() as number;
+    }
+
     getById(id: string): Quiz | undefined {
         const row = this.db.prepare("SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ WHERE QUZ_ID = ?").get(id) as Omit<Quiz, "question_ids"> | undefined;
         if (row === undefined) {
