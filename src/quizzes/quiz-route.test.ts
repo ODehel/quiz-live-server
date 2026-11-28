@@ -168,3 +168,27 @@ describe("US-008/CA-12 - A body that holds a field other than name and question_
         await expectRefusal(JSON.stringify({ name: "m", question_ids: QUESTION_IDS, extra: true }), { status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): extra." });
     });
 });
+
+const UNSUPPORTED_MEDIA_TYPE = { code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", error: "Unsupported Media Type", message: "Unsupported Media Type", statusCode: 415 };
+const CREATION_PAYLOAD = JSON.stringify({ name: VALID_NAME, question_ids: QUESTION_IDS });
+
+describe("US-008/CA-13 - A creation whose content type is not application/json in utf-8 is refused with 415", () => {
+    it.each(["text/plain", "application/xml", "application/x-www-form-urlencoded", "application/json; charset=latin1", "Application/JSON; CHARSET=ISO-8859-1"])("should answer the native 415 to the content type %s", async (contentType) => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { "content-type": contentType }, payload: CREATION_PAYLOAD });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+        expect(quizService.createQuiz).not.toHaveBeenCalled();
+    });
+    it("should answer the native 415 to a creation without content type and without body", async () => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/quizzes" });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+    });
+    it.each(["application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8"])("should accept the content type %s", async (contentType) => {
+        const response = await app.inject({ method: "POST", url: "/api/v1/quizzes", headers: { "content-type": contentType }, payload: CREATION_PAYLOAD });
+
+        expect(response.statusCode).toBe(201);
+    });
+});
