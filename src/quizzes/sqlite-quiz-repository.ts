@@ -25,7 +25,10 @@ export class SqliteQuizRepository implements QuizRepository {
     }
 
     getById(id: string): Quiz | undefined {
-        const row = this.db.prepare("SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ WHERE QUZ_ID = ?").get(id) as Omit<Quiz, "question_ids">;
+        const row = this.db.prepare("SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ WHERE QUZ_ID = ?").get(id) as Omit<Quiz, "question_ids"> | undefined;
+        if (row === undefined) {
+            return undefined;
+        }
         const questionIds = this.db.prepare("SELECT QQN_QUESTION_ID FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ? ORDER BY QQN_ORDER").pluck().all(id) as string[];
         return { ...row, question_ids: questionIds };
     }
