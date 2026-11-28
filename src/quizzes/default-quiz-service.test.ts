@@ -203,4 +203,11 @@ describe("US-008/CA-24 to CA-26 - DefaultQuizService.getQuizById(id)", () => {
         expect(() => service.getQuizById(id)).toThrow(InvalidUuidError);
         expect(quizRepository.getById).not.toHaveBeenCalled();
     });
+    it("should return the quiz the repository holds under the id, with its questions in order", () => {
+        const quiz = { id: QUIZ_ID, name: "Culture générale", question_ids: [...QUESTION_IDS].reverse(), created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
+        vi.mocked(quizRepository.getById).mockReturnValue(quiz);
+
+        expect(service.getQuizById(QUIZ_ID)).toEqual(quiz);
+        expect(quizRepository.getById).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
+    });
 });
