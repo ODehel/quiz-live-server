@@ -41,6 +41,16 @@ describe("ConnectionRegistry", () => {
 
         expect(registry.players().map(player => player.username)).toEqual(["quiz_buzzer_01", "quiz_buzzer_02"]);
     });
+
+    it("gives the admin connection, and nothing when no admin is connected", () => {
+        const adminSocket = fakeSocket();
+        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        expect(registry.admin()).toBeUndefined();
+
+        registry.register("sub-admin", adminSocket, { id: "id-admin", username: "admin", role: UserRole.ADMIN });
+
+        expect(registry.admin()?.ws).toBe(adminSocket);
+    });
 });
 
 function fakeSocket(): WebSocket {
