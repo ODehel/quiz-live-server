@@ -10,6 +10,7 @@ import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { UserRole } from "../users/user-role";
 import authenticationMiddleware from "../authentication/authentication-middleware";
 import { ValidationError } from "./validation-error";
+import { NotFoundError } from "../common/not-found-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
@@ -308,5 +309,13 @@ describe("US-008/CA-24 - Read a quiz", () => {
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(QUIZ);
         expect(quizService.getQuizById).toHaveBeenCalledExactlyOnceWith(QUIZ.id);
+    });
+    it("should answer 404 NOT_FOUND with the standard body when the service finds no such quiz", async () => {
+        vi.mocked(quizService.getQuizById).mockImplementation(() => { throw new NotFoundError(); });
+
+        const response = await app.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ.id}` });
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested quiz was not found." });
     });
 });
