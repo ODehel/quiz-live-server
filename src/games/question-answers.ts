@@ -1,9 +1,9 @@
-import { AnswerValue } from "./game-pilot.interface";
+const ANSWER_VALUES = ["A", "B", "C", "D"] as const;
 
-const ANSWER_VALUES: readonly unknown[] = ["A", "B", "C", "D"];
+export type AnswerValue = typeof ANSWER_VALUES[number];
 
 export function isAnswerValue(value: unknown): value is AnswerValue {
-    return ANSWER_VALUES.includes(value);
+    return ANSWER_VALUES.some(answer => answer === value);
 }
 
 // What the hub keeps in memory about the question open now: when its choices were revealed and which participants have answered it, and whether its timer is over.

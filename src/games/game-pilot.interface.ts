@@ -1,3 +1,5 @@
+import { AnswerValue } from "./question-answers";
+
 interface QuestionTitle {
     question_index: number;
     question_type: "MCQ";
@@ -19,8 +21,6 @@ export type TitleAnnouncement =
 export type ChoicesRevelation =
     | { kind: "revealed", question: QuestionChoices }
     | { kind: "invalid_state" };
-
-export type AnswerValue = "A" | "B" | "C" | "D";
 
 export type AnswerIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "INVALID_VALUE" | "TIMER_EXPIRED" | "DUPLICATE_ANSWER";
 
