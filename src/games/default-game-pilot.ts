@@ -9,7 +9,7 @@ export class DefaultGamePilot implements GamePilot {
 
     announceTitle(): TitleAnnouncement {
         const game = this.games.getActive();
-        if (game === undefined) {
+        if (game === undefined || game.status !== "OPEN") {
             return { kind: "invalid_state" };
         }
         const { title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
