@@ -203,3 +203,34 @@ describe("US-010/CA-59 - DefaultGameService.startGame(id) opens a PENDING game",
         expect(gameRepository.start).toHaveBeenCalledExactlyOnceWith(GAME_ID, "2026-11-28T10:00:00.000Z", []);
     });
 });
+
+function connect(...usernames: string[]): void {
+    vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue(usernames.map(username => ({ sub: `sub-of-${username}`, username })));
+}
+
+describe("US-010/CA-65 and CA-68 - DefaultGameService.startGame(id) assigns the buzzers connected to the participants in order", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should assign the N-th buzzer connected to the participant of order N, and name its username in the game it returns", () => {
+        connect("quiz_buzzer_03", "quiz_buzzer_01", "quiz_buzzer_02");
+
+        const game = service.startGame(GAME_ID);
+
+        expect(game.participants).toEqual([
+            { order: 1, name: "Alice", buzzer_username: "quiz_buzzer_03" },
+            { order: 2, name: "Bob", buzzer_username: "quiz_buzzer_01" },
+            { order: 3, name: "Charlie", buzzer_username: "quiz_buzzer_02" }
+        ]);
+    });
+    it("should hand the subject of each buzzer assigned, with the order of its participant, to the repository", () => {
+        connect("quiz_buzzer_03", "quiz_buzzer_01", "quiz_buzzer_02");
+
+        service.startGame(GAME_ID);
+
+        expect(gameRepository.start).toHaveBeenCalledExactlyOnceWith(GAME_ID, "2026-11-28T10:00:00.000Z", [
+            { order: 1, sub: "sub-of-quiz_buzzer_03" }, { order: 2, sub: "sub-of-quiz_buzzer_01" }, { order: 3, sub: "sub-of-quiz_buzzer_02" }
+        ]);
+    });
+});
