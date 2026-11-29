@@ -240,3 +240,29 @@ describe("US-011/CA-18 - DefaultGamePilot.recordAnswer(sub, value) ignores an an
         expect(games.participantOfBuzzer).not.toHaveBeenCalled();
     });
 });
+
+describe("US-011/CA-22 - DefaultGamePilot.recordAnswer(sub, value) ignores the answer of a buzzer that has no participant in the game", () => {
+    it("should ignore the answer, naming the game and no participant, and record nothing for that buzzer", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue(undefined);
+
+        const recording = pilot.recordAnswer("sub-late", "A");
+
+        expect(recording).toEqual({ kind: "ignored", reason: "UNKNOWN_PARTICIPANT", game_id: GAME_ID, participant_order: null });
+        expect(games.participantOfBuzzer).toHaveBeenCalledExactlyOnceWith(GAME_ID, "sub-late");
+    });
+});
+
+describe("US-011/CA-19 and CA-21 - DefaultGamePilot.revealChoices() starts the answers of the next question from nothing", () => {
+    it("should accept again the answer of a participant who answered the question before, and time it from the new reveal", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        pilot.recordAnswer("sub-B", "A");
+        pilot.expireQuestion();
+
+        openQuestionAnsweredAt("2026-11-29T10:01:00.000Z", "2026-11-29T10:01:02.500Z");
+        const recording = pilot.recordAnswer("sub-B", "A");
+
+        expect(recording).toEqual({ kind: "recorded", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 2500 });
+    });
+});
