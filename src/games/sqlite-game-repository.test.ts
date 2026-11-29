@@ -235,3 +235,15 @@ describe("US-011/CA-2 - SqliteGameRepository.getActive() reads the active game w
         expect(repository.getActive()?.id).toBe(GAME_ID);
     });
 });
+
+describe("US-011/CA-2 - SqliteGameRepository.transition(id, status, updatedAt) persists the status of the game", () => {
+    it("should set the status and the last update date, and keep the creation date, the quiz, the question index and the participants", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_CURRENT_QUESTION_INDEX = 4 WHERE GAM_ID = ?").run(GAME_ID);
+
+        repository.transition(GAME_ID, "QUESTION_TITLE", "2026-11-29T10:05:00.000Z");
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf({ status: "QUESTION_TITLE", last_updated_at: "2026-11-29T10:05:00.000Z" }));
+        expect(repository.getActive()?.current_question_index).toBe(4);
+    });
+});
