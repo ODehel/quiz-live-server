@@ -92,8 +92,7 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 
 #### **Workflows & WebSocket (US-009, US-011, US-012)**
 
-> Codes spécifiques aux workflows MCQ/SPEED et WebSocket.
-> _(À ajouter lors de l'implémentation de ces US)_
+> Codes spécifiques aux workflows MCQ/SPEED et WebSocket. Ils partent dans un message WebSocket `error` (`{ type, code, message }`), sans code HTTP : contextes et messages dans [US-011](US-011-mcq-question-workflow.md#catalogue-des-codes-derreur-websocket) et [US-012](US-012-speed-question-workflow.md#catalogue-des-codes-derreur-websocket) (§ Catalogue des codes d'erreur WebSocket) : `INVALID_STATE`, `NO_MORE_QUESTIONS`, `ANSWERS_PENDING`, `INVALID_MESSAGE`, `INTERNAL_ERROR`. Émis par le hub aujourd'hui (`src/common/error-codes.ts`) : `INVALID_STATE` et `ANSWERS_PENDING` ; les trois autres sont repoussés (`DEBTS.md`).
 
 ---
 
