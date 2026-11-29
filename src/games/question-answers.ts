@@ -6,11 +6,21 @@ export function isAnswerValue(value: unknown): value is AnswerValue {
     return ANSWER_VALUES.includes(value);
 }
 
-// What the hub keeps in memory about the question open now: when its choices were revealed and which participants have answered it.
+// What the hub keeps in memory about the question open now: when its choices were revealed and which participants have answered it, and whether its timer is over.
 export class QuestionAnswers {
     private readonly answered = new Set<number>();
+    private expired = false;
 
     constructor(private readonly startedAt: Date) {
+    }
+
+    // The timer of the question is over: nothing is recorded for it any more.
+    expire(): void {
+        this.expired = true;
+    }
+
+    isExpired(): boolean {
+        return this.expired;
     }
 
     hasAnswered(participantOrder: number): boolean {

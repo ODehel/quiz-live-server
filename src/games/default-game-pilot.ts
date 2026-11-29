@@ -47,6 +47,9 @@ export class DefaultGamePilot implements GamePilot {
         if (!isAnswerValue(value)) {
             return { kind: "ignored", reason: "INVALID_VALUE", game_id: game.id, participant_order: participant.order };
         }
+        if (question.isExpired()) {
+            return { kind: "ignored", reason: "TIMER_EXPIRED", game_id: game.id, participant_order: participant.order };
+        }
         if (question.hasAnswered(participant.order)) {
             return { kind: "ignored", reason: "DUPLICATE_ANSWER", game_id: game.id, participant_order: participant.order };
         }
@@ -55,6 +58,7 @@ export class DefaultGamePilot implements GamePilot {
     }
 
     expireQuestion(): void {
+        this.question?.expire();
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.
