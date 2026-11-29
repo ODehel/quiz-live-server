@@ -711,10 +711,15 @@ describe("US-011/CA-30 - DefaultGamePilot.moveToNextQuestion() opens the next qu
     });
 });
 
+// The question just corrected is the last one of the quiz: the game is QUESTION_CLOSED and the quiz has no question at the next place.
+function closeLastQuestion(): void {
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+    vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+}
+
 describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() completes the game after the last question", () => {
     it("should write the COMPLETED status at the date of the message, keep the question index, and report that the game is completed, when the quiz has no question at the next place", () => {
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
-        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+        closeLastQuestion();
         standingsBefore({ score: 10, total_time_ms: 1000 });
 
         expect(pilot.moveToNextQuestion().kind).toBe("completed");
@@ -727,8 +732,7 @@ describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() completes the gam
 
 describe("US-011/CA-31 and decision #136 - DefaultGamePilot.moveToNextQuestion() gives the final ranking of the scores saved", () => {
     it("should rank every participant by score then by total time, with the same rank for a tie, from the scores saved, read before the game is written COMPLETED", () => {
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
-        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+        closeLastQuestion();
         standingsBefore({ score: 20, total_time_ms: 38000 }, { score: 30, total_time_ms: 104000 }, { score: 30, total_time_ms: 15000 }, { score: 30, total_time_ms: 15000 });
 
         const move = pilot.moveToNextQuestion();
@@ -770,8 +774,7 @@ describe("US-011/CA-32 - DefaultGamePilot.moveToNextQuestion() refuses a game wh
 
 describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() leaves the game QUESTION_CLOSED when the scores cannot be read", () => {
     it("should let the error out and write nothing, so that the game is not COMPLETED without anyone being told", () => {
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
-        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+        closeLastQuestion();
         vi.mocked(games.participantScores).mockImplementation(() => { throw new Error("disk unreadable"); });
 
         expect(() => pilot.moveToNextQuestion()).toThrow("disk unreadable");
@@ -788,8 +791,7 @@ describe("US-011/CA-30 and CA-31 - DefaultGamePilot.moveToNextQuestion() leaves 
         expect(() => pilot.moveToNextQuestion()).toThrow("disk full");
     });
     it("should let the error out, and give no ranking, when the game cannot be completed", () => {
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
-        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+        closeLastQuestion();
         standingsBefore({ score: 10, total_time_ms: 1000 });
         vi.mocked(games.transition).mockImplementation(() => { throw new Error("disk full"); });
 
