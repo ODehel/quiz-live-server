@@ -23,6 +23,8 @@ export class DefaultGamePilot implements GamePilot {
             return { kind: "invalid_state" };
         }
         const { choices, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: this.clock.now().toISOString(), time_limit } };
+        const startedAt = this.clock.now().toISOString();
+        this.games.transition(game.id, "QUESTION_OPEN", startedAt);
+        return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit } };
     }
 }
