@@ -171,6 +171,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 sendToBuzzersAnd(registry.admin()?.ws, {
                     type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
                 }, sub);
+            } else {
+                config.wsEventReporter.buzzIgnored({ reason: buzz.reason, game_id: buzz.game_id, participant_order: buzz.participant_order, sub });
             }
         };
         // The admin is told once per question that every player required has answered; the pilot says when. Without an admin the pilot is not asked,
