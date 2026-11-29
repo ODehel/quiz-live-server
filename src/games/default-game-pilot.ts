@@ -47,6 +47,10 @@ export class DefaultGamePilot implements GamePilot {
         if (!isAnswerValue(value)) {
             return { kind: "ignored", reason: "INVALID_VALUE", game_id: game.id, participant_order: participant.order };
         }
+        if (question.hasAnswered(participant.order)) {
+            return { kind: "ignored", reason: "DUPLICATE_ANSWER", game_id: game.id, participant_order: participant.order };
+        }
+        question.recordAnswerOf(participant.order);
         return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: question.elapsedAt(this.clock.now()) };
     }
 
