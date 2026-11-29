@@ -1396,6 +1396,20 @@ describe("WebSocket", () => {
         expect(gamePilot.announceAllAnswered).toHaveBeenCalledOnce();
         [admin, staying].forEach(client => client.close());
     });
+    it("US-009/CA-24 reports an internal error, and keeps the hub and the other connections up, when the pilot throws while a buzzer disconnects", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const { client: leaving } = await connectAuthenticated(port, "token-B");
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        vi.mocked(gamePilot.announceAllAnswered).mockImplementation(() => { throw new Error("the game cannot be read"); });
+        const reception = receiveUntil(admin, "game_state_sync");
+
+        leaving.close();
+        await vi.waitFor(() => expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1"));
+        admin.send(JSON.stringify({ type: "request_game_state" }));
+
+        await expect(reception).resolves.toEqual([GAME_STATE_SYNC]);
+        admin.close();
+    });
     it("US-011/CA-17 and decision #134 sends all_answered to the admin alone when the pilot says so after a buzzer has connected, after the notice of its connection", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         const waiting = (await connectAuthenticated(port, "token-C")).client;
