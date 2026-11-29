@@ -23,7 +23,7 @@ import { ParticipantResolver } from "../authentication/participant-resolver.inte
 import { TokenGenerator } from "../authentication/token-generator.interface";
 import { AuthenticationService } from "../authentication/authentication-service.interface";
 import { ExpirationExtractor } from "../authentication/expiration-extractor";
-import { WsEventReporter } from "./ws-event-reporter.interface";
+import { IgnoredMessageReason, WsEventReporter } from "./ws-event-reporter.interface";
 import { WsConnectionPolicy } from "./ws-connection-policy";
 import { ConnectionRegistry } from "./connection-registry";
 import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
@@ -1216,22 +1216,11 @@ describe("WebSocket", () => {
             listPlayers.mockRestore();
         }
     });
-    it("reports an ignored message, and answers nothing, when an authenticated client sends invalid JSON", async () => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN });
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const received = await sendThenRequestGameState(admin, "bonjour");
-        expect(received).toEqual(["game_state_sync"]);
-        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "invalid_message");
-        admin.close();
+    it("reports an ignored message when an authenticated client sends invalid JSON", async () => {
+        await expectIgnored(UserRole.ADMIN, "bonjour", "invalid_message");
     });
     it.each(["null", "42", '"x"', "[]", '[{"type":"request_game_state"}]'])("reports an ignored message when an authenticated client sends the valid JSON %s that is not an object", async (raw) => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN });
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const received = await sendThenRequestGameState(admin, raw);
-        expect(received).toEqual(["game_state_sync"]);
-        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "invalid_message");
-        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
-        admin.close();
+        await expectIgnored(UserRole.ADMIN, raw, "invalid_message");
     });
     it.each([
         '{"type":"something_else"}',
@@ -1242,48 +1231,30 @@ describe("WebSocket", () => {
         '{"type":null}',
         '{"token":"token-A"}'
     ])("reports an ignored message with an unknown type when an authenticated client sends %s", async (raw) => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN });
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const received = await sendThenRequestGameState(admin, raw);
-        expect(received).toEqual(["game_state_sync"]);
-        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "unknown_type");
-        admin.close();
+        await expectIgnored(UserRole.ADMIN, raw, "unknown_type");
     });
     it.each([
         "trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer"
-    ])("reports an ignored message, and answers nothing, when a buzzer sends the control message %s", async (type) => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
-        const { client: buzzer } = await connectAuthenticated(port, "token-B");
-        const received = await sendThenRequestGameState(buzzer, JSON.stringify({ type }));
-        expect(received).toEqual(["game_state_sync"]);
-        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role");
-        buzzer.close();
+    ])("reports an ignored message when a buzzer sends the control message %s", async (type) => {
+        await expectIgnored(UserRole.PLAYER, JSON.stringify({ type }), "not_permitted_for_role");
     });
-    it.each(["answer", "buzz"])("reports an ignored message, and answers nothing, when the admin sends the buzzer message %s", async (type) => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN });
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const received = await sendThenRequestGameState(admin, JSON.stringify({ type }));
-        expect(received).toEqual(["game_state_sync"]);
-        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role");
-        admin.close();
+    it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
+        await expectIgnored(UserRole.ADMIN, JSON.stringify({ type }), "not_permitted_for_role");
     });
     it.each([
-        ["admin", "token-A", "trigger_title"],
-        ["admin", "token-A", "trigger_choices"],
-        ["admin", "token-A", "trigger_correction"],
-        ["admin", "token-A", "trigger_next_question"],
-        ["admin", "token-A", "validate_answer"],
-        ["admin", "token-A", "invalidate_answer"],
-        ["buzzer", "token-B", "answer"],
-        ["buzzer", "token-B", "buzz"]
-    ])("accepts without effect and without warning the message of the right role: the %s sends %s", async (_role, token, type) => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        const { client } = await connectAuthenticated(port, token);
-        const received = await sendThenRequestGameState(client, JSON.stringify({ type, anything: "else" }));
+        [UserRole.ADMIN, "trigger_title"],
+        [UserRole.ADMIN, "trigger_choices"],
+        [UserRole.ADMIN, "trigger_correction"],
+        [UserRole.ADMIN, "trigger_next_question"],
+        [UserRole.ADMIN, "validate_answer"],
+        [UserRole.ADMIN, "invalidate_answer"],
+        [UserRole.PLAYER, "answer"],
+        [UserRole.PLAYER, "buzz"]
+    ])("accepts without effect and without warning the message of the right role: role %s sends %s", async (role, type) => {
+        const received = await sendAsAuthenticated(role, JSON.stringify({ type, anything: "else" }));
         expect(received).toEqual(["game_state_sync"]);
         expect(mockWsEventReporter.messageIgnored).not.toHaveBeenCalled();
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
-        client.close();
     });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
@@ -1294,6 +1265,23 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.messageIgnored).not.toHaveBeenCalled();
         buzzer.close();
     });
+    // A client of the given role authenticates and sends the raw text; resolves with the types received up to its game_state_sync.
+    async function sendAsAuthenticated(role: UserRole, raw: string): Promise<string[]> {
+        acceptAnyToken({ "token-X": role });
+        const { client } = await connectAuthenticated(port, "token-X");
+        try {
+            return await sendThenRequestGameState(client, raw);
+        } finally {
+            client.close();
+        }
+    }
+    // The message is ignored: nothing comes back, the socket stays open (the game_state_sync still arrives), one warning with the reason is reported.
+    async function expectIgnored(role: UserRole, raw: string, reason: IgnoredMessageReason) {
+        const received = await sendAsAuthenticated(role, raw);
+        expect(received).toEqual(["game_state_sync"]);
+        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", reason);
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    }
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
