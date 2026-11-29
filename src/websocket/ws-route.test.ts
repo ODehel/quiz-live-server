@@ -1289,6 +1289,17 @@ describe("WebSocket", () => {
         ]);
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
     });
+    it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.announceTitle).mockImplementation(() => { throw new Error("the game cannot be read"); });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        admin.send(JSON.stringify({ type: "trigger_title" }));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+    });
     // An admin and two buzzers are connected; the admin sends trigger_title, then each client asks for the game state:
     // the hub handles the messages of a socket in order, so what a client received up to its game_state_sync is all it was sent before.
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
