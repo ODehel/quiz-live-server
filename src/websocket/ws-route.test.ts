@@ -1361,6 +1361,13 @@ describe("WebSocket", () => {
         await expect(reception).resolves.toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE]);
         buzzer.close();
     });
+    it("US-011/CA-14 to CA-16 sends answer_received to the buzzer alone and player_answered to the admin alone when the pilot records the answer of a buzzer", async () => {
+        const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers(RECORDED_ANSWER);
+
+        expect(adminMessages).toEqual([PLAYER_ANSWERED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(gamePilot.recordAnswer).toHaveBeenCalledExactlyOnceWith("token-B", "A");
+    });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await sendWithTwoBuzzers("admin", { type: "trigger_title" });
@@ -1368,6 +1375,10 @@ describe("WebSocket", () => {
     async function triggerChoicesWithTwoBuzzers(revelation: ReturnType<GamePilot["revealChoices"]>) {
         vi.mocked(gamePilot.revealChoices).mockReturnValue(revelation);
         return await sendWithTwoBuzzers("admin", { type: "trigger_choices" });
+    }
+    async function answerWithTwoBuzzers(recording: ReturnType<GamePilot["recordAnswer"]>, value: unknown = "A") {
+        vi.mocked(gamePilot.recordAnswer).mockReturnValue(recording);
+        return await sendWithTwoBuzzers("buzzer", { type: "answer", value });
     }
     // An admin and two buzzers are connected; the admin or the first buzzer sends the message, then each client asks for the game state:
     // the hub handles the messages of a socket in order, so what a client received up to its game_state_sync is all it was sent before.
@@ -1436,6 +1447,9 @@ const AUTH_TIMEOUT_MS = 60_000;
 const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 };
 const QUESTION_CHOICES_MESSAGE = { type: "question_choices", ...QUESTION_CHOICES };
 const TIMER_END_MESSAGE = { type: "timer_end" };
+const RECORDED_ANSWER = { kind: "recorded" as const, participant_order: 2, participant_name: "Bob", answer: "A" as const, time_ms: 4230 };
+const PLAYER_ANSWERED_MESSAGE = { type: "player_answered", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 4230 };
+const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {
