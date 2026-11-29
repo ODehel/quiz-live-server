@@ -268,3 +268,17 @@ describe("US-011/CA-14 and CA-22 - SqliteGameRepository.participantOfBuzzer(game
         expect(repository.participantOfBuzzer(GAME_ID, "sub-B")).toEqual({ order: 2, name: "Bob" });
     });
 });
+
+describe("US-011/CA-22 - SqliteGameRepository.participantOfBuzzer(gameId, sub) answers undefined for a buzzer that has no participant in the game", () => {
+    it("should return undefined for a subject that was assigned to no participant, and for one assigned in another game only", () => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        repository.start(OTHER_GAME_ID, "2026-11-29T09:00:00.000Z", [{ order: 1, sub: "sub-other" }]);
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf());
+        repository.start(GAME_ID, "2026-11-29T10:00:00.000Z", [{ order: 1, sub: "sub-A" }]);
+
+        expect(repository.participantOfBuzzer(GAME_ID, "sub-unknown")).toBeUndefined();
+        expect(repository.participantOfBuzzer(GAME_ID, "sub-other")).toBeUndefined();
+        expect(repository.participantOfBuzzer(OTHER_GAME_ID, "sub-other")).toEqual({ order: 1, name: "Zoé" });
+    });
+});
