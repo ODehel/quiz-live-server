@@ -6,9 +6,9 @@ export function isAnswerValue(value: unknown): value is AnswerValue {
     return ANSWER_VALUES.some(answer => answer === value);
 }
 
-// The letter of the proposition that is the correct answer of a question, undefined when none is.
+// The letter of the proposition that is the correct answer of a question, undefined when none is; the text of the answer is matched without regard to case, as US-005 CA-10 stores it.
 export function correctAnswerOf(choices: string[], correctAnswer: string): AnswerValue | undefined {
-    return ANSWER_VALUES[choices.indexOf(correctAnswer)];
+    return ANSWER_VALUES[choices.findIndex(choice => choice.toLowerCase() === correctAnswer.toLowerCase())];
 }
 
 interface GivenAnswer {
