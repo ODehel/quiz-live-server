@@ -70,7 +70,7 @@ export class DefaultGamePilot implements GamePilot {
             return false;
         }
         const required = this.requiredParticipants(game.id);
-        return required.length > 0 && required.every(order => question.hasAnswered(order));
+        return required.length > 0 && required.every(order => question.hasAnswered(order)) && question.announceCompletion();
     }
 
     // The participants whose buzzer is connected now: the players the question waits for.
