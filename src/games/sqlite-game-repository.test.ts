@@ -364,3 +364,37 @@ describe("US-011/CA-33 and CA-27 - SqliteGameRepository.closeQuestion(gameId, re
         expect(countOf("T_GAME_ANSWER_GAA")).toBe(0);
     });
 });
+
+describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId) totals the points each participant has earned", () => {
+    it("should list every participant of the game by order with 0 before any question is saved", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(repository.participantScores(GAME_ID)).toEqual([{ order: 1, score: 0 }, { order: 2, score: 0 }, { order: 3, score: 0 }]);
+    });
+    it("should add up the points earned on every question saved, keeping a participant without points at 0", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        repository.closeQuestion(GAME_ID, [
+            resultOf({ id: "id-1", points_earned: 10 }), resultOf({ id: "id-2", participant_order: 2, points_earned: 0, answer: "B" }),
+            resultOf({ id: "id-3", participant_order: 3, points_earned: 0, answer: null })
+        ], "2026-11-29T10:00:32.000Z");
+        repository.closeQuestion(GAME_ID, [
+            resultOf({ id: "id-4", question_id: OTHER_QUESTION_ID, points_earned: 15 }), resultOf({ id: "id-5", question_id: OTHER_QUESTION_ID, participant_order: 2, points_earned: 15 }),
+            resultOf({ id: "id-6", question_id: OTHER_QUESTION_ID, participant_order: 3, points_earned: 0, answer: null })
+        ], "2026-11-29T10:01:32.000Z");
+
+        expect(repository.participantScores(GAME_ID)).toEqual([{ order: 1, score: 25 }, { order: 2, score: 15 }, { order: 3, score: 0 }]);
+    });
+    it("should count the points of the game asked for only", () => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        repository.closeQuestion(OTHER_GAME_ID, [resultOf({ id: "id-other", points_earned: 50 })], "2026-11-29T09:00:32.000Z");
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(repository.participantScores(GAME_ID)).toEqual([{ order: 1, score: 0 }, { order: 2, score: 0 }, { order: 3, score: 0 }]);
+    });
+    it("should list the participants by order, whatever the order they were written in", () => {
+        repository.insertIfNoActiveGame(gameOf({ participants: [{ order: 3, name: "Charlie" }, { order: 1, name: "Alice" }, { order: 2, name: "Bob" }] }));
+
+        expect(repository.participantScores(GAME_ID).map(score => score.order)).toEqual([1, 2, 3]);
+    });
+});
