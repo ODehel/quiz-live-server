@@ -72,7 +72,7 @@ export class DefaultGamePilot implements GamePilot {
             return false;
         }
         const required = this.requiredParticipants(game.id);
-        return required.length > 0 && required.every(order => question.hasAnswered(order)) && question.announceCompletion();
+        return required.length > 0 && question.haveAllAnswered(required) && question.announceCompletion();
     }
 
     correctQuestion(): QuestionCorrection {
@@ -81,7 +81,7 @@ export class DefaultGamePilot implements GamePilot {
         if (game === undefined || question === undefined) {
             return { kind: "invalid_state" };
         }
-        if (!question.isExpired() && !this.requiredParticipants(game.id).every(order => question.hasAnswered(order))) {
+        if (!question.isExpired() && !question.haveAllAnswered(this.requiredParticipants(game.id))) {
             return { kind: "answers_pending" };
         }
         const results = this.resultsOf(game, question, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index));

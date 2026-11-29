@@ -38,6 +38,11 @@ export class QuestionAnswers {
         return this.answers.has(participantOrder);
     }
 
+    // True when every one of the participants has answered, which is vacuously so for none.
+    haveAllAnswered(participantOrders: number[]): boolean {
+        return participantOrders.every(order => this.hasAnswered(order));
+    }
+
     answerOf(participantOrder: number): GivenAnswer | undefined {
         return this.answers.get(participantOrder);
     }
