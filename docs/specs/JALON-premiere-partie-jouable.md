@@ -74,5 +74,5 @@ Une ligne par tranche, une PR chacune. « Smoke » : `oui` = un bloc PowerShell 
 Remarques :
 - La tranche 14 doit précéder tout jeu à dix buzzers physiques (`DEBTS.md`, dette B reformulée).
 - La tranche 6 ne change aucun comportement : seule la sortie du registre de la fermeture de `wsRoute` et l'ajout de `connectedAt`.
-- Une exception levée par le pilotage de l'admin ferme aujourd'hui sa socket en `1011` (`ws-route.ts`, `handleMessage`) : la tranche 7 doit le traiter ou l'inscrire.
+- Une exception levée par le pilotage de l'admin ferme aujourd'hui sa socket en `1011` (`ws-route.ts`, `handleMessage`) : la tranche 7 l'a inscrit (`DEBTS.md`, #129) ; condition de réouverture : la tranche 3, premier pilotage qui peut lever.
 - Les nouveaux dossiers `quizzes/` et `games/` se nomment dans `.dependency-cruiser.cjs` (décision #103) : ce nom est un geste de conception, à faire dans la tranche qui crée le dossier.

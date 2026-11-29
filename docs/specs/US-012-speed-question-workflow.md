@@ -103,7 +103,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-35 | Seul le client authentifié avec le rôle `admin` peut envoyer des messages de pilotage (`validate_answer`, `invalidate_answer`, `trigger_next_question`) | Buzzer envoyant un message de pilotage → ignoré silencieusement, log `WARN` |
 | CA-36 | Seul un client authentifié avec le rôle `buzzer` peut envoyer `buzz` | Angular envoyant `buzz` → ignoré silencieusement, log `WARN` |
-| CA-37 | Tout message reçu d'un client non authentifié est ignoré | Ignoré silencieusement, log `WARN` |
+| CA-37 | Le premier message d'un client non authentifié qui n'est pas un `auth` valide ferme la connexion (aligné sur US-009 CA-10 et CA-11, décision #129) | Code de fermeture `4001` avec raison "Invalid token." |
 | CA-38 | Tout message avec un `type` inconnu est ignoré | Ignoré silencieusement, log `WARN` |
 | CA-39 | Tout message avec un JSON invalide est ignoré | Ignoré silencieusement, log `WARN` |
 | CA-40 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
