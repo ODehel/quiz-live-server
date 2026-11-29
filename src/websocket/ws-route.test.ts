@@ -1328,6 +1328,12 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC], [QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]]);
     });
+    it("US-012/CA-8 sends a NO_MORE_QUESTIONS error to the admin alone, and starts no timer, when the pilot says that the quiz has no question left", async () => {
+        const outcome = await triggerTitleWithTwoBuzzers({ kind: "no_more_questions" });
+
+        expectRefusedToTheAdminAlone(outcome, NO_MORE_QUESTIONS_MESSAGE);
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
+    });
     it("US-011/CA-6 and CA-7 sends an INVALID_STATE error to the admin alone when the pilot refuses the title", async () => {
         const outcome = triggerTitleWithTwoBuzzers({ kind: "invalid_state" });
 
@@ -1793,6 +1799,7 @@ const PLAYER_ANSWERED_MESSAGE = { type: "player_answered", participant_order: 2,
 const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const INVALID_STATE_MESSAGE = { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." };
+const NO_MORE_QUESTIONS_MESSAGE = { type: "error", code: "NO_MORE_QUESTIONS", message: "There is no more question to play." };
 const ANSWERS_PENDING_MESSAGE = { type: "error", code: "ANSWERS_PENDING", message: "Some players have not answered yet." };
 const QUESTION_CORRECTED = { kind: "corrected" as const, game_id: GAME_ID, question_index: 2, participants_count: 3, correct_answer: "A" as const, results: [], ranking: [] };
 const ALICE_RIGHT_ON_TOKEN_B = {
