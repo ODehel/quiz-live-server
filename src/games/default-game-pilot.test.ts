@@ -11,6 +11,7 @@ const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 
 const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
+const QUESTION_ID = "019d6cdd-0000-7000-8000-000000000003";
 
 let clock: Clock;
 let games: GamePilotRepository;
@@ -35,7 +36,9 @@ function expectTitleRefusedWithoutReadOrWrite(): void {
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-29T10:00:00Z")) };
     games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn(), participantOfBuzzer: vi.fn(), participantScores: vi.fn(), closeQuestion: vi.fn() };
-    quizQuestions = { questionAt: vi.fn().mockReturnValue({ title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES }) };
+    quizQuestions = {
+        questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
+    };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
     pilot = new DefaultGamePilot(clock, games, quizQuestions, connectedBuzzers);
 });
@@ -405,3 +408,30 @@ describe("US-011/CA-17 - DefaultGamePilot.revealChoices() lets the admin be told
         expect([beforeTheAnswer, pilot.announceAllAnswered()]).toEqual([false, true]);
     });
 });
+
+describe("US-011/CA-28 - DefaultGamePilot.correctQuestion() refuses a game whose question is not open", () => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should refuse the correction of a game whose status is %s, read nothing and write nothing", (status) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+        vi.mocked(quizQuestions.questionAt).mockClear();
+
+        expectCorrectionRefusedWithoutReadOrWrite();
+    });
+    it("should refuse the correction when there is no active game", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expectCorrectionRefusedWithoutReadOrWrite();
+    });
+    it("should refuse the correction of a question whose choices this hub never revealed", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+
+        expectCorrectionRefusedWithoutReadOrWrite();
+    });
+});
+
+function expectCorrectionRefusedWithoutReadOrWrite(): void {
+    expect(pilot.correctQuestion()).toEqual({ kind: "invalid_state" });
+    expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+    expect(games.participantScores).not.toHaveBeenCalled();
+    expect(games.closeQuestion).not.toHaveBeenCalled();
+}
