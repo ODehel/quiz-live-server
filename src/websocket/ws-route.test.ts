@@ -1369,6 +1369,14 @@ describe("WebSocket", () => {
         expect(buzzerMessages).toEqual([[ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
         expect(gamePilot.recordAnswer).toHaveBeenCalledExactlyOnceWith("token-B", "A");
     });
+    it("US-011/CA-17 sends all_answered to the admin alone, after player_answered, when the pilot says that every required player has answered", async () => {
+        vi.mocked(gamePilot.announceAllAnswered).mockReturnValue(true);
+
+        const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers(RECORDED_ANSWER);
+
+        expect(adminMessages).toEqual([PLAYER_ANSWERED_MESSAGE, ALL_ANSWERED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+    });
     it.each<AnswerIgnoredReason>(["INVALID_STATE", "UNKNOWN_PARTICIPANT", "INVALID_VALUE", "TIMER_EXPIRED", "DUPLICATE_ANSWER"])("US-011/CA-18 to CA-22 sends nothing to anyone and reports a warning when the pilot ignores the answer of a buzzer: %s", async (reason) => {
         const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers({ kind: "ignored", reason, game_id: GAME_ID, participant_order: 2 });
 
@@ -1498,6 +1506,7 @@ const TIMER_END_MESSAGE = { type: "timer_end" };
 const RECORDED_ANSWER = { kind: "recorded" as const, participant_order: 2, participant_name: "Bob", answer: "A" as const, time_ms: 4230 };
 const PLAYER_ANSWERED_MESSAGE = { type: "player_answered", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 4230 };
 const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
+const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {
