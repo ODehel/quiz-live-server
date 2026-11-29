@@ -84,11 +84,13 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void {
-        const insert = this.db.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS,
-            GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-        results.forEach(result => insert.run(result.id, gameId, result.question_id, result.participant_order, result.answer, result.time_ms,
-            result.points_earned, result.cumulative_score, closedAt));
-        this.transition(gameId, "QUESTION_CLOSED", closedAt);
+        this.db.transaction(() => {
+            const insert = this.db.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS,
+                GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+            results.forEach(result => insert.run(result.id, gameId, result.question_id, result.participant_order, result.answer, result.time_ms,
+                result.points_earned, result.cumulative_score, closedAt));
+            this.transition(gameId, "QUESTION_CLOSED", closedAt);
+        })();
     }
 
     private hasActiveGame(): boolean {
