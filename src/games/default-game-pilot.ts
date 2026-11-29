@@ -69,7 +69,8 @@ export class DefaultGamePilot implements GamePilot {
         if (game === undefined || question === undefined) {
             return false;
         }
-        return this.requiredParticipants(game.id).every(order => question.hasAnswered(order));
+        const required = this.requiredParticipants(game.id);
+        return required.length > 0 && required.every(order => question.hasAnswered(order));
     }
 
     // The participants whose buzzer is connected now: the players the question waits for.
