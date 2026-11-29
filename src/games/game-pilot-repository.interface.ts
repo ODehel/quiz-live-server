@@ -24,9 +24,13 @@ export interface QuestionResult {
     cumulative_score: number;
 }
 
+// A participant of the game: the buzzer assigned at the start (null when there is none), the points earned and the time spent answering on the questions saved so far.
 export interface ParticipantScore {
     order: number;
+    name: string;
+    buzzer_sub: string | null;
     score: number;
+    total_time_ms: number;
 }
 
 export interface GamePilotRepository {
@@ -35,7 +39,7 @@ export interface GamePilotRepository {
     transition(id: string, status: GameStatus, updatedAt: string): void;
     // The participant of the game the buzzer with that subject was assigned to at the start; undefined when there is none.
     participantOfBuzzer(gameId: string, sub: string): BuzzerParticipant | undefined;
-    // Every participant of the game with the points earned on the questions saved so far, by order.
+    // Every participant of the game with the points and the time of the questions saved so far, by order.
     participantScores(gameId: string): ParticipantScore[];
     // Saves the results of a question and moves the game to QUESTION_CLOSED, both or neither.
     closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void;

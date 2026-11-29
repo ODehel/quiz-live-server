@@ -451,7 +451,7 @@ const BUZZER_SUBS = ["sub-A", "sub-B"];
 // Every participant of the game has this score before the question is corrected.
 function scoresBefore(...scores: number[]): void {
     vi.mocked(games.participantScores).mockReturnValue(scores.map((score, index) => ({
-        order: index + 1, name: PARTICIPANT_NAMES[index], buzzer_sub: BUZZER_SUBS[index] ?? null, score, total_time_ms: 0
+        order: index + 1, name: PARTICIPANT_NAMES[index] ?? `Participant ${index + 1}`, buzzer_sub: BUZZER_SUBS[index] ?? null, score, total_time_ms: 0
     })));
 }
 
