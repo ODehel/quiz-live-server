@@ -63,7 +63,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             registry.players().forEach(player => player.ws.send(text));
             admin?.send(text);
         };
+        // The question is closed to the answers before anyone is told, in the same turn of the event loop as the answers it races with.
         const announceTimerEnd = () => {
+            config.gamePilot.expireQuestion();
             sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
         };
         const refuseControl = () => {
@@ -88,10 +90,29 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
+        // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
+        const recordAnswer = (value: unknown) => {
+            // A buzzer is registered, so its subject is known, before any message of its role is accepted.
+            const sub = subject as string;
+            const recording = config.gamePilot.recordAnswer(sub, value);
+            if (recording.kind === "ignored") {
+                config.wsEventReporter.answerIgnored({ reason: recording.reason, game_id: recording.game_id, participant_order: recording.participant_order, sub });
+                return;
+            }
+            socket.send(JSON.stringify({ type: "answer_received" }));
+            registry.admin()?.ws.send(JSON.stringify({
+                type: "player_answered",
+                participant_order: recording.participant_order,
+                participant_name: recording.participant_name,
+                answer: recording.answer,
+                time_ms: recording.time_ms
+            }));
+        };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
-        const controls = new Map<string, () => void>([
+        const treatments = new Map<string, (value: unknown) => void>([
             ["trigger_title", announceTitle],
-            ["trigger_choices", revealChoices]
+            ["trigger_choices", revealChoices],
+            ["answer", recordAnswer]
         ]);
         const routeMessage = (data: RawData) => {
             const verdict = classifyIncomingMessage(rawDataToString(data), role);
@@ -100,7 +121,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             } else if (verdict.kind === "request_game_state") {
                 answerGameStateRequest();
             } else {
-                controls.get(verdict.type)?.();
+                treatments.get(verdict.type)?.(verdict.value);
             }
         };
         const rejectInvalidToken = () => {

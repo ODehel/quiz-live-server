@@ -30,7 +30,7 @@ import { QuestionRouteConfiguration } from "../questions/question-route-configur
 import { QuestionService } from "../questions/question-service.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
-import { GamePilot } from "../games/game-pilot.interface";
+import { AnswerIgnoredReason, GamePilot } from "../games/game-pilot.interface";
 
 describe("WebSocket", () => {
     let mockClock: Clock;
@@ -50,7 +50,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored'>;
     const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -115,7 +115,8 @@ describe("WebSocket", () => {
             authenticated: vi.fn(),
             disconnected: vi.fn(),
             rateLimited: vi.fn(),
-            messageIgnored: vi.fn()
+            messageIgnored: vi.fn(),
+            answerIgnored: vi.fn()
         }
         mockThemeService = {
             createTheme: vi.fn(),
@@ -150,7 +151,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { announceTitle: vi.fn(), revealChoices: vi.fn() };
+        gamePilot = { announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), expireQuestion: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
             gamePilot,
@@ -1248,14 +1249,14 @@ describe("WebSocket", () => {
         expect(gamePilot.revealChoices).not.toHaveBeenCalled();
     });
     it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
-        await expectIgnored(UserRole.ADMIN, JSON.stringify({ type }), "not_permitted_for_role");
+        await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
+        expect(gamePilot.recordAnswer).not.toHaveBeenCalled();
     });
     it.each([
         [UserRole.ADMIN, "trigger_correction"],
         [UserRole.ADMIN, "trigger_next_question"],
         [UserRole.ADMIN, "validate_answer"],
         [UserRole.ADMIN, "invalidate_answer"],
-        [UserRole.PLAYER, "answer"],
         [UserRole.PLAYER, "buzz"]
     ])("accepts without effect and without warning the message of the right role: role %s sends %s", async (role, type) => {
         const received = await sendAsAuthenticated(role, JSON.stringify({ type, anything: "else" }));
@@ -1361,31 +1362,91 @@ describe("WebSocket", () => {
         await expect(reception).resolves.toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE]);
         buzzer.close();
     });
+    it("US-011/CA-14 to CA-16 sends answer_received to the buzzer alone and player_answered to the admin alone when the pilot records the answer of a buzzer", async () => {
+        const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers(RECORDED_ANSWER);
+
+        expect(adminMessages).toEqual([PLAYER_ANSWERED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(gamePilot.recordAnswer).toHaveBeenCalledExactlyOnceWith("token-B", "A");
+    });
+    it.each<AnswerIgnoredReason>(["INVALID_STATE", "UNKNOWN_PARTICIPANT", "INVALID_VALUE", "TIMER_EXPIRED", "DUPLICATE_ANSWER"])("US-011/CA-18 to CA-22 sends nothing to anyone and reports a warning when the pilot ignores the answer of a buzzer: %s", async (reason) => {
+        const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers({ kind: "ignored", reason, game_id: GAME_ID, participant_order: 2 });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.answerIgnored).toHaveBeenCalledExactlyOnceWith({ reason, game_id: GAME_ID, participant_order: 2, sub: "token-B" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("US-011/CA-21 tells the pilot, in the very call of the timer, that the question is over when its timer expires, and not before", async () => {
+        await triggerChoicesWithTwoBuzzers({ kind: "revealed", question: QUESTION_CHOICES });
+        expect(gamePilot.expireQuestion).not.toHaveBeenCalled();
+
+        vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
+
+        expect(gamePilot.expireQuestion).toHaveBeenCalledOnce();
+    });
+    it("US-011/CA-14 sends answer_received to the buzzer, and fails nowhere, when the pilot records its answer while no admin is connected", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.recordAnswer).mockReturnValue(RECORDED_ANSWER);
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const reception = receiveUntil(buzzer, "game_state_sync");
+
+        buzzer.send(JSON.stringify({ type: "answer", value: "A" }));
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
+
+        await expect(reception).resolves.toEqual([ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC]);
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+        buzzer.close();
+    });
+    it.each<[string, object, unknown]>([
+        ["a number", { type: "answer", value: 42 }, 42],
+        ["null", { type: "answer", value: null }, null],
+        ["no value", { type: "answer" }, undefined]
+    ])("US-011/CA-20 hands the pilot the value of the answer as it was sent, whatever it is: %s", async (_description, message, expected) => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.recordAnswer).mockReturnValue({ kind: "ignored", reason: "INVALID_VALUE", game_id: GAME_ID, participant_order: 2 });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const reception = receiveUntil(buzzer, "game_state_sync");
+
+        buzzer.send(JSON.stringify(message));
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
+
+        await expect(reception).resolves.toEqual([GAME_STATE_SYNC]);
+        expect(gamePilot.recordAnswer).toHaveBeenCalledExactlyOnceWith("token-B", expected);
+        buzzer.close();
+    });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
-        return await triggerWithTwoBuzzers("trigger_title");
+        return await sendWithTwoBuzzers("admin", { type: "trigger_title" });
     }
     async function triggerChoicesWithTwoBuzzers(revelation: ReturnType<GamePilot["revealChoices"]>) {
         vi.mocked(gamePilot.revealChoices).mockReturnValue(revelation);
-        return await triggerWithTwoBuzzers("trigger_choices");
+        return await sendWithTwoBuzzers("admin", { type: "trigger_choices" });
     }
-    // An admin and two buzzers are connected; the admin sends the control message, then each client asks for the game state:
+    async function answerWithTwoBuzzers(recording: ReturnType<GamePilot["recordAnswer"]>, value: unknown = "A") {
+        vi.mocked(gamePilot.recordAnswer).mockReturnValue(recording);
+        return await sendWithTwoBuzzers("buzzer", { type: "answer", value });
+    }
+    // An admin and two buzzers are connected; the admin or the first buzzer sends the message, then each client asks for the game state:
     // the hub handles the messages of a socket in order, so what a client received up to its game_state_sync is all it was sent before.
-    async function triggerWithTwoBuzzers(type: string) {
+    async function sendWithTwoBuzzers(sender: "admin" | "buzzer", message: object) {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
-        const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
+        const first = (await connectAuthenticated(port, "token-B")).client;
+        const second = (await connectAuthenticated(port, "token-C")).client;
         const { client: admin } = await connectAuthenticated(port, "token-A");
-        const buzzerReceptions = buzzers.map(buzzer => receiveUntil(buzzer, "game_state_sync"));
         const adminReception = receiveUntil(admin, "game_state_sync");
+        const firstReception = receiveUntil(first, "game_state_sync");
+        const secondReception = receiveUntil(second, "game_state_sync");
+        const [sending, sendingReception] = sender === "admin" ? [admin, adminReception] : [first, firstReception];
 
-        admin.send(JSON.stringify({ type }));
-        admin.send(JSON.stringify({ type: "request_game_state" }));
-        const adminMessages = await adminReception;
-        buzzers.forEach(buzzer => buzzer.send(JSON.stringify({ type: "request_game_state" })));
-        const buzzerMessages = await Promise.all(buzzerReceptions);
+        sending.send(JSON.stringify(message));
+        sending.send(JSON.stringify({ type: "request_game_state" }));
+        await sendingReception;
+        [admin, first, second].filter(client => client !== sending).forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
+        const [adminMessages, firstMessages, secondMessages] = await Promise.all([adminReception, firstReception, secondReception]);
 
-        [admin, ...buzzers].forEach(client => client.close());
-        return { adminMessages, buzzerMessages };
+        [admin, first, second].forEach(client => client.close());
+        return { adminMessages, buzzerMessages: [firstMessages, secondMessages] };
     }
     // The admin received the error and the buzzers nothing but their game_state_sync.
     function expectRefusedToTheAdminAlone({ adminMessages, buzzerMessages }: { adminMessages: unknown[], buzzerMessages: unknown[] }) {
@@ -1430,9 +1491,13 @@ describe("WebSocket", () => {
 const QUESTION_TITLE = { question_index: 2, question_type: "MCQ" as const, title: "Quelle est la capitale de la France ?", time_limit: 30 };
 const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
 const AUTH_TIMEOUT_MS = 60_000;
+const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 };
 const QUESTION_CHOICES_MESSAGE = { type: "question_choices", ...QUESTION_CHOICES };
 const TIMER_END_MESSAGE = { type: "timer_end" };
+const RECORDED_ANSWER = { kind: "recorded" as const, participant_order: 2, participant_name: "Bob", answer: "A" as const, time_ms: 4230 };
+const PLAYER_ANSWERED_MESSAGE = { type: "player_answered", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 4230 };
+const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {

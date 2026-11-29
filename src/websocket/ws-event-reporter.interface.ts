@@ -1,4 +1,13 @@
+import { AnswerIgnoredReason } from "../games/game-pilot.interface";
+
 export type IgnoredMessageReason = "invalid_message" | "unknown_type" | "not_permitted_for_role";
+
+export interface IgnoredAnswer {
+    reason: AnswerIgnoredReason;
+    game_id: string | null;
+    participant_order: number | null;
+    sub: string;
+}
 
 export interface WsEventReporter {
     connected(clientIp: string): void;
@@ -11,4 +20,5 @@ export interface WsEventReporter {
     disconnected(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     rateLimited(clientIp: string): void;
     messageIgnored(clientIp: string, reason: IgnoredMessageReason): void;
+    answerIgnored(answer: IgnoredAnswer): void;
 }

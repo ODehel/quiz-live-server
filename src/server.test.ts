@@ -116,7 +116,8 @@ const mockWsEventReporter: WsEventReporter = {
 	authenticated: vi.fn(),
 	disconnected: vi.fn(),
 	rateLimited: vi.fn(),
-	messageIgnored: vi.fn()
+	messageIgnored: vi.fn(),
+	answerIgnored: vi.fn()
 };
 const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
 
@@ -135,7 +136,7 @@ const mockThemeRouteConfiguration: ThemeRouteConfiguration = {
 
 const mockWsRouteConfiguration: WsRouteConfiguration = {
 	registry: new ConnectionRegistry(mockClock),
-	gamePilot: { announceTitle: vi.fn(), revealChoices: vi.fn() },
+	gamePilot: { announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), expireQuestion: vi.fn() },
 	tokenValidator: mockTokenValidator,
 	scheduler: mockScheduler,
 	subjectExtractor: mockSubjectExtractor,
