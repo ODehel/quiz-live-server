@@ -218,3 +218,25 @@ describe("US-011/CA-21 - DefaultGamePilot.expireQuestion() closes the answers to
         expect(games.transition).not.toHaveBeenCalled();
     });
 });
+
+describe("US-011/CA-18 - DefaultGamePilot.recordAnswer(sub, value) ignores an answer when the game is not QUESTION_OPEN", () => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should ignore the answer of a game whose status is %s and resolve no participant", (status) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expect(pilot.recordAnswer("sub-B", "A")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
+        expect(games.participantOfBuzzer).not.toHaveBeenCalled();
+    });
+    it("should ignore the answer when there is no active game", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expect(pilot.recordAnswer("sub-B", "A")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: null, participant_order: null });
+        expect(games.participantOfBuzzer).not.toHaveBeenCalled();
+    });
+    it("should ignore the answer to a question whose choices this hub never revealed", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+
+        expect(pilot.recordAnswer("sub-B", "A")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
+        expect(games.participantOfBuzzer).not.toHaveBeenCalled();
+    });
+});
