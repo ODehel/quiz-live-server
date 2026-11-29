@@ -40,6 +40,8 @@ import { DefaultGameService } from './games/default-game-service';
 import { SqliteGameRepository } from './games/sqlite-game-repository';
 import { QuizRepositoryExistenceChecker } from './games/quiz-repository-existence-checker';
 import { ConnectionRegistryConnectedBuzzers } from './games/connection-registry-connected-buzzers';
+import { DefaultGamePilot } from './games/default-game-pilot';
+import { RepositoryQuizQuestions } from './games/repository-quiz-questions';
 import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readPort } from './common/read-port';
@@ -91,6 +93,7 @@ function createServer(): QuizServer {
     };
     const wsRouteConfiguration: WsRouteConfiguration = {
         registry,
+        gamePilot: new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository)),
         tokenValidator: new JwtValidator(jwtSettings.secret),
         scheduler: new SystemScheduler(),
         subjectExtractor: new JwtSubjectExtractor(),
