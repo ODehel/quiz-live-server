@@ -5,6 +5,7 @@ import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interfa
 import { DefaultGamePilot } from "./default-game-pilot";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestions } from "./quiz-questions.interface";
+import { ConnectedBuzzers } from "./connected-buzzers.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -14,6 +15,7 @@ const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
 let clock: Clock;
 let games: GamePilotRepository;
 let quizQuestions: QuizQuestions;
+let connectedBuzzers: ConnectedBuzzers;
 let pilot: DefaultGamePilot;
 
 function activeGame(overrides: Partial<ActiveGame> = {}): ActiveGame {
@@ -34,7 +36,8 @@ beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-29T10:00:00Z")) };
     games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn(), participantOfBuzzer: vi.fn() };
     quizQuestions = { questionAt: vi.fn().mockReturnValue({ title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES }) };
-    pilot = new DefaultGamePilot(clock, games, quizQuestions);
+    connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
+    pilot = new DefaultGamePilot(clock, games, quizQuestions, connectedBuzzers);
 });
 
 describe("US-011/CA-4 and CA-5 - DefaultGamePilot.announceTitle() announces the current question of the active game", () => {
@@ -267,5 +270,138 @@ describe("US-011/CA-19 and CA-21 - DefaultGamePilot.revealChoices() starts the a
         const recording = pilot.recordAnswer("sub-B", "A");
 
         expect(recording).toEqual({ kind: "recorded", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 2500 });
+    });
+});
+
+// The buzzers of these subjects are connected, assigned to the participant of the same position in the game: sub-A is the participant 1, sub-B the 2, and so on.
+function connectBuzzers(...subs: string[]): void {
+    vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue(subs.map(sub => ({ sub, username: "user of " + sub })));
+    vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => {
+        const order = ["sub-A", "sub-B", "sub-C"].indexOf(sub) + 1;
+        return order === 0 ? undefined : { order, name: "participant " + order };
+    });
+}
+
+describe("US-011/CA-17 - DefaultGamePilot.announceAllAnswered() tells when every required player has answered the question", () => {
+    it("should be true when the only buzzer connected has answered", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A");
+        pilot.recordAnswer("sub-A", "A");
+
+        expect(pilot.announceAllAnswered()).toBe(true);
+    });
+    it("should be false while a connected buzzer has not answered, and true when the last one answers", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A", "sub-B");
+        pilot.recordAnswer("sub-A", "A");
+        const withOneAnswer = pilot.announceAllAnswered();
+        pilot.recordAnswer("sub-B", "C");
+
+        expect(withOneAnswer).toBe(false);
+        expect(pilot.announceAllAnswered()).toBe(true);
+    });
+});
+
+describe("US-011/CA-17 and decision #134 - DefaultGamePilot.announceAllAnswered() tells once per question", () => {
+    it("should be true the first time every required player has answered and false afterwards, whatever happens next", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A", "sub-B");
+        pilot.recordAnswer("sub-A", "A");
+        pilot.recordAnswer("sub-B", "B");
+        const first = pilot.announceAllAnswered();
+        const second = pilot.announceAllAnswered();
+        connectBuzzers("sub-A");
+        const afterALeaving = pilot.announceAllAnswered();
+
+        expect([first, second, afterALeaving]).toEqual([true, false, false]);
+    });
+});
+
+describe("US-011/CA-17 and decision #133 - DefaultGamePilot.announceAllAnswered() waits for the buzzers connected now", () => {
+    it("should be true when the buzzer that has not answered is disconnected, and false again when it reconnects", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A", "sub-B");
+        pilot.recordAnswer("sub-A", "A");
+        connectBuzzers("sub-A");
+        const afterBLeaving = pilot.announceAllAnswered();
+        connectBuzzers("sub-A", "sub-B");
+        const afterBReturning = pilot.announceAllAnswered();
+
+        expect([afterBLeaving, afterBReturning]).toEqual([true, false]);
+    });
+    it("should ignore a connected buzzer that has no participant in the game", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A", "sub-late");
+        pilot.recordAnswer("sub-A", "A");
+
+        expect(pilot.announceAllAnswered()).toBe(true);
+    });
+});
+
+describe("US-011/CA-17 and decision #134 - DefaultGamePilot.announceAllAnswered() without any required player", () => {
+    it.each<[string, string[]]>([
+        ["no buzzer is connected", []],
+        ["the only buzzer connected has no participant in the game", ["sub-late"]]
+    ])("should be false when %s", (_description, subs) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers(...subs);
+
+        expect(pilot.announceAllAnswered()).toBe(false);
+    });
+});
+
+describe("US-011/CA-17 - DefaultGamePilot.announceAllAnswered() only for the question that is open", () => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should be false when every buzzer has answered but the game is %s", (status) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A");
+        pilot.recordAnswer("sub-A", "A");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expect(pilot.announceAllAnswered()).toBe(false);
+    });
+    it("should be false when there is no active game", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A");
+        pilot.recordAnswer("sub-A", "A");
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expect(pilot.announceAllAnswered()).toBe(false);
+    });
+    it("should be false when this hub never revealed the choices of the question", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+        connectBuzzers("sub-A");
+
+        expect(pilot.announceAllAnswered()).toBe(false);
+    });
+});
+
+describe("US-011/CA-17 and CA-21 - DefaultGamePilot.announceAllAnswered() once the timer of the question is over", () => {
+    it("should be false when the last required player disconnects after the timer is over, and for the next question again true", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A", "sub-B");
+        pilot.recordAnswer("sub-A", "A");
+        pilot.expireQuestion();
+        connectBuzzers("sub-A");
+        const afterTimerEnd = pilot.announceAllAnswered();
+
+        openQuestionAnsweredAt("2026-11-29T10:01:00.000Z", "2026-11-29T10:01:01.000Z");
+        pilot.recordAnswer("sub-A", "B");
+
+        expect([afterTimerEnd, pilot.announceAllAnswered()]).toEqual([false, true]);
+    });
+});
+
+describe("US-011/CA-17 - DefaultGamePilot.revealChoices() lets the admin be told again for the next question", () => {
+    it("should be true again when every required player has answered the next question", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A");
+        pilot.recordAnswer("sub-A", "A");
+        pilot.announceAllAnswered();
+
+        openQuestionAnsweredAt("2026-11-29T10:01:00.000Z", "2026-11-29T10:01:01.000Z");
+        const beforeTheAnswer = pilot.announceAllAnswered();
+        pilot.recordAnswer("sub-A", "B");
+
+        expect([beforeTheAnswer, pilot.announceAllAnswered()]).toEqual([false, true]);
     });
 });

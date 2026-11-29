@@ -35,4 +35,6 @@ export interface GamePilot {
     recordAnswer(sub: string, value: unknown): AnswerRecording;
     // The timer of the question open now is over: no answer is recorded for it any more, and the status of the game does not change.
     expireQuestion(): void;
+    // True, once per question, when every player required by the question open now has answered it before its timer is over; false at any other time.
+    announceAllAnswered(): boolean;
 }

@@ -6,10 +6,11 @@ export function isAnswerValue(value: unknown): value is AnswerValue {
     return ANSWER_VALUES.some(answer => answer === value);
 }
 
-// What the hub keeps in memory about the question open now: when its choices were revealed and which participants have answered it, and whether its timer is over.
+// What the hub keeps in memory about the question open now: when its choices were revealed, which participants have answered it, whether its timer is over and whether the admin was told that every required player has answered.
 export class QuestionAnswers {
     private readonly answered = new Set<number>();
     private expired = false;
+    private completionAnnounced = false;
 
     constructor(private readonly startedAt: Date) {
     }
@@ -29,6 +30,13 @@ export class QuestionAnswers {
 
     recordAnswerOf(participantOrder: number): void {
         this.answered.add(participantOrder);
+    }
+
+    // True the first time it is called for the question, false afterwards: the admin is told once that every required player has answered.
+    announceCompletion(): boolean {
+        const first = !this.completionAnnounced;
+        this.completionAnnounced = true;
+        return first;
     }
 
     // The milliseconds from the reveal of the choices to the given date.

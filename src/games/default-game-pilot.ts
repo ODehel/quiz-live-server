@@ -1,4 +1,5 @@
 import { Clock } from "../common/clock.interface";
+import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
@@ -8,7 +9,8 @@ import { QuizQuestions } from "./quiz-questions.interface";
 export class DefaultGamePilot implements GamePilot {
     private question: QuestionAnswers | undefined;
 
-    constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions) {
+    constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
+        private readonly connectedBuzzers: ConnectedBuzzers) {
     }
 
     announceTitle(): TitleAnnouncement {
@@ -59,6 +61,21 @@ export class DefaultGamePilot implements GamePilot {
 
     expireQuestion(): void {
         this.question?.expire();
+    }
+
+    announceAllAnswered(): boolean {
+        const game = this.activeGameIn("QUESTION_OPEN");
+        const question = this.question;
+        if (game === undefined || question === undefined || question.isExpired()) {
+            return false;
+        }
+        const required = this.requiredParticipants(game.id);
+        return required.length > 0 && required.every(order => question.hasAnswered(order)) && question.announceCompletion();
+    }
+
+    // The participants whose buzzer is connected now: the players the question waits for.
+    private requiredParticipants(gameId: string): number[] {
+        return this.connectedBuzzers.inConnectionOrder().flatMap(({ sub }) => this.games.participantOfBuzzer(gameId, sub)?.order ?? []);
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.

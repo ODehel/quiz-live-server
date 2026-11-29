@@ -136,7 +136,7 @@ const mockThemeRouteConfiguration: ThemeRouteConfiguration = {
 
 const mockWsRouteConfiguration: WsRouteConfiguration = {
 	registry: new ConnectionRegistry(mockClock),
-	gamePilot: { announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), expireQuestion: vi.fn() },
+	gamePilot: { announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), expireQuestion: vi.fn(), announceAllAnswered: vi.fn() },
 	tokenValidator: mockTokenValidator,
 	scheduler: mockScheduler,
 	subjectExtractor: mockSubjectExtractor,

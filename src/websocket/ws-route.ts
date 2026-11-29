@@ -90,6 +90,14 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
+        // The admin is told once per question that every player required has answered; the pilot says when. Without an admin the pilot is not asked,
+        // so that the admin who authenticates next is the one told.
+        const announceAllAnswered = () => {
+            const admin = registry.admin();
+            if (admin !== undefined && config.gamePilot.announceAllAnswered()) {
+                admin.ws.send(JSON.stringify({ type: "all_answered" }));
+            }
+        };
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = (value: unknown) => {
             // A buzzer is registered, so its subject is known, before any message of its role is accepted.
@@ -107,6 +115,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 answer: recording.answer,
                 time_ms: recording.time_ms
             }));
+            announceAllAnswered();
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (value: unknown) => void>([
@@ -190,6 +199,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 return;
             }
             announce(participant, token);
+            announceAllAnswered();
         };
         const handleMessage = async (data: RawData) => {
             try {
@@ -218,6 +228,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username }));
                 const buzzersConnected = registry.players().length;
                 config.wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: config.maxConnections });
+                // The handler of an event has no caller to catch what the pilot throws: the failure is reported, the connections stay up.
+                try {
+                    announceAllAnswered();
+                } catch {
+                    config.wsEventReporter.internalError(request.ip);
+                }
             }
         });
     });

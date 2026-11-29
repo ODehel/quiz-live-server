@@ -68,6 +68,7 @@ function createServer(): QuizServer {
     const gameRepository = new SqliteGameRepository(database);
     const clock = new SystemClock();
     const registry = new ConnectionRegistry(clock);
+    const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
 
     const quizServerConfiguration: QuizServerConfiguration = {
         clock: clock,
@@ -93,7 +94,7 @@ function createServer(): QuizServer {
     };
     const wsRouteConfiguration: WsRouteConfiguration = {
         registry,
-        gamePilot: new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository)),
+        gamePilot: new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers),
         tokenValidator: new JwtValidator(jwtSettings.secret),
         scheduler: new SystemScheduler(),
         subjectExtractor: new JwtSubjectExtractor(),
@@ -115,7 +116,7 @@ function createServer(): QuizServer {
     };
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
-        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry))
+        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), new UuidFormatValidator(), connectedBuzzers)
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration);
 }
