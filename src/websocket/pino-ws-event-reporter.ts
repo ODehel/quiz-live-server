@@ -56,11 +56,11 @@ export class PinoWsEventReporter implements WsEventReporter {
     }
 
     answerIgnored(answer: IgnoredAnswer): void {
-        this.logger.warn({ event: "GAME_ANSWER_IGNORED", reason: answer.reason, participant_order: answer.participant_order, game_id: answer.game_id, sub: answer.sub });
+        this.reportIgnored("GAME_ANSWER_IGNORED", answer);
     }
 
     buzzIgnored(buzz: IgnoredBuzz): void {
-        this.logger.warn({ event: "GAME_BUZZ_IGNORED", reason: buzz.reason, participant_order: buzz.participant_order, game_id: buzz.game_id, sub: buzz.sub });
+        this.reportIgnored("GAME_BUZZ_IGNORED", buzz);
     }
 
     buzzReceived(buzz: ReceivedBuzz): void {
@@ -69,6 +69,10 @@ export class PinoWsEventReporter implements WsEventReporter {
 
     scoresSaved(scores: SavedScores): void {
         this.logger.info({ event: "GAME_QUESTION_SCORES_SAVED", game_id: scores.game_id, question_index: scores.question_index, participants_count: scores.participants_count });
+    }
+
+    private reportIgnored(event: string, ignored: IgnoredAnswer | IgnoredBuzz): void {
+        this.logger.warn({ event, reason: ignored.reason, participant_order: ignored.participant_order, game_id: ignored.game_id, sub: ignored.sub });
     }
 
     private reportAuthFailure(reason: string, clientIp: string): void {

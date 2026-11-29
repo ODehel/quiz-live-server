@@ -2,19 +2,17 @@ import { AnswerIgnoredReason, BuzzIgnoredReason } from "../games/game-pilot.inte
 
 export type IgnoredMessageReason = "invalid_message" | "unknown_type" | "not_permitted_for_role";
 
-export interface IgnoredAnswer {
-    reason: AnswerIgnoredReason;
+// A message of a buzzer that the game did not take: why, for which game and participant when they are known, and the subject of the buzzer.
+interface IgnoredGameMessage<Reason> {
+    reason: Reason;
     game_id: string | null;
     participant_order: number | null;
     sub: string;
 }
 
-export interface IgnoredBuzz {
-    reason: BuzzIgnoredReason;
-    game_id: string | null;
-    participant_order: number | null;
-    sub: string;
-}
+export type IgnoredAnswer = IgnoredGameMessage<AnswerIgnoredReason>;
+
+export type IgnoredBuzz = IgnoredGameMessage<BuzzIgnoredReason>;
 
 export interface ReceivedBuzz {
     game_id: string;

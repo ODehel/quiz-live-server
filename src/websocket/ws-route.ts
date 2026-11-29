@@ -157,10 +157,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 ranking: correction.ranking
             }));
         };
+        // A buzzer is registered, so its subject is known, before any message of its role is accepted.
+        const buzzerSubject = () => subject as string;
         // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
         const recordBuzz = () => {
-            // A buzzer is registered, so its subject is known, before any message of its role is accepted.
-            const sub = subject as string;
+            const sub = buzzerSubject();
             const buzz = config.gamePilot.buzz(sub);
             if (buzz.kind === "locked") {
                 questionTimer?.cancel();
@@ -185,8 +186,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = (value: unknown) => {
-            // A buzzer is registered, so its subject is known, before any message of its role is accepted.
-            const sub = subject as string;
+            const sub = buzzerSubject();
             const recording = config.gamePilot.recordAnswer(sub, value);
             if (recording.kind === "ignored") {
                 config.wsEventReporter.answerIgnored({ reason: recording.reason, game_id: recording.game_id, participant_order: recording.participant_order, sub });
