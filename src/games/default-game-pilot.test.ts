@@ -118,6 +118,17 @@ describe("US-012/CA-4 and CA-5 - DefaultGamePilot.announceTitle() opens a SPEED 
     });
 });
 
+describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
+    it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
+        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+
+        expect(pilot.announceTitle()).toEqual({ kind: "no_more_questions" });
+        expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
+        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-011/CA-9 and CA-10 - DefaultGamePilot.revealChoices() reveals the choices of the current question of the active game", () => {
     it("should reveal the index, the four choices, the start date and the time limit of the question at the current index of the quiz of the game", () => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
