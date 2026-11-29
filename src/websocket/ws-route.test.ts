@@ -1363,29 +1363,32 @@ describe("WebSocket", () => {
     });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
-        return await triggerWithTwoBuzzers("trigger_title");
+        return await sendWithTwoBuzzers("admin", { type: "trigger_title" });
     }
     async function triggerChoicesWithTwoBuzzers(revelation: ReturnType<GamePilot["revealChoices"]>) {
         vi.mocked(gamePilot.revealChoices).mockReturnValue(revelation);
-        return await triggerWithTwoBuzzers("trigger_choices");
+        return await sendWithTwoBuzzers("admin", { type: "trigger_choices" });
     }
-    // An admin and two buzzers are connected; the admin sends the control message, then each client asks for the game state:
+    // An admin and two buzzers are connected; the admin or the first buzzer sends the message, then each client asks for the game state:
     // the hub handles the messages of a socket in order, so what a client received up to its game_state_sync is all it was sent before.
-    async function triggerWithTwoBuzzers(type: string) {
+    async function sendWithTwoBuzzers(sender: "admin" | "buzzer", message: object) {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
-        const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
+        const first = (await connectAuthenticated(port, "token-B")).client;
+        const second = (await connectAuthenticated(port, "token-C")).client;
         const { client: admin } = await connectAuthenticated(port, "token-A");
-        const buzzerReceptions = buzzers.map(buzzer => receiveUntil(buzzer, "game_state_sync"));
         const adminReception = receiveUntil(admin, "game_state_sync");
+        const firstReception = receiveUntil(first, "game_state_sync");
+        const secondReception = receiveUntil(second, "game_state_sync");
+        const [sending, sendingReception] = sender === "admin" ? [admin, adminReception] : [first, firstReception];
 
-        admin.send(JSON.stringify({ type }));
-        admin.send(JSON.stringify({ type: "request_game_state" }));
-        const adminMessages = await adminReception;
-        buzzers.forEach(buzzer => buzzer.send(JSON.stringify({ type: "request_game_state" })));
-        const buzzerMessages = await Promise.all(buzzerReceptions);
+        sending.send(JSON.stringify(message));
+        sending.send(JSON.stringify({ type: "request_game_state" }));
+        await sendingReception;
+        [admin, first, second].filter(client => client !== sending).forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
+        const [adminMessages, firstMessages, secondMessages] = await Promise.all([adminReception, firstReception, secondReception]);
 
-        [admin, ...buzzers].forEach(client => client.close());
-        return { adminMessages, buzzerMessages };
+        [admin, first, second].forEach(client => client.close());
+        return { adminMessages, buzzerMessages: [firstMessages, secondMessages] };
     }
     // The admin received the error and the buzzers nothing but their game_state_sync.
     function expectRefusedToTheAdminAlone({ adminMessages, buzzerMessages }: { adminMessages: unknown[], buzzerMessages: unknown[] }) {
