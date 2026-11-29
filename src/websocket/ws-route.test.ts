@@ -1285,6 +1285,12 @@ describe("WebSocket", () => {
         expect(buzzerMessages).toEqual([[QUESTION_TITLE_MESSAGE, GAME_STATE_SYNC], [QUESTION_TITLE_MESSAGE, GAME_STATE_SYNC]]);
         expect(gamePilot.announceTitle).toHaveBeenCalledOnce();
     });
+    it("US-012/CA-4 and CA-5 sends question_open to the admin and to every buzzer when the pilot opens a SPEED question, and no question_title", async () => {
+        const { adminMessages, buzzerMessages } = await triggerTitleWithTwoBuzzers({ kind: "opened", question: QUESTION_OPEN });
+
+        expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC], [QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]]);
+    });
     it("US-011/CA-6 and CA-7 sends an INVALID_STATE error to the admin alone when the pilot refuses the title", async () => {
         const outcome = triggerTitleWithTwoBuzzers({ kind: "invalid_state" });
 
@@ -1720,6 +1726,8 @@ describe("WebSocket", () => {
 
 const QUESTION_TITLE = { question_index: 2, question_type: "MCQ" as const, title: "Quelle est la capitale de la France ?", time_limit: 30 };
 const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
+const QUESTION_OPEN = { question_index: 2, question_type: "SPEED" as const, title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15 };
+const QUESTION_OPEN_MESSAGE = { type: "question_open", ...QUESTION_OPEN };
 const AUTH_TIMEOUT_MS = 60_000;
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 };
