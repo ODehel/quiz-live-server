@@ -259,3 +259,12 @@ describe("US-010/CA-66 and CA-67 - DefaultGameService.startGame(id) when buzzers
         ]);
     });
 });
+
+describe("US-010/CA-64 - DefaultGameService.startGame(id) judges the form of the id", () => {
+    it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, before reading or writing anything", (id) => {
+        expect(() => service.startGame(id)).toThrow(InvalidUuidError);
+        expect(gameRepository.getById).not.toHaveBeenCalled();
+        expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
+        expect(gameRepository.start).not.toHaveBeenCalled();
+    });
+});
