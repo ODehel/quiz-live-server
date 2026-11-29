@@ -51,7 +51,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const handle = config.scheduler.schedule(schedulerCallback, AUTH_TIMEOUT_WS);
         const answerGameStateRequest = (data: RawData) => {
             try {
-                const syncMessage = JSON.parse(rawDataToString(data)) as { type?: string };
+                const syncMessage = JSON.parse(rawDataToString(data)) as { type?: string } | null;
+                if (typeof syncMessage !== "object" || syncMessage === null || Array.isArray(syncMessage)) {
+                    config.wsEventReporter.messageIgnored(request.ip, "invalid_message");
+                    return;
+                }
                 if (syncMessage.type === "request_game_state") {
                     const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
                     socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
