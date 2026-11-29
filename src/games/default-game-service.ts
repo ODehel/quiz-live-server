@@ -48,20 +48,11 @@ export class DefaultGameService implements GameService {
     }
 
     getGameById(id: string): Game {
-        this.rejectMalformedId(id);
-        const game = this.gameRepository.getById(id);
-        if (game === undefined) {
-            throw new NotFoundError();
-        }
-        return game;
+        return this.getStoredGame(id);
     }
 
     startGame(id: string): StartedGame {
-        this.rejectMalformedId(id);
-        const game = this.gameRepository.getById(id);
-        if (game === undefined) {
-            throw new NotFoundError();
-        }
+        const game = this.getStoredGame(id);
         if (game.status !== "PENDING") {
             throw new InvalidTransitionError(game.status, "OPEN");
         }
@@ -77,6 +68,15 @@ export class DefaultGameService implements GameService {
             ...game, status: "OPEN", last_updated_at: startedAt,
             participants: game.participants.map(participant => ({ ...participant, buzzer_username: buzzerOf(participant)?.username ?? null }))
         };
+    }
+
+    private getStoredGame(id: string): Game {
+        this.rejectMalformedId(id);
+        const game = this.gameRepository.getById(id);
+        if (game === undefined) {
+            throw new NotFoundError();
+        }
+        return game;
     }
 
     private rejectMalformedId(id: string): void {
