@@ -330,3 +330,15 @@ describe("US-011/CA-33 and CA-34 - SqliteGameRepository.closeQuestion(gameId, re
         ]);
     });
 });
+
+describe("US-011/CA-27 - SqliteGameRepository.closeQuestion(gameId, results, closedAt) closes the question of the game", () => {
+    it("should set the status QUESTION_CLOSED and the last update date, and keep the creation date, the quiz, the question index and the participants", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'QUESTION_OPEN', GAM_CURRENT_QUESTION_INDEX = 4 WHERE GAM_ID = ?").run(GAME_ID);
+
+        repository.closeQuestion(GAME_ID, [resultOf()], "2026-11-29T10:00:32.000Z");
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf({ status: "QUESTION_CLOSED", last_updated_at: "2026-11-29T10:00:32.000Z" }));
+        expect(repository.getActive()?.current_question_index).toBe(4);
+    });
+});
