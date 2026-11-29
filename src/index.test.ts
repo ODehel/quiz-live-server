@@ -1998,10 +1998,15 @@ describe('hub games (US-010, US-011)', () => {
     const ANSWER_RECEIVED = { type: 'answer_received' }
     const FIRST_PLAYER_ANSWERED = { type: 'player_answered', participant_order: 1, participant_name: 'Alice', answer: 'B', time_ms: expect.any(Number) as unknown }
 
-    // The lines the hub wrote on its standard output as JSON (pino); the startup messages are text and left out.
-    function loggedEvents(hub: Hub): { event: string, level: number, reason: string, participant_order: number | null, game_id: string | null, sub: string }[] {
-        return hub.standardOutput().split('\n').flatMap(line => { try { return [JSON.parse(line)] } catch { return [] } })
-            .filter(entry => entry.event === 'GAME_ANSWER_IGNORED')
+    interface IgnoredAnswerLog { event: string, level: number, reason: string, participant_order: number | null, game_id: string | null, sub: string }
+
+    function parseLogLine(line: string): IgnoredAnswerLog[] {
+        try { return [JSON.parse(line) as IgnoredAnswerLog] } catch { return [] }
+    }
+
+    // The answers ignored that the hub logged on its standard output as JSON (pino); the startup messages are text and left out.
+    function loggedEvents(hub: Hub): IgnoredAnswerLog[] {
+        return hub.standardOutput().split('\n').flatMap(parseLogLine).filter(entry => entry.event === 'GAME_ANSWER_IGNORED')
     }
 
     it('US-011/CA-14 to CA-16 and CA-18 to CA-22 acknowledges the answer of a buzzer to that buzzer alone and tells the admin who answered what, and ignores with a warning the answers given too early, twice, with another value than A to D, by a buzzer without participant, or after the timer', async () => {
