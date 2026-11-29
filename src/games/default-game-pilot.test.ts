@@ -594,10 +594,11 @@ describe("US-011/CA-33 - DefaultGamePilot.correctQuestion() gives each result an
 
         pilot.correctQuestion();
 
-        const saved = vi.mocked(games.closeQuestion).mock.calls[0][1];
-        expect(saved.map(result => result.id)).toEqual([
-            "019d9a00-0000-7000-8000-000000000101", "019d9a00-0000-7000-8000-000000000102", "019d9a00-0000-7000-8000-000000000103"
-        ]);
+        expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
+            expect.objectContaining({ participant_order: 1, id: "019d9a00-0000-7000-8000-000000000101" }),
+            expect.objectContaining({ participant_order: 2, id: "019d9a00-0000-7000-8000-000000000102" }),
+            expect.objectContaining({ participant_order: 3, id: "019d9a00-0000-7000-8000-000000000103" })
+        ], expect.any(String));
     });
 });
 
