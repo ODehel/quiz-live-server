@@ -1,4 +1,5 @@
 import { AnswerValue } from "./question-answers";
+import { RankedParticipant } from "./ranking";
 
 interface QuestionTitle {
     question_index: number;
@@ -28,8 +29,31 @@ export type AnswerRecording =
     | { kind: "recorded", participant_order: number, participant_name: string, answer: AnswerValue, time_ms: number }
     | { kind: "ignored", reason: AnswerIgnoredReason, game_id: string | null, participant_order: number | null };
 
+// What a participant of the game got for the question that was corrected; buzzer_sub is the buzzer assigned to it, null when there is none.
+export interface ParticipantOutcome {
+    participant_order: number;
+    participant_name: string;
+    buzzer_sub: string | null;
+    answer: AnswerValue | null;
+    time_ms: number;
+    correct: boolean;
+    points_earned: number;
+    cumulative_score: number;
+}
+
+// correct_answer is the letter of the correct proposition, null when no proposition is the correct answer; results has every participant by order, ranking every participant by place.
+export interface CorrectedQuestion {
+    kind: "corrected";
+    game_id: string;
+    question_index: number;
+    participants_count: number;
+    correct_answer: AnswerValue | null;
+    results: ParticipantOutcome[];
+    ranking: RankedParticipant[];
+}
+
 export type QuestionCorrection =
-    | { kind: "corrected", game_id: string, question_index: number, participants_count: number }
+    | CorrectedQuestion
     | { kind: "answers_pending" }
     | { kind: "invalid_state" };
 

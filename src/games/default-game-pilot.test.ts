@@ -445,9 +445,12 @@ function quizQuestion(overrides: Partial<QuizQuestion> = {}): QuizQuestion {
     return { id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, ...overrides };
 }
 
-// Every participant of the game has this score before the question is corrected.
+const PARTICIPANT_NAMES = ["Alice", "Bob", "Charlie", "Dave"];
+const BUZZER_SUBS = ["sub-A", "sub-B"];
+
+// Every participant of the game has this score before the question is corrected, and has spent no time answering.
 function scoresBefore(...scores: number[]): void {
-    vi.mocked(games.participantScores).mockReturnValue(scores.map((score, index) => ({ order: index + 1, score })));
+    standingsBefore(...scores.map(score => ({ score, total_time_ms: 0 })));
 }
 
 describe("US-011/CA-24 and CA-33 - DefaultGamePilot.correctQuestion() saves the result of a participant who answered right", () => {
@@ -461,7 +464,7 @@ describe("US-011/CA-24 and CA-33 - DefaultGamePilot.correctQuestion() saves the 
 
         const correction = pilot.correctQuestion();
 
-        expect(correction).toEqual({ kind: "corrected", game_id: GAME_ID, question_index: 2, participants_count: 1 });
+        expect(correction).toMatchObject({ kind: "corrected", game_id: GAME_ID, question_index: 2, participants_count: 1 });
         expect(games.closeQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, [
             { id: "019d9a00-0000-7000-8000-000000000101", question_id: QUESTION_ID, participant_order: 1, answer: "B", time_ms: 3100, points_earned: 15, cumulative_score: 20 }
         ], "2026-11-29T10:00:32.000Z");
@@ -579,7 +582,7 @@ describe("US-011/CA-34 and decision #135 - DefaultGamePilot.correctQuestion() sa
 
         const correction = pilot.correctQuestion();
 
-        expect(correction).toEqual({ kind: "corrected", game_id: GAME_ID, question_index: 2, participants_count: 2 });
+        expect(correction).toMatchObject({ kind: "corrected", game_id: GAME_ID, question_index: 2, participants_count: 2 });
         expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
             expect.objectContaining({ participant_order: 1, answer: null, time_ms: 30000, points_earned: 0, cumulative_score: 3 }),
             expect.objectContaining({ participant_order: 2, answer: null, time_ms: 30000, points_earned: 0, cumulative_score: 4 })
@@ -616,5 +619,81 @@ describe("US-011/CA-33 - DefaultGamePilot.correctQuestion() leaves the game as i
         vi.mocked(games.closeQuestion).mockImplementation(() => { throw new Error("the results cannot be saved"); });
 
         expect(() => pilot.correctQuestion()).toThrow("the results cannot be saved");
+    });
+});
+
+// What each participant had before the question is corrected: its score and the time it spent answering.
+function standingsBefore(...standings: Array<{ score: number, total_time_ms: number }>): void {
+    vi.mocked(games.participantScores).mockReturnValue(standings.map(({ score, total_time_ms }, index) => ({
+        order: index + 1, name: PARTICIPANT_NAMES[index] ?? `Participant ${index + 1}`, buzzer_sub: BUZZER_SUBS[index] ?? null, score, total_time_ms
+    })));
+}
+
+function corrected(): Extract<ReturnType<typeof pilot.correctQuestion>, { kind: "corrected" }> {
+    const correction = pilot.correctQuestion();
+    if (correction.kind !== "corrected") {
+        throw new Error(`the question was not corrected: ${correction.kind}`);
+    }
+    return correction;
+}
+
+describe("US-011/CA-25 and CA-26 - DefaultGamePilot.correctQuestion() gives the result of the question to tell", () => {
+    it("should give the letter of the correct proposition and, for each participant by order, the buzzer, the name, the answer, its time, whether it is right and the points and score it earns", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ correct_answer: "Lyon", points: 15 }));
+        connectBuzzers("sub-A", "sub-B");
+        standingsBefore({ score: 5, total_time_ms: 4000 }, { score: 25, total_time_ms: 9000 });
+        pilot.recordAnswer("sub-A", "B");
+        pilot.recordAnswer("sub-B", "C");
+
+        const correction = corrected();
+
+        expect(correction.correct_answer).toBe("B");
+        expect(correction.results).toEqual([
+            { participant_order: 1, participant_name: "Alice", buzzer_sub: "sub-A", answer: "B", time_ms: 3100, correct: true, points_earned: 15, cumulative_score: 20 },
+            { participant_order: 2, participant_name: "Bob", buzzer_sub: "sub-B", answer: "C", time_ms: 3100, correct: false, points_earned: 0, cumulative_score: 25 }
+        ]);
+    });
+    it("should give a participant who gave no answer a null answer, the time limit as time, no right answer, 0 point and its score, with no buzzer when none was assigned", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ time_limit: 45 }));
+        standingsBefore({ score: 5, total_time_ms: 0 }, { score: 7, total_time_ms: 0 }, { score: 0, total_time_ms: 0 });
+
+        expect(corrected().results).toEqual([
+            { participant_order: 1, participant_name: "Alice", buzzer_sub: "sub-A", answer: null, time_ms: 45000, correct: false, points_earned: 0, cumulative_score: 5 },
+            { participant_order: 2, participant_name: "Bob", buzzer_sub: "sub-B", answer: null, time_ms: 45000, correct: false, points_earned: 0, cumulative_score: 7 },
+            { participant_order: 3, participant_name: "Charlie", buzzer_sub: null, answer: null, time_ms: 45000, correct: false, points_earned: 0, cumulative_score: 0 }
+        ]);
+    });
+    it("should give no correct letter, and no right answer, when no proposition is the correct answer", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ choices: [], correct_answer: "Paris" }));
+        connectBuzzers("sub-A");
+        standingsBefore({ score: 0, total_time_ms: 0 });
+        pilot.recordAnswer("sub-A", "A");
+
+        const correction = corrected();
+
+        expect(correction.correct_answer).toBeNull();
+        expect(correction.results).toEqual([expect.objectContaining({ answer: "A", correct: false })]);
+    });
+});
+
+describe("US-011/CA-26 and decision #136 - DefaultGamePilot.correctQuestion() ranks the participants with the question corrected", () => {
+    it("should rank by score then by total time, the time of the question added to the time saved before, and give the same rank to a tie", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.000Z");
+        connectBuzzers("sub-A", "sub-B", "sub-C");
+        standingsBefore({ score: 20, total_time_ms: 10000 }, { score: 30, total_time_ms: 99000 }, { score: 20, total_time_ms: 10000 }, { score: 20, total_time_ms: 8000 });
+        pilot.recordAnswer("sub-A", "A");
+        pilot.recordAnswer("sub-B", "C");
+        pilot.recordAnswer("sub-C", "A");
+        pilot.expireQuestion();
+
+        expect(corrected().ranking).toEqual([
+            { rank: 1, participant_name: "Alice", cumulative_score: 30, total_time_ms: 15000 },
+            { rank: 1, participant_name: "Charlie", cumulative_score: 30, total_time_ms: 15000 },
+            { rank: 3, participant_name: "Bob", cumulative_score: 30, total_time_ms: 104000 },
+            { rank: 4, participant_name: "Dave", cumulative_score: 20, total_time_ms: 38000 }
+        ]);
     });
 });

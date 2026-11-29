@@ -369,7 +369,11 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
     it("should list every participant of the game by order with 0 before any question is saved", () => {
         repository.insertIfNoActiveGame(gameOf());
 
-        expect(repository.participantScores(GAME_ID)).toEqual([{ order: 1, score: 0 }, { order: 2, score: 0 }, { order: 3, score: 0 }]);
+        expect(repository.participantScores(GAME_ID)).toEqual([
+            { order: 1, name: "Alice", buzzer_sub: null, score: 0, total_time_ms: 0 },
+            { order: 2, name: "Bob", buzzer_sub: null, score: 0, total_time_ms: 0 },
+            { order: 3, name: "Charlie", buzzer_sub: null, score: 0, total_time_ms: 0 }
+        ]);
     });
     it("should add up the points earned on every question saved, keeping a participant without points at 0", () => {
         repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
@@ -382,7 +386,27 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
             resultOf({ id: "id-6", question_id: OTHER_QUESTION_ID, participant_order: 3, points_earned: 0, answer: null })
         ], "2026-11-29T10:01:32.000Z");
 
-        expect(repository.participantScores(GAME_ID)).toEqual([{ order: 1, score: 25 }, { order: 2, score: 15 }, { order: 3, score: 0 }]);
+        expect(repository.participantScores(GAME_ID)).toEqual([
+            expect.objectContaining({ order: 1, score: 25 }), expect.objectContaining({ order: 2, score: 15 }), expect.objectContaining({ order: 3, score: 0 })
+        ]);
+    });
+    it("should add up the time of the answers saved for each participant, the time of a participant who gave no answer included, and give the buzzer assigned at the start", () => {
+        repository.insertIfNoActiveGame(gameOf());
+        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 3, sub: "sub-C" }]);
+        repository.closeQuestion(GAME_ID, [
+            resultOf({ id: "id-1", time_ms: 3100 }), resultOf({ id: "id-2", participant_order: 2, time_ms: 5200 }),
+            resultOf({ id: "id-3", participant_order: 3, answer: null, time_ms: 30000, points_earned: 0 })
+        ], "2026-11-29T10:00:32.000Z");
+        repository.closeQuestion(GAME_ID, [
+            resultOf({ id: "id-4", question_id: OTHER_QUESTION_ID, time_ms: 1000 }), resultOf({ id: "id-5", question_id: OTHER_QUESTION_ID, participant_order: 2, time_ms: 2000 }),
+            resultOf({ id: "id-6", question_id: OTHER_QUESTION_ID, participant_order: 3, time_ms: 500 })
+        ], "2026-11-29T10:01:32.000Z");
+
+        expect(repository.participantScores(GAME_ID)).toEqual([
+            expect.objectContaining({ order: 1, name: "Alice", buzzer_sub: "sub-A", total_time_ms: 4100 }),
+            expect.objectContaining({ order: 2, name: "Bob", buzzer_sub: null, total_time_ms: 7200 }),
+            expect.objectContaining({ order: 3, name: "Charlie", buzzer_sub: "sub-C", total_time_ms: 30500 })
+        ]);
     });
     it("should count the points of the game asked for only", () => {
         repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
@@ -390,7 +414,9 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
         database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
         repository.insertIfNoActiveGame(gameOf());
 
-        expect(repository.participantScores(GAME_ID)).toEqual([{ order: 1, score: 0 }, { order: 2, score: 0 }, { order: 3, score: 0 }]);
+        expect(repository.participantScores(GAME_ID)).toEqual([
+            expect.objectContaining({ order: 1, score: 0 }), expect.objectContaining({ order: 2, score: 0 }), expect.objectContaining({ order: 3, score: 0 })
+        ]);
     });
     it("should list the participants by order, whatever the order they were written in", () => {
         repository.insertIfNoActiveGame(gameOf({ participants: [{ order: 3, name: "Charlie" }, { order: 1, name: "Alice" }, { order: 2, name: "Bob" }] }));

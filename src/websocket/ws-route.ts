@@ -8,6 +8,7 @@ import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
 import { classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_STATE } from "../common/error-codes";
+import { CorrectedQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
@@ -94,8 +95,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
-        // The question is closed: its timer is cancelled and the scores saved are reported; nothing is sent to the clients yet. The admin whose message it answers
-        // is refused when the question is not open, or when answers are pending and its timer is running.
+        // The question is closed: its timer is cancelled and the scores saved are reported. Each buzzer connected of a participant is sent the result of that
+        // participant, and the admin whose message it answers the result of everyone; a participant whose buzzer is not connected is sent nothing, and nothing is replayed
+        // to it later. The admin is refused when the question is not open, or when answers are pending and its timer is running.
         const correctQuestion = () => {
             const correction = config.gamePilot.correctQuestion();
             if (correction.kind === "corrected") {
@@ -103,11 +105,30 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 config.wsEventReporter.scoresSaved({
                     game_id: correction.game_id, question_index: correction.question_index, participants_count: correction.participants_count
                 });
+                sendResults(correction);
             } else if (correction.kind === "answers_pending") {
                 socket.send(JSON.stringify(WS_ERROR_ANSWERS_PENDING));
             } else {
                 refuseControl();
             }
+        };
+        const sendResults = (correction: CorrectedQuestion) => {
+            correction.results.forEach(result => {
+                if (result.buzzer_sub !== null) {
+                    registry.get(result.buzzer_sub)?.ws.send(JSON.stringify({
+                        type: "question_result", correct_answer: correction.correct_answer, player_answer: result.answer, correct: result.correct,
+                        points_earned: result.points_earned, cumulative_score: result.cumulative_score
+                    }));
+                }
+            });
+            socket.send(JSON.stringify({
+                type: "question_result_summary", correct_answer: correction.correct_answer,
+                results: correction.results.map(result => ({
+                    participant_order: result.participant_order, participant_name: result.participant_name, answer: result.answer, time_ms: result.time_ms,
+                    correct: result.correct, points_earned: result.points_earned, cumulative_score: result.cumulative_score
+                })),
+                ranking: correction.ranking
+            }));
         };
         // The admin is told once per question that every player required has answered; the pilot says when. Without an admin the pilot is not asked,
         // so that the admin who authenticates next is the one told.

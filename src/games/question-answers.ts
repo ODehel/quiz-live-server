@@ -11,7 +11,7 @@ export function correctAnswerOf(choices: string[], correctAnswer: string): Answe
     return ANSWER_VALUES[choices.findIndex(choice => choice.toLowerCase() === correctAnswer.toLowerCase())];
 }
 
-interface GivenAnswer {
+export interface GivenAnswer {
     answer: AnswerValue;
     time_ms: number;
 }

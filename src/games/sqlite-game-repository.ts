@@ -84,7 +84,8 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     participantScores(gameId: string): ParticipantScore[] {
-        return this.db.prepare(`SELECT GPA_ORDER AS "order", COALESCE(SUM(GAA_POINTS_EARNED), 0) AS score FROM T_GAME_PARTICIPANT_GPA
+        return this.db.prepare(`SELECT GPA_ORDER AS "order", GPA_NAME AS name, GPA_BUZZER_SUB AS buzzer_sub, COALESCE(SUM(GAA_POINTS_EARNED), 0) AS score,
+            COALESCE(SUM(GAA_TIME_MS), 0) AS total_time_ms FROM T_GAME_PARTICIPANT_GPA
             LEFT JOIN T_GAME_ANSWER_GAA ON GAA_GAME_ID = GPA_GAME_ID AND GAA_PARTICIPANT_ORDER = GPA_ORDER
             WHERE GPA_GAME_ID = ? GROUP BY GPA_ORDER ORDER BY GPA_ORDER`).all(gameId) as ParticipantScore[];
     }

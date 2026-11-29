@@ -30,7 +30,7 @@ import { QuestionRouteConfiguration } from "../questions/question-route-configur
 import { QuestionService } from "../questions/question-service.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
-import { AnswerIgnoredReason, GamePilot } from "../games/game-pilot.interface";
+import { AnswerIgnoredReason, GamePilot, ParticipantOutcome } from "../games/game-pilot.interface";
 
 describe("WebSocket", () => {
     let mockClock: Clock;
@@ -1494,13 +1494,47 @@ describe("WebSocket", () => {
         expect(gamePilot.recordAnswer).toHaveBeenCalledExactlyOnceWith("token-B", expected);
         buzzer.close();
     });
-    it("US-011/CA-24 and CA-27 sends nothing to anyone, and reports the scores saved, when the pilot corrects the question", async () => {
-        const { adminMessages, buzzerMessages } = await triggerCorrectionWithTwoBuzzers(QUESTION_CORRECTED);
+    it("US-011/CA-24 and CA-27 reports the scores saved when the pilot corrects the question", async () => {
+        await triggerCorrectionWithTwoBuzzers(QUESTION_CORRECTED);
 
-        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
-        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
         expect(gamePilot.correctQuestion).toHaveBeenCalledOnce();
         expect(mockWsEventReporter.scoresSaved).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, question_index: 2, participants_count: 3 });
+    });
+    it("US-011/CA-25 sends each buzzer connected of a participant its own question_result, and nothing to a buzzer that is no participant of the game", async () => {
+        const { buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B, BOB_ON_A_BUZZER_GONE, CHARLIE_WITHOUT_BUZZER] }));
+
+        expect(buzzerMessages).toEqual([
+            [{ type: "question_result", correct_answer: "A", player_answer: "A", correct: true, points_earned: 10, cumulative_score: 45 }, GAME_STATE_SYNC],
+            [GAME_STATE_SYNC]
+        ]);
+    });
+    it("US-011/CA-25 sends a connected buzzer whose participant gave no answer a null answer, no right answer, 0 point and the score it had", async () => {
+        const { buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B, { ...CHARLIE_WITHOUT_BUZZER, participant_order: 2, buzzer_sub: "token-C" }] }));
+
+        expect(buzzerMessages[1]).toEqual([
+            { type: "question_result", correct_answer: "A", player_answer: null, correct: false, points_earned: 0, cumulative_score: 15 },
+            GAME_STATE_SYNC
+        ]);
+    });
+    it("US-011/CA-26 sends the admin alone the question_result_summary: the correct answer, every participant by order without its buzzer, and the ranking", async () => {
+        const outcome = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B, BOB_ON_A_BUZZER_GONE, CHARLIE_WITHOUT_BUZZER] }));
+
+        expect(outcome.adminMessages).toEqual([{
+            type: "question_result_summary",
+            correct_answer: "A",
+            results: [
+                { participant_order: 1, participant_name: "Alice", answer: "A", time_ms: 3100, correct: true, points_earned: 10, cumulative_score: 45 },
+                { participant_order: 2, participant_name: "Bob", answer: "C", time_ms: 5200, correct: false, points_earned: 0, cumulative_score: 25 },
+                { participant_order: 3, participant_name: "Charlie", answer: null, time_ms: 30000, correct: false, points_earned: 0, cumulative_score: 15 }
+            ],
+            ranking: RANKING
+        }, GAME_STATE_SYNC]);
+    });
+    it("US-011/CA-25 and CA-26 tell a null correct answer as null, to the buzzers and to the admin", async () => {
+        const outcome = await triggerCorrectionWithTwoBuzzers(correctionOf({ correct_answer: null, results: [ALICE_RIGHT_ON_TOKEN_B] }));
+
+        expect(outcome.buzzerMessages[0]?.[0]).toMatchObject({ type: "question_result", correct_answer: null });
+        expect(outcome.adminMessages[0]).toMatchObject({ type: "question_result_summary", correct_answer: null });
     });
     it("US-011/CA-28 sends an INVALID_STATE error to the admin alone, and reports no scores, when the pilot refuses the correction", async () => {
         const outcome = await triggerCorrectionWithTwoBuzzers({ kind: "invalid_state" });
@@ -1661,7 +1695,23 @@ const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const INVALID_STATE_MESSAGE = { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." };
 const ANSWERS_PENDING_MESSAGE = { type: "error", code: "ANSWERS_PENDING", message: "Some players have not answered yet." };
-const QUESTION_CORRECTED = { kind: "corrected" as const, game_id: GAME_ID, question_index: 2, participants_count: 3 };
+const QUESTION_CORRECTED = { kind: "corrected" as const, game_id: GAME_ID, question_index: 2, participants_count: 3, correct_answer: "A" as const, results: [], ranking: [] };
+const ALICE_RIGHT_ON_TOKEN_B = {
+    participant_order: 1, participant_name: "Alice", buzzer_sub: "token-B", answer: "A" as const, time_ms: 3100, correct: true, points_earned: 10, cumulative_score: 45
+};
+const BOB_ON_A_BUZZER_GONE = { participant_order: 2, participant_name: "Bob", buzzer_sub: "token-Z", answer: "C" as const, time_ms: 5200, correct: false, points_earned: 0, cumulative_score: 25 };
+const CHARLIE_WITHOUT_BUZZER = { participant_order: 3, participant_name: "Charlie", buzzer_sub: null, answer: null, time_ms: 30000, correct: false, points_earned: 0, cumulative_score: 15 };
+const RANKING = [
+    { rank: 1, participant_name: "Alice", cumulative_score: 45, total_time_ms: 40000 },
+    { rank: 2, participant_name: "Bob", cumulative_score: 25, total_time_ms: 45000 },
+    { rank: 3, participant_name: "Charlie", cumulative_score: 15, total_time_ms: 50000 }
+];
+
+// A correction of the question whose correct answer is A, with the results and the ranking of the test.
+function correctionOf(overrides: { correct_answer?: "A" | null, results: ParticipantOutcome[] }): ReturnType<GamePilot["correctQuestion"]> {
+    return { ...QUESTION_CORRECTED, correct_answer: "A", ranking: RANKING, ...overrides };
+}
+
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {

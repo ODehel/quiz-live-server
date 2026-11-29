@@ -2198,6 +2198,12 @@ describe('hub games (US-010, US-011)', () => {
     const ANSWERS_PENDING = { type: 'error', code: 'ANSWERS_PENDING', message: 'Some players have not answered yet.' }
     const NOTHING = [[], [], [], []]
 
+    // The result of a participant as its buzzer receives it: the correct answer of the questions of the hub is the first proposition, A.
+    const resultOf = (playerAnswer: string | null, points: number, cumulativeScore: number) =>
+        ({ type: 'question_result', correct_answer: 'A', player_answer: playerAnswer, correct: points > 0, points_earned: points, cumulative_score: cumulativeScore })
+    const summaryOf = (results: object[], ranking: object[]) => ({ type: 'question_result_summary', correct_answer: 'A', results, ranking })
+    const timed = (fields: object) => ({ time_ms: expect.any(Number) as unknown, ...fields })
+
     // What the hub saved for the questions of the game, by participant: the rows of T_GAME_ANSWER_GAA read from the database file of the hub.
     function savedAnswers(): object[] {
         const database = new Database(join(workDirectory, 'hub.db'), { readonly: true })
@@ -2224,7 +2230,7 @@ describe('hub games (US-010, US-011)', () => {
 
     const statusOf = async (request: HubRequest, gameId: string) => (await (await request('GET', '/api/v1/games/' + gameId)).json() as { status: string }).status
 
-    it('US-011/CA-23, CA-24, CA-27, CA-33 and CA-34 corrects the question when every required player has answered: one row for each participant, the right answer scored, the one without buzzer saved as absent, the game QUESTION_CLOSED, nothing sent to anyone and no timer_end afterwards', async () => {
+    it('US-011/CA-23, CA-24, CA-27, CA-33 and CA-34 corrects the question when every required player has answered: one row for each participant, the right answer scored, the one without buzzer saved as absent, the game QUESTION_CLOSED, the result sent to the buzzer of each participant and the summary to the admin alone, and no timer_end afterwards', async () => {
         const { request, created, everyone, sockets, sendFrom } = await openFirstQuestion(5, ['Alice', 'Bob', 'Charlie'])
         const { admin, alice, bob } = everyone
         try {
@@ -2236,7 +2242,18 @@ describe('hub games (US-010, US-011)', () => {
             const { question_id, closed_at } = firstQuestionAndCloseDate(created.id)
 
             expect(afterLastAnswer[0]).toEqual([expect.objectContaining({ type: 'player_answered', participant_order: 2 }), ALL_ANSWERED])
-            expect(corrected).toEqual(NOTHING)
+            expect(corrected).toEqual([
+                [summaryOf([
+                    timed({ participant_order: 1, participant_name: 'Alice', answer: 'A', correct: true, points_earned: 10, cumulative_score: 10 }),
+                    timed({ participant_order: 2, participant_name: 'Bob', answer: 'C', correct: false, points_earned: 0, cumulative_score: 0 }),
+                    { participant_order: 3, participant_name: 'Charlie', answer: null, time_ms: 5000, correct: false, points_earned: 0, cumulative_score: 0 }
+                ], [
+                    { rank: 1, participant_name: 'Alice', cumulative_score: 10, total_time_ms: expect.any(Number) as unknown },
+                    { rank: 2, participant_name: 'Bob', cumulative_score: 0, total_time_ms: expect.any(Number) as unknown },
+                    { rank: 3, participant_name: 'Charlie', cumulative_score: 0, total_time_ms: 5000 }
+                ])],
+                [resultOf('A', 10, 10)], [resultOf('C', 0, 0)], []
+            ])
             expect(afterTheTimeLimit).toEqual(NOTHING)
             expect(await statusOf(request, created.id)).toBe('QUESTION_CLOSED')
             expect(savedAnswers()).toEqual([
@@ -2274,7 +2291,9 @@ describe('hub games (US-010, US-011)', () => {
             expect(whileBobIsMissing).toEqual([[ANSWERS_PENDING], [], [], []])
             expect(statusWhilePending).toBe('QUESTION_OPEN')
             expect(rowsWhilePending).toEqual([])
-            expect(corrected).toEqual(NOTHING)
+            expect(corrected).toEqual([
+                [expect.objectContaining({ type: 'question_result_summary' })], [resultOf('A', 10, 10)], [resultOf('B', 0, 0)], []
+            ])
             expect(again).toEqual([[INVALID_STATE], [], [], []])
             expect(await statusOf(request, created.id)).toBe('QUESTION_CLOSED')
             expect(savedAnswers()).toEqual([
@@ -2297,7 +2316,9 @@ describe('hub games (US-010, US-011)', () => {
             const afterTimerEnd = await sendFrom(admin, { type: 'trigger_correction' })
 
             expect(beforeTimerEnd).toEqual([[ANSWERS_PENDING], [], [], []])
-            expect(afterTimerEnd).toEqual(NOTHING)
+            expect(afterTimerEnd).toEqual([
+                [expect.objectContaining({ type: 'question_result_summary' })], [resultOf('A', 10, 10)], [resultOf(null, 0, 0)], []
+            ])
             expect(await statusOf(request, created.id)).toBe('QUESTION_CLOSED')
             expect(savedAnswers()).toEqual([
                 expect.objectContaining({ participant_order: 1, answer: 'A', points_earned: 10, cumulative_score: 10 }),
