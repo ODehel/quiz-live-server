@@ -1307,6 +1307,16 @@ describe("WebSocket", () => {
         expect(gamePilot.revealChoices).toHaveBeenCalledOnce();
         expect(gamePilot.announceTitle).not.toHaveBeenCalled();
     });
+    it("US-011/CA-13 sends an INVALID_STATE error to the admin alone, and starts no timer, when the pilot refuses the choices", async () => {
+        const { adminMessages, buzzerMessages } = await triggerChoicesWithTwoBuzzers({ kind: "invalid_state" });
+
+        expect(adminMessages).toEqual([
+            { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." },
+            GAME_STATE_SYNC
+        ]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
+    });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await triggerWithTwoBuzzers("trigger_title");
@@ -1332,6 +1342,10 @@ describe("WebSocket", () => {
 
         [admin, ...buzzers].forEach(client => client.close());
         return { adminMessages, buzzerMessages };
+    }
+    // The delay of every callback handed to the scheduler so far, in the order of the calls.
+    function delaysScheduled(): unknown[] {
+        return vi.mocked(mockScheduler.schedule).mock.calls.map(([, delayMs]) => delayMs);
     }
     // A client of the given role authenticates and sends the raw text; resolves with the types received up to its game_state_sync.
     async function sendAsAuthenticated(role: UserRole, raw: string): Promise<string[]> {
@@ -1363,6 +1377,7 @@ describe("WebSocket", () => {
 
 const QUESTION_TITLE = { question_index: 2, question_type: "MCQ" as const, title: "Quelle est la capitale de la France ?", time_limit: 30 };
 const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
+const AUTH_TIMEOUT_MS = 60_000;
 const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 };
 const QUESTION_CHOICES_MESSAGE = { type: "question_choices", ...QUESTION_CHOICES };
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
