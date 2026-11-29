@@ -20,10 +20,14 @@ function activeGame(overrides: Partial<ActiveGame> = {}): ActiveGame {
     return { id: GAME_ID, quiz_id: QUIZ_ID, status: "OPEN", current_question_index: 2, ...overrides };
 }
 
-function expectTitleRefusedWithoutReadOrWrite(): void {
-    expect(pilot.announceTitle()).toEqual({ kind: "invalid_state" });
+function expectRefusedWithoutReadOrWrite(step: () => unknown): void {
+    expect(step()).toEqual({ kind: "invalid_state" });
     expect(quizQuestions.questionAt).not.toHaveBeenCalled();
     expect(games.transition).not.toHaveBeenCalled();
+}
+
+function expectTitleRefusedWithoutReadOrWrite(): void {
+    expectRefusedWithoutReadOrWrite(() => pilot.announceTitle());
 }
 
 beforeEach(() => {
@@ -89,5 +93,13 @@ describe("US-011/CA-9 and CA-10 - DefaultGamePilot.revealChoices() reveals the c
             question: { question_index: 2, choices: CHOICES, started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 }
         });
         expect(quizQuestions.questionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
+    });
+});
+
+describe("US-011/CA-13 - DefaultGamePilot.revealChoices() refuses a game that is not QUESTION_TITLE", () => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should refuse the choices of a game whose status is %s, read nothing and write nothing", (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expectRefusedWithoutReadOrWrite(() => pilot.revealChoices());
     });
 });
