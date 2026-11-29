@@ -1,10 +1,13 @@
 import { Clock } from "../common/clock.interface";
-import { AnswerRecording, ChoicesRevelation, GamePilot, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerRecording, AnswerValue, ChoicesRevelation, GamePilot, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
+import { QuestionAnswers } from "./question-answers";
 import { QuizQuestions } from "./quiz-questions.interface";
 
 export class DefaultGamePilot implements GamePilot {
+    private question: QuestionAnswers | undefined;
+
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions) {
     }
 
@@ -24,13 +27,24 @@ export class DefaultGamePilot implements GamePilot {
             return { kind: "invalid_state" };
         }
         const { choices, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        const startedAt = this.clock.now().toISOString();
+        const now = this.clock.now();
+        const startedAt = now.toISOString();
         this.games.transition(game.id, "QUESTION_OPEN", startedAt);
+        this.question = new QuestionAnswers(now);
         return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit } };
     }
 
-    recordAnswer(_sub: string, _value: unknown): AnswerRecording {
-        return { kind: "ignored", reason: "INVALID_STATE", game_id: null, participant_order: null };
+    recordAnswer(sub: string, value: unknown): AnswerRecording {
+        const game = this.games.getActive();
+        const question = this.question;
+        if (game?.status !== "QUESTION_OPEN" || question === undefined) {
+            return { kind: "ignored", reason: "INVALID_STATE", game_id: null, participant_order: null };
+        }
+        const participant = this.games.participantOfBuzzer(game.id, sub);
+        if (participant === undefined) {
+            return { kind: "ignored", reason: "UNKNOWN_PARTICIPANT", game_id: game.id, participant_order: null };
+        }
+        return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value as AnswerValue, time_ms: question.elapsedAt(this.clock.now()) };
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.
