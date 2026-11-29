@@ -3,6 +3,8 @@ import Database from "better-sqlite3";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { Game } from "./game.interface";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
+import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
+import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
@@ -43,11 +45,18 @@ beforeEach(() => {
     repository = new SqliteGameRepository(database);
 });
 
-describe("US-010/schema - SqliteGameRepository creates its two tables", () => {
-    it("should create T_GAME_GAM and T_GAME_PARTICIPANT_GPA", () => {
+describe("US-010/schema - SqliteGameRepository creates its three tables", () => {
+    it("should create T_GAME_ANSWER_GAA, T_GAME_GAM and T_GAME_PARTICIPANT_GPA", () => {
         const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'T_GAME%' ORDER BY name").pluck().all();
 
-        expect(tables).toEqual(["T_GAME_GAM", "T_GAME_PARTICIPANT_GPA"]);
+        expect(tables).toEqual(["T_GAME_ANSWER_GAA", "T_GAME_GAM", "T_GAME_PARTICIPANT_GPA"]);
+    });
+    it("should give T_GAME_ANSWER_GAA the nine columns of US-011", () => {
+        const columns = database.prepare("SELECT name FROM pragma_table_info('T_GAME_ANSWER_GAA')").pluck().all();
+
+        expect(columns).toEqual([
+            "GAA_ID", "GAA_GAME_ID", "GAA_QUESTION_ID", "GAA_PARTICIPANT_ORDER", "GAA_ANSWER", "GAA_TIME_MS", "GAA_POINTS_EARNED", "GAA_CUMULATIVE_SCORE", "GAA_CREATED_AT"
+        ]);
     });
     it.each([...ACTIVE_STATUSES, ...FINAL_STATUSES])("should let a game be written with the status %s", (status) => {
         expect(() => insertRowWithStatus(GAME_ID, status)).not.toThrow();
