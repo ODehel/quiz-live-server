@@ -483,3 +483,27 @@ describe("US-011/CA-24 and US-005/CA-10 - DefaultGamePilot.correctQuestion() fin
         expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [expect.objectContaining({ answer: "B", points_earned: 15, cumulative_score: 15 })], expect.any(String));
     });
 });
+
+describe("US-011/CA-23 and CA-29 - DefaultGamePilot.correctQuestion() waits for the required players while the timer is running", () => {
+    it("should answer that answers are pending, read nothing and write nothing, while a connected buzzer has not answered", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        connectBuzzers("sub-A", "sub-B");
+        pilot.recordAnswer("sub-A", "A");
+        vi.mocked(quizQuestions.questionAt).mockClear();
+
+        expect(pilot.correctQuestion()).toEqual({ kind: "answers_pending" });
+        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+        expect(games.participantScores).not.toHaveBeenCalled();
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+    });
+    it("should close the question once the last required player has answered", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        connectBuzzers("sub-A", "sub-B");
+        scoresBefore(0, 0);
+        pilot.recordAnswer("sub-A", "A");
+        const whileOneIsMissing = pilot.correctQuestion();
+        pilot.recordAnswer("sub-B", "C");
+
+        expect([whileOneIsMissing.kind, pilot.correctQuestion().kind]).toEqual(["answers_pending", "corrected"]);
+    });
+});
