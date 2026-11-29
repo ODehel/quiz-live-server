@@ -56,6 +56,7 @@ export class DefaultGameService implements GameService {
     }
 
     startGame(id: string): StartedGame {
+        this.rejectMalformedId(id);
         const game = this.gameRepository.getById(id) as Game;
         const startedAt = this.clock.now().toISOString();
         const buzzers = this.connectedBuzzers.inConnectionOrder();
