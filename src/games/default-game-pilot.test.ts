@@ -93,6 +93,31 @@ describe("US-011/CA-2 - DefaultGamePilot.announceTitle() reads the question befo
     });
 });
 
+// A SPEED question has no title step: the game opens it at once, with a start date.
+function aSpeedQuestionAtTheCurrentIndex(): void {
+    vi.mocked(quizQuestions.questionAt).mockReturnValue({ id: QUESTION_ID, type: "SPEED", title: "Quel est le plus grand ocean du monde ?", time_limit: 15, choices: [], correct_answer: "Pacifique", points: 20 });
+}
+
+describe("US-012/CA-4 and CA-5 - DefaultGamePilot.announceTitle() opens a SPEED question", () => {
+    it("should open the SPEED question at the current index, with its index, type, title, start date and time limit, and not announce a title", () => {
+        aSpeedQuestionAtTheCurrentIndex();
+
+        expect(pilot.announceTitle()).toEqual({
+            kind: "opened",
+            question: {
+                question_index: 2, question_type: "SPEED", title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15
+            }
+        });
+    });
+    it("should write the QUESTION_OPEN status, not QUESTION_TITLE, with the date that is the start of the timer", () => {
+        aSpeedQuestionAtTheCurrentIndex();
+
+        pilot.announceTitle();
+
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_OPEN", "2026-11-29T10:00:00.000Z");
+    });
+});
+
 describe("US-011/CA-9 and CA-10 - DefaultGamePilot.revealChoices() reveals the choices of the current question of the active game", () => {
     it("should reveal the index, the four choices, the start date and the time limit of the question at the current index of the quiz of the game", () => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
