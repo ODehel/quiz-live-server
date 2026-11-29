@@ -12,6 +12,13 @@ interface GameRow {
     GAM_LAST_UPDATED_AT: string | null;
 }
 
+interface ActiveGameRow {
+    GAM_ID: string;
+    GAM_QUIZ_ID: string;
+    GAM_STATUS: string;
+    GAM_CURRENT_QUESTION_INDEX: number;
+}
+
 interface ParticipantRow {
     GPA_ORDER: number;
     GPA_NAME: string;
@@ -59,7 +66,8 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     getActive(): ActiveGame | undefined {
-        return { id: "", quiz_id: "", status: "", current_question_index: -1 };
+        const row = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')").get() as ActiveGameRow | undefined;
+        return row === undefined ? undefined : { id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
     transition(_id: string, _status: string, _updatedAt: string): void {
