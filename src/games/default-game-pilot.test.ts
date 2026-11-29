@@ -113,3 +113,21 @@ describe("US-011/CA-2 and CA-9 - DefaultGamePilot.revealChoices() moves the game
         expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_OPEN", "2026-11-29T10:00:00.000Z");
     });
 });
+
+describe("US-011/CA-13 - DefaultGamePilot.revealChoices() without an active game", () => {
+    it("should refuse the choices, read nothing and write nothing", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expectRefusedWithoutReadOrWrite(() => pilot.revealChoices());
+    });
+});
+
+describe("US-011/CA-2 - DefaultGamePilot.revealChoices() reads the question before it writes the status", () => {
+    it("should leave the game QUESTION_TITLE, writing nothing, when the question cannot be read", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+        vi.mocked(quizQuestions.questionAt).mockImplementation(() => { throw new NotFoundError(); });
+
+        expect(() => pilot.revealChoices()).toThrow(NotFoundError);
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
