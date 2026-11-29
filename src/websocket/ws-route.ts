@@ -197,6 +197,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 return;
             }
             announce(participant, token);
+            announceAllAnswered();
         };
         const handleMessage = async (data: RawData) => {
             try {
