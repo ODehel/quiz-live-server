@@ -10,7 +10,7 @@ export class DefaultGamePilot implements GamePilot {
     private question: QuestionAnswers | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
-        connectedBuzzers: ConnectedBuzzers) {
+        private readonly connectedBuzzers: ConnectedBuzzers) {
     }
 
     announceTitle(): TitleAnnouncement {
@@ -64,7 +64,7 @@ export class DefaultGamePilot implements GamePilot {
     }
 
     announceAllAnswered(): boolean {
-        return false;
+        return this.connectedBuzzers.inConnectionOrder().length > 0;
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.
