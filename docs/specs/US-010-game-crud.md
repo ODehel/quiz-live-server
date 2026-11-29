@@ -105,7 +105,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-62 | Si la partie n'est pas en statut `PENDING`, les mêmes règles de transition s'appliquent (CA-25 à CA-29) | `422 INVALID_TRANSITION` si la transition est interdite |
 | CA-63 | ID inexistant | `404 NOT_FOUND` |
 | CA-64 | ID mal formé | `400 INVALID_UUID` |
-| CA-65 | Au démarrage de la partie, le serveur assigne les buzzers connectés aux participants par ordre de connexion (`connectedAt` croissant) | Le N-ième buzzer connecté est assigné au participant d'ordre N. La colonne `GPA_BUZZER_SUB` est mise à jour avec le `sub` (UUIDv7) du buzzer assigné |
+| CA-65 | Au démarrage de la partie, le serveur assigne les buzzers connectés aux participants par ordre de connexion (`connectedAt` croissant ; un buzzer qui s'est reconnecté sans interruption garde sa place et sa première `connectedAt`, US-009 § Registre des connexions, décision #128) | Le N-ième buzzer connecté est assigné au participant d'ordre N. La colonne `GPA_BUZZER_SUB` est mise à jour avec le `sub` (UUIDv7) du buzzer assigné |
 | CA-66 | Si moins de buzzers sont connectés que de participants, les participants restants n'ont pas de buzzer assigné | `GPA_BUZZER_SUB` reste `NULL` — ces participants sont traités comme non-connectés pendant la partie |
 | CA-67 | Si plus de buzzers sont connectés que de participants, les buzzers excédentaires ne sont pas assignés | Seuls les N premiers buzzers (par ordre de connexion) sont assignés, où N = nombre de participants |
 | CA-68 | La réponse de `POST /api/v1/games/:id/start` expose, pour chaque participant, le `buzzer_username` du buzzer assigné (décision #118) | `participants: [{ "order": 1, "name": "Alice", "buzzer_username": "quiz_buzzer_03" }, …]` ; `buzzer_username: null` pour un participant sans buzzer (CA-66). Les réponses des autres routes de parties ne portent pas ce champ |
@@ -821,7 +821,7 @@ Lors de la transition `PENDING → OPEN` (CA-65 à CA-67), le serveur doit assig
 ```
 1. Récupérer les buzzers connectés depuis le registre WebSocket (US-009)
    → Filtrer les entrées avec role === "buzzer"
-   → Trier par connectedAt croissant (premier connecté = premier assigné)
+   → Trier par connectedAt croissant (premier connecté = premier assigné) (la `connectedAt` d'une reconnexion est celle de la première connexion, décision #128)
 
 2. Récupérer les participants de la partie depuis T_GAME_PARTICIPANT_GPA
    → Trier par GPA_ORDER croissant

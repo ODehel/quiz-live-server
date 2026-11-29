@@ -25,6 +25,7 @@ import { AuthenticationService } from "../authentication/authentication-service.
 import { ExpirationExtractor } from "../authentication/expiration-extractor";
 import { WsEventReporter } from "./ws-event-reporter.interface";
 import { WsConnectionPolicy } from "./ws-connection-policy";
+import { ConnectionRegistry } from "./connection-registry";
 import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { QuestionService } from "../questions/question-service.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
@@ -1173,6 +1174,46 @@ describe("WebSocket", () => {
         await gameState;
         expect(received).toEqual(["game_state_sync"]);
         staying.close();
+    });
+    it("keeps the place of a buzzer in the connection order when it reconnects", async () => {
+        acceptAnyToken({ "token-A": UserRole.PLAYER, "token-B": UserRole.PLAYER });
+        const first = await connectAuthenticated(port, "token-A");
+        const second = await connectAuthenticated(port, "token-B");
+        const reconnected = await connectAuthenticated(port, "token-A");
+        const gameState = waitForMessage(second.client, "game_state_sync");
+        second.client.send(JSON.stringify({ type: "request_game_state" }));
+        await expect(gameState).resolves.toEqual({
+            type: "game_state_sync",
+            connected_buzzers: [{ username: "user of token-A" }, { username: "user of token-B" }]
+        });
+        first.client.close();
+        second.client.close();
+        reconnected.client.close();
+    });
+    it("keeps the first connection time of a buzzer when it reconnects", async () => {
+        acceptAnyToken({ "token-A": UserRole.PLAYER, "token-B": UserRole.PLAYER });
+        // The connection time reaches no client: it is read on the players that the registry hands to the route.
+        const listPlayers = vi.spyOn(ConnectionRegistry.prototype, "players");
+        try {
+            mockClock.now = () => new Date("2026-11-29T10:00:00Z");
+            const first = await connectAuthenticated(port, "token-A");
+            mockClock.now = () => new Date("2026-11-29T10:05:00Z");
+            const second = await connectAuthenticated(port, "token-B");
+            mockClock.now = () => new Date("2026-11-29T10:10:00Z");
+            const reconnected = await connectAuthenticated(port, "token-A");
+            const gameState = waitForMessage(second.client, "game_state_sync");
+            second.client.send(JSON.stringify({ type: "request_game_state" }));
+            await gameState;
+            expect(listPlayers.mock.results.at(-1)?.value).toMatchObject([
+                { username: "user of token-A", connectedAt: "2026-11-29T10:00:00.000Z" },
+                { username: "user of token-B", connectedAt: "2026-11-29T10:05:00.000Z" }
+            ]);
+            first.client.close();
+            second.client.close();
+            reconnected.client.close();
+        } finally {
+            listPlayers.mockRestore();
+        }
     });
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
