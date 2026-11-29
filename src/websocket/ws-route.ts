@@ -7,6 +7,7 @@ import { rawDataToString } from "./raw-data-to-string";
 import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
 import { classifyIncomingMessage } from "./incoming-message";
+import { INVALID_STATE } from "../common/error-codes";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_INVALID_TOKEN = { code: 4001, reason: "Invalid token." } as const;
@@ -54,6 +55,15 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
             socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
         };
+        const announceTitle = () => {
+            const announcement = config.gamePilot.announceTitle();
+            if (announcement.kind === "invalid_state") {
+                socket.send(JSON.stringify({ type: "error", code: INVALID_STATE, message: "This action is not allowed in the current game state." }));
+                return;
+            }
+            const message = JSON.stringify({ type: "question_title", ...announcement.question });
+            [...registry.players(), registry.admin()].forEach(connection => connection?.ws.send(message));
+        };
         // A well-formed message of the right role is accepted without effect: each treatment is plugged here by the slice that brings it.
         const routeMessage = (data: RawData) => {
             const verdict = classifyIncomingMessage(rawDataToString(data), role);
@@ -61,6 +71,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
             } else if (verdict.kind === "request_game_state") {
                 answerGameStateRequest();
+            } else if (verdict.type === "trigger_title") {
+                announceTitle();
             }
         };
         const rejectInvalidToken = () => {
