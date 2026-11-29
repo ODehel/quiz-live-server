@@ -30,7 +30,7 @@ import { QuestionRouteConfiguration } from "../questions/question-route-configur
 import { QuestionService } from "../questions/question-service.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
-import { GamePilot } from "../games/game-pilot.interface";
+import { GamePilot, QuestionTitle } from "../games/game-pilot.interface";
 
 describe("WebSocket", () => {
     let mockClock: Clock;
@@ -1244,12 +1244,12 @@ describe("WebSocket", () => {
         "trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer"
     ])("reports an ignored message when a buzzer sends the control message %s", async (type) => {
         await expectIgnored(UserRole.PLAYER, JSON.stringify({ type }), "not_permitted_for_role");
+        expect(gamePilot.announceTitle).not.toHaveBeenCalled();
     });
     it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type }), "not_permitted_for_role");
     });
     it.each([
-        [UserRole.ADMIN, "trigger_title"],
         [UserRole.ADMIN, "trigger_choices"],
         [UserRole.ADMIN, "trigger_correction"],
         [UserRole.ADMIN, "trigger_next_question"],
@@ -1262,6 +1262,7 @@ describe("WebSocket", () => {
         expect(received).toEqual(["game_state_sync"]);
         expect(mockWsEventReporter.messageIgnored).not.toHaveBeenCalled();
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+        expect(gamePilot.announceTitle).not.toHaveBeenCalled();
     });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
@@ -1270,6 +1271,42 @@ describe("WebSocket", () => {
         buzzer.send(JSON.stringify({ type: "request_game_state" }));
         await expect(gameState).resolves.toEqual({ type: "game_state_sync", connected_buzzers: [{ username: "user of token-B" }] });
         expect(mockWsEventReporter.messageIgnored).not.toHaveBeenCalled();
+        buzzer.close();
+    });
+    it("US-011/CA-4 and CA-5 sends question_title to the admin and to every buzzer when the pilot announces the title of the question", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
+        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "announced", question: QUESTION_TITLE });
+        const buzzers = [await connectAuthenticated(port, "token-B"), await connectAuthenticated(port, "token-C")];
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const buzzerMessages = buzzers.map(({ client }) => receiveUntil(client, "question_title"));
+        const adminMessages = receiveUntil(admin, "game_state_sync");
+
+        admin.send(JSON.stringify({ type: "trigger_title" }));
+        admin.send(JSON.stringify({ type: "request_game_state" }));
+
+        expect(await adminMessages).toEqual([QUESTION_TITLE_MESSAGE, expect.objectContaining({ type: "game_state_sync" })]);
+        expect(await Promise.all(buzzerMessages)).toEqual([[QUESTION_TITLE_MESSAGE], [QUESTION_TITLE_MESSAGE]]);
+        expect(gamePilot.announceTitle).toHaveBeenCalledOnce();
+        [admin, ...buzzers.map(({ client }) => client)].forEach(client => client.close());
+    });
+    it("US-011/CA-6 and CA-7 sends an INVALID_STATE error to the admin alone when the pilot refuses the title", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "invalid_state" });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const buzzerMessages = receiveUntil(buzzer, "game_state_sync");
+        const adminMessages = receiveUntil(admin, "game_state_sync");
+
+        admin.send(JSON.stringify({ type: "trigger_title" }));
+        admin.send(JSON.stringify({ type: "request_game_state" }));
+
+        expect(await adminMessages).toEqual([
+            { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." },
+            expect.objectContaining({ type: "game_state_sync" })
+        ]);
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
+        expect(await buzzerMessages).toEqual([expect.objectContaining({ type: "game_state_sync" })]);
+        admin.close();
         buzzer.close();
     });
     // A client of the given role authenticates and sends the raw text; resolves with the types received up to its game_state_sync.
@@ -1300,6 +1337,9 @@ describe("WebSocket", () => {
     });
 });
 
+const QUESTION_TITLE: QuestionTitle = { question_index: 2, question_type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30 };
+const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
+
 function parseJson<T>(raw: string): T {
     return JSON.parse(raw) as T
 }
@@ -1327,6 +1367,21 @@ function sendThenRequestGameState(client: WebSocket, raw: string): Promise<strin
         client.once('close', (code) => reject(new Error(`closed with code ${code} before the game_state_sync`)));
         client.send(raw);
         client.send(JSON.stringify({ type: "request_game_state" }));
+    });
+}
+
+// Resolves with the messages the client receives up to and including the first of the given type, the notices of the registry
+// (buzzer_connected, buzzer_disconnected) skipped; rejects if the connection closes first.
+function receiveUntil(client: WebSocket, type: string): Promise<unknown[]> {
+    return new Promise((resolve, reject) => {
+        const received: unknown[] = [];
+        client.on('message', (data) => {
+            const message = parseJson<{ type: string }>(rawDataToString(data));
+            if (message.type === "buzzer_connected" || message.type === "buzzer_disconnected") return;
+            received.push(message);
+            if (message.type === type) resolve(received);
+        });
+        client.once('close', (code) => reject(new Error(`closed with code ${code} before a ${type} message`)));
     });
 }
 
