@@ -26,6 +26,7 @@ interface QuestionChoices {
 export type TitleAnnouncement =
     | { kind: "announced", question: QuestionTitle }
     | { kind: "opened", question: QuestionOpen }
+    | { kind: "no_more_questions" }
     | { kind: "invalid_state" };
 
 export type ChoicesRevelation =
