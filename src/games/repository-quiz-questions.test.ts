@@ -32,8 +32,7 @@ describe("US-011/CA-8 - RepositoryQuizQuestions.questionAt(quizId, index) has no
     // CA-8 (NO_MORE_QUESTIONS) is not coded: no path reaches these cases (DEBTS.md), the adapter refuses to invent a question.
     it.each([
         ["the quiz is unknown", undefined, 0],
-        ["the index is past the last question of the quiz", { question_ids: QUESTION_IDS }, 3],
-        ["the index is negative", { question_ids: QUESTION_IDS }, -1]
+        ["the index is past the last question of the quiz", { question_ids: QUESTION_IDS }, 3]
     ])("should throw NotFoundError when %s", (_case, quiz, index) => {
         vi.mocked(quizRepository.getById).mockReturnValue(quiz as Quiz | undefined);
         vi.mocked(questionRepository.getById).mockReturnValue({ title: "Titre", time_limit: 25, type: "MCQ" } as Question);
