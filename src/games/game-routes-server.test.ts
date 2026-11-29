@@ -299,26 +299,32 @@ describe("US-010/CA-53 and CA-54 - Reading a game is protected, before the id is
     });
 });
 
-describe("US-010/CA-57 - A failure of the database is answered with the standard 500 when a game is read, on the assembled server", () => {
-    it("answers the standard body, without the technical message", async () => {
+describe("US-010/CA-57 - A failure of the database is answered with the standard 500 when a game is read or started, on the assembled server", () => {
+    it.each([
+        ["read", getGame],
+        ["started", (id: string) => startGame(id)]
+    ])("answers the standard body, without the technical message, to a game %s", async (_label, ask) => {
         memoryDatabase.prepare("DROP TABLE T_GAME_PARTICIPANT_GPA").run();
         memoryDatabase.prepare("DROP TABLE T_GAME_GAM").run();
 
-        const response = await getGame(GAME_ID);
+        const response = await ask(GAME_ID);
 
         expect(response.statusCode).toBe(500);
         expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
     });
 });
 
-describe("US-010/CA-55 - The reading of a game is counted by the rate limit, on the assembled server", () => {
-    it("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the request that passes the limit", async () => {
+describe("US-010/CA-55 - The reading and the start of a game are counted by the rate limit, on the assembled server", () => {
+    it.each([
+        ["reading", getGame],
+        ["start", (id: string) => startGame(id)]
+    ])("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the %s that passes the limit", async (_label, ask) => {
         await server.stop();
         server = buildServer(3);
         await server.start();
 
-        const answered = [await getGame(GAME_ID), await getGame(GAME_ID), await getGame(GAME_ID)];
-        const refused = await getGame(GAME_ID);
+        const answered = [await ask(GAME_ID), await ask(GAME_ID), await ask(GAME_ID)];
+        const refused = await ask(GAME_ID);
 
         expect(answered.map(response => response.statusCode)).toEqual([404, 404, 404]);
         expect(refused.statusCode).toBe(429);
@@ -431,7 +437,7 @@ describe("US-010/CA-62 to CA-64 - A game that cannot be started is refused and l
     });
 });
 
-describe("US-010/CA-53 to CA-57 - The start of a game is protected, named, counted and answers its failures, on the assembled server", () => {
+describe("US-010/CA-53, CA-54, CA-56 and CA-60 - The start of a game is protected and named, on the assembled server", () => {
     it("answers 401 without a valid token and 403 to a token that is not an administrator's, even for an id that is not well formed, and starts nothing", async () => {
         await createGame(["Alice"]);
 
@@ -449,28 +455,6 @@ describe("US-010/CA-53 to CA-57 - The start of a game is protected, named, count
         expect(response.statusCode).toBe(405);
         expect(response.headers["allow"]).toBe("POST");
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
-    });
-    it("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the start that passes the limit", async () => {
-        await server.stop();
-        server = buildServer(3);
-        await server.start();
-
-        const answered = [await startGame(GAME_ID), await startGame(GAME_ID), await startGame(GAME_ID)];
-        const refused = await startGame(GAME_ID);
-
-        expect(answered.map(response => response.statusCode)).toEqual([404, 404, 404]);
-        expect(refused.statusCode).toBe(429);
-        expect(refused.json()).toEqual({ status: 429, error: "RATE_LIMIT_EXCEEDED", message: "Too many requests. Please retry in 60 seconds." });
-        expect(refused.headers["retry-after"]).toBe("60");
-    });
-    it("answers the standard 500, without the technical message, when the database fails", async () => {
-        memoryDatabase.prepare("DROP TABLE T_GAME_PARTICIPANT_GPA").run();
-        memoryDatabase.prepare("DROP TABLE T_GAME_GAM").run();
-
-        const response = await startGame(GAME_ID);
-
-        expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
     });
     it("opens the game when the start carries an empty body announced as JSON, as a client that always sends its content type would", async () => {
         await createGame(["Alice"]);

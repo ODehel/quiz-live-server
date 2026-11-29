@@ -246,14 +246,17 @@ describe("US-010/CA-19 - GET /api/v1/games/:id answers the game", () => {
     });
 });
 
-describe("US-010/CA-20 and CA-21 - GET /api/v1/games/:id answers the refusals of the service with their code", () => {
+describe.each([
+    ["GET /api/v1/games/:id", "CA-20 and CA-21", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)],
+    ["POST /api/v1/games/:id/start", "CA-63 and CA-64", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)]
+])("US-010/%s - %s - answers the refusals of the service with their code", (_route, _criteria, ask, serviceCall) => {
     it.each([
         ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
         ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }]
     ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
-        vi.mocked(gameService.getGameById).mockImplementation(() => { throw error; });
+        serviceCall().mockImplementation(() => { throw error; });
 
-        const response = await getGame(CREATED.id);
+        const response = await ask();
 
         expect(response.statusCode).toBe(status);
         expect(response.json()).toEqual(body);
@@ -296,20 +299,6 @@ describe("US-010/CA-60 - POST /api/v1/games/:id/start does not read its body", (
 
         expect(response.statusCode).toBe(200);
         expect(gameService.startGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
-    });
-});
-
-describe("US-010/CA-63 and CA-64 - POST /api/v1/games/:id/start answers the refusals of the service with their code", () => {
-    it.each([
-        ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
-        ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }]
-    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
-        vi.mocked(gameService.startGame).mockImplementation(() => { throw error; });
-
-        const response = await startGame(CREATED.id);
-
-        expect(response.statusCode).toBe(status);
-        expect(response.json()).toEqual(body);
     });
 });
 
