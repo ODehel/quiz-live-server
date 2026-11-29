@@ -9,6 +9,12 @@ export interface IgnoredAnswer {
     sub: string;
 }
 
+export interface SavedScores {
+    game_id: string;
+    question_index: number;
+    participants_count: number;
+}
+
 export interface WsEventReporter {
     connected(clientIp: string): void;
     tokenExpired(clientIp: string): void;
@@ -21,4 +27,5 @@ export interface WsEventReporter {
     rateLimited(clientIp: string): void;
     messageIgnored(clientIp: string, reason: IgnoredMessageReason): void;
     answerIgnored(answer: IgnoredAnswer): void;
+    scoresSaved(scores: SavedScores): void;
 }
