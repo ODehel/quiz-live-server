@@ -283,7 +283,7 @@ describe("US-010/CA-63 - DefaultGameService.startGame(id) refuses a game that do
 });
 
 describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is not PENDING", () => {
-    it.each<GameStatus>(["OPEN", "COMPLETED", "IN_ERROR"])("should refuse a %s game with INVALID_TRANSITION to OPEN, and neither read the buzzers nor write", (status) => {
+    it.each<GameStatus>(["OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "COMPLETED", "IN_ERROR"])("should refuse a %s game with INVALID_TRANSITION to OPEN, and neither read the buzzers nor write", (status) => {
         vi.mocked(gameRepository.getById).mockReturnValue({ ...PENDING_GAME, status });
 
         expect(() => service.startGame(GAME_ID)).toThrow(InvalidTransitionError);
