@@ -1994,4 +1994,63 @@ describe('hub games (US-010, US-011)', () => {
             inboxes.forEach(inbox => inbox.socket.close())
         }
     }, TEST_TIMEOUT_MS)
+
+    const ANSWER_RECEIVED = { type: 'answer_received' }
+    const FIRST_PLAYER_ANSWERED = { type: 'player_answered', participant_order: 1, participant_name: 'Alice', answer: 'B', time_ms: expect.any(Number) as unknown }
+
+    // The lines the hub wrote on its standard output as JSON (pino); the startup messages are text and left out.
+    function loggedEvents(hub: Hub): { event: string, level: number, reason: string, participant_order: number | null, game_id: string | null, sub: string }[] {
+        return hub.standardOutput().split('\n').flatMap(line => { try { return [JSON.parse(line)] } catch { return [] } })
+            .filter(entry => entry.event === 'GAME_ANSWER_IGNORED')
+    }
+
+    it('US-011/CA-14 to CA-16 and CA-18 to CA-22 acknowledges the answer of a buzzer to that buzzer alone and tells the admin who answered what, and ignores with a warning the answers given too early, twice, with another value than A to D, by a buzzer without participant, or after the timer', async () => {
+        const port = await startSeededHub()
+        const request = requestAs(port, await loginAs(port, ADMIN))
+        const quiz = await createQuizOf(request, 'MCQ', 5)
+        const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
+        const [alice, bob] = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
+        await request('POST', '/api/v1/games/' + created.id + '/start')
+        const late = listenTo(await connectBuzzer(port, 'quiz_buzzer_03', 3))
+        const admin = listenTo(await connectAs(port, ADMIN))
+        const inboxes = [admin, alice, bob, late]
+        // The sender is drained first: once its game_state_sync is back, the hub has handled its message, so every other client is drained after it.
+        const sendFrom = async (sender: Inbox, message: object) => {
+            sender.socket.send(JSON.stringify(message))
+            const senderMessages = await drain(sender)
+            return await Promise.all(inboxes.map(async inbox => inbox === sender ? senderMessages : await drain(inbox)))
+        }
+        const answer = (value: unknown) => ({ type: 'answer', value })
+        const nothing = [[], [], [], []]
+        try {
+            await sendFrom(admin, { type: 'trigger_title' })
+            const beforeChoices = await sendFrom(alice, answer('A'))
+            await sendFrom(admin, { type: 'trigger_choices' })
+            const accepted = await sendFrom(alice, answer('B'))
+            const twice = await sendFrom(alice, answer('C'))
+            const invalid = await sendFrom(bob, answer('E'))
+            const withoutParticipant = await sendFrom(late, answer('A'))
+            const fromAdmin = await sendFrom(admin, answer('A'))
+            await vi.waitFor(() => expect(inboxes.map(inbox => inbox.messages.some(message => message.type === 'timer_end'))).toEqual([true, true, true, true]), { timeout: 10_000 })
+            await Promise.all(inboxes.map(drain))
+            const afterTimer = await sendFrom(bob, answer('A'))
+            const status = (await (await request('GET', '/api/v1/games/' + created.id)).json() as { status: string }).status
+
+            expect(beforeChoices).toEqual(nothing)
+            expect(accepted).toEqual([[FIRST_PLAYER_ANSWERED], [ANSWER_RECEIVED], [], []])
+            expect([twice, invalid, withoutParticipant, fromAdmin, afterTimer]).toEqual([nothing, nothing, nothing, nothing, nothing])
+            expect(status).toBe('QUESTION_OPEN')
+            const hub = hubs.at(-1) as Hub
+            await vi.waitFor(() => expect(loggedEvents(hub)).toHaveLength(5))
+            expect(loggedEvents(hub).map(({ level, reason, participant_order, game_id }) => ({ level, reason, participant_order, game_id }))).toEqual([
+                { level: 40, reason: 'INVALID_STATE', participant_order: null, game_id: created.id },
+                { level: 40, reason: 'DUPLICATE_ANSWER', participant_order: 1, game_id: created.id },
+                { level: 40, reason: 'INVALID_VALUE', participant_order: 2, game_id: created.id },
+                { level: 40, reason: 'UNKNOWN_PARTICIPANT', participant_order: null, game_id: created.id },
+                { level: 40, reason: 'TIMER_EXPIRED', participant_order: 2, game_id: created.id }
+            ])
+        } finally {
+            inboxes.forEach(inbox => inbox.socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
 })
