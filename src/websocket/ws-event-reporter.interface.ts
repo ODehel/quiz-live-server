@@ -1,3 +1,5 @@
+export type IgnoredMessageReason = "invalid_message" | "unknown_type" | "not_permitted_for_role";
+
 export interface WsEventReporter {
     connected(clientIp: string): void;
     tokenExpired(clientIp: string): void;
@@ -8,4 +10,5 @@ export interface WsEventReporter {
     authenticated(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     disconnected(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     rateLimited(clientIp: string): void;
+    messageIgnored(clientIp: string, reason: IgnoredMessageReason): void;
 }
