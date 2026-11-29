@@ -8,11 +8,11 @@ export class RepositoryQuizQuestions implements QuizQuestions {
     }
 
     hasQuestionAt(quizId: string, index: number): boolean {
-        return this.quizRepository.getById(quizId)?.question_ids[index] !== undefined;
+        return this.questionIdAt(quizId, index) !== undefined;
     }
 
     questionAt(quizId: string, index: number): QuizQuestion {
-        const questionId = this.quizRepository.getById(quizId)?.question_ids[index];
+        const questionId = this.questionIdAt(quizId, index);
         const question = questionId === undefined ? undefined : this.questionRepository.getById(questionId);
         if (question === undefined) {
             throw new NotFoundError();
@@ -21,5 +21,10 @@ export class RepositoryQuizQuestions implements QuizQuestions {
             id: question.id, title: question.title, time_limit: question.time_limit, choices: question.type === "MCQ" ? question.choices : [],
             correct_answer: question.correct_answer, points: question.points
         };
+    }
+
+    // The id of the question at that place in the order of the quiz; undefined when the quiz or that place does not exist.
+    private questionIdAt(quizId: string, index: number): string | undefined {
+        return this.quizRepository.getById(quizId)?.question_ids[index];
     }
 }
