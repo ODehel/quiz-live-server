@@ -7,6 +7,7 @@ import { CreateGameInput } from "./create-game-input.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
+import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
 import { QuizNotFoundError } from "./quiz-not-found-error";
@@ -60,6 +61,9 @@ export class DefaultGameService implements GameService {
         const game = this.gameRepository.getById(id);
         if (game === undefined) {
             throw new NotFoundError();
+        }
+        if (game.status !== "PENDING") {
+            throw new InvalidTransitionError(game.status, "OPEN");
         }
         const startedAt = this.clock.now().toISOString();
         const buzzers = this.connectedBuzzers.inConnectionOrder();
