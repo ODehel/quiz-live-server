@@ -1995,8 +1995,8 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
-    async function createGameOfMcqQuiz(request: HubRequest, participants: string[], timeLimit: number): Promise<{ id: string }> {
-        const quiz = await createQuizOf(request, 'MCQ', timeLimit)
+    async function createGameOfQuiz(request: HubRequest, participants: string[], timeLimit: number, type: 'MCQ' | 'SPEED'): Promise<{ id: string }> {
+        const quiz = await createQuizOf(request, type, timeLimit)
         return await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants })).json() as { id: string }
     }
 
@@ -2056,10 +2056,10 @@ describe('hub games (US-010, US-011)', () => {
 
     // Alice and Bob have the buzzers 1 and 2 and the game is started; a third buzzer, without participant, connects after the start, then the admin.
     // sendFrom answers what each of admin, Alice, Bob and the third buzzer received. The sender is drained first: once its game_state_sync is back, the hub has handled its message, so every other client is drained after it.
-    async function seatAliceAndBob(timeLimit: number, participants = ['Alice', 'Bob']) {
+    async function seatAliceAndBob(timeLimit: number, participants = ['Alice', 'Bob'], type: 'MCQ' | 'SPEED' = 'MCQ') {
         const port = await startSeededHub()
         const request = requestAs(port, await loginAs(port, ADMIN))
-        const created = await createGameOfMcqQuiz(request, participants, timeLimit)
+        const created = await createGameOfQuiz(request, participants, timeLimit, type)
         const [alice, bob] = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
         await request('POST', '/api/v1/games/' + created.id + '/start')
         const late = listenTo(await connectBuzzer(port, 'quiz_buzzer_03', 3))
@@ -2404,6 +2404,120 @@ describe('hub games (US-010, US-011)', () => {
             expect(completed).toEqual([[gameCompleted], [gameCompleted], [gameCompleted], [gameCompleted]])
             expect(stateAfter).toEqual({ index: 9, status: 'COMPLETED' })
             expect(again).toEqual([[INVALID_STATE], [], [], []])
+        } finally {
+            table.sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    const SPEED_QUESTION_OPEN = {
+        type: 'question_open', question_index: 0, question_type: 'SPEED', title: 'Quelle est la capitale numéro 1', time_limit: 5,
+        started_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) as unknown
+    }
+    const BUZZ_ACCEPTED = { type: 'buzz_accepted' }
+    const ALICE_LOCKED = { type: 'buzz_locked', buzzer_username: 'quiz_buzzer_01', participant_order: 1, participant_name: 'Alice' }
+
+    // The questions of the quiz are all SPEED: Alice and Bob are seated, then the admin opens the first one.
+    async function openFirstSpeedQuestion(timeLimit = 30) {
+        const table = await seatAliceAndBob(timeLimit, ['Alice', 'Bob'], 'SPEED')
+        await table.sendFrom(table.everyone.admin, { type: 'trigger_title' })
+        return table
+    }
+
+    it('US-012/CA-1, CA-2, CA-4 and CA-5 opens a SPEED question at once on trigger_title: question_open to the admin and to every buzzer, no question_title, the game QUESTION_OPEN, then refuses a second trigger_title', async () => {
+        const table = await seatAliceAndBob(5, ['Alice', 'Bob'], 'SPEED')
+        const { admin } = table.everyone
+        try {
+            const opened = await table.sendFrom(admin, { type: 'trigger_title' })
+            const state = storedGame(table.created.id)
+            const again = await table.sendFrom(admin, { type: 'trigger_title' })
+
+            expect(opened).toEqual([[SPEED_QUESTION_OPEN], [SPEED_QUESTION_OPEN], [SPEED_QUESTION_OPEN], [SPEED_QUESTION_OPEN]])
+            expect(state).toEqual({ index: 0, status: 'QUESTION_OPEN' })
+            expect(again).toEqual([[INVALID_STATE], [], [], []])
+        } finally {
+            table.sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('US-012/CA-14 to CA-18 locks the question on the first buzz of a participant: buzz_accepted to its buzzer, buzz_locked to the admin and to every other buzzer, QUESTION_BUZZED written, and ignores with a warning the buzz of a buzzer without participant, the buzz of a second one, and a buzz before the question is open', async () => {
+        const table = await seatAliceAndBob(30, ['Alice', 'Bob'], 'SPEED')
+        const { admin, alice, bob, late } = table.everyone
+        try {
+            const beforeOpen = await table.sendFrom(alice, { type: 'buzz' })
+            await table.sendFrom(admin, { type: 'trigger_title' })
+            const withoutParticipant = await table.sendFrom(late, { type: 'buzz' })
+            const stateBefore = storedGame(table.created.id)
+            const locked = await table.sendFrom(alice, { type: 'buzz' })
+            const stateAfter = storedGame(table.created.id)
+            const second = await table.sendFrom(bob, { type: 'buzz' })
+            const fromAdmin = await table.sendFrom(admin, { type: 'buzz' })
+
+            expect([beforeOpen, withoutParticipant, second, fromAdmin]).toEqual([NOTHING, NOTHING, NOTHING, NOTHING])
+            expect(stateBefore).toEqual({ index: 0, status: 'QUESTION_OPEN' })
+            expect(locked).toEqual([[ALICE_LOCKED], [BUZZ_ACCEPTED], [ALICE_LOCKED], [ALICE_LOCKED]])
+            expect(stateAfter).toEqual({ index: 0, status: 'QUESTION_BUZZED' })
+            const hub = hubs.at(-1) as Hub
+            await vi.waitFor(() => expect(loggedEvents(hub, 'GAME_BUZZ_IGNORED')).toHaveLength(3))
+            expect(loggedEvents(hub, 'GAME_BUZZ_IGNORED').map(({ level, reason, participant_order, game_id }) => ({ level, reason, participant_order, game_id }))).toEqual([
+                { level: 40, reason: 'INVALID_STATE', participant_order: null, game_id: table.created.id },
+                { level: 40, reason: 'UNKNOWN_PARTICIPANT', participant_order: null, game_id: table.created.id },
+                { level: 40, reason: 'INVALID_STATE', participant_order: null, game_id: table.created.id }
+            ])
+            expect(loggedEvents(hub, 'GAME_BUZZ_RECEIVED').map(({ level, game_id, question_index, participant_order, time_ms }) => ({ level, game_id, question_index, participant_order, time_ms })))
+                .toEqual([{ level: 30, game_id: table.created.id, question_index: 0, participant_order: 1, time_ms: expect.any(Number) as unknown }])
+        } finally {
+            table.sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('US-012/CA-41 refuses trigger_correction with INVALID_STATE while a SPEED question is open, with or without a buzz, and writes no row', async () => {
+        const table = await openFirstSpeedQuestion()
+        const { admin, alice } = table.everyone
+        try {
+            const whileOpen = await table.sendFrom(admin, { type: 'trigger_correction' })
+            await table.sendFrom(alice, { type: 'buzz' })
+            const afterBuzz = await table.sendFrom(admin, { type: 'trigger_correction' })
+
+            expect(whileOpen).toEqual([[INVALID_STATE], [], [], []])
+            expect(afterBuzz).toEqual([[INVALID_STATE], [], [], []])
+            expect(savedAnswers()).toEqual([])
+            expect(storedGame(table.created.id).status).toBe('QUESTION_BUZZED')
+        } finally {
+            table.sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('US-012/CA-1, CA-10 and CA-28 closes the SPEED question nobody buzzed on when its time limit is over: timer_end to the admin and to every buzzer, QUESTION_CLOSED, no row written, no buzz taken any more, then the next question opens', async () => {
+        const table = await openFirstSpeedQuestion(5)
+        const { admin, alice } = table.everyone
+        const inboxes = Object.values(table.everyone)
+        try {
+            await vi.waitFor(() => expect(inboxes.map(inbox => inbox.messages.some(message => message.type === 'timer_end'))).toEqual([true, true, true, true]), { timeout: 10_000 })
+            const expired = await Promise.all(inboxes.map(drain))
+            const state = storedGame(table.created.id)
+            const afterExpiry = await table.sendFrom(alice, { type: 'buzz' })
+            const moved = await table.sendFrom(admin, { type: 'trigger_next_question' })
+
+            expect(expired).toEqual([[TIMER_END], [TIMER_END], [TIMER_END], [TIMER_END]])
+            expect(state).toEqual({ index: 0, status: 'QUESTION_CLOSED' })
+            expect(savedAnswers()).toEqual([])
+            expect(afterExpiry).toEqual(NOTHING)
+            expect(moved).toEqual(NOTHING)
+            expect(storedGame(table.created.id)).toEqual({ index: 1, status: 'OPEN' })
+        } finally {
+            table.sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('US-012/CA-12 suspends the timer on a buzz: no timer_end and no closing after the time limit, the game stays QUESTION_BUZZED', async () => {
+        const table = await openFirstSpeedQuestion(5)
+        try {
+            await table.sendFrom(table.everyone.alice, { type: 'buzz' })
+            await new Promise(done => setTimeout(done, 5_500))   // absence test: the timer of 5 s, cancelled by the buzz, must not fire
+            const afterTheTimeLimit = await Promise.all(Object.values(table.everyone).map(drain))
+
+            expect(afterTheTimeLimit).toEqual(NOTHING)
+            expect(storedGame(table.created.id).status).toBe('QUESTION_BUZZED')
         } finally {
             table.sockets.forEach(socket => socket.close())
         }
