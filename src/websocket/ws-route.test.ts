@@ -1416,9 +1416,10 @@ describe("WebSocket", () => {
         [admin, waiting, returning].forEach(client => client.close());
     });
     it("US-011/CA-17 does not ask the pilot whether every required player has answered when the answer of a buzzer is ignored", async () => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.recordAnswer).mockReturnValue({ kind: "ignored", reason: "DUPLICATE_ANSWER", game_id: GAME_ID, participant_order: 2 });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const { client: admin } = await connectAuthenticated(port, "token-A");
         vi.mocked(gamePilot.announceAllAnswered).mockClear();
         const reception = receiveUntil(buzzer, "game_state_sync");
 
@@ -1427,6 +1428,7 @@ describe("WebSocket", () => {
         await reception;
 
         expect(gamePilot.announceAllAnswered).not.toHaveBeenCalled();
+        admin.close();
         buzzer.close();
     });
     it.each<AnswerIgnoredReason>(["INVALID_STATE", "UNKNOWN_PARTICIPANT", "INVALID_VALUE", "TIMER_EXPIRED", "DUPLICATE_ANSWER"])("US-011/CA-18 to CA-22 sends nothing to anyone and reports a warning when the pilot ignores the answer of a buzzer: %s", async (reason) => {
@@ -1445,10 +1447,10 @@ describe("WebSocket", () => {
 
         expect(gamePilot.expireQuestion).toHaveBeenCalledOnce();
     });
-    it.each([false, true])("US-011/CA-14 and CA-17 sends answer_received to the buzzer, and fails nowhere, when the pilot records its answer while no admin is connected, and says %s that every required player has answered", async (allAnswered) => {
+    it("US-011/CA-14 and CA-17 sends answer_received to the buzzer, and fails nowhere, when the pilot records its answer while no admin is connected, and does not ask the pilot whether every required player has answered", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.recordAnswer).mockReturnValue(RECORDED_ANSWER);
-        vi.mocked(gamePilot.announceAllAnswered).mockReturnValue(allAnswered);
+        vi.mocked(gamePilot.announceAllAnswered).mockReturnValue(true);
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
         const reception = receiveUntil(buzzer, "game_state_sync");
 
@@ -1457,6 +1459,7 @@ describe("WebSocket", () => {
 
         await expect(reception).resolves.toEqual([ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC]);
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+        expect(gamePilot.announceAllAnswered).not.toHaveBeenCalled();
         buzzer.close();
     });
     it.each<[string, object, unknown]>([
