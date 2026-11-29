@@ -1377,6 +1377,25 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([PLAYER_ANSWERED_MESSAGE, ALL_ANSWERED_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
     });
+    it("US-011/CA-17 and decision #134 sends all_answered to the admin alone when the pilot says so after a buzzer has disconnected", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
+        const leaving = (await connectAuthenticated(port, "token-B")).client;
+        const staying = (await connectAuthenticated(port, "token-C")).client;
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        vi.mocked(gamePilot.announceAllAnswered).mockClear().mockReturnValue(true);
+        const adminReception = receiveUntil(admin, "game_state_sync");
+        const stayingReception = receiveUntil(staying, "game_state_sync");
+
+        leaving.close();
+        await vi.waitFor(() => expect(registry.players()).toHaveLength(1));
+        admin.send(JSON.stringify({ type: "request_game_state" }));
+        staying.send(JSON.stringify({ type: "request_game_state" }));
+
+        await expect(adminReception).resolves.toEqual([ALL_ANSWERED_MESSAGE, GAME_STATE_SYNC]);
+        await expect(stayingReception).resolves.toEqual([GAME_STATE_SYNC]);
+        expect(gamePilot.announceAllAnswered).toHaveBeenCalledOnce();
+        [admin, staying].forEach(client => client.close());
+    });
     it.each<AnswerIgnoredReason>(["INVALID_STATE", "UNKNOWN_PARTICIPANT", "INVALID_VALUE", "TIMER_EXPIRED", "DUPLICATE_ANSWER"])("US-011/CA-18 to CA-22 sends nothing to anyone and reports a warning when the pilot ignores the answer of a buzzer: %s", async (reason) => {
         const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers({ kind: "ignored", reason, game_id: GAME_ID, participant_order: 2 });
 
