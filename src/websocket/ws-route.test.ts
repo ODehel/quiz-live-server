@@ -1282,13 +1282,9 @@ describe("WebSocket", () => {
         expect(gamePilot.announceTitle).toHaveBeenCalledOnce();
     });
     it("US-011/CA-6 and CA-7 sends an INVALID_STATE error to the admin alone when the pilot refuses the title", async () => {
-        const { adminMessages, buzzerMessages } = await triggerTitleWithTwoBuzzers({ kind: "invalid_state" });
+        const outcome = triggerTitleWithTwoBuzzers({ kind: "invalid_state" });
 
-        expect(adminMessages).toEqual([
-            { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." },
-            GAME_STATE_SYNC
-        ]);
-        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expectRefusedToTheAdminAlone(await outcome);
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -1310,13 +1306,9 @@ describe("WebSocket", () => {
         expect(gamePilot.announceTitle).not.toHaveBeenCalled();
     });
     it("US-011/CA-13 sends an INVALID_STATE error to the admin alone, and starts no timer, when the pilot refuses the choices", async () => {
-        const { adminMessages, buzzerMessages } = await triggerChoicesWithTwoBuzzers({ kind: "invalid_state" });
+        const outcome = triggerChoicesWithTwoBuzzers({ kind: "invalid_state" });
 
-        expect(adminMessages).toEqual([
-            { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." },
-            GAME_STATE_SYNC
-        ]);
-        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expectRefusedToTheAdminAlone(await outcome);
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
     });
     it("US-011/CA-9 starts a timer of the time limit of the question, in milliseconds, when the choices are revealed", async () => {
@@ -1394,6 +1386,14 @@ describe("WebSocket", () => {
 
         [admin, ...buzzers].forEach(client => client.close());
         return { adminMessages, buzzerMessages };
+    }
+    // The admin received the error and the buzzers nothing but their game_state_sync.
+    function expectRefusedToTheAdminAlone({ adminMessages, buzzerMessages }: { adminMessages: unknown[], buzzerMessages: unknown[] }) {
+        expect(adminMessages).toEqual([
+            { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." },
+            GAME_STATE_SYNC
+        ]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
     }
     // The delay of every callback handed to the scheduler so far, in the order of the calls.
     function delaysScheduled(): unknown[] {
