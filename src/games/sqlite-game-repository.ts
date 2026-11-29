@@ -70,7 +70,8 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return row === undefined ? undefined : { id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
-    transition(_id: string, _status: string, _updatedAt: string): void {
+    transition(id: string, status: string, updatedAt: string): void {
+        this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?, GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(status, updatedAt, id);
     }
 
     private hasActiveGame(): boolean {
