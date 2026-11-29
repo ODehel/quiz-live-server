@@ -1250,7 +1250,6 @@ describe("WebSocket", () => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type }), "not_permitted_for_role");
     });
     it.each([
-        [UserRole.ADMIN, "trigger_choices"],
         [UserRole.ADMIN, "trigger_correction"],
         [UserRole.ADMIN, "trigger_next_question"],
         [UserRole.ADMIN, "validate_answer"],
@@ -1300,17 +1299,32 @@ describe("WebSocket", () => {
         await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
-    // An admin and two buzzers are connected; the admin sends trigger_title, then each client asks for the game state:
-    // the hub handles the messages of a socket in order, so what a client received up to its game_state_sync is all it was sent before.
+    it("US-011/CA-9 and CA-10 sends question_choices to the admin and to every buzzer when the pilot reveals the choices of the question", async () => {
+        const { adminMessages, buzzerMessages } = await triggerChoicesWithTwoBuzzers({ kind: "revealed", question: QUESTION_CHOICES });
+
+        expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]]);
+        expect(gamePilot.revealChoices).toHaveBeenCalledOnce();
+        expect(gamePilot.announceTitle).not.toHaveBeenCalled();
+    });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
+        return await triggerWithTwoBuzzers("trigger_title");
+    }
+    async function triggerChoicesWithTwoBuzzers(revelation: ReturnType<GamePilot["revealChoices"]>) {
+        vi.mocked(gamePilot.revealChoices).mockReturnValue(revelation);
+        return await triggerWithTwoBuzzers("trigger_choices");
+    }
+    // An admin and two buzzers are connected; the admin sends the control message, then each client asks for the game state:
+    // the hub handles the messages of a socket in order, so what a client received up to its game_state_sync is all it was sent before.
+    async function triggerWithTwoBuzzers(type: string) {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const buzzerReceptions = buzzers.map(buzzer => receiveUntil(buzzer, "game_state_sync"));
         const adminReception = receiveUntil(admin, "game_state_sync");
 
-        admin.send(JSON.stringify({ type: "trigger_title" }));
+        admin.send(JSON.stringify({ type }));
         admin.send(JSON.stringify({ type: "request_game_state" }));
         const adminMessages = await adminReception;
         buzzers.forEach(buzzer => buzzer.send(JSON.stringify({ type: "request_game_state" })));
@@ -1349,6 +1363,8 @@ describe("WebSocket", () => {
 
 const QUESTION_TITLE = { question_index: 2, question_type: "MCQ" as const, title: "Quelle est la capitale de la France ?", time_limit: 30 };
 const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
+const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 };
+const QUESTION_CHOICES_MESSAGE = { type: "question_choices", ...QUESTION_CHOICES };
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {
