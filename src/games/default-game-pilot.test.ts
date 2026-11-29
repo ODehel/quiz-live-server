@@ -118,6 +118,27 @@ describe("US-012/CA-4 and CA-5 - DefaultGamePilot.announceTitle() opens a SPEED 
     });
 });
 
+// An MCQ was played, then a SPEED question is open in its place: the game is QUESTION_OPEN, the question of the quiz is the SPEED one.
+function openASpeedQuestionAfterAnMcq(): void {
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+    pilot.revealChoices();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "OPEN" }));
+    aSpeedQuestionAtTheCurrentIndex();
+    pilot.announceTitle();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+    vi.mocked(games.participantScores).mockReturnValue([]);
+    vi.mocked(quizQuestions.questionAt).mockClear();
+    vi.mocked(games.transition).mockClear();
+}
+
+describe("US-012/CA-41 - DefaultGamePilot.correctQuestion() of a SPEED question", () => {
+    it("should refuse the correction of a SPEED question open after an MCQ, read nothing and write nothing: the answers of the MCQ are forgotten", () => {
+        openASpeedQuestionAfterAnMcq();
+
+        expectCorrectionRefusedWithoutReadOrWrite();
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
