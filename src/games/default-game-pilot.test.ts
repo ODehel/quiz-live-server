@@ -710,3 +710,16 @@ describe("US-011/CA-30 - DefaultGamePilot.moveToNextQuestion() opens the next qu
         expect(games.transition).not.toHaveBeenCalled();
     });
 });
+
+describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() completes the game after the last question", () => {
+    it("should write the COMPLETED status at the date of the message, keep the question index, and report that the game is completed, when the quiz has no question at the next place", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+
+        expect(pilot.moveToNextQuestion().kind).toBe("completed");
+
+        expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 3);
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "COMPLETED", "2026-11-29T10:00:00.000Z");
+        expect(games.moveToQuestion).not.toHaveBeenCalled();
+    });
+});
