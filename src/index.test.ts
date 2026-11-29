@@ -2509,11 +2509,11 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
-    it('US-012/CA-12 suspends the timer on a buzz: no timer_end and no closing after the time limit, the game stays QUESTION_BUZZED', async () => {
+    it('US-012/CA-12 sends no timer_end and closes nothing after the time limit once a buzz locked the question: the game stays QUESTION_BUZZED', async () => {
         const table = await openFirstSpeedQuestion(5)
         try {
             await table.sendFrom(table.everyone.alice, { type: 'buzz' })
-            await new Promise(done => setTimeout(done, 5_500))   // absence test: the timer of 5 s, cancelled by the buzz, must not fire
+            await new Promise(done => setTimeout(done, 5_500))   // absence test: after the 5 s nothing is sent nor written (the cancellation of the timer itself is proved on the route, not here)
             const afterTheTimeLimit = await Promise.all(Object.values(table.everyone).map(drain))
 
             expect(afterTheTimeLimit).toEqual(NOTHING)
