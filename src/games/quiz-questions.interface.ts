@@ -10,6 +10,8 @@ export interface QuizQuestion {
 }
 
 export interface QuizQuestions {
+    // Whether the quiz has a question at the given place in its order; false when the quiz does not exist.
+    hasQuestionAt(quizId: string, index: number): boolean;
     // The question of the quiz at the given place in its order, the first being 0.
     // Throws NotFoundError when the quiz, that place or the question stored under it does not exist.
     questionAt(quizId: string, index: number): QuizQuestion;

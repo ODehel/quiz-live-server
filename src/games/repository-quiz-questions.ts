@@ -7,6 +7,10 @@ export class RepositoryQuizQuestions implements QuizQuestions {
     constructor(private readonly quizRepository: QuizRepository, private readonly questionRepository: QuestionRepository) {
     }
 
+    hasQuestionAt(quizId: string, index: number): boolean {
+        return this.quizRepository.getById(quizId)?.question_ids[index] !== undefined;
+    }
+
     questionAt(quizId: string, index: number): QuizQuestion {
         const questionId = this.quizRepository.getById(quizId)?.question_ids[index];
         const question = questionId === undefined ? undefined : this.questionRepository.getById(questionId);
