@@ -1291,6 +1291,30 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC], [QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]]);
     });
+    it("US-012/CA-10 starts a timer of the time limit of the question, in milliseconds, when the pilot opens a SPEED question", async () => {
+        await triggerTitleWithTwoBuzzers({ kind: "opened", question: QUESTION_OPEN });
+
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 15_000]);
+    });
+    it("US-012/CA-10 asks the pilot to close the question, then sends timer_end to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
+        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed" });
+        const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const receptions = [admin, ...buzzers].map(client => receiveUntil(client, "game_state_sync"));
+
+        admin.send(JSON.stringify({ type: "trigger_title" }));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(15_000));
+        vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
+        [admin, ...buzzers].forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
+        const [adminMessages, ...buzzerMessages] = await Promise.all(receptions);
+
+        [admin, ...buzzers].forEach(client => client.close());
+        expect(gamePilot.closeExpiredSpeedQuestion).toHaveBeenCalledOnce();
+        expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC], [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]]);
+    });
     it("US-011/CA-6 and CA-7 sends an INVALID_STATE error to the admin alone when the pilot refuses the title", async () => {
         const outcome = triggerTitleWithTwoBuzzers({ kind: "invalid_state" });
 
