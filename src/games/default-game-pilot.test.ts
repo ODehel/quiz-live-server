@@ -445,9 +445,14 @@ function quizQuestion(overrides: Partial<QuizQuestion> = {}): QuizQuestion {
     return { id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, ...overrides };
 }
 
+const PARTICIPANT_NAMES = ["Alice", "Bob", "Charlie", "Dave"];
+const BUZZER_SUBS = ["sub-A", "sub-B"];
+
 // Every participant of the game has this score before the question is corrected.
 function scoresBefore(...scores: number[]): void {
-    vi.mocked(games.participantScores).mockReturnValue(scores.map((score, index) => ({ order: index + 1, score })));
+    vi.mocked(games.participantScores).mockReturnValue(scores.map((score, index) => ({
+        order: index + 1, name: PARTICIPANT_NAMES[index], buzzer_sub: BUZZER_SUBS[index] ?? null, score, total_time_ms: 0
+    })));
 }
 
 describe("US-011/CA-24 and CA-33 - DefaultGamePilot.correctQuestion() saves the result of a participant who answered right", () => {
