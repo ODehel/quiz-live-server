@@ -9,8 +9,10 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { InvalidTransitionError } from "./invalid-transition-error";
 import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
+import { ConnectedBuzzers } from "./connected-buzzers.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -19,14 +21,16 @@ let clock: Clock;
 let uuidGenerator: UuidGenerator;
 let gameRepository: GameRepository;
 let quizExistenceChecker: QuizExistenceChecker;
+let connectedBuzzers: ConnectedBuzzers;
 let service: DefaultGameService;
 
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
-    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn() };
+    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
-    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator());
+    connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers);
 });
 
 function create(participants: string[], quizId = QUIZ_ID) {
@@ -173,5 +177,117 @@ describe("US-010/CA-20 - DefaultGameService.getGameById(id) refuses a game that 
         vi.mocked(gameRepository.getById).mockReturnValue(undefined);
 
         expect(() => service.getGameById(GAME_ID)).toThrow(NotFoundError);
+    });
+});
+
+const PENDING_GAME: Game = {
+    id: GAME_ID, quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: null,
+    participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }, { order: 3, name: "Charlie" }]
+};
+
+describe("US-010/CA-59 - DefaultGameService.startGame(id) opens a PENDING game", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should return the game OPEN, with the current date as last update date and no buzzer for its participants when no buzzer is connected", () => {
+        const game = service.startGame(GAME_ID);
+
+        expect(game).toEqual({
+            id: GAME_ID, quiz_id: QUIZ_ID, status: "OPEN", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: "2026-11-28T10:00:00.000Z",
+            participants: [{ order: 1, name: "Alice", buzzer_username: null }, { order: 2, name: "Bob", buzzer_username: null }, { order: 3, name: "Charlie", buzzer_username: null }]
+        });
+    });
+    it("should hand the id, the date of the opening and the buzzers assigned to the repository", () => {
+        service.startGame(GAME_ID);
+
+        expect(gameRepository.start).toHaveBeenCalledExactlyOnceWith(GAME_ID, "2026-11-28T10:00:00.000Z", []);
+    });
+});
+
+function connect(...usernames: string[]): void {
+    vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue(usernames.map(username => ({ sub: `sub-of-${username}`, username })));
+}
+
+describe("US-010/CA-65 and CA-68 - DefaultGameService.startGame(id) assigns the buzzers connected to the participants in order", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should assign the N-th buzzer connected to the participant of order N, and name its username in the game it returns", () => {
+        connect("quiz_buzzer_03", "quiz_buzzer_01", "quiz_buzzer_02");
+
+        const game = service.startGame(GAME_ID);
+
+        expect(game.participants).toEqual([
+            { order: 1, name: "Alice", buzzer_username: "quiz_buzzer_03" },
+            { order: 2, name: "Bob", buzzer_username: "quiz_buzzer_01" },
+            { order: 3, name: "Charlie", buzzer_username: "quiz_buzzer_02" }
+        ]);
+    });
+    it("should hand the subject of each buzzer assigned, with the order of its participant, to the repository", () => {
+        connect("quiz_buzzer_03", "quiz_buzzer_01", "quiz_buzzer_02");
+
+        service.startGame(GAME_ID);
+
+        expect(gameRepository.start).toHaveBeenCalledExactlyOnceWith(GAME_ID, "2026-11-28T10:00:00.000Z", [
+            { order: 1, sub: "sub-of-quiz_buzzer_03" }, { order: 2, sub: "sub-of-quiz_buzzer_01" }, { order: 3, sub: "sub-of-quiz_buzzer_02" }
+        ]);
+    });
+});
+
+describe("US-010/CA-66 and CA-67 - DefaultGameService.startGame(id) when buzzers and participants are not as many", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should leave the last participants without buzzer when fewer buzzers are connected than participants", () => {
+        connect("quiz_buzzer_03");
+
+        const game = service.startGame(GAME_ID);
+
+        expect(game.participants.map(participant => participant.buzzer_username)).toEqual(["quiz_buzzer_03", null, null]);
+        expect(gameRepository.start).toHaveBeenCalledExactlyOnceWith(GAME_ID, "2026-11-28T10:00:00.000Z", [{ order: 1, sub: "sub-of-quiz_buzzer_03" }]);
+    });
+    it("should assign only the first buzzers connected, as many as there are participants, when more buzzers are connected", () => {
+        connect("quiz_buzzer_01", "quiz_buzzer_02", "quiz_buzzer_03", "quiz_buzzer_04", "quiz_buzzer_05");
+
+        const game = service.startGame(GAME_ID);
+
+        expect(game.participants.map(participant => participant.buzzer_username)).toEqual(["quiz_buzzer_01", "quiz_buzzer_02", "quiz_buzzer_03"]);
+        expect(gameRepository.start).toHaveBeenCalledExactlyOnceWith(GAME_ID, "2026-11-28T10:00:00.000Z", [
+            { order: 1, sub: "sub-of-quiz_buzzer_01" }, { order: 2, sub: "sub-of-quiz_buzzer_02" }, { order: 3, sub: "sub-of-quiz_buzzer_03" }
+        ]);
+    });
+});
+
+describe("US-010/CA-64 - DefaultGameService.startGame(id) judges the form of the id", () => {
+    it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, before reading or writing anything", (id) => {
+        expect(() => service.startGame(id)).toThrow(InvalidUuidError);
+        expect(gameRepository.getById).not.toHaveBeenCalled();
+        expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
+        expect(gameRepository.start).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-63 - DefaultGameService.startGame(id) refuses a game that does not exist", () => {
+    it("should refuse the id of no stored game with NOT_FOUND, the id of the example of the CDC included, and neither read the buzzers nor write", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(undefined);
+
+        expect(() => service.startGame("018e4f5a-0000-0000-0000-000000000000")).toThrow(NotFoundError);
+        expect(gameRepository.getById).toHaveBeenCalledExactlyOnceWith("018e4f5a-0000-0000-0000-000000000000");
+        expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
+        expect(gameRepository.start).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is not PENDING", () => {
+    it.each(["OPEN", "COMPLETED", "IN_ERROR"])("should refuse a %s game with INVALID_TRANSITION to OPEN, and neither read the buzzers nor write", (status) => {
+        vi.mocked(gameRepository.getById).mockReturnValue({ ...PENDING_GAME, status });
+
+        expect(() => service.startGame(GAME_ID)).toThrow(InvalidTransitionError);
+        expect(() => service.startGame(GAME_ID)).toThrow(`Cannot transition from ${status} to OPEN.`);
+        expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
+        expect(gameRepository.start).not.toHaveBeenCalled();
     });
 });

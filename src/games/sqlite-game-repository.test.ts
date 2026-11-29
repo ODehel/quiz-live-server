@@ -157,3 +157,53 @@ describe("US-010/CA-19 - SqliteGameRepository.getById(id) reads the game of the 
         expect(repository.getById(GAME_ID)).toEqual(gameOf());
     });
 });
+
+function buzzerSubsByOrder(gameId: string): unknown {
+    return database.prepare("SELECT GPA_ORDER, GPA_BUZZER_SUB FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").all(gameId);
+}
+
+describe("US-010/CA-59 - SqliteGameRepository.start(id, startedAt, assignments) opens the game", () => {
+    it("should set the status to OPEN and the last update date, and keep the creation date", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", []);
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf({ status: "OPEN", last_updated_at: "2026-11-28T10:05:00.000Z" }));
+    });
+});
+
+describe("US-010/CA-65 to CA-67 - SqliteGameRepository.start(id, startedAt, assignments) stores the buzzer of each participant", () => {
+    it("should store the subject of the buzzer assigned to each participant of the game, and leave the others without buzzer", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 2, sub: "sub-B" }]);
+
+        expect(buzzerSubsByOrder(GAME_ID)).toEqual([
+            { GPA_ORDER: 1, GPA_BUZZER_SUB: "sub-A" }, { GPA_ORDER: 2, GPA_BUZZER_SUB: "sub-B" }, { GPA_ORDER: 3, GPA_BUZZER_SUB: null }
+        ]);
+    });
+    it("should leave the participants of another game, and the other game itself, untouched", () => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf());
+
+        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }]);
+
+        expect(buzzerSubsByOrder(OTHER_GAME_ID)).toEqual([{ GPA_ORDER: 1, GPA_BUZZER_SUB: null }]);
+        expect(repository.getById(OTHER_GAME_ID)?.status).toBe("COMPLETED");
+        expect(repository.getById(OTHER_GAME_ID)?.last_updated_at).toBeNull();
+    });
+});
+
+describe("US-010/CA-59 and CA-65 - SqliteGameRepository.start(id, startedAt, assignments) writes all or nothing", () => {
+    it("should leave the game PENDING and every participant without buzzer when a buzzer cannot be stored", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(() => repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 2, sub: "sub-A" }])).toThrow();
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf());
+        expect(buzzerSubsByOrder(GAME_ID)).toEqual([
+            { GPA_ORDER: 1, GPA_BUZZER_SUB: null }, { GPA_ORDER: 2, GPA_BUZZER_SUB: null }, { GPA_ORDER: 3, GPA_BUZZER_SUB: null }
+        ]);
+    });
+});

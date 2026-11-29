@@ -6,6 +6,7 @@ import { connect, createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { WebSocket } from 'ws'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 // `npm start` runs `tsx src/index.ts`: these tests start the same entry point in a child process
@@ -1804,20 +1805,29 @@ describe('hub quizzes (US-008)', () => {
     }, TEST_TIMEOUT_MS)
 })
 
-// US-010/CA-1, CA-6, CA-7, CA-19 and CA-20 on the real process: index.ts wires the game route to the real service and repositories of the hub (the same
+// US-010/CA-1, CA-6, CA-7, CA-19, CA-20, CA-59, CA-60 and CA-65 to CA-68 on the real process: index.ts wires the game route to the real service and repositories of the hub (the same
 // database as the quizzes). The rules are proved by the tests of src/games/; here the hub is seeded, the administrator logs in, a quiz is
-// created from questions created by the real API, then a game is created for it and a second one is refused while the first is active; the game created is read back by its id.
+// created from questions created by the real API, then a game is created for it and a second one is refused while the first is active; the game created is read back by its id; buzzers connect to the WebSocket of the hub, then the game is started and takes them in the order of their connection (the registry of the WebSocket route and the one the game reads are the same).
 describe('hub games (US-010)', () => {
     const ADMIN = { username: 'admin', password: 'an-admin-password-1' }
 
-    async function startSeededHubAsAdmin(): Promise<HubRequest> {
+    async function startSeededHub(): Promise<number> {
         const databasePath = join(workDirectory, 'hub.db')
         seedAccounts(databasePath)
         const port = await freePort()
         const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
         await waitUntilListening(hub, port)
-        const login = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
-        return requestAs(port, (await login.json() as { token: string }).token)
+        return port
+    }
+
+    async function loginAs(port: number, credentials: { username: string, password: string }): Promise<string> {
+        const login = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials) })
+        return (await login.json() as { token: string }).token
+    }
+
+    async function startSeededHubAsAdmin(): Promise<HubRequest> {
+        const port = await startSeededHub()
+        return requestAs(port, await loginAs(port, ADMIN))
     }
 
     async function createQuizOf(request: HubRequest): Promise<{ id: string }> {
@@ -1852,5 +1862,41 @@ describe('hub games (US-010)', () => {
 
         expect([read.status, await read.json()]).toEqual([200, created])
         expect([unknown.status, await unknown.json()]).toEqual([404, { status: 404, error: 'NOT_FOUND', message: 'The requested game was not found.' }])
+    }, TEST_TIMEOUT_MS)
+
+    // A buzzer connected as the hub's WebSocket route sees it: the authentication is the first message, the answer says it is registered.
+    async function connectBuzzer(port: number, username: string, number: number): Promise<WebSocket> {
+        const token = await loginAs(port, { username, password: `a-buzzer-password-${number}` })
+        const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+        await new Promise<void>((done, fail) => {
+            socket.once('error', fail)
+            socket.once('message', () => done())
+            socket.once('open', () => socket.send(JSON.stringify({ type: 'auth', token })))
+        })
+        return socket
+    }
+
+    it('US-010/CA-59, CA-60 and CA-65 to CA-68 starts the game and assigns the buzzers connected to its participants in the order of their connection', async () => {
+        const port = await startSeededHub()
+        const request = requestAs(port, await loginAs(port, ADMIN))
+        const quiz = await createQuizOf(request)
+        const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob', 'Charlie'] })).json() as { id: string }
+        const buzzers = [await connectBuzzer(port, 'quiz_buzzer_03', 3), await connectBuzzer(port, 'quiz_buzzer_01', 1)]
+        try {
+            const started = await request('POST', '/api/v1/games/' + created.id + '/start')
+            const again = await request('POST', '/api/v1/games/' + created.id + '/start')
+            const read = await request('GET', '/api/v1/games/' + created.id)
+
+            expect([started.status, await started.json()]).toEqual([200, {
+                ...created, status: 'OPEN', last_updated_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) as unknown,
+                participants: [
+                    { order: 1, name: 'Alice', buzzer_username: 'quiz_buzzer_03' }, { order: 2, name: 'Bob', buzzer_username: 'quiz_buzzer_01' }, { order: 3, name: 'Charlie', buzzer_username: null }
+                ]
+            }])
+            expect([again.status, (await again.json() as { error: string }).error]).toEqual([422, 'INVALID_TRANSITION'])
+            expect((await read.json() as { participants: object[] }).participants).toEqual([{ order: 1, name: 'Alice' }, { order: 2, name: 'Bob' }, { order: 3, name: 'Charlie' }])
+        } finally {
+            buzzers.forEach(socket => socket.close())
+        }
     }, TEST_TIMEOUT_MS)
 })

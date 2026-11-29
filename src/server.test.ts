@@ -37,6 +37,7 @@ import { Theme } from './themes/theme.interface'
 import { UuidFormatValidator } from './infrastructure/uuid-format-validator'
 import authenticationMiddleware from './authentication/authentication-middleware'
 import rateLimitMiddleware from './infrastructure/rate-limit-middleware'
+import { ConnectionRegistry } from './websocket/connection-registry'
 
 const mockClock: Clock = {
 	now: () => new Date('2026-04-02T14:32:07')
@@ -133,6 +134,7 @@ const mockThemeRouteConfiguration: ThemeRouteConfiguration = {
 };
 
 const mockWsRouteConfiguration: WsRouteConfiguration = {
+	registry: new ConnectionRegistry(mockClock),
 	tokenValidator: mockTokenValidator,
 	scheduler: mockScheduler,
 	subjectExtractor: mockSubjectExtractor,
@@ -160,7 +162,7 @@ const mockQuizService: QuizService = {
 const mockGameRouteConfiguration: GameRouteConfiguration = {
 	tokenValidator: mockTokenValidator,
 	tokenDecoder: mockTokenDecoder,
-	gameService: { createGame: vi.fn(), getGameById: vi.fn() },
+	gameService: { createGame: vi.fn(), getGameById: vi.fn(), startGame: vi.fn() },
 	middleware: mockMiddleware
 }
 const mockQuizRouteConfiguration: QuizRouteConfiguration = {

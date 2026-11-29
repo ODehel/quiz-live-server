@@ -19,7 +19,7 @@ describe("ConnectionRegistry", () => {
 
         registry.register("sub-A", ws, { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
 
-        expect(registry.get("sub-A")).toEqual({ ws, role: UserRole.PLAYER, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
+        expect(registry.get("sub-A")).toEqual({ sub: "sub-A", ws, role: UserRole.PLAYER, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
     });
 
     it("keeps the first connection time and replaces the socket when a participant registers again", () => {
@@ -30,7 +30,7 @@ describe("ConnectionRegistry", () => {
 
         registry.register("sub-A", secondSocket, { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
 
-        expect(registry.get("sub-A")).toEqual({ ws: secondSocket, role: UserRole.PLAYER, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
+        expect(registry.get("sub-A")).toEqual({ sub: "sub-A", ws: secondSocket, role: UserRole.PLAYER, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
     });
 
     it("lists the players only, in the order of their first connection", () => {

@@ -54,6 +54,7 @@ describe("WebSocket", () => {
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
     let mockWsRouteConfiguration: WsRouteConfiguration;
+    let registry: ConnectionRegistry;
     let mockQuestionRouteConfiguration: QuestionRouteConfiguration;
     let server: QuizServer;
 
@@ -146,7 +147,9 @@ describe("WebSocket", () => {
             tokenDecoder: mockTokenDecoder,
             middleware: mockMiddleware
         };
+        registry = new ConnectionRegistry(mockClock);
         mockWsRouteConfiguration = {
+            registry,
             tokenValidator: mockTokenValidator,
             scheduler: mockScheduler,
             subjectExtractor: mockSubjectExtractor,
@@ -171,7 +174,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         const mockGameRouteConfiguration: GameRouteConfiguration = {
-            gameService: { createGame: vi.fn(), getGameById: vi.fn() },
+            gameService: { createGame: vi.fn(), getGameById: vi.fn(), startGame: vi.fn() },
             tokenValidator: mockTokenValidator,
             tokenDecoder: mockTokenDecoder,
             middleware: mockMiddleware
@@ -1191,30 +1194,30 @@ describe("WebSocket", () => {
         second.client.close();
         reconnected.client.close();
     });
+    it("registers an authenticated buzzer in the registry of its configuration, so that the game can read the buzzers connected", async () => {
+        acceptAnyToken({ "token-A": UserRole.PLAYER });
+
+        const { client } = await connectAuthenticated(port, "token-A");
+
+        expect(registry.players().map(player => player.username)).toEqual(["user of token-A"]);
+        client.close();
+    });
     it("keeps the first connection time of a buzzer when it reconnects", async () => {
         acceptAnyToken({ "token-A": UserRole.PLAYER, "token-B": UserRole.PLAYER });
-        // The connection time reaches no client: it is read on the players that the registry hands to the route.
-        const listPlayers = vi.spyOn(ConnectionRegistry.prototype, "players");
-        try {
-            mockClock.now = () => new Date("2026-11-29T10:00:00Z");
-            const first = await connectAuthenticated(port, "token-A");
-            mockClock.now = () => new Date("2026-11-29T10:05:00Z");
-            const second = await connectAuthenticated(port, "token-B");
-            mockClock.now = () => new Date("2026-11-29T10:10:00Z");
-            const reconnected = await connectAuthenticated(port, "token-A");
-            const gameState = waitForMessage(second.client, "game_state_sync");
-            second.client.send(JSON.stringify({ type: "request_game_state" }));
-            await gameState;
-            expect(listPlayers.mock.results.at(-1)?.value).toMatchObject([
-                { username: "user of token-A", connectedAt: "2026-11-29T10:00:00.000Z" },
-                { username: "user of token-B", connectedAt: "2026-11-29T10:05:00.000Z" }
-            ]);
-            first.client.close();
-            second.client.close();
-            reconnected.client.close();
-        } finally {
-            listPlayers.mockRestore();
-        }
+        mockClock.now = () => new Date("2026-11-29T10:00:00Z");
+        const first = await connectAuthenticated(port, "token-A");
+        mockClock.now = () => new Date("2026-11-29T10:05:00Z");
+        const second = await connectAuthenticated(port, "token-B");
+        mockClock.now = () => new Date("2026-11-29T10:10:00Z");
+        const reconnected = await connectAuthenticated(port, "token-A");
+
+        expect(registry.players()).toMatchObject([
+            { username: "user of token-A", connectedAt: "2026-11-29T10:00:00.000Z" },
+            { username: "user of token-B", connectedAt: "2026-11-29T10:05:00.000Z" }
+        ]);
+        first.client.close();
+        second.client.close();
+        reconnected.client.close();
     });
     it("reports an ignored message when an authenticated client sends invalid JSON", async () => {
         await expectIgnored(UserRole.ADMIN, "bonjour", "invalid_message");

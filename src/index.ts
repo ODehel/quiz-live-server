@@ -26,6 +26,7 @@ import { JwtExpirationExtractor } from './authentication/jwt-expiration-extracto
 import { PinoWsEventReporter } from './websocket/pino-ws-event-reporter';
 import pino from 'pino';
 import { WsConnectionPolicy } from './websocket/ws-connection-policy';
+import { ConnectionRegistry } from './websocket/connection-registry';
 import { QuestionRouteConfiguration } from './questions/question-route-configuration.interface';
 import { DefaultQuestionService } from './questions/default-question-service';
 import { ThemeRepositoryExistenceChecker } from './questions/theme-repository-existence-checker';
@@ -38,6 +39,7 @@ import { GameRouteConfiguration } from './games/game-route-configuration.interfa
 import { DefaultGameService } from './games/default-game-service';
 import { SqliteGameRepository } from './games/sqlite-game-repository';
 import { QuizRepositoryExistenceChecker } from './games/quiz-repository-existence-checker';
+import { ConnectionRegistryConnectedBuzzers } from './games/connection-registry-connected-buzzers';
 import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readPort } from './common/read-port';
@@ -63,6 +65,7 @@ function createServer(): QuizServer {
     const quizRepository = new SqliteQuizRepository(database);
     const gameRepository = new SqliteGameRepository(database);
     const clock = new SystemClock();
+    const registry = new ConnectionRegistry(clock);
 
     const quizServerConfiguration: QuizServerConfiguration = {
         clock: clock,
@@ -87,6 +90,7 @@ function createServer(): QuizServer {
         uuidValidator: new UuidFormatValidator()
     };
     const wsRouteConfiguration: WsRouteConfiguration = {
+        registry,
         tokenValidator: new JwtValidator(jwtSettings.secret),
         scheduler: new SystemScheduler(),
         subjectExtractor: new JwtSubjectExtractor(),
@@ -108,7 +112,7 @@ function createServer(): QuizServer {
     };
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
-        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), new UuidFormatValidator())
+        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry))
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration);
 }

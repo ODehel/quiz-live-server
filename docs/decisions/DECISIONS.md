@@ -2267,3 +2267,28 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - Un `send` qui lèverait dans la réponse de `request_game_state` ferme désormais en `1011` au lieu d'être avalé en silence (un `catch` vide l'absorbait) ; `ws` ne lève pas sur une socket ouverte.
 - Condition de réouverture : un pilotage qui lève ; un client qui lit la raison ou le `type` du `WARN` ; un message à ignorer avant la fin de l'authentification.
 - À challenger : (a) trois raisons dans un seul événement ; (b) le `WARN` sans `type` ; (c) le JSON non objet classé `invalid_message` ; (d) `auth` reçu d'un client authentifié classé `unknown_type` ; (e) CA-40 et CA-37 réécrits plutôt que supprimés.
+
+
+---
+
+## #130 — feat(games): start a game and assign connected buzzers to participants
+
+*Tranche 8 du jalon, US-010 CA-59, 60, 62 à 68 ; CA-61 (callback `onGameStatusChange`, `game_state_sync`) hors cible. Applique #116, #118 et #128 ; #1 à #129 ne sont pas modifiées.*
+
+**Contexte.** Le code ne démarrait aucune partie : `POST /api/v1/games/:id/start`, seule porte vers `OPEN` (#116), n'existait pas, et le registre des connexions vivait dans la fermeture de `wsRoute` (#128), hors de portée du service de parties. Le CDC (CA-59 à 68, § Assignation) tranche tout ce qui s'observe : ordre par `connectedAt`, un buzzer reconnecté sans interruption garde sa place, `buzzer_username` dans la réponse de `/start` seule. Aucun trou de CDC sur un comportement observable n'a été rencontré ; les points ci-dessous sont des choix de structure et des constats reportés d'office (aucun CA n'est ajouté, retiré ni renuméroté).
+
+**Décision.** Constats de l'agent CODE, reportés d'office.
+1. **Registre partagé.** `index.ts` crée le `ConnectionRegistry` et le donne à `wsRoute` (`WsRouteConfiguration.registry`, obligatoire) et à l'adaptateur des parties ; `wsRoute` ne crée plus le sien. Chaque entrée porte son `sub` (déjà clé de la `Map`).
+2. **Port dicté par le consommateur.** `ConnectedBuzzers.inConnectionOrder()` (`games/`) rend `{ sub, username }` des seuls buzzers (le rôle `PLAYER`), triés par `connectedAt` croissant (le tri est de l'adaptateur `ConnectionRegistryConnectedBuzzers`, qui lit le registre ; à égalité d'instant, l'ordre du registre). Le service n'importe rien de `websocket/`.
+3. **`DefaultGameService.startGame(id)`** juge dans l'ordre : forme de l'id (`400 INVALID_UUID`, CA-64), partie inconnue (`404 NOT_FOUND`, CA-63), statut autre que `PENDING` (`422 INVALID_TRANSITION`, message `Cannot transition from <statut> to OPEN.`, code du catalogue d'US-010, CA-62) ; puis il lit les buzzers, assigne le N-ième au participant d'ordre N (CA-65), les participants sans buzzer gardent `NULL` (CA-66), les buzzers en trop ne sont pas assignés (CA-67), et fait écrire. La réponse est construite par le service (`StartedGame`), pas relue en base ; `last_updated_at` est la date du démarrage (l'exemple du CDC la montre non nulle).
+4. **`GameRepository.start(id, startedAt, assignments)`** : le statut `OPEN`, `GAM_LAST_UPDATED_AT` et les `GPA_BUZZER_SUB` s'écrivent dans **une seule transaction** (tout ou rien).
+5. **Corps ignoré (CA-60).** Le `POST /start` vit dans son plugin, dont le parseur `application/json` jette le corps (comme le `DELETE` de `questions/`) : corps absent, `{}`, vide annoncé JSON, ou à champs sont acceptés. Un corps JSON mal formé est donc ignoré lui aussi ; `text/plain` reste refusé en `415` (parseur retiré de `gameRoute`). Ces deux cas ne sont pas testés (le CDC ne les décrit pas).
+6. **Tout statut autre que `PENDING` répond `422`**, `QUESTION_*` compris (CA-62 : « les mêmes règles de transition » ; la machine à états ne laisse atteindre `OPEN` que depuis `PENDING`). Testé pour `OPEN`, `COMPLETED` et `IN_ERROR` ; `QUESTION_*` n'est atteignable par aucun code livré.
+
+- **Écartées** : donner le `ConnectionRegistry` lui-même au service (le service dépendrait d'un type concret de `websocket/` et de toute sa surface) ; trier dans le registre (une méthode de plus que `wsRoute` ne lit pas, #128) ; relire la partie après l'écriture (une requête de plus pour rendre ce que le service sait déjà) ; ajouter `buzzer_username` à `Game` (CA-68 le réserve à `/start`) ; typer `Game.status` en union maintenant (deux statuts lus, aucun troisième consommateur : `DEBTS.md`).
+
+**Conséquences.**
+- `DEBTS.md` : la dette de l'espion sur `ConnectionRegistry.prototype` est soldée (le test lit le registre injecté) ; trois dettes nouvelles (corps non JSON et `QUESTION_*` du démarrage, `sub` en double dans le registre, tri sur une chaîne ISO) et le CDC d'US-010 qui dit encore « livré à ce jour : `POST` et `GET` ».
+- Le démarrage n'émet rien vers la couche WebSocket : `game_state_sync` de CA-61 reste repoussé (`DEBTS.md`). Un buzzer qui se connecte après `/start` n'est jamais assigné (#118 (b)).
+- Condition de réouverture : CA-61 (une couche WebSocket qui doit apprendre le démarrage) ; un second consommateur du registre qui veut une autre vue (le port grossirait alors) ; un client qui lit le corps d'un `/start` mal formé.
+- À challenger : (a) le port `ConnectedBuzzers` et son adaptateur dans `games/` plutôt que dans `websocket/` ; (b) `422 INVALID_TRANSITION` aussi pour `OPEN → OPEN` ; (c) `last_updated_at` écrit au démarrage ; (d) le `422` de `QUESTION_*`, jamais exercé ; (e) un corps JSON mal formé ignoré.

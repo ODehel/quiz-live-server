@@ -3,13 +3,16 @@ import { NotFoundError } from "../common/not-found-error";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
+import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
 import { QuizNotFoundError } from "./quiz-not-found-error";
+import { StartedGame } from "./started-game.interface";
 import { ValidationError } from "./validation-error";
 
 const MIN_PARTICIPANTS = 1;
@@ -18,7 +21,7 @@ const MAX_NAME_LENGTH = 50;
 
 export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
-        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator) {
+        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers) {
     }
 
     createGame(input: CreateGameInput): Game {
@@ -45,6 +48,29 @@ export class DefaultGameService implements GameService {
     }
 
     getGameById(id: string): Game {
+        return this.getStoredGame(id);
+    }
+
+    startGame(id: string): StartedGame {
+        const game = this.getStoredGame(id);
+        if (game.status !== "PENDING") {
+            throw new InvalidTransitionError(game.status, "OPEN");
+        }
+        const startedAt = this.clock.now().toISOString();
+        const buzzers = this.connectedBuzzers.inConnectionOrder();
+        const buzzerOf = (participant: { order: number }) => buzzers[participant.order - 1];
+        const assignments = game.participants.flatMap(participant => {
+            const buzzer = buzzerOf(participant);
+            return buzzer === undefined ? [] : [{ order: participant.order, sub: buzzer.sub }];
+        });
+        this.gameRepository.start(id, startedAt, assignments);
+        return {
+            ...game, status: "OPEN", last_updated_at: startedAt,
+            participants: game.participants.map(participant => ({ ...participant, buzzer_username: buzzerOf(participant)?.username ?? null }))
+        };
+    }
+
+    private getStoredGame(id: string): Game {
         this.rejectMalformedId(id);
         const game = this.gameRepository.getById(id);
         if (game === undefined) {

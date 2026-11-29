@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import gameRoute from "./game-route";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
+import { StartedGame } from "./started-game.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { UserRole } from "../users/user-role";
@@ -11,12 +12,17 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { InvalidTransitionError } from "./invalid-transition-error";
 import { NotFoundError } from "../common/not-found-error";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const CREATED: Game = {
     id: "019d9a00-0000-7000-8000-000000000001", quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null,
     participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }]
+};
+const STARTED: StartedGame = {
+    id: CREATED.id, quiz_id: QUIZ_ID, status: "OPEN", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-28T10:05:00.000Z",
+    participants: [{ order: 1, name: "Alice", buzzer_username: "quiz_buzzer_03" }, { order: 2, name: "Bob", buzzer_username: null }]
 };
 const VALID_PAYLOAD = JSON.stringify({ quiz_id: QUIZ_ID, participants: ["Alice", "Bob"] });
 
@@ -26,7 +32,7 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn() };
+    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
@@ -86,7 +92,8 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
 
     it.each([
         ["POST", () => postGame(VALID_PAYLOAD), () => vi.mocked(gameService.createGame)],
-        ["GET", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)]
+        ["GET", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)],
+        ["start", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)]
     ])("should answer the standard body to a %s, without the technical message, and log the technical message at error level", async (_method, ask, serviceCall) => {
         serviceCall().mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
 
@@ -239,16 +246,69 @@ describe("US-010/CA-19 - GET /api/v1/games/:id answers the game", () => {
     });
 });
 
-describe("US-010/CA-20 and CA-21 - GET /api/v1/games/:id answers the refusals of the service with their code", () => {
+describe.each([
+    ["GET /api/v1/games/:id", "CA-20 and CA-21", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)],
+    ["POST /api/v1/games/:id/start", "CA-63 and CA-64", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)]
+])("US-010/%s - %s - answers the refusals of the service with their code", (_route, _criteria, ask, serviceCall) => {
     it.each([
         ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
         ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }]
     ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
-        vi.mocked(gameService.getGameById).mockImplementation(() => { throw error; });
+        serviceCall().mockImplementation(() => { throw error; });
 
-        const response = await getGame(CREATED.id);
+        const response = await ask();
 
         expect(response.statusCode).toBe(status);
         expect(response.json()).toEqual(body);
+    });
+});
+
+function startGame(id: string, init: { headers?: Record<string, string>, payload?: string } = {}): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "POST", url: `/api/v1/games/${id}/start`, ...init });
+}
+
+describe("US-010/CA-59 and CA-68 - POST /api/v1/games/:id/start answers the game opened", () => {
+    it("should answer 200 with the game the service started, buzzer usernames included, for the id of the path", async () => {
+        vi.mocked(gameService.startGame).mockReturnValue(STARTED);
+
+        const response = await startGame(CREATED.id);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(STARTED);
+        expect(gameService.startGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
+
+describe("US-010/CA-60 - POST /api/v1/games/:id/start does not read its body", () => {
+    it("should open the game when the body is empty, whatever the content type announced", async () => {
+        vi.mocked(gameService.startGame).mockReturnValue(STARTED);
+
+        const response = await startGame(CREATED.id, { headers: { "content-type": "application/json" }, payload: "" });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(STARTED);
+    });
+    it.each([
+        ["without body and without content type", {}],
+        ["with the empty object", { headers: { "content-type": "application/json" }, payload: "{}" }],
+        ["with a body that holds fields", { headers: { "content-type": "application/json" }, payload: '{"status":"COMPLETED","participants":["Zoé"]}' }]
+    ])("should open the game %s, and read nothing of the body", async (_label, init) => {
+        vi.mocked(gameService.startGame).mockReturnValue(STARTED);
+
+        const response = await startGame(CREATED.id, init);
+
+        expect(response.statusCode).toBe(200);
+        expect(gameService.startGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
+
+describe("US-010/CA-62 - POST /api/v1/games/:id/start answers 422 INVALID_TRANSITION to a game that is not PENDING", () => {
+    it("should answer 422 with the standard body and the message of the transition refused", async () => {
+        vi.mocked(gameService.startGame).mockImplementation(() => { throw new InvalidTransitionError("OPEN", "OPEN"); });
+
+        const response = await startGame(CREATED.id);
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json()).toEqual({ status: 422, error: "INVALID_TRANSITION", message: "Cannot transition from OPEN to OPEN." });
     });
 });
