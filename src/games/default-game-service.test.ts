@@ -268,3 +268,14 @@ describe("US-010/CA-64 - DefaultGameService.startGame(id) judges the form of the
         expect(gameRepository.start).not.toHaveBeenCalled();
     });
 });
+
+describe("US-010/CA-63 - DefaultGameService.startGame(id) refuses a game that does not exist", () => {
+    it("should refuse the id of no stored game with NOT_FOUND, the id of the example of the CDC included, and neither read the buzzers nor write", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(undefined);
+
+        expect(() => service.startGame("018e4f5a-0000-0000-0000-000000000000")).toThrow(NotFoundError);
+        expect(gameRepository.getById).toHaveBeenCalledExactlyOnceWith("018e4f5a-0000-0000-0000-000000000000");
+        expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
+        expect(gameRepository.start).not.toHaveBeenCalled();
+    });
+});
