@@ -76,4 +76,13 @@ describe("Pino websocket event reporter", () => {
         reporter.rateLimited(clientIp);
         expect(mockPino.warn).toHaveBeenCalledWith({ event: "WEBSOCKET_RATE_LIMITED", ip: clientIp });
     });
+
+    it.each([
+        "invalid_message",
+        "unknown_type",
+        "not_permitted_for_role"
+    ] as const)("reports an ignored message with its reason %s and the IP, without its content", (reason) => {
+        reporter.messageIgnored(clientIp, reason);
+        expect(mockPino.warn).toHaveBeenCalledWith({ event: "WEBSOCKET_MESSAGE_IGNORED", reason, ip: clientIp });
+    });
 });

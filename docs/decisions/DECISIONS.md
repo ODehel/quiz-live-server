@@ -2242,3 +2242,28 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `connectedAt` n'atteint aucun client : le test de `wsRoute` la lit sur les joueurs que le registre rend à la route (espion sur le prototype), `DEBTS.md`.
 - Condition de réouverture : l'assignation lit `connectedAt` (le test passe alors par la sortie réelle) ; un client qui lit l'ordre après une coupure ; un registre qui a besoin d'une autre clé que le `sub`.
 - À challenger : (a) la date de l'admin reconnecté, neuve ; (b) l'interface du registre (`removeAdmin` qui retire et rend, `players()` qui rend des entrées) ; (c) les noms `ConnectionRegistry` et `players` ; (d) l'espion sur le prototype dans le test de `wsRoute`.
+
+
+---
+
+## #129 — feat(websocket): route authenticated messages by role and ignore the unknown
+
+*Tranche 7 du jalon, US-011 CA-38, 39, 41, 42 et US-012 CA-35, 36, 38, 39. #1 à #128 ne sont pas modifiées.*
+
+**Contexte.** `ws-route.ts` ne répondait qu'à `request_game_state` et laissait tout le reste passer sans trace. Le CDC demande qu'un message du mauvais rôle, de `type` inconnu ou en JSON invalide soit ignoré avec un `WARN`. Les CA US-011 CA-40 et US-012 CA-37 (« message d'un client non authentifié ignoré ») contredisent US-009 CA-10 et CA-11 et le code : le premier message qui n'est pas un `auth` valide ferme la connexion en `4001`.
+
+**Décision.** Sur choix d'Olivier (2026-11-29), constat reporté d'office pour le point 4.
+1. **Routage par rôle** : `classifyIncomingMessage` (`src/websocket/incoming-message.ts`) rend un verdict (`request_game_state`, `accepted`, `ignored` + raison) ; une table type → rôle émetteur (`trigger_title`, `trigger_choices`, `trigger_correction`, `trigger_next_question`, `validate_answer`, `invalidate_answer` : admin ; `answer`, `buzz` : buzzer) y ajoute un cas par une ligne. `request_game_state` reste ouvert aux deux rôles.
+2. **« Ignoré »** : rien n'est renvoyé, la socket reste ouverte, `WsEventReporter.messageIgnored(ip, raison)` émet un `WARN` `WEBSOCKET_MESSAGE_IGNORED` ; les raisons sont `invalid_message` (texte non JSON, ou JSON qui n'est pas un objet : `null`, nombre, chaîne, tableau), `unknown_type` (objet sans `type` chaîne connu, `auth` compris) et `not_permitted_for_role`. Le `WARN` ne porte ni jeton ni contenu du message, ni même son `type`.
+3. **Message bien formé du bon rôle** : accepté sans effet et sans `WARN` ; chaque tranche suivante y branche son traitement. Aucune logique de partie, aucune réponse `error` (US-011 CA-43 reste repoussé).
+4. **CA-40 (US-011) et CA-37 (US-012)** alignés sur US-009 CA-10 et CA-11 : fermeture en `4001`, comportement conservé ; numérotation intacte.
+5. **Dette `1011` conservée** : la fermeture de la socket de l'admin quand le traitement lève reste dans `DEBTS.md`, rouverte par `feat(games): announce the title of an MCQ question`.
+6. Un message JSON valide mais non objet d'un client authentifié est traité comme invalide (`invalid_message`) ; le premier message `null` fermé en `1011` reste une dette distincte, intacte.
+
+**Alternatives écartées.** Un `WARN` par raison (trois méthodes du reporter : surface plus large pour le même événement) ; journaliser le `type` reçu (contenu choisi par le client dans les logs) ; une raison propre au non-objet (aucun CA ne la distingue) ; une classe par rôle ou un gestionnaire par type (aucun traitement n'existe encore, #105).
+
+**Conséquences.**
+- `DEBTS.md` : dette `1011` mise à jour (condition de réouverture), « Messages WebSocket lus par `JSON.parse` » réduite à l'authentification, nouvelle dette sur les messages reçus pendant l'authentification, ligne US-022 précisée.
+- Un `send` qui lèverait dans la réponse de `request_game_state` ferme désormais en `1011` au lieu d'être avalé en silence (un `catch` vide l'absorbait) ; `ws` ne lève pas sur une socket ouverte.
+- Condition de réouverture : un pilotage qui lève ; un client qui lit la raison ou le `type` du `WARN` ; un message à ignorer avant la fin de l'authentification.
+- À challenger : (a) trois raisons dans un seul événement ; (b) le `WARN` sans `type` ; (c) le JSON non objet classé `invalid_message` ; (d) `auth` reçu d'un client authentifié classé `unknown_type` ; (e) CA-40 et CA-37 réécrits plutôt que supprimés.

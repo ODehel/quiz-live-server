@@ -7,6 +7,7 @@ import { rawDataToString } from "./raw-data-to-string";
 import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
 import { ConnectionRegistry } from "./connection-registry";
+import { classifyIncomingMessage } from "./incoming-message";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_INVALID_TOKEN = { code: 4001, reason: "Invalid token." } as const;
@@ -43,20 +44,25 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         let authenticated = false;
         let subject: string | undefined;
         let username: string | undefined;
+        let role: UserRole | undefined;
         config.wsEventReporter.connected(request.ip);
         const schedulerCallback = () => {
             config.wsEventReporter.authenticationTimeout(request.ip);
             socket.close(WS_CLOSE_AUTH_TIMEOUT.code, WS_CLOSE_AUTH_TIMEOUT.reason);
         };
         const handle = config.scheduler.schedule(schedulerCallback, AUTH_TIMEOUT_WS);
-        const answerGameStateRequest = (data: RawData) => {
-            try {
-                const syncMessage = JSON.parse(rawDataToString(data)) as { type?: string };
-                if (syncMessage.type === "request_game_state") {
-                    const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
-                    socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
-                }
-            } catch { /* a non-json message is ignored */ }
+        const answerGameStateRequest = () => {
+            const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
+            socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
+        };
+        // A well-formed message of the right role is accepted without effect: each treatment is plugged here by the slice that brings it.
+        const routeMessage = (data: RawData) => {
+            const verdict = classifyIncomingMessage(rawDataToString(data), role);
+            if (verdict.kind === "ignored") {
+                config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
+            } else if (verdict.kind === "request_game_state") {
+                answerGameStateRequest();
+            }
         };
         const rejectInvalidToken = () => {
             config.wsEventReporter.invalidToken(request.ip);
@@ -76,6 +82,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 existing.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
             }
             username = participant.username;
+            role = participant.role;
             registry.register(sub, socket, participant);
             return true;
         };
@@ -127,7 +134,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const handleMessage = async (data: RawData) => {
             try {
                 if (authenticated) {
-                    answerGameStateRequest(data);
+                    routeMessage(data);
                     return;
                 }
                 authenticated = true;
