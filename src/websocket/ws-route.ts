@@ -66,24 +66,27 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const announceTimerEnd = () => {
             sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
         };
+        const refuseControl = () => {
+            socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
+        };
         // The title goes to every buzzer and to the admin, whose message it answers.
         const announceTitle = () => {
             const announcement = config.gamePilot.announceTitle();
-            if (announcement.kind === "invalid_state") {
-                socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
-                return;
+            if (announcement.kind === "announced") {
+                sendToBuzzersAnd(socket, { type: "question_title", ...announcement.question });
+            } else {
+                refuseControl();
             }
-            sendToBuzzersAnd(socket, { type: "question_title", ...announcement.question });
         };
         // The choices go to every buzzer and to the admin, whose message they answer; the timer of the question starts, and its end goes to every buzzer and to the admin then connected.
         const revealChoices = () => {
             const revelation = config.gamePilot.revealChoices();
-            if (revelation.kind === "invalid_state") {
-                socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
-                return;
+            if (revelation.kind === "revealed") {
+                sendToBuzzersAnd(socket, { type: "question_choices", ...revelation.question });
+                config.scheduler.schedule(announceTimerEnd, revelation.question.time_limit * 1000);
+            } else {
+                refuseControl();
             }
-            sendToBuzzersAnd(socket, { type: "question_choices", ...revelation.question });
-            config.scheduler.schedule(announceTimerEnd, revelation.question.time_limit * 1000);
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const controls = new Map<string, () => void>([
