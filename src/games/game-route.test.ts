@@ -283,4 +283,16 @@ describe("US-010/CA-60 - POST /api/v1/games/:id/start does not read its body", (
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(STARTED);
     });
+    it.each([
+        ["without body and without content type", {}],
+        ["with the empty object", { headers: { "content-type": "application/json" }, payload: "{}" }],
+        ["with a body that holds fields", { headers: { "content-type": "application/json" }, payload: '{"status":"COMPLETED","participants":["Zoé"]}' }]
+    ])("should open the game %s, and read nothing of the body", async (_label, init) => {
+        vi.mocked(gameService.startGame).mockReturnValue(STARTED);
+
+        const response = await startGame(CREATED.id, init);
+
+        expect(response.statusCode).toBe(200);
+        expect(gameService.startGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
 });
