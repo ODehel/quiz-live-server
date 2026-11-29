@@ -1274,41 +1274,40 @@ describe("WebSocket", () => {
         buzzer.close();
     });
     it("US-011/CA-4 and CA-5 sends question_title to the admin and to every buzzer when the pilot announces the title of the question", async () => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
-        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "announced", question: QUESTION_TITLE });
-        const buzzers = [await connectAuthenticated(port, "token-B"), await connectAuthenticated(port, "token-C")];
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const buzzerMessages = buzzers.map(({ client }) => receiveUntil(client, "question_title"));
-        const adminMessages = receiveUntil(admin, "game_state_sync");
+        const { adminMessages, buzzerMessages } = await triggerTitleWithTwoBuzzers({ kind: "announced", question: QUESTION_TITLE });
 
-        admin.send(JSON.stringify({ type: "trigger_title" }));
-        admin.send(JSON.stringify({ type: "request_game_state" }));
-
-        expect(await adminMessages).toEqual([QUESTION_TITLE_MESSAGE, expect.objectContaining({ type: "game_state_sync" })]);
-        expect(await Promise.all(buzzerMessages)).toEqual([[QUESTION_TITLE_MESSAGE], [QUESTION_TITLE_MESSAGE]]);
+        expect(adminMessages).toEqual([QUESTION_TITLE_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[QUESTION_TITLE_MESSAGE, GAME_STATE_SYNC], [QUESTION_TITLE_MESSAGE, GAME_STATE_SYNC]]);
         expect(gamePilot.announceTitle).toHaveBeenCalledOnce();
-        [admin, ...buzzers.map(({ client }) => client)].forEach(client => client.close());
     });
     it("US-011/CA-6 and CA-7 sends an INVALID_STATE error to the admin alone when the pilot refuses the title", async () => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "invalid_state" });
-        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const { adminMessages, buzzerMessages } = await triggerTitleWithTwoBuzzers({ kind: "invalid_state" });
+
+        expect(adminMessages).toEqual([
+            { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." },
+            GAME_STATE_SYNC
+        ]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+    });
+    // An admin and two buzzers are connected; the admin sends trigger_title, then each client asks for the game state:
+    // the hub handles the messages of a socket in order, so what a client received up to its game_state_sync is all it was sent before.
+    async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
+        vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
+        const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
         const { client: admin } = await connectAuthenticated(port, "token-A");
-        const buzzerMessages = receiveUntil(buzzer, "game_state_sync");
-        const adminMessages = receiveUntil(admin, "game_state_sync");
+        const buzzerReceptions = buzzers.map(buzzer => receiveUntil(buzzer, "game_state_sync"));
+        const adminReception = receiveUntil(admin, "game_state_sync");
 
         admin.send(JSON.stringify({ type: "trigger_title" }));
         admin.send(JSON.stringify({ type: "request_game_state" }));
+        const adminMessages = await adminReception;
+        buzzers.forEach(buzzer => buzzer.send(JSON.stringify({ type: "request_game_state" })));
+        const buzzerMessages = await Promise.all(buzzerReceptions);
 
-        expect(await adminMessages).toEqual([
-            { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." },
-            expect.objectContaining({ type: "game_state_sync" })
-        ]);
-        buzzer.send(JSON.stringify({ type: "request_game_state" }));
-        expect(await buzzerMessages).toEqual([expect.objectContaining({ type: "game_state_sync" })]);
-        admin.close();
-        buzzer.close();
-    });
+        [admin, ...buzzers].forEach(client => client.close());
+        return { adminMessages, buzzerMessages };
+    }
     // A client of the given role authenticates and sends the raw text; resolves with the types received up to its game_state_sync.
     async function sendAsAuthenticated(role: UserRole, raw: string): Promise<string[]> {
         acceptAnyToken({ "token-X": role });
@@ -1339,6 +1338,7 @@ describe("WebSocket", () => {
 
 const QUESTION_TITLE = { question_index: 2, question_type: "MCQ" as const, title: "Quelle est la capitale de la France ?", time_limit: 30 };
 const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
+const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {
     return JSON.parse(raw) as T

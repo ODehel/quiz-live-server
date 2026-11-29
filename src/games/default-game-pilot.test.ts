@@ -17,6 +17,12 @@ function activeGame(overrides: Partial<ActiveGame> = {}): ActiveGame {
     return { id: GAME_ID, quiz_id: QUIZ_ID, status: "OPEN", current_question_index: 2, ...overrides };
 }
 
+function expectTitleRefusedWithoutReadOrWrite(): void {
+    expect(pilot.announceTitle()).toEqual({ kind: "invalid_state" });
+    expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+    expect(games.transition).not.toHaveBeenCalled();
+}
+
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-29T10:00:00Z")) };
     games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn() };
@@ -40,9 +46,7 @@ describe("US-011/CA-6 and CA-7 - DefaultGamePilot.announceTitle() refuses a game
     it.each<GameStatus>(["PENDING", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should refuse the title of a game whose status is %s, read nothing and write nothing", (status) => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
 
-        expect(pilot.announceTitle()).toEqual({ kind: "invalid_state" });
-        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
-        expect(games.transition).not.toHaveBeenCalled();
+        expectTitleRefusedWithoutReadOrWrite();
     });
 });
 
@@ -58,8 +62,6 @@ describe("US-011/CA-7 - DefaultGamePilot.announceTitle() without an active game"
     it("should refuse the title, read nothing and write nothing", () => {
         vi.mocked(games.getActive).mockReturnValue(undefined);
 
-        expect(pilot.announceTitle()).toEqual({ kind: "invalid_state" });
-        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
-        expect(games.transition).not.toHaveBeenCalled();
+        expectTitleRefusedWithoutReadOrWrite();
     });
 });
