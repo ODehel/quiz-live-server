@@ -1,7 +1,7 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, ParticipantOutcome, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, NextQuestionMove, ParticipantOutcome, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -94,6 +94,19 @@ export class DefaultGamePilot implements GamePilot {
             correct_answer: correctAnswer ?? null, results: rows.map(({ outcome }) => outcome),
             ranking: rankParticipants(rows.map(({ outcome, total_time_ms }) => ({ ...outcome, total_time_ms })))
         };
+    }
+
+    moveToNextQuestion(): NextQuestionMove {
+        const game = this.activeGameIn("QUESTION_CLOSED");
+        if (game === undefined) {
+            return { kind: "invalid_state" };
+        }
+        const nextIndex = game.current_question_index + 1;
+        if (this.quizQuestions.hasQuestionAt(game.quiz_id, nextIndex)) {
+            this.games.moveToQuestion(game.id, nextIndex, this.clock.now().toISOString());
+            return { kind: "moved" };
+        }
+        return { kind: "invalid_state" };
     }
 
     // What is saved for a participant of the game, under the question and with an id of its own.
