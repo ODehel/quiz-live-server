@@ -37,4 +37,19 @@ describe("US-010/CA-65 - ConnectionRegistryConnectedBuzzers.inConnectionOrder() 
 
         expect(connectedBuzzers.inConnectionOrder().map(buzzer => buzzer.sub)).toEqual(["sub-B", "sub-C", "sub-A"]);
     });
+    it("should keep the place of a buzzer that reconnects without having left (decision #128)", () => {
+        connect("sub-A", "quiz_buzzer_01", UserRole.PLAYER, "2026-11-29T10:00:00Z");
+        connect("sub-B", "quiz_buzzer_02", UserRole.PLAYER, "2026-11-29T10:05:00Z");
+        connect("sub-A", "quiz_buzzer_01", UserRole.PLAYER, "2026-11-29T10:10:00Z");
+
+        expect(connectedBuzzers.inConnectionOrder().map(buzzer => buzzer.sub)).toEqual(["sub-A", "sub-B"]);
+    });
+    it("should give a new place to a buzzer that left and came back", () => {
+        connect("sub-A", "quiz_buzzer_01", UserRole.PLAYER, "2026-11-29T10:00:00Z");
+        connect("sub-B", "quiz_buzzer_02", UserRole.PLAYER, "2026-11-29T10:05:00Z");
+        registry.delete("sub-A");
+        connect("sub-A", "quiz_buzzer_01", UserRole.PLAYER, "2026-11-29T10:10:00Z");
+
+        expect(connectedBuzzers.inConnectionOrder().map(buzzer => buzzer.sub)).toEqual(["sub-B", "sub-A"]);
+    });
 });
