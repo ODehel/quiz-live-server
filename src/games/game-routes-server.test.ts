@@ -16,6 +16,9 @@ import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-checker";
 import { DefaultGameService } from "./default-game-service";
+import { ConnectionRegistry } from "../websocket/connection-registry";
+import { ConnectionRegistryConnectedBuzzers } from "./connection-registry-connected-buzzers";
+import { WebSocket } from "ws";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,6 +33,7 @@ const ADMIN = { authorization: "Bearer admin", "content-type": "application/json
 let memoryDatabase: Database.Database;
 let now: string;
 let nextGameId: string;
+let registry: ConnectionRegistry;
 let server: QuizServer;
 let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
@@ -39,7 +43,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
         gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(memoryDatabase),
-            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), { inConnectionOrder: () => [] })
+            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry))
     };
     const hubConfiguration: QuizServerConfiguration = {
         clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, port: 0,
@@ -53,6 +57,7 @@ beforeEach(async () => {
     now = "2026-11-28T10:00:00Z";
     nextGameId = GAME_ID;
     vi.spyOn(console, "log").mockImplementation(() => { });
+    registry = new ConnectionRegistry({ now: () => new Date(now) });
     memoryDatabase = new Database(":memory:");
     new SqliteQuizRepository(memoryDatabase);
     memoryDatabase.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT) VALUES (?, ?, ?)").run(QUIZ_ID, "Culture générale", "2026-11-28T08:00:00.000Z");
@@ -70,6 +75,14 @@ afterEach(async () => {
 
 function createGame(participants: unknown, quizId: unknown = QUIZ_ID) {
     return server.inject({ method: "POST", url: "/api/v1/games", headers: ADMIN, payload: JSON.stringify({ quiz_id: quizId, participants }) });
+}
+
+function connectBuzzer(sub: string, username: string): void {
+    registry.register(sub, {} as WebSocket, { id: `id-of-${sub}`, username, role: UserRole.PLAYER });
+}
+
+function startGame(id: string, headers: Record<string, string> = { authorization: "Bearer admin" }) {
+    return server.inject({ method: "POST", url: `/api/v1/games/${id}/start`, headers });
 }
 
 function getGame(id: string) {
@@ -328,5 +341,142 @@ describe("US-010/CA-55 - The creation of a game is counted by the rate limit, on
         expect(refused.headers["retry-after"]).toBe("60");
         expect(refused.statusCode).toBe(429);
         expect(countOf("T_GAME_GAM")).toBe(0);
+    });
+});
+
+describe("US-010/CA-59, CA-65, CA-66 and CA-68 - A game is started and the buzzers connected are assigned to its participants, on the assembled server", () => {
+    it("answers 200 with the game OPEN and the username of the buzzer of each participant, writes the subjects, and leaves the buzzer out of the other routes", async () => {
+        await createGame(["Alice", "Bob", "Charlie"]);
+        connectBuzzer("sub-03", "quiz_buzzer_03");
+        registry.register("sub-admin", {} as WebSocket, { id: "id-admin", username: "admin", role: UserRole.ADMIN });
+        connectBuzzer("sub-01", "quiz_buzzer_01");
+        now = "2026-11-28T10:05:00Z";
+
+        const response = await startGame(GAME_ID);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+            id: GAME_ID, quiz_id: QUIZ_ID, status: "OPEN", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-28T10:05:00.000Z",
+            participants: [
+                { order: 1, name: "Alice", buzzer_username: "quiz_buzzer_03" }, { order: 2, name: "Bob", buzzer_username: "quiz_buzzer_01" }, { order: 3, name: "Charlie", buzzer_username: null }
+            ]
+        });
+        expect(memoryDatabase.prepare("SELECT GPA_ORDER, GPA_BUZZER_SUB FROM T_GAME_PARTICIPANT_GPA ORDER BY GPA_ORDER").all()).toEqual([
+            { GPA_ORDER: 1, GPA_BUZZER_SUB: "sub-03" }, { GPA_ORDER: 2, GPA_BUZZER_SUB: "sub-01" }, { GPA_ORDER: 3, GPA_BUZZER_SUB: null }
+        ]);
+        expect((await getGame(GAME_ID)).json()).toEqual({
+            id: GAME_ID, quiz_id: QUIZ_ID, status: "OPEN", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-28T10:05:00.000Z",
+            participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }, { order: 3, name: "Charlie" }]
+        });
+    });
+    it("gives the place of its first connection to a buzzer that reconnected without leaving, and the last place to one that left and came back", async () => {
+        await createGame(["Alice", "Bob", "Charlie"]);
+        now = "2026-11-28T10:01:00Z";
+        connectBuzzer("sub-A", "quiz_buzzer_01");
+        now = "2026-11-28T10:02:00Z";
+        connectBuzzer("sub-B", "quiz_buzzer_02");
+        now = "2026-11-28T10:03:00Z";
+        connectBuzzer("sub-C", "quiz_buzzer_03");
+        now = "2026-11-28T10:04:00Z";
+        connectBuzzer("sub-A", "quiz_buzzer_01");
+        registry.delete("sub-B");
+        connectBuzzer("sub-B", "quiz_buzzer_02");
+
+        const response = await startGame(GAME_ID);
+
+        expect(response.json<{ participants: object[] }>().participants).toEqual([
+            { order: 1, name: "Alice", buzzer_username: "quiz_buzzer_01" }, { order: 2, name: "Bob", buzzer_username: "quiz_buzzer_03" }, { order: 3, name: "Charlie", buzzer_username: "quiz_buzzer_02" }
+        ]);
+    });
+});
+
+describe("US-010/CA-62 to CA-64 - A game that cannot be started is refused and left as it is, on the assembled server", () => {
+    it("answers 422 INVALID_TRANSITION to a second start, keeps the buzzers of the first and the date of the opening", async () => {
+        await createGame(["Alice", "Bob"]);
+        connectBuzzer("sub-01", "quiz_buzzer_01");
+        now = "2026-11-28T10:05:00Z";
+        await startGame(GAME_ID);
+        connectBuzzer("sub-02", "quiz_buzzer_02");
+        now = "2026-11-28T10:09:00Z";
+
+        const response = await startGame(GAME_ID);
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json()).toEqual({ status: 422, error: "INVALID_TRANSITION", message: "Cannot transition from OPEN to OPEN." });
+        expect(memoryDatabase.prepare("SELECT GAM_STATUS, GAM_LAST_UPDATED_AT FROM T_GAME_GAM").get()).toEqual({ GAM_STATUS: "OPEN", GAM_LAST_UPDATED_AT: "2026-11-28T10:05:00.000Z" });
+        expect(memoryDatabase.prepare("SELECT GPA_BUZZER_SUB FROM T_GAME_PARTICIPANT_GPA ORDER BY GPA_ORDER").pluck().all()).toEqual(["sub-01", null]);
+    });
+    it.each(["COMPLETED", "IN_ERROR"])("answers 422 INVALID_TRANSITION to a game that is %s", async (status) => {
+        await createGame(["Alice"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?").run(status);
+
+        const response = await startGame(GAME_ID);
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json()).toMatchObject({ error: "INVALID_TRANSITION", message: `Cannot transition from ${status} to OPEN.` });
+    });
+    it("answers 404 NOT_FOUND to a well formed id that is not the id of a game", async () => {
+        await createGame(["Alice"]);
+
+        const response = await startGame(OTHER_GAME_ID);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested game was not found." });
+    });
+    it("answers 400 INVALID_UUID to an id that is not well formed", async () => {
+        const response = await startGame("pas-un-uuid");
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+    });
+});
+
+describe("US-010/CA-53 to CA-57 - The start of a game is protected, named, counted and answers its failures, on the assembled server", () => {
+    it("answers 401 without a valid token and 403 to a token that is not an administrator's, even for an id that is not well formed, and starts nothing", async () => {
+        await createGame(["Alice"]);
+
+        const withoutToken = await startGame(GAME_ID, {});
+        const invalid = await startGame("pas-un-uuid", { authorization: `Bearer ${INVALID_TOKEN}` });
+        const player = await startGame(GAME_ID, { authorization: "Bearer player" });
+
+        expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
+        expect(player.json()).toEqual({ status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." });
+        expect(memoryDatabase.prepare("SELECT GAM_STATUS FROM T_GAME_GAM").pluck().get()).toBe("PENDING");
+    });
+    it.each(["GET", "PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on the start, with POST in Allow", async (method) => {
+        const response = await server.inject({ method, url: `/api/v1/games/${GAME_ID}/start`, headers: { authorization: "Bearer admin" } });
+
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("POST");
+        expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
+    });
+    it("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the start that passes the limit", async () => {
+        await server.stop();
+        server = buildServer(3);
+        await server.start();
+
+        const answered = [await startGame(GAME_ID), await startGame(GAME_ID), await startGame(GAME_ID)];
+        const refused = await startGame(GAME_ID);
+
+        expect(answered.map(response => response.statusCode)).toEqual([404, 404, 404]);
+        expect(refused.statusCode).toBe(429);
+        expect(refused.json()).toEqual({ status: 429, error: "RATE_LIMIT_EXCEEDED", message: "Too many requests. Please retry in 60 seconds." });
+        expect(refused.headers["retry-after"]).toBe("60");
+    });
+    it("answers the standard 500, without the technical message, when the database fails", async () => {
+        memoryDatabase.prepare("DROP TABLE T_GAME_PARTICIPANT_GPA").run();
+        memoryDatabase.prepare("DROP TABLE T_GAME_GAM").run();
+
+        const response = await startGame(GAME_ID);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+    });
+    it("opens the game when the start carries an empty body announced as JSON, as a client that always sends its content type would", async () => {
+        await createGame(["Alice"]);
+
+        const response = await server.inject({ method: "POST", url: `/api/v1/games/${GAME_ID}/start`, headers: ADMIN, payload: "" });
+
+        expect(response.statusCode).toBe(200);
     });
 });
