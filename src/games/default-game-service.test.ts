@@ -9,6 +9,7 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { InvalidTransitionError } from "./invalid-transition-error";
 import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
@@ -275,6 +276,17 @@ describe("US-010/CA-63 - DefaultGameService.startGame(id) refuses a game that do
 
         expect(() => service.startGame("018e4f5a-0000-0000-0000-000000000000")).toThrow(NotFoundError);
         expect(gameRepository.getById).toHaveBeenCalledExactlyOnceWith("018e4f5a-0000-0000-0000-000000000000");
+        expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
+        expect(gameRepository.start).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is not PENDING", () => {
+    it.each(["OPEN", "COMPLETED", "IN_ERROR"])("should refuse a %s game with INVALID_TRANSITION to OPEN, and neither read the buzzers nor write", (status) => {
+        vi.mocked(gameRepository.getById).mockReturnValue({ ...PENDING_GAME, status });
+
+        expect(() => service.startGame(GAME_ID)).toThrow(InvalidTransitionError);
+        expect(() => service.startGame(GAME_ID)).toThrow(`Cannot transition from ${status} to OPEN.`);
         expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
         expect(gameRepository.start).not.toHaveBeenCalled();
     });
