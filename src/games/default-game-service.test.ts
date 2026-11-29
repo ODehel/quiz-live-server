@@ -234,3 +234,28 @@ describe("US-010/CA-65 and CA-68 - DefaultGameService.startGame(id) assigns the 
         ]);
     });
 });
+
+describe("US-010/CA-66 and CA-67 - DefaultGameService.startGame(id) when buzzers and participants are not as many", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should leave the last participants without buzzer when fewer buzzers are connected than participants", () => {
+        connect("quiz_buzzer_03");
+
+        const game = service.startGame(GAME_ID);
+
+        expect(game.participants.map(participant => participant.buzzer_username)).toEqual(["quiz_buzzer_03", null, null]);
+        expect(gameRepository.start).toHaveBeenCalledExactlyOnceWith(GAME_ID, "2026-11-28T10:00:00.000Z", [{ order: 1, sub: "sub-of-quiz_buzzer_03" }]);
+    });
+    it("should assign only the first buzzers connected, as many as there are participants, when more buzzers are connected", () => {
+        connect("quiz_buzzer_01", "quiz_buzzer_02", "quiz_buzzer_03", "quiz_buzzer_04", "quiz_buzzer_05");
+
+        const game = service.startGame(GAME_ID);
+
+        expect(game.participants.map(participant => participant.buzzer_username)).toEqual(["quiz_buzzer_01", "quiz_buzzer_02", "quiz_buzzer_03"]);
+        expect(gameRepository.start).toHaveBeenCalledExactlyOnceWith(GAME_ID, "2026-11-28T10:00:00.000Z", [
+            { order: 1, sub: "sub-of-quiz_buzzer_01" }, { order: 2, sub: "sub-of-quiz_buzzer_02" }, { order: 3, sub: "sub-of-quiz_buzzer_03" }
+        ]);
+    });
+});
