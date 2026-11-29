@@ -77,6 +77,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const message = JSON.stringify({ type: "question_choices", ...revelation.question });
             registry.players().forEach(player => player.ws.send(message));
             socket.send(message);
+            config.scheduler.schedule(() => { }, revelation.question.time_limit * 1000);
         };
         // A well-formed message of the right role is accepted without effect: each treatment is plugged here by the slice that brings it.
         const routeMessage = (data: RawData) => {
