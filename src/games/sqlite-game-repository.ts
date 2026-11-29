@@ -1,7 +1,7 @@
 import { Database } from 'better-sqlite3'
-import { Game } from "./game.interface";
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
 import { GameRepository } from "./game-repository.interface";
+import { Game } from "./game.interface";
 
 interface GameRow {
     GAM_ID: string;

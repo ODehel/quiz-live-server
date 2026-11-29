@@ -3,6 +3,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameService } from "./game-service.interface";
@@ -11,7 +12,6 @@ import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
 import { QuizNotFoundError } from "./quiz-not-found-error";
-import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { StartedGame } from "./started-game.interface";
 import { ValidationError } from "./validation-error";
 
