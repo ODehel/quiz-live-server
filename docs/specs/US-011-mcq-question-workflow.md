@@ -79,7 +79,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-25 | Le serveur envoie `question_result` individuellement à chaque buzzer | Contient : la bonne réponse, la réponse du joueur, un indicateur `correct` (booléen), les points gagnés sur la question, le score cumulé du joueur |
 | CA-26 | Le serveur envoie `question_result_summary` à Angular | Contient : la bonne réponse, le détail complet de tous les joueurs (nom, réponse, temps de réponse, points gagnés, score cumulé), le classement mis à jour |
 | CA-27 | La partie passe en `QUESTION_CLOSED` | `GAM_STATUS` mis à jour en base |
-| CA-28 | `trigger_correction` reçu alors que l'état n'est pas `QUESTION_OPEN` | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
+| CA-28 | `trigger_correction` reçu alors que l'état n'est pas `QUESTION_OPEN`, ou que la question courante est une SPEED ([US-012 CA-41](US-012-speed-question-workflow.md), décision #147) | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 | CA-29 | `trigger_correction` reçu alors que `timer_end` n'a pas été envoyé pour la question et qu'au moins un joueur requis (CA-17) n'a pas répondu | Serveur envoie `error` à Angular avec code `ANSWERS_PENDING` ; la partie reste en `QUESTION_OPEN` |
 
 > **Précisions de la spec (décisions #133 à #135, constats reportés d'office).**

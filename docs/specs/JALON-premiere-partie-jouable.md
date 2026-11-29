@@ -9,7 +9,7 @@ Un admin (maître du jeu) crée un quiz de questions, crée une partie, des buzz
 
 ## Règle entre l'ordre numérique et le jalon
 
-Les US du jalon sont livrées dans l'ordre numérique (008, 010, 011, 012), par **tranches** : une session, une PR, un titre de commit. Une US n'est donc pas finie à la fin du jalon : ses CA repoussés sont inscrits dans `DEBTS.md` avec leur condition de réouverture, et soldés **après** le jalon dans l'ordre numérique (006, 007, reste de 008 et 010, puis 013, 014, 015, 019, 021, 016 à 018, 022). Aucun CA existant n'est supprimé ni renuméroté (décision #121 pour le seul cas du quiz de 10 questions).
+Les US du jalon sont livrées dans l'ordre numérique (008, 010, 011, 012), par **tranches** : une session, une PR, un titre de commit. Une US n'est donc pas finie à la fin du jalon : ses CA repoussés sont inscrits dans `DEBTS.md` avec leur condition de réouverture, et soldés **après** le jalon dans l'ordre numérique (006, 007, reste de 008 et 010, puis 013, 014, 015, 019, 021, 016 à 018, 022). Aucun CA existant n'est supprimé ni renuméroté (décision #121 pour le seul cas du quiz de 10 questions ; CA-11 d'US-012 est retiré par #143, son numéro conservé, et CA-41 s'ajoute après CA-40). Les CA de couverture (US-011 CA-44, US-012 CA-40, …) ne se livrent pas par tranche : la couverture relève de la méthode TDD (#54).
 
 ## 1. US candidates
 
@@ -25,7 +25,7 @@ Les US du jalon sont livrées dans l'ordre numérique (008, 010, 011, 012), par 
 | US-009 WebSocket | **Faite**, trois écarts | CA-12 et CA-16 (plafond, décision #122), CA-29 (registre : `connectedAt` absent) | | Le registre doit sortir de la fermeture de `wsRoute` et porter `connectedAt` pour l'assignation (US-010 CA-65). |
 | US-010 parties | **À découper** | CA-1 à 14 (POST), 19 à 21 (GET par id), 53 à 58, 59 à 60 et 62 à 68 (start, assignation, exposition) ; CA-61 : callback interne seulement | CA-15 à 18c (liste), 22 à 46 (PUT et PATCH), 47 à 51 (DELETE), 52 (garde `QUIZ_IN_USE`), émission de `game_state_sync` de CA-61 | `POST /start` est la seule porte vers `OPEN` (décision #116). |
 | US-011 MCQ | **Nécessaire, à découper** | CA-1 à 10, 12 à 34, 38 à 42 ; `T_GAME_ANSWER_GAA`, `GAM_CURRENT_QUESTION_INDEX` | CA-11 (`timer_tick`), 35 (retry x3), 36 (`IN_ERROR`), 37 (crash), 43 (`INVALID_MESSAGE`) | La persistance (CA-33) donne le score ; un SQLite local n'a pas besoin du retry pour jouer. |
-| US-012 SPEED | **Nécessaire, à découper** | CA-1 à 8, 10 à 28, 31 à 39 | CA-9 (`timer_tick`), 29 et 30 (retry et `IN_ERROR`) | Le chrono suspendu puis repris (CA-12, 13, 24) est nécessaire : `buzz_unlocked` porte `remaining_seconds`. |
+| US-012 SPEED | **Nécessaire, à découper** | CA-1 à 8, 10, 12 à 28, 31 à 39, 41 | CA-9 (`timer_tick`), 29 et 30 (retry et `IN_ERROR`) ; CA-11 retiré (#143) | Le chrono suspendu puis repris (CA-12, 13, 24) est nécessaire : `buzz_unlocked` porte `remaining_seconds`. |
 | US-013 résultats | Repoussée | | CA-1 à 16 | Le classement final passe par `game_completed` (décision #120). Seul CA-3 sert déjà, via VISION.md. |
 | US-014 classement à la demande | Repoussée | | CA-1 à 16 | Le calcul du classement est dans le résumé d'US-011 CA-26 ; seul le déclencheur `trigger_intermediate_ranking` est repoussé. |
 | US-015 heartbeat | Repoussée | | CA-1 à 13 | Un buzzer fantôme (mort que le hub croit connecté) reste un joueur requis : il empêche `all_answered` et la correction (US-011 CA-17, CA-23, décision #133) ; le maître passe par `timer_end`. Un buzzer déconnecté, détecté, ne bloque pas. |
@@ -46,6 +46,7 @@ Tranchées avec Olivier le 2026-11-28, toutes sur la recommandation de l'agent. 
 | #118 | Assignation buzzer → participant par ordre de connexion ; la réponse de `/start` expose `buzzer_username` | US-010 CA-68 (nouveau), format de réponse de `/start` |
 | #119 | Points entiers de la question, pas de bonus ; départage : score décroissant puis temps cumulé croissant ; temps SPEED des non-gagnants = 0 | VISION.md (§ Points et classement), US-011 CA-24, US-012 CA-27, US-013 CA-3, US-014 CA-6 |
 | #133 à #137 (2026-11-29, après le jalon cadré) | Joueurs requis avant la correction (#133), réévaluation et `all_answered` (#134), absents enregistrés à la correction (#135), ex æquo (#136), asymétrie MCQ / SPEED conservée (#137) | US-011 CA-12, 17, 23, 29, 34, machine à états, flux ; VISION.md ; US-013 CA-3 ; US-014 CA-6 |
+| #143 à #150 (2026-11-29, après le jalon cadré) | SPEED : chrono entièrement suspendu en `QUESTION_BUZZED`, CA-11 retiré (#143) ; joueur disponible = assigné, connecté, non invalidé (#144) ; temps du buzze hors suspensions (#145) ; premier message traité par le hub, sans compensation (#146) ; `trigger_correction` refusé pour une SPEED (#147) ; `participant_order` et `participant_name` dans `buzz_locked` (#148) ; `time_ms` d'un invalidé = `time_limit * 1000`, hors cumul (#149) ; constats reportés (#150) | US-012 CA-1, 10 à 14, 16, 22, 25, 27, 32, 35, 41 (nouveau), machine à états, chrono, exemples ; US-011 CA-28 ; VISION.md (§ Latence) |
 | #120 | Nouveau message `game_completed` avec le classement final, aux buzzers et à Angular ; US-013 repoussée | US-011 CA-31, format, flux ; US-012 CA-33 |
 | #121 | Minimum de 10 questions par quiz conservé ; le smoke crée 10 questions MCQ et SPEED et termine tôt par `PUT OPEN → COMPLETED` (US-010 CA-25) | aucun CA modifié |
 | #122 | Plafond de connexions : 10 buzzers, l'admin n'y compte pas | US-009 CA-12, CA-16, code `4005` |
@@ -67,7 +68,7 @@ Une ligne par tranche, une PR chacune. « Smoke » : `oui` = un bloc PowerShell 
 | 9 | `feat(games): announce an MCQ question title then its choices` | feat | US-011 CA-1 à 10, 12, 13 ; colonne `GAM_CURRENT_QUESTION_INDEX` | non | 8 |
 | 10 | `feat(games): collect MCQ answers and score the question on correction` | feat | US-011 CA-14 à 29, 33, 34 ; table `T_GAME_ANSWER_GAA` ; règle de #119 | non | 9 |
 | 11 | `feat(games): move to the next question and complete the game` | feat | US-011 CA-30 à 32 ; `game_completed` (#120) | non | 10 |
-| 12 | `feat(games): open a SPEED question and lock on the first buzz` | feat | US-012 CA-1 à 8, 10 à 12, 14 à 19 | non | 11 |
+| 12 | `feat(games): open a SPEED question and lock on the first buzz` | feat | US-012 CA-1 à 8, 10, 12, 14 à 19, 41 (CA-11 retiré, #143) | non | 11 |
 | 13 | `feat(games): validate or invalidate a SPEED answer and resume the clock` | feat | US-012 CA-13, 20 à 28, 31 à 34 ; règle de #119 | non | 12 |
 | 14 | `fix(websocket): count only buzzers against the connection cap` | fix | US-009 CA-12, CA-16, code `4005` (#122) | non | 6 (indépendante du reste) |
 | 15 | `test(games): play a whole game on the assembled hub` | test | parcours complet : 10 questions MCQ et SPEED, fin anticipée par `PUT OPEN → COMPLETED` (#121), `game_completed` ; script smoke PowerShell | oui | 2 à 14 |

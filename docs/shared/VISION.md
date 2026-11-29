@@ -131,7 +131,7 @@ Le dispositif fonctionne exclusivement sur un réseau WiFi local (LAN). Aucune f
 
 ### Latence et temps réel
 
-La latence réseau WiFi local doit être prise en compte pour toute fonctionnalité de synchronisation, en particulier pour le mode SPEED où la compensation de latence est critique pour désigner le bon vainqueur.
+La latence réseau WiFi local doit être prise en compte pour toute fonctionnalité de synchronisation. En mode SPEED, le premier buzze est le premier message traité par le hub, sans compensation de latence ; deux messages simultanés se départagent par l'ordre de traitement de la boucle d'événements (décision #146, [US-012 CA-14](../specs/US-012-speed-question-workflow.md)). Une compensation par latence mesurée par buzzer demanderait une mesure de RTT, que [US-015](../specs/US-015-websocket-heartbeat.md) exclut.
 
 ### Indépendance des applications
 

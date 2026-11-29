@@ -2563,3 +2563,147 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `docs/specs/US-011-mcq-question-workflow.md` : un encadré sous CA-30 à 32 écrit les points 1 à 5 et le constat du point 6.
 - Condition de réouverture : la tranche SPEED (le pilote ne lit pas le type, #131, #132) ; US-019 (rejeu de `game_completed`, reprise) ; un client qui lit `game_completed` (firmware, Angular) ; CA-35 et CA-36 (retry, `IN_ERROR`).
 - À challenger : (a) `hasQuestionAt` lit la liste du quiz, pas la question : une question retirée du dépôt mais listée ferait échouer le `trigger_title` suivant (`1011`) au lieu de finir la partie ; (b) l'admin n'a aucun retour de succès à CA-30 ; (c) une erreur SQLite ferme la socket de l'admin en `1011` et laisse la partie `QUESTION_CLOSED` (lecture des scores avant l'écriture, sur revue) ; (d) `game_completed` part aussi aux buzzers sans participant (CA-31 : « tous les buzzers ») ; (e) les buzzers sont servis avant l'admin, comme à la correction (#141).
+
+---
+
+## #143 — docs(specs): settle the SPEED question gaps — le chrono suspendu en `QUESTION_BUZZED`
+
+*`docs(specs)` — US-012 CA-1, CA-10 à CA-13, CA-25, § Chronomètre, § Points de vigilance, § Logging ; JALON. #1 à #142 ne sont pas modifiées.*
+
+**Contexte.** CA-11, le drapeau `timerExpiredDuringBuzz` et le « chrono expiré avant la décision » de CA-25 supposaient un chrono vivant en `QUESTION_BUZZED` ; CA-12, CA-13, CA-24 et le § Chronomètre (`clearTimeout` au buzze) le suspendent. Après un `clearTimeout`, l'expiration y est inatteignable.
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent.
+1. Le chrono est entièrement suspendu en `QUESTION_BUZZED` : aucune expiration, aucun `timer_end` n'y part.
+2. CA-11, le drapeau et l'événement de log `GAME_TIMER_EXPIRED_DURING_BUZZ` sont retirés ; le numéro CA-11 est conservé (JALON : aucun CA n'est renuméroté).
+3. Un temps restant nul à l'invalidation ne rouvre pas la question : elle est close aussitôt, comme au CA-25 (0 point pour tous, résultats diffusés).
+4. Une expiration en `QUESTION_OPEN` passe à `QUESTION_CLOSED` (CA-1 et le diagramme l'omettaient ; le tableau des transitions et CA-10 la portaient).
+
+- **Écartées** : garder CA-11 comme cas de course (code que nul test ne peut atteindre) ; un chrono qui court pendant le jugement (CA-12, CA-13 et CA-24 à réécrire, le maître joue contre la montre).
+
+**Conséquences.** `JALON` : CA-11 sort de la tranche 12. Aucune dette de code : rien n'est codé.
+- Condition de réouverture : un maître qui veut limiter la durée du jugement.
+- À challenger : (a) rien ne borne le temps de jugement du maître : un buzze suivi d'un maître absent bloque la question sans délai ; (b) « tranche 12 sans résultats à l'expiration » : la tranche 12 vise CA-10 (clôture sur expiration) alors que CA-28, CA-31 et CA-32 (pas de ligne, résultats) sont en tranche 13 ; le CDC écrit le comportement final, l'arbitrage de découpe reste à faire.
+
+---
+
+## #144 — docs(specs): settle the SPEED question gaps — le joueur disponible
+
+*`docs(specs)` — US-012 CA-22, CA-25, § Points de vigilance (joueurs disponibles), machine à états. Prolonge #133.*
+
+**Contexte.** CA-22 était circulaire (« non invalidés, non encore buzzés, ou pouvant buzzer à nouveau ») et le § Points de vigilance disait « pas encore invalidé ». #133 définit le joueur requis du MCQ (buzzer assigné et connecté) sans l'étendre à la SPEED.
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent.
+1. Disponible = participant dont le buzzer est assigné (US-010 CA-65), connecté au moment de `invalidate_answer`, et non invalidé sur la question.
+2. Le dernier joueur connecté invalidé clôt aussitôt la question à 0 point (CA-25), même si un participant déconnecté n'a pas été invalidé.
+3. Un déconnecté ou un participant sans buzzer (CA-66) ne retient pas la question ; un participant qui se reconnecte après la clôture ne rouvre rien.
+
+- **Écartées** : tout participant non invalidé (la question resterait ouverte jusqu'à l'expiration si les restants sont déconnectés) ; une réévaluation à chaque déconnexion avec clôture automatique (un second chemin de clôture sans geste du maître).
+
+**Conséquences.** Le calcul « assigné et connecté » existe déjà pour le MCQ (`requiredParticipants`) : la tranche 13 le réutilise.
+- Condition de réouverture : un fantôme (buzzer mort que le hub croit connecté, US-015 repoussée) qui retient une question.
+- À challenger : (a) un buzzer qui se déconnecte pendant l'évaluation ne retient pas la question, mais l'état est évalué à l'instant du message seulement ; (b) un fantôme compte comme disponible jusqu'à la clôture par expiration.
+
+---
+
+## #145 — docs(specs): settle the SPEED question gaps — le temps du buzze, hors suspensions
+
+*`docs(specs)` — US-012 CA-14, CA-27, CA-32, § Format (note sur `time_ms`).*
+
+**Contexte.** CA-14 et CA-27 disaient « depuis `started_at` » (horloge murale) ; CA-13 dit que le temps passé en `QUESTION_BUZZED` n'est pas décompté. Un second buzzer après un long jugement pouvait afficher un temps supérieur à `time_limit * 1000`, et ce temps sert au départage.
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent. Le `time_ms` d'un buzze est `time_limit * 1000` moins le temps restant, hors suspensions. Celui du gagnant est persisté (CA-27) et entre dans `total_time_ms` (#119).
+
+- **Écartées** : le temps mural depuis `started_at` (le temps du maître entre dans le départage) ; le temps depuis la dernière réouverture (il ne se cumule pas avec les buzzes précédents).
+
+**Conséquences.** `QuestionAnswers.elapsedAt` (mural, MCQ) ne sert pas la SPEED : la tranche 12 mesure sur le chrono suspendu.
+- Condition de réouverture : un temps de buzze jugé injuste en jeu réel.
+- À challenger : (a) le temps d'un buzze dépend de la précision du chrono du hub (millisecondes entières du reste) ; (b) un buzze après une reprise n'a pas le même point d'origine que le MCQ (`started_at`).
+
+---
+
+## #146 — docs(specs): settle the SPEED question gaps — le premier buzze, sans compensation de latence
+
+*`docs(specs)` — US-012 CA-14 ; VISION.md (§ Latence et temps réel).*
+
+**Contexte.** CA-14 dit « timestamp serveur » ; VISION.md disait que la compensation de latence est « critique pour désigner le bon vainqueur ». US-015 exclut la mesure de RTT (YAGNI) et le jalon la repousse ; `buzz` ne porte aucun champ (`{ "type": "buzz" }`).
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent. Le premier buzze est le premier message traité par le hub, sans compensation ; des messages simultanés se départagent par l'ordre de traitement de la boucle d'événements. VISION.md est reformulé.
+
+- **Écartées** : une compensation par RTT mesuré par buzzer (heartbeat avec RTT, US-015 exclut) ; un horodatage client dans `buzz` (format à changer, horloges des ESP32 non synchronisées).
+
+**Conséquences.** Aucun code, aucune dépendance à US-015.
+- Condition de réouverture : un départage jugé injuste en jeu réel (un buzzer lointain qui perd systématiquement).
+- À challenger : (a) un joueur dont le WiFi est plus lent perd à égalité de geste ; (b) la règle est décidée sans partie jouée.
+
+---
+
+## #147 — docs(specs): settle the SPEED question gaps — `trigger_correction` refusé pour une SPEED
+
+*`docs(specs)` — US-012 CA-41 (nouveau), US-011 CA-28.*
+
+**Contexte.** Aucun CA ne disait ce que devient `trigger_correction` pendant une SPEED en `QUESTION_OPEN` ; US-011 CA-28 ne contrôle que l'état. Le code de `correctQuestion` ne lit que le statut et la mémoire de la question, qui n'est posée qu'à `trigger_choices` et jamais vidée : après un MCQ, il pourrait corriger une SPEED comme un MCQ (une ligne par participant, personne ne marque), contre CA-27 et CA-28.
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent. `trigger_correction` sur une SPEED en `QUESTION_OPEN` reçoit `INVALID_STATE`, rien n'est lu ni écrit (CA-41, numéro après CA-40). La seule sortie d'une SPEED sans buzze est l'expiration du chrono.
+
+- **Écartées** : `trigger_correction` qui clôt la SPEED sans gagnant (un chemin de plus, `ANSWERS_PENDING` sans objet) ; un message de pilotage dédié (`close_question`, nouveau type à ajouter).
+
+**Conséquences.** `JALON` : CA-41 en tranche 12. La tranche 12 lit le type de la question (`QuizQuestion` gagne un champ `type`, non observable).
+- Condition de réouverture : un maître qui veut abréger une SPEED sans buzze (la durée va de 5 à 60 s).
+- À challenger : (a) le maître attend toute la durée quand personne ne buzze ; (b) le refus repose sur le type de la question, que le hub doit lire à chaque message.
+
+---
+
+## #148 — docs(specs): settle the SPEED question gaps — le participant dans `buzz_locked`
+
+*`docs(specs)` — US-012 CA-16, § Format.*
+
+**Contexte.** `buzz_locked` ne portait que `buzzer_username`. Le lien username ↔ participant n'existe que dans la réponse de `POST /start` (US-010 CA-68, #118), perdu après un rechargement d'Angular, alors que le résumé parle en `participant_name`. Précédent : #132 a ajouté `question_index` à `question_choices`.
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent. `buzz_locked` ajoute `participant_order` et `participant_name` et garde `buzzer_username`.
+
+- **Écartées** : `buzzer_username` seul (Angular doit mapper par la réponse de `/start`) ; `participant_name` à la place (casse le format de CA-16).
+
+**Conséquences.** Les autres buzzers reçoivent aussi le nom du joueur qui a buzzé.
+- Condition de réouverture : un firmware qui refuse un message à champs supplémentaires.
+- À challenger : (a) les autres buzzers voient le nom du joueur verrouillé ; (b) le format est inventé par la session, ni le firmware ni Angular ne le connaissent.
+
+---
+
+## #149 — docs(specs): settle the SPEED question gaps — le `time_ms` d'un invalidé, valeur d'affichage hors cumul
+
+*`docs(specs)` — US-012 CA-22, CA-32, § Format (note sur `time_ms`).*
+
+**Contexte.** CA-22 et l'exemple mettent `time_limit * 1000` pour un invalidé ; #119 et #137 comptent 0 pour un non-gagnant SPEED dans le cumul, et rien n'est persisté (CA-27, CA-28). L'affichage et le classement divergeaient sans le dire.
+
+**Décision.** Choix d'Olivier (2026-11-29), **contre la recommandation de l'agent** (le temps réel du buzze). `question_result_summary.buzzers[].time_ms` d'un invalidé vaut `time_limit * 1000` (CA-22 et l'exemple inchangés). Cette valeur n'est qu'affichée : elle n'entre dans aucun cumul (#119, #137).
+
+- **Écartées** : le temps réel du buzze de l'invalidé (le maître voit quand chacun a buzzé) ; `null` (cohérent avec le cumul, mais l'affichage perd l'information).
+
+**Conséquences.** Le maître ne lit pas à quel moment un invalidé a buzzé ; seul le gagnant a un temps réel.
+- Condition de réouverture : un maître qui veut l'ordre ou l'heure des buzzes.
+- À challenger : (a) 15000 s'affiche pour un invalidé qui a buzzé à 2300 ms ; (b) la valeur ressemble à un temps de réponse alors qu'elle n'en est pas un.
+
+---
+
+## #150 — docs(specs): settle the SPEED question gaps — les constats reportés d'office
+
+*`docs(specs)` — US-012 § « Constats reportés d'office ». Aucun CA n'est ajouté, retiré ni renuméroté.*
+
+**Contexte.** Le relevé de l'agent SPEED a trouvé des points que le CDC ne disait pas et qu'aucun client conforme n'observe en jeu (message d'un autre type de question, entrée sans émetteur, erreur SQLite, redémarrage).
+
+**Décision.** Le comportement le plus simple est écrit au CDC, sans question à Olivier.
+1. `answer` pendant une SPEED et `buzz` pendant un MCQ : ignorés, `WARN` ; `trigger_choices`, `validate_answer` et `invalidate_answer` hors de leur état : `INVALID_STATE` (déjà dit par les CA d'état).
+2. Dernier joueur invalidé : `buzz_invalidated` part (CA-23 est sans condition), `buzz_unlocked` non ; les résultats suivent.
+3. `question_result` d'une SPEED : `correct_answer` est le texte stocké, sans `player_answer` ; le résumé Angular ne porte pas `correct_answer` (le maître lit `GET /questions/:id`, JALON).
+4. Buzzers sans participant : ils reçoivent les diffusions comme tout buzzer connecté (#131), leur `buzz` est ignoré (CA-18).
+5. `GAM_LAST_UPDATED_AT` s'écrit à chaque transition ; la question est relue à la validation (#140).
+6. Erreur SQLite sur un message : `1011` de l'émetteur, écritures annulées. Sur la clôture par le chrono : exception rapportée par `internalError`, partie `QUESTION_OPEN`, aucune connexion fermée (même motif que #139, point 5).
+7. Hub redémarré en `QUESTION_OPEN` ou `QUESTION_BUZZED` : `buzz` ignoré, `validate_answer` et `invalidate_answer` refusés (`INVALID_STATE`) ; reprise à US-019 (#138, point 9).
+
+- **Écartées** : un `error` `INVALID_MESSAGE` pour un message d'un autre type (CA-43 repoussé) ; fermer la socket du buzzer fautif.
+
+**Conséquences.**
+- `DEBTS.md` : le surplus du relevé (six points, section `spec`) est nommé ; deux dettes de code sont ajoutées dans `games/` et `websocket/` (clôture par le chrono sans `try/catch`, mémoire de la question non vidée) ; les entrées « renvois CA-26 / CA-27 » et « `correct_answer` lettre ou texte » sont soldées ou réduites.
+- `US-005` CA-11 contre CA-19 (`choices` d'une SPEED) reste tel quel : c'est le `POST`, hors jeu (`DEBTS.md`).
+- Condition de réouverture : un client qui envoie un message d'un autre type de question ; la tranche 13 (texte de `correct_answer`) ; US-019.
+- À challenger : (a) `buzz_invalidated` envoyé au dernier invalidé avant les résultats (point 2) ; (b) `correct_answer` texte pour une SPEED, lettre pour un MCQ ; (c) une clôture par le chrono qui échoue laisse la question `QUESTION_OPEN` sans chrono ni message (point 6) ; (d) `buzz_locked`, avec le nom du joueur, envoyé à des buzzers sans participant.
