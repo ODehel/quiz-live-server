@@ -5,6 +5,7 @@ import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interfa
 import { DefaultGamePilot } from "./default-game-pilot";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestions } from "./quiz-questions.interface";
+import { ConnectedBuzzers } from "./connected-buzzers.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -14,6 +15,7 @@ const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
 let clock: Clock;
 let games: GamePilotRepository;
 let quizQuestions: QuizQuestions;
+let connectedBuzzers: ConnectedBuzzers;
 let pilot: DefaultGamePilot;
 
 function activeGame(overrides: Partial<ActiveGame> = {}): ActiveGame {
@@ -34,7 +36,8 @@ beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-29T10:00:00Z")) };
     games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn(), participantOfBuzzer: vi.fn() };
     quizQuestions = { questionAt: vi.fn().mockReturnValue({ title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES }) };
-    pilot = new DefaultGamePilot(clock, games, quizQuestions);
+    connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
+    pilot = new DefaultGamePilot(clock, games, quizQuestions, connectedBuzzers);
 });
 
 describe("US-011/CA-4 and CA-5 - DefaultGamePilot.announceTitle() announces the current question of the active game", () => {
@@ -267,5 +270,24 @@ describe("US-011/CA-19 and CA-21 - DefaultGamePilot.revealChoices() starts the a
         const recording = pilot.recordAnswer("sub-B", "A");
 
         expect(recording).toEqual({ kind: "recorded", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 2500 });
+    });
+});
+
+// The buzzers of these subjects are connected, assigned to the participant of the same position in the game: sub-A is the participant 1, sub-B the 2, and so on.
+function connectBuzzers(...subs: string[]): void {
+    vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue(subs.map(sub => ({ sub, username: "user of " + sub })));
+    vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => {
+        const order = ["sub-A", "sub-B", "sub-C"].indexOf(sub) + 1;
+        return order === 0 ? undefined : { order, name: "participant " + order };
+    });
+}
+
+describe("US-011/CA-17 - DefaultGamePilot.announceAllAnswered() tells when every required player has answered the question", () => {
+    it("should be true when the only buzzer connected has answered", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A");
+        pilot.recordAnswer("sub-A", "A");
+
+        expect(pilot.announceAllAnswered()).toBe(true);
     });
 });

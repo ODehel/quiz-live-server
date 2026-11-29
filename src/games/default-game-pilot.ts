@@ -1,4 +1,5 @@
 import { Clock } from "../common/clock.interface";
+import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
@@ -8,7 +9,8 @@ import { QuizQuestions } from "./quiz-questions.interface";
 export class DefaultGamePilot implements GamePilot {
     private question: QuestionAnswers | undefined;
 
-    constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions) {
+    constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
+        connectedBuzzers: ConnectedBuzzers) {
     }
 
     announceTitle(): TitleAnnouncement {
@@ -59,6 +61,10 @@ export class DefaultGamePilot implements GamePilot {
 
     expireQuestion(): void {
         this.question?.expire();
+    }
+
+    announceAllAnswered(): boolean {
+        return false;
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.
