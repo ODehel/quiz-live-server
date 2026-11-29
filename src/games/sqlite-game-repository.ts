@@ -50,9 +50,11 @@ export class SqliteGameRepository implements GameRepository {
     }
 
     start(id: string, startedAt: string, assignments: BuzzerAssignment[]): void {
-        this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'OPEN', GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(startedAt, id);
-        const assign = this.db.prepare("UPDATE T_GAME_PARTICIPANT_GPA SET GPA_BUZZER_SUB = ? WHERE GPA_GAME_ID = ? AND GPA_ORDER = ?");
-        assignments.forEach(assignment => assign.run(assignment.sub, id, assignment.order));
+        this.db.transaction(() => {
+            this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'OPEN', GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(startedAt, id);
+            const assign = this.db.prepare("UPDATE T_GAME_PARTICIPANT_GPA SET GPA_BUZZER_SUB = ? WHERE GPA_GAME_ID = ? AND GPA_ORDER = ?");
+            assignments.forEach(assignment => assign.run(assignment.sub, id, assignment.order));
+        })();
     }
 
     private hasActiveGame(): boolean {
