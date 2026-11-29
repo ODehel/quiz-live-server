@@ -106,8 +106,10 @@ export class DefaultGamePilot implements GamePilot {
             this.games.moveToQuestion(game.id, nextIndex, this.clock.now().toISOString());
             return { kind: "moved" };
         }
+        // The scores are saved by the correction, so they are read before the write: a read that fails leaves the game QUESTION_CLOSED.
+        const ranking = rankParticipants(this.games.participantScores(game.id).map(standingOf));
         this.games.transition(game.id, "COMPLETED", this.clock.now().toISOString());
-        return { kind: "completed", ranking: rankParticipants(this.games.participantScores(game.id).map(standingOf)) };
+        return { kind: "completed", ranking };
     }
 
     // What is saved for a participant of the game, under the question and with an id of its own.
