@@ -1204,28 +1204,20 @@ describe("WebSocket", () => {
     });
     it("keeps the first connection time of a buzzer when it reconnects", async () => {
         acceptAnyToken({ "token-A": UserRole.PLAYER, "token-B": UserRole.PLAYER });
-        // The connection time reaches no client: it is read on the players that the registry hands to the route.
-        const listPlayers = vi.spyOn(ConnectionRegistry.prototype, "players");
-        try {
-            mockClock.now = () => new Date("2026-11-29T10:00:00Z");
-            const first = await connectAuthenticated(port, "token-A");
-            mockClock.now = () => new Date("2026-11-29T10:05:00Z");
-            const second = await connectAuthenticated(port, "token-B");
-            mockClock.now = () => new Date("2026-11-29T10:10:00Z");
-            const reconnected = await connectAuthenticated(port, "token-A");
-            const gameState = waitForMessage(second.client, "game_state_sync");
-            second.client.send(JSON.stringify({ type: "request_game_state" }));
-            await gameState;
-            expect(listPlayers.mock.results.at(-1)?.value).toMatchObject([
-                { username: "user of token-A", connectedAt: "2026-11-29T10:00:00.000Z" },
-                { username: "user of token-B", connectedAt: "2026-11-29T10:05:00.000Z" }
-            ]);
-            first.client.close();
-            second.client.close();
-            reconnected.client.close();
-        } finally {
-            listPlayers.mockRestore();
-        }
+        mockClock.now = () => new Date("2026-11-29T10:00:00Z");
+        const first = await connectAuthenticated(port, "token-A");
+        mockClock.now = () => new Date("2026-11-29T10:05:00Z");
+        const second = await connectAuthenticated(port, "token-B");
+        mockClock.now = () => new Date("2026-11-29T10:10:00Z");
+        const reconnected = await connectAuthenticated(port, "token-A");
+
+        expect(registry.players()).toMatchObject([
+            { username: "user of token-A", connectedAt: "2026-11-29T10:00:00.000Z" },
+            { username: "user of token-B", connectedAt: "2026-11-29T10:05:00.000Z" }
+        ]);
+        first.client.close();
+        second.client.close();
+        reconnected.client.close();
     });
     it("reports an ignored message when an authenticated client sends invalid JSON", async () => {
         await expectIgnored(UserRole.ADMIN, "bonjour", "invalid_message");
