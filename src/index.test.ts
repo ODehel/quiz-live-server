@@ -1810,14 +1810,23 @@ describe('hub quizzes (US-008)', () => {
 describe('hub games (US-010)', () => {
     const ADMIN = { username: 'admin', password: 'an-admin-password-1' }
 
-    async function startSeededHubAsAdmin(): Promise<HubRequest> {
+    async function startSeededHub(): Promise<number> {
         const databasePath = join(workDirectory, 'hub.db')
         seedAccounts(databasePath)
         const port = await freePort()
         const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
         await waitUntilListening(hub, port)
-        const login = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
-        return requestAs(port, (await login.json() as { token: string }).token)
+        return port
+    }
+
+    async function loginAs(port: number, credentials: { username: string, password: string }): Promise<string> {
+        const login = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials) })
+        return (await login.json() as { token: string }).token
+    }
+
+    async function startSeededHubAsAdmin(): Promise<HubRequest> {
+        const port = await startSeededHub()
+        return requestAs(port, await loginAs(port, ADMIN))
     }
 
     async function createQuizOf(request: HubRequest): Promise<{ id: string }> {
