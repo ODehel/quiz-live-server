@@ -51,7 +51,7 @@ describe("US-012/CA-4 - RepositoryQuizQuestions.questionAt(quizId, index) tells 
 });
 
 describe("US-011/CA-8 - RepositoryQuizQuestions.questionAt(quizId, index) has no question to give", () => {
-    // CA-8 (NO_MORE_QUESTIONS) is not coded: no path reaches these cases (DEBTS.md), the adapter refuses to invent a question.
+    // CA-8 (NO_MORE_QUESTIONS) is told by the pilot, from hasQuestionAt, before it reads a question: no path reaches these cases, the adapter refuses to invent a question.
     it.each([
         ["the quiz is unknown", undefined, 0],
         ["the index is past the last question of the quiz", { question_ids: QUESTION_IDS }, 3]
