@@ -12,6 +12,7 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { InvalidTransitionError } from "./invalid-transition-error";
 import { NotFoundError } from "../common/not-found-error";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -294,5 +295,16 @@ describe("US-010/CA-60 - POST /api/v1/games/:id/start does not read its body", (
 
         expect(response.statusCode).toBe(200);
         expect(gameService.startGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
+
+describe("US-010/CA-62 - POST /api/v1/games/:id/start answers 422 INVALID_TRANSITION to a game that is not PENDING", () => {
+    it("should answer 422 with the standard body and the message of the transition refused", async () => {
+        vi.mocked(gameService.startGame).mockImplementation(() => { throw new InvalidTransitionError("OPEN", "OPEN"); });
+
+        const response = await startGame(CREATED.id);
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json()).toEqual({ status: 422, error: "INVALID_TRANSITION", message: "Cannot transition from OPEN to OPEN." });
     });
 });
