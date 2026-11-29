@@ -54,6 +54,7 @@ describe("WebSocket", () => {
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
     let mockWsRouteConfiguration: WsRouteConfiguration;
+    let registry: ConnectionRegistry;
     let mockQuestionRouteConfiguration: QuestionRouteConfiguration;
     let server: QuizServer;
 
@@ -146,7 +147,9 @@ describe("WebSocket", () => {
             tokenDecoder: mockTokenDecoder,
             middleware: mockMiddleware
         };
+        registry = new ConnectionRegistry(mockClock);
         mockWsRouteConfiguration = {
+            registry,
             tokenValidator: mockTokenValidator,
             scheduler: mockScheduler,
             subjectExtractor: mockSubjectExtractor,
@@ -1190,6 +1193,14 @@ describe("WebSocket", () => {
         first.client.close();
         second.client.close();
         reconnected.client.close();
+    });
+    it("registers an authenticated buzzer in the registry of its configuration, so that the game can read the buzzers connected", async () => {
+        acceptAnyToken({ "token-A": UserRole.PLAYER });
+
+        const { client } = await connectAuthenticated(port, "token-A");
+
+        expect(registry.players().map(player => player.username)).toEqual(["user of token-A"]);
+        client.close();
     });
     it("keeps the first connection time of a buzzer when it reconnects", async () => {
         acceptAnyToken({ "token-A": UserRole.PLAYER, "token-B": UserRole.PLAYER });

@@ -26,6 +26,7 @@ import { JwtExpirationExtractor } from './authentication/jwt-expiration-extracto
 import { PinoWsEventReporter } from './websocket/pino-ws-event-reporter';
 import pino from 'pino';
 import { WsConnectionPolicy } from './websocket/ws-connection-policy';
+import { ConnectionRegistry } from './websocket/connection-registry';
 import { QuestionRouteConfiguration } from './questions/question-route-configuration.interface';
 import { DefaultQuestionService } from './questions/default-question-service';
 import { ThemeRepositoryExistenceChecker } from './questions/theme-repository-existence-checker';
@@ -87,6 +88,7 @@ function createServer(): QuizServer {
         uuidValidator: new UuidFormatValidator()
     };
     const wsRouteConfiguration: WsRouteConfiguration = {
+        registry: new ConnectionRegistry(clock),
         tokenValidator: new JwtValidator(jwtSettings.secret),
         scheduler: new SystemScheduler(),
         subjectExtractor: new JwtSubjectExtractor(),
