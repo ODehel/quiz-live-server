@@ -90,10 +90,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
-        // The admin, if one is connected, is told once per question that every player required has answered; the pilot says when.
+        // The admin is told once per question that every player required has answered; the pilot says when. Without an admin the pilot is not asked,
+        // so that the admin who authenticates next is the one told.
         const announceAllAnswered = () => {
-            if (config.gamePilot.announceAllAnswered()) {
-                registry.admin()?.ws.send(JSON.stringify({ type: "all_answered" }));
+            const admin = registry.admin();
+            if (admin !== undefined && config.gamePilot.announceAllAnswered()) {
+                admin.ws.send(JSON.stringify({ type: "all_answered" }));
             }
         };
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
