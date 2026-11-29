@@ -4,18 +4,21 @@ import { Clock } from "../common/clock.interface";
 import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
 import { GameStatus } from "./game-status.interface";
-import { QuizQuestions } from "./quiz-questions.interface";
+import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
+import { UuidGenerator } from "../common/uuid-generator.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 
 const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
+const QUESTION_ID = "019d6cdd-0000-7000-8000-000000000003";
 
 let clock: Clock;
 let games: GamePilotRepository;
 let quizQuestions: QuizQuestions;
 let connectedBuzzers: ConnectedBuzzers;
+let uuids: UuidGenerator;
 let pilot: DefaultGamePilot;
 
 function activeGame(overrides: Partial<ActiveGame> = {}): ActiveGame {
@@ -34,10 +37,14 @@ function expectTitleRefusedWithoutReadOrWrite(): void {
 
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-29T10:00:00Z")) };
-    games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn(), participantOfBuzzer: vi.fn() };
-    quizQuestions = { questionAt: vi.fn().mockReturnValue({ title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES }) };
+    games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn(), participantOfBuzzer: vi.fn(), participantScores: vi.fn(), closeQuestion: vi.fn() };
+    quizQuestions = {
+        questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
+    };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
-    pilot = new DefaultGamePilot(clock, games, quizQuestions, connectedBuzzers);
+    let generated = 0;
+    uuids = { generate: vi.fn(() => `019d9a00-0000-7000-8000-00000000010${++generated}`) };
+    pilot = new DefaultGamePilot(clock, games, quizQuestions, connectedBuzzers, uuids);
 });
 
 describe("US-011/CA-4 and CA-5 - DefaultGamePilot.announceTitle() announces the current question of the active game", () => {
@@ -403,5 +410,211 @@ describe("US-011/CA-17 - DefaultGamePilot.revealChoices() lets the admin be told
         pilot.recordAnswer("sub-A", "B");
 
         expect([beforeTheAnswer, pilot.announceAllAnswered()]).toEqual([false, true]);
+    });
+});
+
+describe("US-011/CA-28 - DefaultGamePilot.correctQuestion() refuses a game whose question is not open", () => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should refuse the correction of a game whose status is %s, read nothing and write nothing", (status) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+        vi.mocked(quizQuestions.questionAt).mockClear();
+
+        expectCorrectionRefusedWithoutReadOrWrite();
+    });
+    it("should refuse the correction when there is no active game", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expectCorrectionRefusedWithoutReadOrWrite();
+    });
+    it("should refuse the correction of a question whose choices this hub never revealed", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+
+        expectCorrectionRefusedWithoutReadOrWrite();
+    });
+});
+
+function expectCorrectionRefusedWithoutReadOrWrite(): void {
+    expect(pilot.correctQuestion()).toEqual({ kind: "invalid_state" });
+    expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+    expect(games.participantScores).not.toHaveBeenCalled();
+    expect(games.closeQuestion).not.toHaveBeenCalled();
+}
+
+// The question of the quiz as the pilot reads it, with the fields the test is about.
+function quizQuestion(overrides: Partial<QuizQuestion> = {}): QuizQuestion {
+    return { id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, ...overrides };
+}
+
+// Every participant of the game has this score before the question is corrected.
+function scoresBefore(...scores: number[]): void {
+    vi.mocked(games.participantScores).mockReturnValue(scores.map((score, index) => ({ order: index + 1, score })));
+}
+
+describe("US-011/CA-24 and CA-33 - DefaultGamePilot.correctQuestion() saves the result of a participant who answered right", () => {
+    it("should save the answer, its time, the points of the question and the score before plus those points, under the question, and close the question at the date of the correction", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ correct_answer: "Lyon", points: 15 }));
+        connectBuzzers("sub-A");
+        scoresBefore(5);
+        pilot.recordAnswer("sub-A", "B");
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:32.000Z"));
+
+        const correction = pilot.correctQuestion();
+
+        expect(correction).toEqual({ kind: "corrected", game_id: GAME_ID, question_index: 2, participants_count: 1 });
+        expect(games.closeQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, [
+            { id: "019d9a00-0000-7000-8000-000000000101", question_id: QUESTION_ID, participant_order: 1, answer: "B", time_ms: 3100, points_earned: 15, cumulative_score: 20 }
+        ], "2026-11-29T10:00:32.000Z");
+        expect(quizQuestions.questionAt).toHaveBeenLastCalledWith(QUIZ_ID, 2);
+        expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+    });
+});
+
+describe("US-011/CA-24 and US-005/CA-10 - DefaultGamePilot.correctQuestion() finds the correct proposition without regard to case", () => {
+    it.each(["lyon", "LYON"])("should credit the points of the question to the participant who answered the proposition Lyon when the correct answer is stored as %s", (correctAnswer) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ correct_answer: correctAnswer, points: 15 }));
+        connectBuzzers("sub-A");
+        scoresBefore(0);
+        pilot.recordAnswer("sub-A", "B");
+
+        pilot.correctQuestion();
+
+        expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [expect.objectContaining({ answer: "B", points_earned: 15, cumulative_score: 15 })], expect.any(String));
+    });
+});
+
+describe("US-011/CA-23 and CA-29 - DefaultGamePilot.correctQuestion() waits for the required players while the timer is running", () => {
+    it("should answer that answers are pending, read nothing and write nothing, while a connected buzzer has not answered", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        connectBuzzers("sub-A", "sub-B");
+        pilot.recordAnswer("sub-A", "A");
+        vi.mocked(quizQuestions.questionAt).mockClear();
+
+        expect(pilot.correctQuestion()).toEqual({ kind: "answers_pending" });
+        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+        expect(games.participantScores).not.toHaveBeenCalled();
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+    });
+    it("should close the question once the last required player has answered", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        connectBuzzers("sub-A", "sub-B");
+        scoresBefore(0, 0);
+        pilot.recordAnswer("sub-A", "A");
+        const whileOneIsMissing = pilot.correctQuestion();
+        pilot.recordAnswer("sub-B", "C");
+
+        expect([whileOneIsMissing.kind, pilot.correctQuestion().kind]).toEqual(["answers_pending", "corrected"]);
+    });
+});
+
+describe("US-011/CA-23 and decision #133 - DefaultGamePilot.correctQuestion() once the timer of the question is over", () => {
+    it("should close the question though a required player has not answered, and save that player as having given no answer", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        connectBuzzers("sub-A", "sub-B");
+        scoresBefore(0, 0);
+        pilot.recordAnswer("sub-A", "A");
+        pilot.expireQuestion();
+
+        expect(pilot.correctQuestion()).toMatchObject({ kind: "corrected", participants_count: 2 });
+        expect(games.closeQuestion).toHaveBeenCalledOnce();
+    });
+});
+
+describe("US-011/CA-24 - DefaultGamePilot.correctQuestion() credits no point for a wrong answer", () => {
+    it("should save the wrong answer with 0 point and the score the participant had before", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.200Z");
+        connectBuzzers("sub-A", "sub-B");
+        scoresBefore(25, 30);
+        pilot.recordAnswer("sub-A", "A");
+        pilot.recordAnswer("sub-B", "C");
+
+        pilot.correctQuestion();
+
+        expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
+            expect.objectContaining({ participant_order: 1, answer: "A", points_earned: 10, cumulative_score: 35 }),
+            expect.objectContaining({ participant_order: 2, answer: "C", time_ms: 5200, points_earned: 0, cumulative_score: 30 })
+        ], expect.any(String));
+    });
+    it("should credit no point to any answer, and none to a participant who gave no answer, when no proposition is the correct answer", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.200Z");
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ choices: [], correct_answer: "Paris" }));
+        connectBuzzers("sub-A", "sub-B");
+        scoresBefore(0, 0);
+        pilot.recordAnswer("sub-A", "A");
+        pilot.expireQuestion();
+
+        pilot.correctQuestion();
+
+        expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
+            expect.objectContaining({ participant_order: 1, answer: "A", points_earned: 0, cumulative_score: 0 }),
+            expect.objectContaining({ participant_order: 2, answer: null, points_earned: 0, cumulative_score: 0 })
+        ], expect.any(String));
+    });
+});
+
+describe("US-011/CA-34 and decision #135 - DefaultGamePilot.correctQuestion() saves every participant who gave no answer", () => {
+    it("should save the participant of a connected buzzer that did not answer, of a buzzer that left and of no buzzer, with no answer, the time limit as time, 0 point and the score before", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.200Z");
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ time_limit: 45 }));
+        connectBuzzers("sub-A", "sub-B");
+        scoresBefore(5, 12, 7, 0);
+        pilot.recordAnswer("sub-B", "A");
+        connectBuzzers("sub-A");
+        pilot.expireQuestion();
+
+        const correction = pilot.correctQuestion();
+
+        expect(correction).toMatchObject({ kind: "corrected", participants_count: 4 });
+        expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
+            expect.objectContaining({ participant_order: 1, answer: null, time_ms: 45000, points_earned: 0, cumulative_score: 5 }),
+            expect.objectContaining({ participant_order: 2, answer: "A", time_ms: 5200, points_earned: 10, cumulative_score: 22 }),
+            expect.objectContaining({ participant_order: 3, answer: null, time_ms: 45000, points_earned: 0, cumulative_score: 7 }),
+            expect.objectContaining({ participant_order: 4, answer: null, time_ms: 45000, points_earned: 0, cumulative_score: 0 })
+        ], expect.any(String));
+    });
+    it("should close the question before the end of the timer with no required player, saving every participant as having given no answer", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.200Z");
+        scoresBefore(3, 4);
+
+        const correction = pilot.correctQuestion();
+
+        expect(correction).toEqual({ kind: "corrected", game_id: GAME_ID, question_index: 2, participants_count: 2 });
+        expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
+            expect.objectContaining({ participant_order: 1, answer: null, time_ms: 30000, points_earned: 0, cumulative_score: 3 }),
+            expect.objectContaining({ participant_order: 2, answer: null, time_ms: 30000, points_earned: 0, cumulative_score: 4 })
+        ], expect.any(String));
+    });
+});
+
+describe("US-011/CA-33 - DefaultGamePilot.correctQuestion() gives each result an id of its own", () => {
+    it("should ask the generator for one id per participant, in the order of the participants", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.200Z");
+        scoresBefore(0, 0, 0);
+
+        pilot.correctQuestion();
+
+        expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
+            expect.objectContaining({ participant_order: 1, id: "019d9a00-0000-7000-8000-000000000101" }),
+            expect.objectContaining({ participant_order: 2, id: "019d9a00-0000-7000-8000-000000000102" }),
+            expect.objectContaining({ participant_order: 3, id: "019d9a00-0000-7000-8000-000000000103" })
+        ], expect.any(String));
+    });
+});
+
+describe("US-011/CA-33 - DefaultGamePilot.correctQuestion() leaves the game as it was when it cannot save", () => {
+    it("should write nothing and let the error out when the question of the quiz cannot be read", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.200Z");
+        vi.mocked(quizQuestions.questionAt).mockImplementation(() => { throw new NotFoundError(); });
+
+        expect(() => pilot.correctQuestion()).toThrow(NotFoundError);
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+    });
+    it("should let the error out, and announce no correction, when the results cannot be saved", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.200Z");
+        scoresBefore(0);
+        vi.mocked(games.closeQuestion).mockImplementation(() => { throw new Error("the results cannot be saved"); });
+
+        expect(() => pilot.correctQuestion()).toThrow("the results cannot be saved");
     });
 });

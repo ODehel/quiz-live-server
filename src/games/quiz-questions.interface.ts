@@ -1,8 +1,12 @@
 export interface QuizQuestion {
+    id: string;
     title: string;
     time_limit: number;
     // The propositions A, B, C, D in that order; empty for a question that has none (a SPEED question).
     choices: string[];
+    // The text of the right proposition, as the question stores it.
+    correct_answer: string;
+    points: number;
 }
 
 export interface QuizQuestions {

@@ -94,4 +94,11 @@ describe("Pino websocket event reporter", () => {
         reporter.answerIgnored({ reason, game_id: gameId, participant_order: participantOrder, sub: "sub-B" });
         expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "GAME_ANSWER_IGNORED", reason, participant_order: participantOrder, game_id: gameId, sub: "sub-B" });
     });
+
+    it("US-011/CA-24 and CA-33 reports the scores saved for a question with its game, its index and the number of participants, as information", () => {
+        reporter.scoresSaved({ game_id: "019d9a00-0000-7000-8000-000000000001", question_index: 0, participants_count: 3 });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({
+            event: "GAME_QUESTION_SCORES_SAVED", game_id: "019d9a00-0000-7000-8000-000000000001", question_index: 0, participants_count: 3
+        });
+    });
 });

@@ -88,6 +88,15 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 > - **À la correction** : un participant sans réponse reçoit `question_result` avec `player_answer: null`, `correct: false`, `points_earned: 0` et son score cumulé inchangé (CA-25) ; il figure dans `question_result_summary` avec `answer: null` et `time_ms: time_limit * 1000` (CA-26, CA-34).
 > - **Classement** : `ranking` de `question_result_summary` et de `game_completed` suit la règle de [VISION.md](../shared/VISION.md#-points-et-classement), égalités comprises (décision #136).
 
+> **Précisions du code (décision #140).**
+> - **Refus `INVALID_STATE`** (CA-28) : le hub résout la partie active comme pour les autres messages de pilotage (#131). Sans partie active, dans un statut autre que `QUESTION_OPEN`, ou pour une question dont ce hub n'a pas révélé les propositions (mémoire de la question vide, hub redémarré, #138), l'admin reçoit seul `error` `INVALID_STATE`, et rien n'est lu ni écrit.
+> - **Refus `ANSWERS_PENDING`** (CA-23, CA-29) : la garde (#133) vient ensuite. Elle lit le même calcul des joueurs requis que `all_answered` (#139) ; avec zéro joueur requis elle est remplie. Refusée, l'admin reçoit seul `error` `ANSWERS_PENDING` (message « Some players have not answered yet. », libellé de l'agent) et la partie, le chrono et la mémoire de la question ne changent pas.
+> - **Écritures** (CA-27, CA-33, CA-34) : une seule transaction SQLite écrit une ligne de `T_GAME_ANSWER_GAA` par participant de la partie, qu'il ait un buzzer ou non, et fait passer `GAM_STATUS` à `QUESTION_CLOSED` avec `GAM_LAST_UPDATED_AT` ; elle est annulée en bloc si une écriture échoue. `GAA_CREATED_AT` et `GAM_LAST_UPDATED_AT` portent la date du message, `GAA_ID` est un UUIDv7, `GAA_QUESTION_ID` l'identifiant de la question du quiz au rang `GAM_CURRENT_QUESTION_INDEX` (relue au message), `GAA_ANSWER` la lettre reçue (`NULL` sans réponse), `GAA_TIME_MS` le temps de la réponse (#138) ou `time_limit * 1000` sans réponse.
+> - **Points** (CA-24, #119) : la bonne proposition est celle des quatre `choices`, A à D dans l'ordre stocké (#132), qui égale `correct_answer` sans tenir compte de la casse (US-005 CA-10). Une réponse égale à sa lettre vaut les `points` de la question ; toute autre valeur, et l'absence de réponse, 0. Une question sans proposition (une SPEED traitée comme un MCQ, `DEBTS.md`) n'a pas de bonne lettre : personne ne marque.
+> - **Score cumulé** : `GAA_CUMULATIVE_SCORE` est la somme des `GAA_POINTS_EARNED` que le participant a déjà dans `T_GAME_ANSWER_GAA` pour cette partie, plus les points de la question ; un participant sans réponse garde son score.
+> - **À la correction**, le chrono de la question est annulé (le `timer_end` programmé ne part plus, quelle que soit la connexion de l'admin qui l'a démarré), puis `INFO` `GAME_QUESTION_SCORES_SAVED` (`game_id`, `question_index`, `participants_count`) est journalisé. **Aucun message n'est envoyé aux clients** : `question_result` et `question_result_summary` (CA-25, CA-26) ne sont pas encore diffusés, l'admin n'a donc pas de retour de succès.
+> - **Retry et `IN_ERROR` non codés** (CA-35, CA-36) : une erreur SQLite pendant la correction n'est pas rejouée ; les écritures sont annulées, la partie reste `QUESTION_OPEN`, le chrono n'est pas annulé et la socket de l'admin se ferme en `1011` (US-009 CA-24).
+
 ### Passage à la question suivante — `trigger_next_question`
 
 | # | Critère | Résultat attendu |
@@ -518,7 +527,7 @@ src/
 
 ### Clarification : Rôle de `timer_end` et de `trigger_correction`
 
-> **`timer_end` est purement informatif.** À l'expiration du chronomètre, le serveur envoie `timer_end` à tous les buzzers et à Angular pour signaler que le temps est écoulé et enregistrer les joueurs n'ayant pas répondu. **Cependant, `timer_end` ne déclenche pas automatiquement la transition vers `QUESTION_CLOSED`.**
+> **`timer_end` est purement informatif.** À l'expiration du chronomètre, le serveur envoie `timer_end` à tous les buzzers et à Angular pour signaler que le temps est écoulé ; il n'enregistre personne (les joueurs sans réponse le sont à la correction, CA-34, décision #135). **Cependant, `timer_end` ne déclenche pas automatiquement la transition vers `QUESTION_CLOSED`.**
 >
 > **`trigger_correction` est le seul déclencheur** de la transition `QUESTION_OPEN → QUESTION_CLOSED`. Le maître du jeu doit explicitement envoyer `trigger_correction` pour passer à la correction, même s'il a reçu `timer_end`.
 >

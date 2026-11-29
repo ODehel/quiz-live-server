@@ -1,6 +1,6 @@
 import { Database } from 'better-sqlite3'
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
-import { GamePilotRepository, ActiveGame, BuzzerParticipant } from "./game-pilot-repository.interface";
+import { GamePilotRepository, ActiveGame, BuzzerParticipant, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
@@ -83,6 +83,22 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return row === undefined ? undefined : { order: row.GPA_ORDER, name: row.GPA_NAME };
     }
 
+    participantScores(gameId: string): ParticipantScore[] {
+        return this.db.prepare(`SELECT GPA_ORDER AS "order", COALESCE(SUM(GAA_POINTS_EARNED), 0) AS score FROM T_GAME_PARTICIPANT_GPA
+            LEFT JOIN T_GAME_ANSWER_GAA ON GAA_GAME_ID = GPA_GAME_ID AND GAA_PARTICIPANT_ORDER = GPA_ORDER
+            WHERE GPA_GAME_ID = ? GROUP BY GPA_ORDER ORDER BY GPA_ORDER`).all(gameId) as ParticipantScore[];
+    }
+
+    closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void {
+        this.db.transaction(() => {
+            const insert = this.db.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS,
+                GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+            results.forEach(result => insert.run(result.id, gameId, result.question_id, result.participant_order, result.answer, result.time_ms,
+                result.points_earned, result.cumulative_score, closedAt));
+            this.transition(gameId, "QUESTION_CLOSED", closedAt);
+        })();
+    }
+
     private hasActiveGame(): boolean {
         const count = this.db.prepare(`SELECT COUNT(GAM_ID) FROM T_GAME_GAM WHERE ${IS_ACTIVE}`).pluck().get() as number;
         return count > 0;
@@ -117,6 +133,19 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     PRIMARY KEY (GPA_GAME_ID, GPA_ORDER),
     UNIQUE (GPA_GAME_ID, GPA_NAME),
     UNIQUE (GPA_GAME_ID, GPA_BUZZER_SUB)
+)`).run();
+        this.db.prepare(`CREATE TABLE IF NOT EXISTS T_GAME_ANSWER_GAA
+(
+    GAA_ID                TEXT    PRIMARY KEY,
+    GAA_GAME_ID           TEXT    NOT NULL REFERENCES T_GAME_GAM (GAM_ID) ON DELETE CASCADE,
+    GAA_QUESTION_ID       TEXT    NOT NULL REFERENCES T_QUESTION_QST (QST_ID),
+    GAA_PARTICIPANT_ORDER INTEGER NOT NULL,
+    GAA_ANSWER            TEXT    DEFAULT NULL,
+    GAA_TIME_MS           INTEGER NOT NULL,
+    GAA_POINTS_EARNED     INTEGER NOT NULL DEFAULT 0,
+    GAA_CUMULATIVE_SCORE  INTEGER NOT NULL DEFAULT 0,
+    GAA_CREATED_AT        TEXT    NOT NULL,
+    UNIQUE (GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER)
 )`).run();
     }
 }

@@ -7,7 +7,8 @@ import { rawDataToString } from "./raw-data-to-string";
 import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
 import { classifyIncomingMessage } from "./incoming-message";
-import { INVALID_STATE } from "../common/error-codes";
+import { ANSWERS_PENDING, INVALID_STATE } from "../common/error-codes";
+import { CancelHandle } from "../common/scheduler.interface";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_INVALID_TOKEN = { code: 4001, reason: "Invalid token." } as const;
@@ -18,6 +19,7 @@ const WS_CLOSE_SERVER_FULL = { code: 4005, reason: "Server is full." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
 
 const WS_ERROR_INVALID_STATE = { type: "error", code: INVALID_STATE, message: "This action is not allowed in the current game state." } as const;
+const WS_ERROR_ANSWERS_PENDING = { type: "error", code: ANSWERS_PENDING, message: "Some players have not answered yet." } as const;
 
 const AUTH_TIMEOUT_WS = 60_000;
 
@@ -37,6 +39,8 @@ function readAuthToken(data: RawData): string | undefined {
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
     const { registry } = config;
+    // The timer of the question open now belongs to the game, not to the connection that revealed the choices: any admin connection may close the question.
+    let questionTimer: CancelHandle | undefined;
     app.get('/ws', { websocket: true }, (socket, request) => {
         if (!config.wsConnectionPolicy.admit(request.ip, config.clock.now())) {
             config.wsEventReporter.rateLimited(request.ip);
@@ -85,7 +89,22 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const revelation = config.gamePilot.revealChoices();
             if (revelation.kind === "revealed") {
                 sendToBuzzersAnd(socket, { type: "question_choices", ...revelation.question });
-                config.scheduler.schedule(announceTimerEnd, revelation.question.time_limit * 1000);
+                questionTimer = config.scheduler.schedule(announceTimerEnd, revelation.question.time_limit * 1000);
+            } else {
+                refuseControl();
+            }
+        };
+        // The question is closed: its timer is cancelled and the scores saved are reported; nothing is sent to the clients yet. The admin whose message it answers
+        // is refused when the question is not open, or when answers are pending and its timer is running.
+        const correctQuestion = () => {
+            const correction = config.gamePilot.correctQuestion();
+            if (correction.kind === "corrected") {
+                questionTimer?.cancel();
+                config.wsEventReporter.scoresSaved({
+                    game_id: correction.game_id, question_index: correction.question_index, participants_count: correction.participants_count
+                });
+            } else if (correction.kind === "answers_pending") {
+                socket.send(JSON.stringify(WS_ERROR_ANSWERS_PENDING));
             } else {
                 refuseControl();
             }
@@ -121,6 +140,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const treatments = new Map<string, (value: unknown) => void>([
             ["trigger_title", announceTitle],
             ["trigger_choices", revealChoices],
+            ["trigger_correction", correctQuestion],
             ["answer", recordAnswer]
         ]);
         const routeMessage = (data: RawData) => {

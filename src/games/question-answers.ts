@@ -6,9 +6,19 @@ export function isAnswerValue(value: unknown): value is AnswerValue {
     return ANSWER_VALUES.some(answer => answer === value);
 }
 
-// What the hub keeps in memory about the question open now: when its choices were revealed, which participants have answered it, whether its timer is over and whether the admin was told that every required player has answered.
+// The letter of the proposition that is the correct answer of a question, undefined when none is; the text of the answer is matched without regard to case, as US-005 CA-10 stores it.
+export function correctAnswerOf(choices: string[], correctAnswer: string): AnswerValue | undefined {
+    return ANSWER_VALUES[choices.findIndex(choice => choice.toLowerCase() === correctAnswer.toLowerCase())];
+}
+
+interface GivenAnswer {
+    answer: AnswerValue;
+    time_ms: number;
+}
+
+// What the hub keeps in memory about the question open now: when its choices were revealed, what each participant who has answered it said and how fast, whether its timer is over and whether the admin was told that every required player has answered.
 export class QuestionAnswers {
-    private readonly answered = new Set<number>();
+    private readonly answers = new Map<number, GivenAnswer>();
     private expired = false;
     private completionAnnounced = false;
 
@@ -25,11 +35,20 @@ export class QuestionAnswers {
     }
 
     hasAnswered(participantOrder: number): boolean {
-        return this.answered.has(participantOrder);
+        return this.answers.has(participantOrder);
     }
 
-    recordAnswerOf(participantOrder: number): void {
-        this.answered.add(participantOrder);
+    // True when every one of the participants has answered, which is vacuously so for none.
+    haveAllAnswered(participantOrders: number[]): boolean {
+        return participantOrders.every(order => this.hasAnswered(order));
+    }
+
+    answerOf(participantOrder: number): GivenAnswer | undefined {
+        return this.answers.get(participantOrder);
+    }
+
+    recordAnswerOf(participantOrder: number, answer: AnswerValue, timeMs: number): void {
+        this.answers.set(participantOrder, { answer, time_ms: timeMs });
     }
 
     // True the first time it is called for the question, false afterwards: the admin is told once that every required player has answered.

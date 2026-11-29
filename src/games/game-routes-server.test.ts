@@ -13,6 +13,7 @@ import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { UserRole } from "../users/user-role";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
+import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-checker";
 import { DefaultGameService } from "./default-game-service";
@@ -60,6 +61,7 @@ beforeEach(async () => {
     registry = new ConnectionRegistry({ now: () => new Date(now) });
     memoryDatabase = new Database(":memory:");
     new SqliteQuizRepository(memoryDatabase);
+    new SqliteQuestionRepository(memoryDatabase);
     memoryDatabase.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT) VALUES (?, ?, ?)").run(QUIZ_ID, "Culture générale", "2026-11-28T08:00:00.000Z");
     tokenValidator = { validateToken: vi.fn((token: string) => token !== INVALID_TOKEN), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn((token: string) => ({ role: token === ADMIN_TOKEN ? UserRole.ADMIN : UserRole.PLAYER })) };

@@ -1,16 +1,17 @@
 import { Clock } from "../common/clock.interface";
+import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, TitleAnnouncement } from "./game-pilot.interface";
-import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
+import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
+import { ActiveGame, GamePilotRepository, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
-import { isAnswerValue, QuestionAnswers } from "./question-answers";
-import { QuizQuestions } from "./quiz-questions.interface";
+import { correctAnswerOf, isAnswerValue, QuestionAnswers } from "./question-answers";
+import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 
 export class DefaultGamePilot implements GamePilot {
     private question: QuestionAnswers | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
-        private readonly connectedBuzzers: ConnectedBuzzers) {
+        private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator) {
     }
 
     announceTitle(): TitleAnnouncement {
@@ -55,8 +56,9 @@ export class DefaultGamePilot implements GamePilot {
         if (question.hasAnswered(participant.order)) {
             return ignored("DUPLICATE_ANSWER", game, participant.order);
         }
-        question.recordAnswerOf(participant.order);
-        return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: question.elapsedAt(this.clock.now()) };
+        const timeMs = question.elapsedAt(this.clock.now());
+        question.recordAnswerOf(participant.order, value, timeMs);
+        return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: timeMs };
     }
 
     expireQuestion(): void {
@@ -70,7 +72,34 @@ export class DefaultGamePilot implements GamePilot {
             return false;
         }
         const required = this.requiredParticipants(game.id);
-        return required.length > 0 && required.every(order => question.hasAnswered(order)) && question.announceCompletion();
+        return required.length > 0 && question.haveAllAnswered(required) && question.announceCompletion();
+    }
+
+    correctQuestion(): QuestionCorrection {
+        const game = this.activeGameIn("QUESTION_OPEN");
+        const question = this.question;
+        if (game === undefined || question === undefined) {
+            return { kind: "invalid_state" };
+        }
+        if (!question.isExpired() && !question.haveAllAnswered(this.requiredParticipants(game.id))) {
+            return { kind: "answers_pending" };
+        }
+        const results = this.resultsOf(game, question, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index));
+        this.games.closeQuestion(game.id, results, this.clock.now().toISOString());
+        return { kind: "corrected", game_id: game.id, question_index: game.current_question_index, participants_count: results.length };
+    }
+
+    // One result per participant of the game: what the participant answered, or nothing, and the points that earns.
+    private resultsOf(game: ActiveGame, answers: QuestionAnswers, question: QuizQuestion): QuestionResult[] {
+        const correctAnswer = correctAnswerOf(question.choices, question.correct_answer);
+        return this.games.participantScores(game.id).map(({ order, score }) => {
+            const given = answers.answerOf(order);
+            const points = given !== undefined && given.answer === correctAnswer ? question.points : 0;
+            return {
+                id: this.uuids.generate(), question_id: question.id, participant_order: order, answer: given?.answer ?? null,
+                time_ms: given?.time_ms ?? question.time_limit * 1000, points_earned: points, cumulative_score: score + points
+            };
+        });
     }
 
     // The participants whose buzzer is connected now: the players the question waits for.
