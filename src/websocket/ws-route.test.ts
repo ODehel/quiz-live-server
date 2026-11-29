@@ -1259,8 +1259,7 @@ describe("WebSocket", () => {
     });
     it.each([
         [UserRole.ADMIN, "validate_answer"],
-        [UserRole.ADMIN, "invalidate_answer"],
-        [UserRole.PLAYER, "buzz"]
+        [UserRole.ADMIN, "invalidate_answer"]
     ])("accepts without effect and without warning the message of the right role: role %s sends %s", async (role, type) => {
         const received = await sendAsAuthenticated(role, JSON.stringify({ type, anything: "else" }));
         expect(received).toEqual(["game_state_sync"]);
@@ -1413,6 +1412,13 @@ describe("WebSocket", () => {
 
         await expect(reception).resolves.toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE]);
         buzzer.close();
+    });
+    it("US-012/CA-15 and CA-16 sends buzz_accepted to the buzzer alone, and buzz_locked with its username and its participant to every other buzzer and to the admin, when the pilot locks the question on its buzz", async () => {
+        const { adminMessages, buzzerMessages } = await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE);
+
+        expect(gamePilot.buzz).toHaveBeenCalledExactlyOnceWith("token-B");
+        expect(adminMessages).toEqual([BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[BUZZ_ACCEPTED_MESSAGE, GAME_STATE_SYNC], [BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]]);
     });
     it("US-011/CA-14 to CA-16 sends answer_received to the buzzer alone and player_answered to the admin alone when the pilot records the answer of a buzzer", async () => {
         const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers(RECORDED_ANSWER);
@@ -1723,6 +1729,10 @@ describe("WebSocket", () => {
         await reception;
         return { admin };
     }
+    async function buzzWithTwoBuzzers(outcome: ReturnType<GamePilot["buzz"]>) {
+        vi.mocked(gamePilot.buzz).mockReturnValue(outcome);
+        return await sendWithTwoBuzzers("buzzer", { type: "buzz" });
+    }
     async function answerWithTwoBuzzers(recording: ReturnType<GamePilot["recordAnswer"]>, value: unknown = "A") {
         vi.mocked(gamePilot.recordAnswer).mockReturnValue(recording);
         return await sendWithTwoBuzzers("buzzer", { type: "answer", value });
@@ -1796,6 +1806,9 @@ const QUESTION_CHOICES_MESSAGE = { type: "question_choices", ...QUESTION_CHOICES
 const TIMER_END_MESSAGE = { type: "timer_end" };
 const RECORDED_ANSWER = { kind: "recorded" as const, participant_order: 2, participant_name: "Bob", answer: "A" as const, time_ms: 4230 };
 const PLAYER_ANSWERED_MESSAGE = { type: "player_answered", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 4230 };
+const LOCKED_ON_CHARLIE = { kind: "locked" as const, game_id: GAME_ID, question_index: 2, participant_order: 3, participant_name: "Charlie", time_ms: 4100 };
+const BUZZ_ACCEPTED_MESSAGE = { type: "buzz_accepted" };
+const BUZZ_LOCKED_MESSAGE = { type: "buzz_locked", buzzer_username: "user of token-B", participant_order: 3, participant_name: "Charlie" };
 const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const INVALID_STATE_MESSAGE = { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." };
