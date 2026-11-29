@@ -2015,20 +2015,9 @@ describe('hub games (US-010, US-011)', () => {
     }
 
     it('US-011/CA-14 to CA-16 and CA-18 to CA-22 acknowledges the answer of a buzzer to that buzzer alone and tells the admin who answered what, and ignores with a warning the answers given too early, twice, with another value than A to D, by a buzzer without participant, or after the timer', async () => {
-        const port = await startSeededHub()
-        const request = requestAs(port, await loginAs(port, ADMIN))
-        const created = await createGameOfMcqQuiz(request, ['Alice', 'Bob'], 5)
-        const [alice, bob] = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
-        await request('POST', '/api/v1/games/' + created.id + '/start')
-        const late = listenTo(await connectBuzzer(port, 'quiz_buzzer_03', 3))
-        const admin = listenTo(await connectAs(port, ADMIN))
-        const inboxes = [admin, alice, bob, late]
-        // The sender is drained first: once its game_state_sync is back, the hub has handled its message, so every other client is drained after it.
-        const sendFrom = async (sender: Inbox, message: object) => {
-            sender.socket.send(JSON.stringify(message))
-            const senderMessages = await drain(sender)
-            return await Promise.all(inboxes.map(async inbox => inbox === sender ? senderMessages : await drain(inbox)))
-        }
+        const { request, created, everyone, sockets, sendFrom } = await seatAliceAndBob(5)
+        const { admin, alice, bob, late } = everyone
+        const inboxes = Object.values(everyone)
         const answer = (value: unknown) => ({ type: 'answer', value })
         const nothing = [[], [], [], []]
         try {
@@ -2059,33 +2048,37 @@ describe('hub games (US-010, US-011)', () => {
                 { level: 40, reason: 'TIMER_EXPIRED', participant_order: 2, game_id: created.id }
             ])
         } finally {
-            inboxes.forEach(inbox => inbox.socket.close())
+            sockets.forEach(socket => socket.close())
         }
     }, TEST_TIMEOUT_MS)
 
     const ALL_ANSWERED = { type: 'all_answered' }
 
-    // Alice and Bob have the buzzers 1 and 2, a third buzzer connects after the start and has no participant, the admin is connected, and the choices of the first question (30 s) are revealed.
-    async function openFirstQuestion() {
+    // Alice and Bob have the buzzers 1 and 2 and the game is started; a third buzzer, without participant, connects after the start, then the admin.
+    // sendFrom answers what each of admin, Alice, Bob and the third buzzer received. The sender is drained first: once its game_state_sync is back, the hub has handled its message, so every other client is drained after it.
+    async function seatAliceAndBob(timeLimit: number) {
         const port = await startSeededHub()
         const request = requestAs(port, await loginAs(port, ADMIN))
-        const created = await createGameOfMcqQuiz(request, ['Alice', 'Bob'], 30)
+        const created = await createGameOfMcqQuiz(request, ['Alice', 'Bob'], timeLimit)
         const [alice, bob] = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
         await request('POST', '/api/v1/games/' + created.id + '/start')
         const late = listenTo(await connectBuzzer(port, 'quiz_buzzer_03', 3))
         const admin = listenTo(await connectAs(port, ADMIN))
         const everyone = { admin, alice, bob, late }
-        const sockets = [admin.socket, alice.socket, bob.socket, late.socket]
-        // The sender is drained first: once its game_state_sync is back, the hub has handled its message, so every other client is drained after it.
         const sendFrom = async (sender: Inbox, message: object) => {
             sender.socket.send(JSON.stringify(message))
             const senderMessages = await drain(sender)
-            const messages = await Promise.all(Object.values(everyone).map(async inbox => inbox === sender ? senderMessages : await drain(inbox)))
-            return Object.fromEntries(Object.keys(everyone).map((name, index) => [name, messages[index]]))
+            return await Promise.all(Object.values(everyone).map(async inbox => inbox === sender ? senderMessages : await drain(inbox)))
         }
-        await sendFrom(admin, { type: 'trigger_title' })
-        await sendFrom(admin, { type: 'trigger_choices' })
-        return { port, everyone, sockets, sendFrom }
+        return { port, request, created, everyone, sockets: Object.values(everyone).map(inbox => inbox.socket), sendFrom }
+    }
+
+    // The choices of the first question (30 s) are revealed.
+    async function openFirstQuestion() {
+        const table = await seatAliceAndBob(30)
+        await table.sendFrom(table.everyone.admin, { type: 'trigger_title' })
+        await table.sendFrom(table.everyone.admin, { type: 'trigger_choices' })
+        return table
     }
 
     it('US-011/CA-17 tells the admin alone, once, that every required player has answered when the last buzzer connected answers, a buzzer without participant not being waited for', async () => {
@@ -2095,11 +2088,11 @@ describe('hub games (US-010, US-011)', () => {
             const afterAlice = await sendFrom(alice, { type: 'answer', value: 'B' })
             const afterBob = await sendFrom(bob, { type: 'answer', value: 'C' })
 
-            expect(afterAlice).toEqual({ admin: [FIRST_PLAYER_ANSWERED], alice: [ANSWER_RECEIVED], bob: [], late: [] })
-            expect(afterBob).toEqual({
-                admin: [{ type: 'player_answered', participant_order: 2, participant_name: 'Bob', answer: 'C', time_ms: expect.any(Number) as unknown }, ALL_ANSWERED],
-                alice: [], bob: [ANSWER_RECEIVED], late: []
-            })
+            expect(afterAlice).toEqual([[FIRST_PLAYER_ANSWERED], [ANSWER_RECEIVED], [], []])
+            expect(afterBob).toEqual([
+                [{ type: 'player_answered', participant_order: 2, participant_name: 'Bob', answer: 'C', time_ms: expect.any(Number) as unknown }, ALL_ANSWERED],
+                [], [ANSWER_RECEIVED], []
+            ])
         } finally {
             sockets.forEach(socket => socket.close())
         }
@@ -2119,7 +2112,7 @@ describe('hub games (US-010, US-011)', () => {
             returning.socket.send(JSON.stringify({ type: 'answer', value: 'D' }))
             const afterBobAnswered = [await drain(returning), await drain(admin), await drain(alice), await drain(late)]
 
-            expect(afterAlice).toEqual({ admin: [FIRST_PLAYER_ANSWERED], alice: [ANSWER_RECEIVED], bob: [], late: [] })
+            expect(afterAlice).toEqual([[FIRST_PLAYER_ANSWERED], [ANSWER_RECEIVED], [], []])
             expect(afterBobLeft).toEqual([[ALL_ANSWERED], [], []])
             expect(afterBobReturned).toEqual([[], [], [], []])
             expect(afterBobAnswered).toEqual([
