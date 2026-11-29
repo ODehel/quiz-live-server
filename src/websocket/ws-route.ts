@@ -73,10 +73,16 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             config.gamePilot.expireQuestion();
             sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
         };
-        // The SPEED question nobody buzzed on is closed, then every buzzer and the admin then connected are told that its timer is over.
+        // The SPEED question nobody buzzed on is closed, then every buzzer and the admin then connected are told that its timer is over. The timer has no message to
+        // answer and no connection to close: what the pilot throws is reported, and nothing is sent (the game stays QUESTION_OPEN).
         const closeSpeedQuestion = () => {
-            config.gamePilot.closeExpiredSpeedQuestion();
-            sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+            try {
+                if (config.gamePilot.closeExpiredSpeedQuestion().kind === "closed") {
+                    sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+                }
+            } catch {
+                config.wsEventReporter.internalError(request.ip);
+            }
         };
         const refuseControl = () => {
             socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
