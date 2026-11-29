@@ -13,6 +13,9 @@ export class RepositoryQuizQuestions implements QuizQuestions {
         if (question === undefined) {
             throw new NotFoundError();
         }
-        return { title: question.title, time_limit: question.time_limit, choices: question.type === "MCQ" ? question.choices : [] };
+        return {
+            id: question.id, title: question.title, time_limit: question.time_limit, choices: question.type === "MCQ" ? question.choices : [],
+            correct_answer: question.correct_answer, points: question.points
+        };
     }
 }
