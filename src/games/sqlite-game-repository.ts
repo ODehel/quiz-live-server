@@ -78,8 +78,9 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?, GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(status, updatedAt, id);
     }
 
-    participantOfBuzzer(_gameId: string, _sub: string): BuzzerParticipant | undefined {
-        return undefined;
+    participantOfBuzzer(gameId: string, sub: string): BuzzerParticipant | undefined {
+        const row = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? AND GPA_BUZZER_SUB = ?").get(gameId, sub) as ParticipantRow | undefined;
+        return row === undefined ? undefined : { order: row.GPA_ORDER, name: row.GPA_NAME };
     }
 
     private hasActiveGame(): boolean {
