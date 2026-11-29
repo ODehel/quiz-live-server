@@ -40,7 +40,7 @@ beforeEach(() => {
     games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn(), moveToQuestion: vi.fn(), participantOfBuzzer: vi.fn(), participantScores: vi.fn(), closeQuestion: vi.fn() };
     quizQuestions = {
         hasQuestionAt: vi.fn().mockReturnValue(true),
-        questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
+        questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
     };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
     let generated = 0;
@@ -443,7 +443,7 @@ function expectCorrectionRefusedWithoutReadOrWrite(): void {
 
 // The question of the quiz as the pilot reads it, with the fields the test is about.
 function quizQuestion(overrides: Partial<QuizQuestion> = {}): QuizQuestion {
-    return { id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, ...overrides };
+    return { id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, ...overrides };
 }
 
 const PARTICIPANT_NAMES = ["Alice", "Bob", "Charlie", "Dave"];
