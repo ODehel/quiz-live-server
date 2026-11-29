@@ -158,6 +158,38 @@ describe("US-012 and decision #150 - DefaultGamePilot ignores what only an MCQ t
     });
 });
 
+const BUZZ_TIME = new Date("2026-11-29T10:00:04.100Z");
+
+// A SPEED question was opened at 10:00:00 by the game (QUESTION_OPEN), and the clock then says the given date.
+function aSpeedQuestionOpenAt(now: Date = BUZZ_TIME): void {
+    aSpeedQuestionAtTheCurrentIndex();
+    pilot.announceTitle();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+    vi.mocked(games.transition).mockClear();
+    vi.mocked(quizQuestions.questionAt).mockClear();
+    vi.mocked(clock.now).mockReturnValue(now);
+}
+
+describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED question on the buzz of a participant", () => {
+    it("should lock on the first buzz, with the participant of the buzzer and the time from the start of the question to the buzz", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+
+        expect(pilot.buzz("sub-C")).toEqual({
+            kind: "locked", game_id: GAME_ID, question_index: 2, participant_order: 3, participant_name: "Charlie", time_ms: 4100
+        });
+        expect(games.participantOfBuzzer).toHaveBeenCalledExactlyOnceWith(GAME_ID, "sub-C");
+    });
+    it("should write the QUESTION_BUZZED status of the active game with the date of the buzz", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+
+        pilot.buzz("sub-C");
+
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_BUZZED", "2026-11-29T10:00:04.100Z");
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
