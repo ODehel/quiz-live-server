@@ -2,7 +2,7 @@ import { FastifyInstance } from "fastify";
 import '@fastify/websocket';
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 import { toRoleLabel } from "../users/role-label";
-import { RawData } from "ws";
+import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
@@ -57,6 +57,15 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
             socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
         };
+        // A broadcast goes to every buzzer connected and to the admin given, which is none when no admin is connected.
+        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object) => {
+            const text = JSON.stringify(message);
+            registry.players().forEach(player => player.ws.send(text));
+            admin?.send(text);
+        };
+        const announceTimerEnd = () => {
+            sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+        };
         // The title goes to every buzzer and to the admin, whose message it answers.
         const announceTitle = () => {
             const announcement = config.gamePilot.announceTitle();
@@ -64,24 +73,17 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
                 return;
             }
-            const message = JSON.stringify({ type: "question_title", ...announcement.question });
-            registry.players().forEach(player => player.ws.send(message));
-            socket.send(message);
+            sendToBuzzersAnd(socket, { type: "question_title", ...announcement.question });
         };
+        // The choices go to every buzzer and to the admin, whose message they answer; the timer of the question starts, and its end goes to every buzzer and to the admin then connected.
         const revealChoices = () => {
             const revelation = config.gamePilot.revealChoices();
             if (revelation.kind === "invalid_state") {
                 socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
                 return;
             }
-            const message = JSON.stringify({ type: "question_choices", ...revelation.question });
-            registry.players().forEach(player => player.ws.send(message));
-            socket.send(message);
-            config.scheduler.schedule(() => {
-                const timerEnd = JSON.stringify({ type: "timer_end" });
-                registry.players().forEach(player => player.ws.send(timerEnd));
-                registry.admin()?.ws.send(timerEnd);
-            }, revelation.question.time_limit * 1000);
+            sendToBuzzersAnd(socket, { type: "question_choices", ...revelation.question });
+            config.scheduler.schedule(announceTimerEnd, revelation.question.time_limit * 1000);
         };
         // A well-formed message of the right role is accepted without effect: each treatment is plugged here by the slice that brings it.
         const routeMessage = (data: RawData) => {
