@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import gameRoute from "./game-route";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
+import { StartedGame } from "./started-game.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { UserRole } from "../users/user-role";
@@ -17,6 +18,10 @@ const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const CREATED: Game = {
     id: "019d9a00-0000-7000-8000-000000000001", quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null,
     participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }]
+};
+const STARTED: StartedGame = {
+    id: CREATED.id, quiz_id: QUIZ_ID, status: "OPEN", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-28T10:05:00.000Z",
+    participants: [{ order: 1, name: "Alice", buzzer_username: "quiz_buzzer_03" }, { order: 2, name: "Bob", buzzer_username: null }]
 };
 const VALID_PAYLOAD = JSON.stringify({ quiz_id: QUIZ_ID, participants: ["Alice", "Bob"] });
 
@@ -250,5 +255,21 @@ describe("US-010/CA-20 and CA-21 - GET /api/v1/games/:id answers the refusals of
 
         expect(response.statusCode).toBe(status);
         expect(response.json()).toEqual(body);
+    });
+});
+
+function startGame(id: string, init: { headers?: Record<string, string>, payload?: string } = {}): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "POST", url: `/api/v1/games/${id}/start`, ...init });
+}
+
+describe("US-010/CA-59 and CA-68 - POST /api/v1/games/:id/start answers the game opened", () => {
+    it("should answer 200 with the game the service started, buzzer usernames included, for the id of the path", async () => {
+        vi.mocked(gameService.startGame).mockReturnValue(STARTED);
+
+        const response = await startGame(CREATED.id);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(STARTED);
+        expect(gameService.startGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
     });
 });
