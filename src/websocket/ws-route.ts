@@ -163,6 +163,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const sub = subject as string;
             const buzz = config.gamePilot.buzz(sub);
             if (buzz.kind === "locked") {
+                questionTimer?.cancel();
                 config.wsEventReporter.buzzReceived({
                     game_id: buzz.game_id, question_index: buzz.question_index, participant_order: buzz.participant_order, time_ms: buzz.time_ms
                 });
