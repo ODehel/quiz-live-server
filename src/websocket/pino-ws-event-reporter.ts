@@ -55,7 +55,8 @@ export class PinoWsEventReporter implements WsEventReporter {
         this.logger.warn({ event: "WEBSOCKET_MESSAGE_IGNORED", reason, ip: clientIp });
     }
 
-    answerIgnored(_answer: IgnoredAnswer): void {
+    answerIgnored(answer: IgnoredAnswer): void {
+        this.logger.warn({ event: "GAME_ANSWER_IGNORED", reason: answer.reason, participant_order: answer.participant_order, game_id: answer.game_id, sub: answer.sub });
     }
 
     private reportAuthFailure(reason: string, clientIp: string): void {
