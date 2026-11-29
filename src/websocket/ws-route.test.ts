@@ -1249,7 +1249,8 @@ describe("WebSocket", () => {
         expect(gamePilot.revealChoices).not.toHaveBeenCalled();
     });
     it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
-        await expectIgnored(UserRole.ADMIN, JSON.stringify({ type }), "not_permitted_for_role");
+        await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
+        expect(gamePilot.recordAnswer).not.toHaveBeenCalled();
     });
     it.each([
         [UserRole.ADMIN, "trigger_correction"],
@@ -1383,6 +1384,36 @@ describe("WebSocket", () => {
         vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
 
         expect(gamePilot.expireQuestion).toHaveBeenCalledOnce();
+    });
+    it("US-011/CA-14 sends answer_received to the buzzer, and fails nowhere, when the pilot records its answer while no admin is connected", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.recordAnswer).mockReturnValue(RECORDED_ANSWER);
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const reception = receiveUntil(buzzer, "game_state_sync");
+
+        buzzer.send(JSON.stringify({ type: "answer", value: "A" }));
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
+
+        await expect(reception).resolves.toEqual([ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC]);
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+        buzzer.close();
+    });
+    it.each<[string, object, unknown]>([
+        ["a number", { type: "answer", value: 42 }, 42],
+        ["null", { type: "answer", value: null }, null],
+        ["no value", { type: "answer" }, undefined]
+    ])("US-011/CA-20 hands the pilot the value of the answer as it was sent, whatever it is: %s", async (_description, message, expected) => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.recordAnswer).mockReturnValue({ kind: "ignored", reason: "INVALID_VALUE", game_id: GAME_ID, participant_order: 2 });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const reception = receiveUntil(buzzer, "game_state_sync");
+
+        buzzer.send(JSON.stringify(message));
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
+
+        await expect(reception).resolves.toEqual([GAME_STATE_SYNC]);
+        expect(gamePilot.recordAnswer).toHaveBeenCalledExactlyOnceWith("token-B", expected);
+        buzzer.close();
     });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
