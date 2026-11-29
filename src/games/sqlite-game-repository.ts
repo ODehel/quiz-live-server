@@ -1,6 +1,6 @@
 import { Database } from 'better-sqlite3'
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
-import { GamePilotRepository, ActiveGame } from "./game-pilot-repository.interface";
+import { GamePilotRepository, ActiveGame, BuzzerParticipant } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
@@ -76,6 +76,10 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
 
     transition(id: string, status: GameStatus, updatedAt: string): void {
         this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?, GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(status, updatedAt, id);
+    }
+
+    participantOfBuzzer(_gameId: string, _sub: string): BuzzerParticipant | undefined {
+        return undefined;
     }
 
     private hasActiveGame(): boolean {

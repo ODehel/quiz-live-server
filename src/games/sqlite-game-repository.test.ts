@@ -259,3 +259,12 @@ describe("US-011/CA-2 - SqliteGameRepository.transition(id, status, updatedAt) w
         expect(repository.getById(OTHER_GAME_ID)).toEqual(gameOf({ id: OTHER_GAME_ID, status: "COMPLETED", participants: [{ order: 1, name: "Zoé" }] }));
     });
 });
+
+describe("US-011/CA-14 and CA-22 - SqliteGameRepository.participantOfBuzzer(gameId, sub) resolves the buzzer assigned to a participant of the game", () => {
+    it("should return the order and the name of the participant the buzzer was assigned to at the start", () => {
+        repository.insertIfNoActiveGame(gameOf());
+        repository.start(GAME_ID, "2026-11-29T10:00:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 2, sub: "sub-B" }]);
+
+        expect(repository.participantOfBuzzer(GAME_ID, "sub-B")).toEqual({ order: 2, name: "Bob" });
+    });
+});
