@@ -1322,6 +1322,23 @@ describe("WebSocket", () => {
 
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 45_000]);
     });
+    it("US-011/CA-12 sends timer_end to the admin and to every buzzer when the timer of the question expires, after the choices", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
+        vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES });
+        const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const receptions = [admin, ...buzzers].map(client => receiveUntil(client, "game_state_sync"));
+
+        admin.send(JSON.stringify({ type: "trigger_choices" }));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(30_000));
+        vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
+        [admin, ...buzzers].forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
+        const [adminMessages, ...buzzerMessages] = await Promise.all(receptions);
+
+        [admin, ...buzzers].forEach(client => client.close());
+        expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]]);
+    });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await triggerWithTwoBuzzers("trigger_title");
@@ -1385,6 +1402,7 @@ const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
 const AUTH_TIMEOUT_MS = 60_000;
 const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 };
 const QUESTION_CHOICES_MESSAGE = { type: "question_choices", ...QUESTION_CHOICES };
+const TIMER_END_MESSAGE = { type: "timer_end" };
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {
