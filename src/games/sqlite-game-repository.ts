@@ -1,5 +1,6 @@
 import { Database } from 'better-sqlite3'
 import { Game } from "./game.interface";
+import { BuzzerAssignment } from "./buzzer-assignment.interface";
 import { GameRepository } from "./game-repository.interface";
 
 interface GameRow {
@@ -46,6 +47,9 @@ export class SqliteGameRepository implements GameRepository {
             id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
             participants: participants.map(participant => ({ order: participant.GPA_ORDER, name: participant.GPA_NAME }))
         };
+    }
+
+    start(_id: string, _startedAt: string, _assignments: BuzzerAssignment[]): void {
     }
 
     private hasActiveGame(): boolean {

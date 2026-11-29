@@ -157,3 +157,17 @@ describe("US-010/CA-19 - SqliteGameRepository.getById(id) reads the game of the 
         expect(repository.getById(GAME_ID)).toEqual(gameOf());
     });
 });
+
+function buzzerSubsByOrder(gameId: string): unknown {
+    return database.prepare("SELECT GPA_ORDER, GPA_BUZZER_SUB FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").all(gameId);
+}
+
+describe("US-010/CA-59 - SqliteGameRepository.start(id, startedAt, assignments) opens the game", () => {
+    it("should set the status to OPEN and the last update date, and keep the creation date", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", []);
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf({ status: "OPEN", last_updated_at: "2026-11-28T10:05:00.000Z" }));
+    });
+});
