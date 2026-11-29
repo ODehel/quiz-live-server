@@ -63,10 +63,10 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
             socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
         };
-        // A broadcast goes to every buzzer connected and to the admin given, which is none when no admin is connected.
-        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object) => {
+        // A broadcast goes to every buzzer connected, but the one whose subject is given, and to the admin given, which is none when no admin is connected.
+        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSub?: string) => {
             const text = JSON.stringify(message);
-            registry.players().forEach(player => player.ws.send(text));
+            registry.players().filter(player => player.sub !== exceptSub).forEach(player => player.ws.send(text));
             admin?.send(text);
         };
         // The question is closed to the answers before anyone is told, in the same turn of the event loop as the answers it races with.
@@ -157,6 +157,18 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 ranking: correction.ranking
             }));
         };
+        // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
+        const recordBuzz = () => {
+            // A buzzer is registered, so its subject is known, before any message of its role is accepted.
+            const sub = subject as string;
+            const buzz = config.gamePilot.buzz(sub);
+            if (buzz.kind === "locked") {
+                socket.send(JSON.stringify({ type: "buzz_accepted" }));
+                sendToBuzzersAnd(registry.admin()?.ws, {
+                    type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
+                }, sub);
+            }
+        };
         // The admin is told once per question that every player required has answered; the pilot says when. Without an admin the pilot is not asked,
         // so that the admin who authenticates next is the one told.
         const announceAllAnswered = () => {
@@ -190,7 +202,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["trigger_choices", revealChoices],
             ["trigger_correction", correctQuestion],
             ["trigger_next_question", moveToNextQuestion],
-            ["answer", recordAnswer]
+            ["answer", recordAnswer],
+            ["buzz", recordBuzz]
         ]);
         const routeMessage = (data: RawData) => {
             const verdict = classifyIncomingMessage(rawDataToString(data), role);
