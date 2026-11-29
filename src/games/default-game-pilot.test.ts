@@ -152,3 +152,25 @@ describe("US-011/CA-14 and CA-16 - DefaultGamePilot.recordAnswer(sub, value) rec
         expect(games.participantOfBuzzer).toHaveBeenCalledExactlyOnceWith(GAME_ID, "sub-B");
     });
 });
+
+describe("US-011/CA-14 - DefaultGamePilot.recordAnswer(sub, value) accepts the four propositions", () => {
+    it.each(["A", "B", "C", "D"])("should record the answer %s", (value) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+
+        expect(pilot.recordAnswer("sub-B", value)).toMatchObject({ kind: "recorded", answer: value });
+    });
+});
+
+describe("US-011/CA-20 - DefaultGamePilot.recordAnswer(sub, value) ignores a value that is none of A, B, C and D", () => {
+    it.each<[string, unknown]>([
+        ["another letter", "E"], ["a lowercase letter", "a"], ["two letters of the propositions", "AB"], ["an empty text", ""],
+        ["a number", 1], ["null", null], ["no value", undefined], ["a list", ["A"]], ["an object", { value: "A" }]
+    ])("should ignore %s and record nothing", (_description, value) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+
+        expect(pilot.recordAnswer("sub-B", value)).toEqual({ kind: "ignored", reason: "INVALID_VALUE", game_id: GAME_ID, participant_order: 2 });
+        expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "recorded" });
+    });
+});
