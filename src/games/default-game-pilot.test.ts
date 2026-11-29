@@ -448,11 +448,9 @@ function quizQuestion(overrides: Partial<QuizQuestion> = {}): QuizQuestion {
 const PARTICIPANT_NAMES = ["Alice", "Bob", "Charlie", "Dave"];
 const BUZZER_SUBS = ["sub-A", "sub-B"];
 
-// Every participant of the game has this score before the question is corrected.
+// Every participant of the game has this score before the question is corrected, and has spent no time answering.
 function scoresBefore(...scores: number[]): void {
-    vi.mocked(games.participantScores).mockReturnValue(scores.map((score, index) => ({
-        order: index + 1, name: PARTICIPANT_NAMES[index] ?? `Participant ${index + 1}`, buzzer_sub: BUZZER_SUBS[index] ?? null, score, total_time_ms: 0
-    })));
+    standingsBefore(...scores.map(score => ({ score, total_time_ms: 0 })));
 }
 
 describe("US-011/CA-24 and CA-33 - DefaultGamePilot.correctQuestion() saves the result of a participant who answered right", () => {
