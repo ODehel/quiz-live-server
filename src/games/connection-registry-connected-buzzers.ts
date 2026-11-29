@@ -6,6 +6,6 @@ export class ConnectionRegistryConnectedBuzzers implements ConnectedBuzzers {
     }
 
     inConnectionOrder(): ConnectedBuzzer[] {
-        return [];
+        return this.registry.players().map(({ sub, username }) => ({ sub, username }));
     }
 }
