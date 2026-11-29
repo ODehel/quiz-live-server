@@ -170,6 +170,21 @@ function aSpeedQuestionOpenAt(now: Date = BUZZ_TIME): void {
     vi.mocked(clock.now).mockReturnValue(now);
 }
 
+// The choices of an MCQ are revealed after the SPEED question: the game is QUESTION_OPEN again, with an MCQ.
+function revealAnMcqAfterTheSpeedQuestion(): void {
+    aSpeedQuestionOpenAt();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+    pilot.revealChoices();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+    vi.mocked(games.transition).mockClear();
+}
+
+// The buzz is ignored for that reason, with that game id, and nothing is written.
+function expectBuzzIgnored(reason: "INVALID_STATE" | "UNKNOWN_PARTICIPANT", gameId: string | null): void {
+    expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason, game_id: gameId, participant_order: null });
+    expect(games.transition).not.toHaveBeenCalled();
+}
+
 describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED question on the buzz of a participant", () => {
     it("should lock on the first buzz, with the participant of the buzzer and the time from the start of the question to the buzz", () => {
         vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
@@ -193,14 +208,9 @@ describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED quest
 describe("US-012 and decision #150 - DefaultGamePilot.buzz() during an MCQ", () => {
     it("should ignore the buzz of a participant, with INVALID_STATE and nothing written, once the choices of an MCQ are revealed after a SPEED question", () => {
         vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
-        aSpeedQuestionOpenAt();
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
-        pilot.revealChoices();
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
-        vi.mocked(games.transition).mockClear();
+        revealAnMcqAfterTheSpeedQuestion();
 
-        expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
-        expect(games.transition).not.toHaveBeenCalled();
+        expectBuzzIgnored("INVALID_STATE", GAME_ID);
     });
 });
 
@@ -210,21 +220,18 @@ describe("US-012/CA-17 - DefaultGamePilot.buzz() of a game that is not QUESTION_
         aSpeedQuestionOpenAt();
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
 
-        expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
+        expectBuzzIgnored("INVALID_STATE", GAME_ID);
         expect(games.participantOfBuzzer).not.toHaveBeenCalled();
-        expect(games.transition).not.toHaveBeenCalled();
     });
     it("should ignore the buzz without any active game, with no game id", () => {
         vi.mocked(games.getActive).mockReturnValue(undefined);
 
-        expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: null, participant_order: null });
-        expect(games.transition).not.toHaveBeenCalled();
+        expectBuzzIgnored("INVALID_STATE", null);
     });
     it("should ignore the buzz of a game QUESTION_OPEN that this hub did not open, as after a restart of the hub", () => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
 
-        expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
-        expect(games.transition).not.toHaveBeenCalled();
+        expectBuzzIgnored("INVALID_STATE", GAME_ID);
     });
 });
 
@@ -233,8 +240,7 @@ describe("US-012/CA-18 - DefaultGamePilot.buzz() of a buzzer that is no particip
         vi.mocked(games.participantOfBuzzer).mockReturnValue(undefined);
         aSpeedQuestionOpenAt();
 
-        expect(pilot.buzz("sub-X")).toEqual({ kind: "ignored", reason: "UNKNOWN_PARTICIPANT", game_id: GAME_ID, participant_order: null });
-        expect(games.transition).not.toHaveBeenCalled();
+        expectBuzzIgnored("UNKNOWN_PARTICIPANT", GAME_ID);
     });
 });
 
@@ -262,11 +268,8 @@ describe("US-012/CA-10 and CA-12 - DefaultGamePilot.closeExpiredSpeedQuestion() 
         expect(games.transition).not.toHaveBeenCalled();
     });
     it("should not close the QUESTION_OPEN game of an MCQ, as the timer of a SPEED question that came before it would ask", () => {
-        aSpeedQuestionOpenAt();
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
-        pilot.revealChoices();
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
-        vi.mocked(games.transition).mockClear();
+        revealAnMcqAfterTheSpeedQuestion();
+
         expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
         expect(games.transition).not.toHaveBeenCalled();
     });

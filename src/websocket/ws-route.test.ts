@@ -1296,32 +1296,29 @@ describe("WebSocket", () => {
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 15_000]);
     });
     it("US-012/CA-10 asks the pilot to close the question, then sends timer_end to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
         vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed" });
-        const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const receptions = [admin, ...buzzers].map(client => receiveUntil(client, "game_state_sync"));
 
-        admin.send(JSON.stringify({ type: "trigger_title" }));
-        await vi.waitFor(() => expect(delaysScheduled()).toContain(15_000));
-        vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
-        [admin, ...buzzers].forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
-        const [adminMessages, ...buzzerMessages] = await Promise.all(receptions);
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_title", 15_000);
 
-        [admin, ...buzzers].forEach(client => client.close());
         expect(gamePilot.closeExpiredSpeedQuestion).toHaveBeenCalledOnce();
         expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC], [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]]);
     });
     it("US-012/CA-10 sends no timer_end when the pilot does not close the question the timer expired for", async () => {
-        const { adminMessages, buzzerMessages } = await expireSpeedTimerWithTwoBuzzers(() => vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "invalid_state" }));
+        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "invalid_state" });
+
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_title", 15_000);
 
         expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC], [QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]]);
     });
     it("US-012/decision #150 reports an internal error, sends no timer_end and keeps every connection open when the pilot throws while closing the question the timer expired for", async () => {
-        const { adminMessages, buzzerMessages } = await expireSpeedTimerWithTwoBuzzers(() => vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockImplementation(() => { throw new Error("the game cannot be written"); }));
+        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockImplementation(() => { throw new Error("the game cannot be written"); });
+
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_title", 15_000);
 
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
         expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]);
@@ -1369,19 +1366,10 @@ describe("WebSocket", () => {
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 45_000]);
     });
     it("US-011/CA-12 sends timer_end to the admin and to every buzzer when the timer of the question expires, after the choices", async () => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES });
-        const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const receptions = [admin, ...buzzers].map(client => receiveUntil(client, "game_state_sync"));
 
-        admin.send(JSON.stringify({ type: "trigger_choices" }));
-        await vi.waitFor(() => expect(delaysScheduled()).toContain(30_000));
-        vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
-        [admin, ...buzzers].forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
-        const [adminMessages, ...buzzerMessages] = await Promise.all(receptions);
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 30_000);
 
-        [admin, ...buzzers].forEach(client => client.close());
         expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]]);
     });
@@ -1726,17 +1714,16 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await sendWithTwoBuzzers("admin", { type: "trigger_title" });
     }
-    // The admin opens a SPEED question, its timer expires, the pilot answers the closing as the test sets it; then each client asks for the game state.
-    async function expireSpeedTimerWithTwoBuzzers(setClosing: () => void) {
+    // The admin sends the trigger, which starts a timer of the given delay; the timer expires; then each client asks for the game state.
+    // The pilot answers the trigger and the closing as the test set it before.
+    async function expireTimerWithTwoBuzzers(trigger: string, delayMs: number) {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
-        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
-        setClosing();
         const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const receptions = [admin, ...buzzers].map(client => receiveUntil(client, "game_state_sync"));
 
-        admin.send(JSON.stringify({ type: "trigger_title" }));
-        await vi.waitFor(() => expect(delaysScheduled()).toContain(15_000));
+        admin.send(JSON.stringify({ type: trigger }));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(delayMs));
         vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
         [admin, ...buzzers].forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
         const [adminMessages, ...buzzerMessages] = await Promise.all(receptions);
