@@ -63,7 +63,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             registry.players().forEach(player => player.ws.send(text));
             admin?.send(text);
         };
+        // The question is closed to the answers before anyone is told, in the same turn of the event loop as the answers it races with.
         const announceTimerEnd = () => {
+            config.gamePilot.expireQuestion();
             sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
         };
         const refuseControl = () => {
