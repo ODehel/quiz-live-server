@@ -3,7 +3,7 @@ import { IgnoredMessageReason } from "./ws-event-reporter.interface";
 
 export type IncomingMessageVerdict =
     | { kind: "request_game_state" }
-    | { kind: "accepted", type: string }
+    | { kind: "accepted", type: string, value: unknown }
     | { kind: "ignored", reason: IgnoredMessageReason };
 
 // The role that may send each message of an authenticated client; request_game_state is open to both and answered apart.
@@ -19,7 +19,7 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
 ]);
 
 // The message as an object; null when the text is not JSON or the JSON is not an object (number, string, array; the JSON null is null itself).
-function parseObject(raw: string): { type?: unknown } | null {
+function parseObject(raw: string): { type?: unknown, value?: unknown } | null {
     try {
         const parsed: unknown = JSON.parse(raw);
         return typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
@@ -41,5 +41,5 @@ export function classifyIncomingMessage(raw: string, role: UserRole | undefined)
     if (typeof type !== "string" || sender === undefined) {
         return { kind: "ignored", reason: "unknown_type" };
     }
-    return sender === role ? { kind: "accepted", type } : { kind: "ignored", reason: "not_permitted_for_role" };
+    return sender === role ? { kind: "accepted", type, value: message.value } : { kind: "ignored", reason: "not_permitted_for_role" };
 }

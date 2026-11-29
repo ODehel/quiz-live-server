@@ -1255,7 +1255,6 @@ describe("WebSocket", () => {
         [UserRole.ADMIN, "trigger_next_question"],
         [UserRole.ADMIN, "validate_answer"],
         [UserRole.ADMIN, "invalidate_answer"],
-        [UserRole.PLAYER, "answer"],
         [UserRole.PLAYER, "buzz"]
     ])("accepts without effect and without warning the message of the right role: role %s sends %s", async (role, type) => {
         const received = await sendAsAuthenticated(role, JSON.stringify({ type, anything: "else" }));
