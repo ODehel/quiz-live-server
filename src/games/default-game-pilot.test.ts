@@ -174,3 +174,20 @@ describe("US-011/CA-20 - DefaultGamePilot.recordAnswer(sub, value) ignores a val
         expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "recorded" });
     });
 });
+
+describe("US-011/CA-19 - DefaultGamePilot.recordAnswer(sub, value) ignores a second answer of the same participant to the question", () => {
+    it("should ignore the second answer, whatever its value, and still record the answer of another participant", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => sub === "sub-B" ? { order: 2, name: "Bob" } : { order: 3, name: "Charlie" });
+
+        const first = pilot.recordAnswer("sub-B", "A");
+        const second = pilot.recordAnswer("sub-B", "B");
+        const sameValue = pilot.recordAnswer("sub-B", "A");
+        const other = pilot.recordAnswer("sub-C", "A");
+
+        expect(first).toMatchObject({ kind: "recorded", participant_order: 2, answer: "A" });
+        expect(second).toEqual({ kind: "ignored", reason: "DUPLICATE_ANSWER", game_id: GAME_ID, participant_order: 2 });
+        expect(sameValue).toEqual({ kind: "ignored", reason: "DUPLICATE_ANSWER", game_id: GAME_ID, participant_order: 2 });
+        expect(other).toMatchObject({ kind: "recorded", participant_order: 3 });
+    });
+});
