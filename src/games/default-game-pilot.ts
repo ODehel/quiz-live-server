@@ -1,6 +1,6 @@
 import { Clock } from "../common/clock.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -71,6 +71,10 @@ export class DefaultGamePilot implements GamePilot {
         }
         const required = this.requiredParticipants(game.id);
         return required.length > 0 && required.every(order => question.hasAnswered(order)) && question.announceCompletion();
+    }
+
+    correctQuestion(): QuestionCorrection {
+        return { kind: "invalid_state" };
     }
 
     // The participants whose buzzer is connected now: the players the question waits for.

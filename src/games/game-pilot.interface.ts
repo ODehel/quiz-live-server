@@ -28,6 +28,11 @@ export type AnswerRecording =
     | { kind: "recorded", participant_order: number, participant_name: string, answer: AnswerValue, time_ms: number }
     | { kind: "ignored", reason: AnswerIgnoredReason, game_id: string | null, participant_order: number | null };
 
+export type QuestionCorrection =
+    | { kind: "corrected", game_id: string, question_index: number, participants_count: number }
+    | { kind: "answers_pending" }
+    | { kind: "invalid_state" };
+
 export interface GamePilot {
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
@@ -37,4 +42,6 @@ export interface GamePilot {
     expireQuestion(): void;
     // True, once per question, when every player required by the question open now has answered it before its timer is over; false at any other time.
     announceAllAnswered(): boolean;
+    // Closes the question open now: scores it, saves the result of every participant and moves the game to QUESTION_CLOSED.
+    correctQuestion(): QuestionCorrection;
 }
