@@ -18,6 +18,9 @@ const BODY_FIELDS: BodyField[] = [
     { name: 'participants', expected: 'an array', accepts: Array.isArray }
 ];
 
+// The body of a request that drops it is still read to the end, as text (the parser must consume what it ignores).
+const BODY_READ_AS_TEXT = { parseAs: 'string' } as const;
+
 const REFUSALS: Refusal[] = [
     { type: ValidationError, status: 400, error: VALIDATION_ERROR, message: error => error.message },
     { type: InvalidUuidError, status: 400, error: INVALID_UUID, message: 'The provided ID is not a valid UUID.' },
@@ -48,7 +51,7 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
 
     // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
     app.register((instance) => {
-        instance.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, _body, done) => {
+        instance.addContentTypeParser('application/json', BODY_READ_AS_TEXT, (_request, _body, done) => {
             done(null, null);
         });
         instance.post('/api/v1/games/:id/start', answerOfGame(id => options.gameService.startGame(id)));
