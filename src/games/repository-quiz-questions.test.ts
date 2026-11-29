@@ -20,11 +20,20 @@ beforeEach(() => {
 });
 
 describe("US-011/CA-5 - RepositoryQuizQuestions.questionAt(quizId, index) reads the question of the quiz at its place", () => {
-    it("should return the title and the time limit of the question stored under the id at that place of the quiz", () => {
+    it("should return the title, the time limit and the choices of the question stored under the id at that place of the quiz", () => {
         vi.mocked(quizRepository.getById).mockImplementation(id => id === QUIZ_ID ? { id, question_ids: QUESTION_IDS } as Quiz : undefined);
-        vi.mocked(questionRepository.getById).mockImplementation(id => ({ id, title: `Titre de ${id}`, time_limit: 25, type: "MCQ" }) as Question);
+        vi.mocked(questionRepository.getById).mockImplementation(id => ({ id, title: `Titre de ${id}`, time_limit: 25, type: "MCQ", choices: ["Paris", "Lyon", "Marseille", "Toulouse"] }) as Question);
 
-        expect(quizQuestions.questionAt(QUIZ_ID, 1)).toEqual({ title: `Titre de ${QUESTION_IDS[1]}`, time_limit: 25 });
+        expect(quizQuestions.questionAt(QUIZ_ID, 1)).toEqual({ title: `Titre de ${QUESTION_IDS[1]}`, time_limit: 25, choices: ["Paris", "Lyon", "Marseille", "Toulouse"] });
+    });
+});
+
+describe("US-011/CA-10 - RepositoryQuizQuestions.questionAt(quizId, index) of a question that has no propositions", () => {
+    it("should return no choices for a SPEED question", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue({ question_ids: QUESTION_IDS } as Quiz);
+        vi.mocked(questionRepository.getById).mockReturnValue({ title: "Titre", time_limit: 25, type: "SPEED" } as Question);
+
+        expect(quizQuestions.questionAt(QUIZ_ID, 0).choices).toEqual([]);
     });
 });
 

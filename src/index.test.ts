@@ -1759,13 +1759,13 @@ function requestAs(port: number, token: string): HubRequest {
 }
 
 // Ten questions of a new theme, created by the real API: the least a quiz is made of (US-008 CA-5). SPEED unless the type is given.
-async function createTenQuestions(request: HubRequest, type: 'MCQ' | 'SPEED' = 'SPEED'): Promise<string[]> {
+async function createTenQuestions(request: HubRequest, type: 'MCQ' | 'SPEED' = 'SPEED', timeLimit = 30): Promise<string[]> {
     const theme = await (await request('POST', '/api/v1/themes', { name: 'Géographie' })).json() as { id: string }
     const ids: string[] = []
     for (let number = 1; number <= 10; number++) {
         const choices = type === 'MCQ' ? { choices: ['Paris', 'Lyon', 'Nice', 'Lille'] } : {}
         const created = await request('POST', '/api/v1/questions', {
-            type, theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: 30, points: 10, ...choices
+            type, theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: timeLimit, points: 10, ...choices
         })
         ids.push((await created.json() as { id: string }).id)
     }
@@ -1832,8 +1832,8 @@ describe('hub games (US-010, US-011)', () => {
         return requestAs(port, await loginAs(port, ADMIN))
     }
 
-    async function createQuizOf(request: HubRequest, type: 'MCQ' | 'SPEED' = 'SPEED'): Promise<{ id: string }> {
-        const questionIds = await createTenQuestions(request, type)
+    async function createQuizOf(request: HubRequest, type: 'MCQ' | 'SPEED' = 'SPEED', timeLimit = 30): Promise<{ id: string }> {
+        const questionIds = await createTenQuestions(request, type, timeLimit)
         return await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }
     }
 
@@ -1952,6 +1952,46 @@ describe('hub games (US-010, US-011)', () => {
             expect(afterAnnouncement).toEqual([[INVALID_STATE], [], []])
         } finally {
             sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    const FIRST_QUESTION_CHOICES = {
+        type: 'question_choices', question_index: 0, choices: ['Paris', 'Lyon', 'Nice', 'Lille'], time_limit: 5,
+        started_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) as unknown
+    }
+    const TIMER_END = { type: 'timer_end' }
+
+    it('US-011/CA-2, CA-9, CA-10, CA-12 and CA-13 reveals the choices of the question to the buzzers and to the admin once the title is announced, then sends timer_end to them when the time limit is over, and refuses the choices before the title and after them', async () => {
+        const port = await startSeededHub()
+        const request = requestAs(port, await loginAs(port, ADMIN))
+        const quiz = await createQuizOf(request, 'MCQ', 5)
+        const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
+        const buzzers = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
+        const admin = listenTo(await connectAs(port, ADMIN))
+        const inboxes = [admin, ...buzzers]
+        const statusOfGame = async () => (await (await request('GET', '/api/v1/games/' + created.id)).json() as { status: string }).status
+        const sendFromAdmin = async (type: string) => {
+            admin.socket.send(JSON.stringify({ type }))
+            return [await drain(admin), ...await Promise.all(buzzers.map(drain))]
+        }
+        try {
+            await request('POST', '/api/v1/games/' + created.id + '/start')
+            const beforeTitle = await sendFromAdmin('trigger_choices')
+            await sendFromAdmin('trigger_title')
+            const revealed = await sendFromAdmin('trigger_choices')
+            const whileOpen = await statusOfGame()
+            const afterChoices = await sendFromAdmin('trigger_choices')
+            await vi.waitFor(() => expect(inboxes.map(inbox => inbox.messages.some(message => message.type === 'timer_end'))).toEqual([true, true, true]), { timeout: 10_000 })
+            const expired = [await drain(admin), ...await Promise.all(buzzers.map(drain))]
+
+            expect(beforeTitle).toEqual([[INVALID_STATE], [], []])
+            expect(revealed).toEqual([[FIRST_QUESTION_CHOICES], [FIRST_QUESTION_CHOICES], [FIRST_QUESTION_CHOICES]])
+            expect(whileOpen).toBe('QUESTION_OPEN')
+            expect(afterChoices).toEqual([[INVALID_STATE], [], []])
+            expect(expired).toEqual([[TIMER_END], [TIMER_END], [TIMER_END]])
+            expect(await statusOfGame()).toBe('QUESTION_OPEN')
+        } finally {
+            inboxes.forEach(inbox => inbox.socket.close())
         }
     }, TEST_TIMEOUT_MS)
 })
