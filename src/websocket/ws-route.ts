@@ -73,6 +73,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             config.gamePilot.expireQuestion();
             sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
         };
+        // The SPEED question nobody buzzed on is closed, then every buzzer and the admin then connected are told that its timer is over.
+        const closeSpeedQuestion = () => {
+            config.gamePilot.closeExpiredSpeedQuestion();
+            sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+        };
         const refuseControl = () => {
             socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
         };
@@ -83,6 +88,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 sendToBuzzersAnd(socket, { type: "question_title", ...announcement.question });
             } else if (announcement.kind === "opened") {
                 sendToBuzzersAnd(socket, { type: "question_open", ...announcement.question });
+                questionTimer = config.scheduler.schedule(closeSpeedQuestion, announcement.question.time_limit * 1000);
             } else {
                 refuseControl();
             }
