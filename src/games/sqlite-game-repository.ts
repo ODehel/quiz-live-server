@@ -49,7 +49,8 @@ export class SqliteGameRepository implements GameRepository {
         };
     }
 
-    start(_id: string, _startedAt: string, _assignments: BuzzerAssignment[]): void {
+    start(id: string, startedAt: string, _assignments: BuzzerAssignment[]): void {
+        this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'OPEN', GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(startedAt, id);
     }
 
     private hasActiveGame(): boolean {
