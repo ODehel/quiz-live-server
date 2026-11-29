@@ -18,7 +18,10 @@ export class DefaultGamePilot implements GamePilot {
     }
 
     revealChoices(): ChoicesRevelation {
-        const game = this.games.getActive()!;
+        const game = this.games.getActive();
+        if (game === undefined || game.status !== "QUESTION_TITLE") {
+            return { kind: "invalid_state" };
+        }
         const { choices, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: this.clock.now().toISOString(), time_limit } };
     }
