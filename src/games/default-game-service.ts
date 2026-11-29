@@ -20,7 +20,7 @@ const MAX_NAME_LENGTH = 50;
 
 export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
-        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers) {
+        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, connectedBuzzers: ConnectedBuzzers) {
     }
 
     createGame(input: CreateGameInput): Game {
@@ -55,9 +55,14 @@ export class DefaultGameService implements GameService {
         return game;
     }
 
-    startGame(_id: string): StartedGame {
-        void this.connectedBuzzers;
-        throw new Error("not implemented");
+    startGame(id: string): StartedGame {
+        const game = this.gameRepository.getById(id) as Game;
+        const startedAt = this.clock.now().toISOString();
+        this.gameRepository.start(id, startedAt, []);
+        return {
+            ...game, status: "OPEN", last_updated_at: startedAt,
+            participants: game.participants.map(participant => ({ ...participant, buzzer_username: null }))
+        };
     }
 
     private rejectMalformedId(id: string): void {
