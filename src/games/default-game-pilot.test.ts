@@ -204,6 +204,40 @@ describe("US-012 and decision #150 - DefaultGamePilot.buzz() during an MCQ", () 
     });
 });
 
+describe("US-012/CA-17 - DefaultGamePilot.buzz() of a game that is not QUESTION_OPEN", () => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should ignore the buzz of a game whose status is %s, with INVALID_STATE, read no participant and write nothing", (status) => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
+        expect(games.participantOfBuzzer).not.toHaveBeenCalled();
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+    it("should ignore the buzz without any active game, with no game id", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: null, participant_order: null });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+    it("should ignore the buzz of a game QUESTION_OPEN that this hub did not open, as after a restart of the hub", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+
+        expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-012/CA-18 - DefaultGamePilot.buzz() of a buzzer that is no participant of the game", () => {
+    it("should ignore the buzz, with UNKNOWN_PARTICIPANT, and write nothing", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue(undefined);
+        aSpeedQuestionOpenAt();
+
+        expect(pilot.buzz("sub-X")).toEqual({ kind: "ignored", reason: "UNKNOWN_PARTICIPANT", game_id: GAME_ID, participant_order: null });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
