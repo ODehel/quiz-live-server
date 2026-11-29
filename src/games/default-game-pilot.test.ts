@@ -698,3 +698,15 @@ describe("US-011/CA-26 and decision #136 - DefaultGamePilot.correctQuestion() ra
         ]);
     });
 });
+
+describe("US-011/CA-30 - DefaultGamePilot.moveToNextQuestion() opens the next question of the quiz", () => {
+    it("should move the game to the next index, OPEN, at the date of the message, and report that it moved, when the quiz has a question at that place", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+
+        expect(pilot.moveToNextQuestion()).toEqual({ kind: "moved" });
+
+        expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 3);
+        expect(games.moveToQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, 3, "2026-11-29T10:00:00.000Z");
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
