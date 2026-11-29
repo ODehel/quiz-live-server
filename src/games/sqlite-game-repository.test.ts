@@ -183,3 +183,16 @@ describe("US-010/CA-65 to CA-67 - SqliteGameRepository.start(id, startedAt, assi
         ]);
     });
 });
+
+describe("US-010/CA-59 and CA-65 - SqliteGameRepository.start(id, startedAt, assignments) writes all or nothing", () => {
+    it("should leave the game PENDING and every participant without buzzer when a buzzer cannot be stored", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(() => repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 2, sub: "sub-A" }])).toThrow();
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf());
+        expect(buzzerSubsByOrder(GAME_ID)).toEqual([
+            { GPA_ORDER: 1, GPA_BUZZER_SUB: null }, { GPA_ORDER: 2, GPA_BUZZER_SUB: null }, { GPA_ORDER: 3, GPA_BUZZER_SUB: null }
+        ]);
+    });
+});
