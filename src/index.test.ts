@@ -7,6 +7,7 @@ import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { WebSocket } from 'ws'
+import { rawDataToString } from './websocket/raw-data-to-string'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // `npm start` runs `tsx src/index.ts`: these tests start the same entry point in a child process
@@ -1911,7 +1912,7 @@ describe('hub games (US-010, US-011)', () => {
     function listenTo(socket: WebSocket): Inbox {
         const inbox: Inbox = { socket, messages: [] }
         socket.on('message', data => {
-            const message = JSON.parse(data.toString()) as { type: string }
+            const message = JSON.parse(rawDataToString(data)) as { type: string }
             if (message.type !== 'buzzer_connected' && message.type !== 'buzzer_disconnected') inbox.messages.push(message)
         })
         return inbox

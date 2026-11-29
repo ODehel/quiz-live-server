@@ -1,4 +1,4 @@
-export interface QuestionTitle {
+interface QuestionTitle {
     question_index: number;
     question_type: "MCQ";
     title: string;

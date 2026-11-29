@@ -30,7 +30,7 @@ import { QuestionRouteConfiguration } from "../questions/question-route-configur
 import { QuestionService } from "../questions/question-service.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
-import { GamePilot, QuestionTitle } from "../games/game-pilot.interface";
+import { GamePilot } from "../games/game-pilot.interface";
 
 describe("WebSocket", () => {
     let mockClock: Clock;
@@ -1337,7 +1337,7 @@ describe("WebSocket", () => {
     });
 });
 
-const QUESTION_TITLE: QuestionTitle = { question_index: 2, question_type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30 };
+const QUESTION_TITLE = { question_index: 2, question_type: "MCQ" as const, title: "Quelle est la capitale de la France ?", time_limit: 30 };
 const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
 
 function parseJson<T>(raw: string): T {
