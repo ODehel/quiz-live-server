@@ -68,6 +68,14 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             registry.players().forEach(player => player.ws.send(message));
             socket.send(message);
         };
+        const revealChoices = () => {
+            const revelation = config.gamePilot.revealChoices();
+            if (revelation.kind === "revealed") {
+                const message = JSON.stringify({ type: "question_choices", ...revelation.question });
+                registry.players().forEach(player => player.ws.send(message));
+                socket.send(message);
+            }
+        };
         // A well-formed message of the right role is accepted without effect: each treatment is plugged here by the slice that brings it.
         const routeMessage = (data: RawData) => {
             const verdict = classifyIncomingMessage(rawDataToString(data), role);
@@ -77,6 +85,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 answerGameStateRequest();
             } else if (verdict.type === "trigger_title") {
                 announceTitle();
+            } else if (verdict.type === "trigger_choices") {
+                revealChoices();
             }
         };
         const rejectInvalidToken = () => {
