@@ -2003,15 +2003,15 @@ describe('hub games (US-010, US-011)', () => {
     const ANSWER_RECEIVED = { type: 'answer_received' }
     const FIRST_PLAYER_ANSWERED = { type: 'player_answered', participant_order: 1, participant_name: 'Alice', answer: 'B', time_ms: expect.any(Number) as unknown }
 
-    interface IgnoredAnswerLog { event: string, level: number, reason: string, participant_order: number | null, game_id: string | null, sub: string }
+    interface LoggedEvent { event: string, level: number, [field: string]: unknown }
 
-    function parseLogLine(line: string): IgnoredAnswerLog[] {
-        try { return [JSON.parse(line) as IgnoredAnswerLog] } catch { return [] }
+    function parseLogLine(line: string): LoggedEvent[] {
+        try { return [JSON.parse(line) as LoggedEvent] } catch { return [] }
     }
 
-    // The answers ignored that the hub logged on its standard output as JSON (pino); the startup messages are text and left out.
-    function loggedEvents(hub: Hub): IgnoredAnswerLog[] {
-        return hub.standardOutput().split('\n').flatMap(parseLogLine).filter(entry => entry.event === 'GAME_ANSWER_IGNORED')
+    // The events of a name that the hub logged on its standard output as JSON (pino), the answers ignored by default; the startup messages are text and left out.
+    function loggedEvents(hub: Hub, event = 'GAME_ANSWER_IGNORED'): LoggedEvent[] {
+        return hub.standardOutput().split('\n').flatMap(parseLogLine).filter(entry => entry.event === event)
     }
 
     it('US-011/CA-14 to CA-16 and CA-18 to CA-22 acknowledges the answer of a buzzer to that buzzer alone and tells the admin who answered what, and ignores with a warning the answers given too early, twice, with another value than A to D, by a buzzer without participant, or after the timer', async () => {
@@ -2056,10 +2056,10 @@ describe('hub games (US-010, US-011)', () => {
 
     // Alice and Bob have the buzzers 1 and 2 and the game is started; a third buzzer, without participant, connects after the start, then the admin.
     // sendFrom answers what each of admin, Alice, Bob and the third buzzer received. The sender is drained first: once its game_state_sync is back, the hub has handled its message, so every other client is drained after it.
-    async function seatAliceAndBob(timeLimit: number) {
+    async function seatAliceAndBob(timeLimit: number, participants = ['Alice', 'Bob']) {
         const port = await startSeededHub()
         const request = requestAs(port, await loginAs(port, ADMIN))
-        const created = await createGameOfMcqQuiz(request, ['Alice', 'Bob'], timeLimit)
+        const created = await createGameOfMcqQuiz(request, participants, timeLimit)
         const [alice, bob] = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
         await request('POST', '/api/v1/games/' + created.id + '/start')
         const late = listenTo(await connectBuzzer(port, 'quiz_buzzer_03', 3))
@@ -2074,8 +2074,8 @@ describe('hub games (US-010, US-011)', () => {
     }
 
     // The choices of the first question are revealed.
-    async function openFirstQuestion(timeLimit = 30) {
-        const table = await seatAliceAndBob(timeLimit)
+    async function openFirstQuestion(timeLimit = 30, participants = ['Alice', 'Bob']) {
+        const table = await seatAliceAndBob(timeLimit, participants)
         await table.sendFrom(table.everyone.admin, { type: 'trigger_title' })
         await table.sendFrom(table.everyone.admin, { type: 'trigger_choices' })
         return table
@@ -2190,6 +2190,119 @@ describe('hub games (US-010, US-011)', () => {
             await bobLeft
 
             expect(await drain(admin)).toEqual([TIMER_END])
+        } finally {
+            sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    const ANSWERS_PENDING = { type: 'error', code: 'ANSWERS_PENDING', message: 'Some players have not answered yet.' }
+    const NOTHING = [[], [], [], []]
+
+    // What the hub saved for the questions of the game, by participant: the rows of T_GAME_ANSWER_GAA read from the database file of the hub.
+    function savedAnswers(): object[] {
+        const database = new Database(join(workDirectory, 'hub.db'), { readonly: true })
+        try {
+            return database.prepare(`SELECT GAA_GAME_ID AS game_id, GAA_QUESTION_ID AS question_id, GAA_PARTICIPANT_ORDER AS participant_order, GAA_ANSWER AS answer,
+                GAA_TIME_MS AS time_ms, GAA_POINTS_EARNED AS points_earned, GAA_CUMULATIVE_SCORE AS cumulative_score, GAA_CREATED_AT AS created_at
+                FROM T_GAME_ANSWER_GAA ORDER BY GAA_PARTICIPANT_ORDER`).all() as object[]
+        } finally {
+            database.close()
+        }
+    }
+
+    // The question and the date the hub stored for the game, to compare with what it saved for the participants.
+    function firstQuestionAndCloseDate(gameId: string): { question_id: string, closed_at: string } {
+        const database = new Database(join(workDirectory, 'hub.db'), { readonly: true })
+        try {
+            const question = database.prepare("SELECT QST_ID FROM T_QUESTION_QST WHERE QST_TITLE = 'Quelle est la capitale numéro 1'").pluck().get() as string
+            const closedAt = database.prepare('SELECT GAM_LAST_UPDATED_AT FROM T_GAME_GAM WHERE GAM_ID = ?').pluck().get(gameId) as string
+            return { question_id: question, closed_at: closedAt }
+        } finally {
+            database.close()
+        }
+    }
+
+    const statusOf = async (request: HubRequest, gameId: string) => (await (await request('GET', '/api/v1/games/' + gameId)).json() as { status: string }).status
+
+    it('US-011/CA-23, CA-24, CA-27, CA-33 and CA-34 corrects the question when every required player has answered: one row for each participant, the right answer scored, the one without buzzer saved as absent, the game QUESTION_CLOSED, nothing sent to anyone and no timer_end afterwards', async () => {
+        const { request, created, everyone, sockets, sendFrom } = await openFirstQuestion(5, ['Alice', 'Bob', 'Charlie'])
+        const { admin, alice, bob } = everyone
+        try {
+            await sendFrom(alice, { type: 'answer', value: 'A' })
+            const afterLastAnswer = await sendFrom(bob, { type: 'answer', value: 'C' })
+            const corrected = await sendFrom(admin, { type: 'trigger_correction' })
+            await new Promise(done => setTimeout(done, 5_500))   // absence test: the timer of 5 s, cancelled by the correction, must not fire
+            const afterTheTimeLimit = await Promise.all(Object.values(everyone).map(drain))
+            const { question_id, closed_at } = firstQuestionAndCloseDate(created.id)
+
+            expect(afterLastAnswer[0]).toEqual([expect.objectContaining({ type: 'player_answered', participant_order: 2 }), ALL_ANSWERED])
+            expect(corrected).toEqual(NOTHING)
+            expect(afterTheTimeLimit).toEqual(NOTHING)
+            expect(await statusOf(request, created.id)).toBe('QUESTION_CLOSED')
+            expect(savedAnswers()).toEqual([
+                { game_id: created.id, question_id, participant_order: 1, answer: 'A', time_ms: expect.any(Number) as unknown, points_earned: 10, cumulative_score: 10, created_at: closed_at },
+                { game_id: created.id, question_id, participant_order: 2, answer: 'C', time_ms: expect.any(Number) as unknown, points_earned: 0, cumulative_score: 0, created_at: closed_at },
+                { game_id: created.id, question_id, participant_order: 3, answer: null, time_ms: 5000, points_earned: 0, cumulative_score: 0, created_at: closed_at }
+            ])
+            const hub = hubs.at(-1) as Hub
+            await vi.waitFor(() => expect(loggedEvents(hub, 'GAME_QUESTION_SCORES_SAVED')).toHaveLength(1))
+            expect(loggedEvents(hub, 'GAME_QUESTION_SCORES_SAVED').map(({ level, game_id, question_index, participants_count }) => ({ level, game_id, question_index, participants_count })))
+                .toEqual([{ level: 30, game_id: created.id, question_index: 0, participants_count: 3 }])
+        } finally {
+            sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('US-011/CA-23, CA-28 and CA-29 refuses the correction with INVALID_STATE before the choices and after the correction, and with ANSWERS_PENDING while a required player has not answered, then accepts it when the last one answers', async () => {
+        const { request, created, everyone, sockets, sendFrom } = await seatAliceAndBob(30)
+        const { admin, alice, bob } = everyone
+        try {
+            const beforeTitle = await sendFrom(admin, { type: 'trigger_correction' })
+            await sendFrom(admin, { type: 'trigger_title' })
+            const beforeChoices = await sendFrom(admin, { type: 'trigger_correction' })
+            await sendFrom(admin, { type: 'trigger_choices' })
+            await sendFrom(alice, { type: 'answer', value: 'A' })
+            const whileBobIsMissing = await sendFrom(admin, { type: 'trigger_correction' })
+            const statusWhilePending = await statusOf(request, created.id)
+            const rowsWhilePending = savedAnswers()
+            await sendFrom(bob, { type: 'answer', value: 'B' })
+            const corrected = await sendFrom(admin, { type: 'trigger_correction' })
+            const again = await sendFrom(admin, { type: 'trigger_correction' })
+
+            expect(beforeTitle).toEqual([[INVALID_STATE], [], [], []])
+            expect(beforeChoices).toEqual([[INVALID_STATE], [], [], []])
+            expect(whileBobIsMissing).toEqual([[ANSWERS_PENDING], [], [], []])
+            expect(statusWhilePending).toBe('QUESTION_OPEN')
+            expect(rowsWhilePending).toEqual([])
+            expect(corrected).toEqual(NOTHING)
+            expect(again).toEqual([[INVALID_STATE], [], [], []])
+            expect(await statusOf(request, created.id)).toBe('QUESTION_CLOSED')
+            expect(savedAnswers()).toEqual([
+                expect.objectContaining({ participant_order: 1, answer: 'A', points_earned: 10, cumulative_score: 10 }),
+                expect.objectContaining({ participant_order: 2, answer: 'B', points_earned: 0, cumulative_score: 0 })
+            ])
+        } finally {
+            sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('US-011/CA-23, CA-29 and CA-34 refuses the correction with ANSWERS_PENDING until timer_end, then accepts it and saves the player who never answered with no answer and the time limit as time', async () => {
+        const { request, created, everyone, sockets, sendFrom } = await openFirstQuestion(5)
+        const { admin, alice } = everyone
+        try {
+            await sendFrom(alice, { type: 'answer', value: 'A' })
+            const beforeTimerEnd = await sendFrom(admin, { type: 'trigger_correction' })
+            await vi.waitFor(() => expect(admin.messages.some(message => message.type === 'timer_end')).toBe(true), { timeout: 10_000 })
+            await Promise.all(Object.values(everyone).map(drain))
+            const afterTimerEnd = await sendFrom(admin, { type: 'trigger_correction' })
+
+            expect(beforeTimerEnd).toEqual([[ANSWERS_PENDING], [], [], []])
+            expect(afterTimerEnd).toEqual(NOTHING)
+            expect(await statusOf(request, created.id)).toBe('QUESTION_CLOSED')
+            expect(savedAnswers()).toEqual([
+                expect.objectContaining({ participant_order: 1, answer: 'A', points_earned: 10, cumulative_score: 10 }),
+                expect.objectContaining({ participant_order: 2, answer: null, time_ms: 5000, points_earned: 0, cumulative_score: 0 })
+            ])
         } finally {
             sockets.forEach(socket => socket.close())
         }
