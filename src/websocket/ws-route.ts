@@ -90,6 +90,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
+        // The admin, if one is connected, is told once per question that every player required has answered; the pilot says when.
+        const announceAllAnswered = () => {
+            if (config.gamePilot.announceAllAnswered()) {
+                registry.admin()?.ws.send(JSON.stringify({ type: "all_answered" }));
+            }
+        };
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = (value: unknown) => {
             // A buzzer is registered, so its subject is known, before any message of its role is accepted.
@@ -107,6 +113,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 answer: recording.answer,
                 time_ms: recording.time_ms
             }));
+            announceAllAnswered();
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (value: unknown) => void>([
