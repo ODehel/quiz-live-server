@@ -302,6 +302,21 @@ describe("US-011/CA-17 - DefaultGamePilot.announceAllAnswered() tells when every
     });
 });
 
+describe("US-011/CA-17 and decision #134 - DefaultGamePilot.announceAllAnswered() tells once per question", () => {
+    it("should be true the first time every required player has answered and false afterwards, whatever happens next", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A", "sub-B");
+        pilot.recordAnswer("sub-A", "A");
+        pilot.recordAnswer("sub-B", "B");
+        const first = pilot.announceAllAnswered();
+        const second = pilot.announceAllAnswered();
+        connectBuzzers("sub-A");
+        const afterALeaving = pilot.announceAllAnswered();
+
+        expect([first, second, afterALeaving]).toEqual([true, false, false]);
+    });
+});
+
 describe("US-011/CA-17 and decision #134 - DefaultGamePilot.announceAllAnswered() without any required player", () => {
     it.each<[string, string[]]>([
         ["no buzzer is connected", []],
