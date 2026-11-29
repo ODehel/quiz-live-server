@@ -34,3 +34,13 @@ describe("US-011/CA-4 and CA-5 - DefaultGamePilot.announceTitle() announces the 
         expect(quizQuestions.questionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
     });
 });
+
+describe("US-011/CA-6 and CA-7 - DefaultGamePilot.announceTitle() refuses a game that is not OPEN", () => {
+    it.each(["PENDING", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should refuse the title of a game whose status is %s, read nothing and write nothing", (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expect(pilot.announceTitle()).toEqual({ kind: "invalid_state" });
+        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
