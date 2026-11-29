@@ -103,3 +103,13 @@ describe("US-011/CA-13 - DefaultGamePilot.revealChoices() refuses a game that is
         expectRefusedWithoutReadOrWrite(() => pilot.revealChoices());
     });
 });
+
+describe("US-011/CA-2 and CA-9 - DefaultGamePilot.revealChoices() moves the game to QUESTION_OPEN", () => {
+    it("should write the QUESTION_OPEN status of the active game with the date that is the start of the timer", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+
+        pilot.revealChoices();
+
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_OPEN", "2026-11-29T10:00:00.000Z");
+    });
+});
