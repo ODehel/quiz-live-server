@@ -1172,7 +1172,7 @@ describe('hub startup: unusable database', () => {
         killProcessTree(hub)
         await hub.exited
 
-        expect(Object.keys(rowCounts(emptyFile)).sort()).toEqual(['T_GAME_GAM', 'T_GAME_PARTICIPANT_GPA', 'T_QUESTION_QST', 'T_QUIZ_QUESTION_QQN', 'T_QUIZ_QUZ', 'T_THEME_THM', 'T_USER_USR'])
+        expect(Object.keys(rowCounts(emptyFile)).sort()).toEqual(['T_GAME_ANSWER_GAA', 'T_GAME_GAM', 'T_GAME_PARTICIPANT_GPA', 'T_QUESTION_QST', 'T_QUIZ_QUESTION_QQN', 'T_QUIZ_QUZ', 'T_THEME_THM', 'T_USER_USR'])
         expect(hub.errors()).not.toMatch(STARTUP_FAILURE)
     }, TEST_TIMEOUT_MS)
 })
