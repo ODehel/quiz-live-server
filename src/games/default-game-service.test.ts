@@ -11,6 +11,7 @@ import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
+import { ConnectedBuzzers } from "./connected-buzzers.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -19,6 +20,7 @@ let clock: Clock;
 let uuidGenerator: UuidGenerator;
 let gameRepository: GameRepository;
 let quizExistenceChecker: QuizExistenceChecker;
+let connectedBuzzers: ConnectedBuzzers;
 let service: DefaultGameService;
 
 beforeEach(() => {
@@ -26,7 +28,8 @@ beforeEach(() => {
     uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
     gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
-    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator());
+    connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers);
 });
 
 function create(participants: string[], quizId = QUIZ_ID) {
@@ -173,5 +176,30 @@ describe("US-010/CA-20 - DefaultGameService.getGameById(id) refuses a game that 
         vi.mocked(gameRepository.getById).mockReturnValue(undefined);
 
         expect(() => service.getGameById(GAME_ID)).toThrow(NotFoundError);
+    });
+});
+
+const PENDING_GAME: Game = {
+    id: GAME_ID, quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: null,
+    participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }, { order: 3, name: "Charlie" }]
+};
+
+describe("US-010/CA-59 - DefaultGameService.startGame(id) opens a PENDING game", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should return the game OPEN, with the current date as last update date and no buzzer for its participants when no buzzer is connected", () => {
+        const game = service.startGame(GAME_ID);
+
+        expect(game).toEqual({
+            id: GAME_ID, quiz_id: QUIZ_ID, status: "OPEN", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: "2026-11-28T10:00:00.000Z",
+            participants: [{ order: 1, name: "Alice", buzzer_username: null }, { order: 2, name: "Bob", buzzer_username: null }, { order: 3, name: "Charlie", buzzer_username: null }]
+        });
+    });
+    it("should hand the id, the date of the opening and the buzzers assigned to the repository", () => {
+        service.startGame(GAME_ID);
+
+        expect(gameRepository.start).toHaveBeenCalledExactlyOnceWith(GAME_ID, "2026-11-28T10:00:00.000Z", []);
     });
 });

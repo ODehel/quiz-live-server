@@ -10,6 +10,8 @@ import { Game } from "./game.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
 import { QuizNotFoundError } from "./quiz-not-found-error";
+import { ConnectedBuzzers } from "./connected-buzzers.interface";
+import { StartedGame } from "./started-game.interface";
 import { ValidationError } from "./validation-error";
 
 const MIN_PARTICIPANTS = 1;
@@ -18,7 +20,7 @@ const MAX_NAME_LENGTH = 50;
 
 export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
-        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator) {
+        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers) {
     }
 
     createGame(input: CreateGameInput): Game {
@@ -51,6 +53,11 @@ export class DefaultGameService implements GameService {
             throw new NotFoundError();
         }
         return game;
+    }
+
+    startGame(_id: string): StartedGame {
+        void this.connectedBuzzers;
+        throw new Error("not implemented");
     }
 
     private rejectMalformedId(id: string): void {
