@@ -1426,6 +1426,13 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.buzzReceived).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, question_index: 2, participant_order: 3, time_ms: 4100 });
         expect(mockWsEventReporter.buzzIgnored).not.toHaveBeenCalled();
     });
+    it("US-012/CA-12 cancels the timer of the SPEED question when the pilot locks it on a buzz, so that no timer_end follows", async () => {
+        const timerCancel = vi.fn();
+        const { admin, buzzer } = await openSpeedQuestionThenBuzz(LOCKED_ON_CHARLIE, timerCancel);
+
+        await vi.waitFor(() => expect(timerCancel).toHaveBeenCalledOnce());
+        [admin, buzzer].forEach(client => client.close());
+    });
     it("US-011/CA-14 to CA-16 sends answer_received to the buzzer alone and player_answered to the admin alone when the pilot records the answer of a buzzer", async () => {
         const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers(RECORDED_ANSWER);
 
@@ -1738,6 +1745,20 @@ describe("WebSocket", () => {
     async function buzzWithTwoBuzzers(outcome: ReturnType<GamePilot["buzz"]>) {
         vi.mocked(gamePilot.buzz).mockReturnValue(outcome);
         return await sendWithTwoBuzzers("buzzer", { type: "buzz" });
+    }
+    // The admin opens a SPEED question, which starts a timer whose cancellation is the spy, then a buzzer buzzes, which the pilot answers as given.
+    async function openSpeedQuestionThenBuzz(outcome: ReturnType<GamePilot["buzz"]>, timerCancel: () => void) {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => ({ cancel: delayMs === 15_000 ? timerCancel : () => { } }));
+        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
+        vi.mocked(gamePilot.buzz).mockReturnValue(outcome);
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+
+        admin.send(JSON.stringify({ type: "trigger_title" }));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(15_000));
+        buzzer.send(JSON.stringify({ type: "buzz" }));
+        return { admin, buzzer };
     }
     async function answerWithTwoBuzzers(recording: ReturnType<GamePilot["recordAnswer"]>, value: unknown = "A") {
         vi.mocked(gamePilot.recordAnswer).mockReturnValue(recording);
