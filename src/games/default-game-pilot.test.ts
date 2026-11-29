@@ -715,6 +715,7 @@ describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() completes the gam
     it("should write the COMPLETED status at the date of the message, keep the question index, and report that the game is completed, when the quiz has no question at the next place", () => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+        standingsBefore({ score: 10, total_time_ms: 1000 });
 
         expect(pilot.moveToNextQuestion().kind).toBe("completed");
 
@@ -742,6 +743,6 @@ describe("US-011/CA-31 and decision #136 - DefaultGamePilot.moveToNextQuestion()
             ]
         });
         expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
-        expect(vi.mocked(games.transition).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(games.participantScores).mock.invocationCallOrder[0]);
+        expect(vi.mocked(games.transition).mock.invocationCallOrder[0] ?? Infinity).toBeLessThan(vi.mocked(games.participantScores).mock.invocationCallOrder[0] ?? 0);
     });
 });
