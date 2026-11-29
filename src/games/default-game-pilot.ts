@@ -4,10 +4,15 @@ import { GamePilotRepository } from "./game-pilot-repository.interface";
 import { QuizQuestions } from "./quiz-questions.interface";
 
 export class DefaultGamePilot implements GamePilot {
-    constructor(_clock: Clock, _games: GamePilotRepository, _quizQuestions: QuizQuestions) {
+    constructor(_clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions) {
     }
 
     announceTitle(): TitleAnnouncement {
-        return { kind: "invalid_state" };
+        const game = this.games.getActive();
+        if (game === undefined) {
+            return { kind: "invalid_state" };
+        }
+        const { title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        return { kind: "announced", question: { question_index: game.current_question_index, question_type: "MCQ", title, time_limit } };
     }
 }
