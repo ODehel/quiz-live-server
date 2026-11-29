@@ -46,6 +46,7 @@ export class DefaultGamePilot implements GamePilot {
         const startedAt = now.toISOString();
         this.games.transition(game.id, "QUESTION_OPEN", startedAt);
         this.question = new QuestionAnswers(now);
+        this.speedStartedAt = undefined;
         return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit } };
     }
 
