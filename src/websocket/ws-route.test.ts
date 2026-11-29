@@ -1317,6 +1317,11 @@ describe("WebSocket", () => {
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
     });
+    it("US-011/CA-9 starts a timer of the time limit of the question, in milliseconds, when the choices are revealed", async () => {
+        await triggerChoicesWithTwoBuzzers({ kind: "revealed", question: { ...QUESTION_CHOICES, time_limit: 45 } });
+
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 45_000]);
+    });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await triggerWithTwoBuzzers("trigger_title");
