@@ -27,7 +27,7 @@ describe("US-011/CA-5 - RepositoryQuizQuestions.questionAt(quizId, index) reads 
         }) as Question);
 
         expect(quizQuestions.questionAt(QUIZ_ID, 1)).toEqual({
-            id: QUESTION_IDS[1], title: `Titre de ${QUESTION_IDS[1]}`, time_limit: 25, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], correct_answer: "Lyon", points: 15
+            id: QUESTION_IDS[1], type: "MCQ", title: `Titre de ${QUESTION_IDS[1]}`, time_limit: 25, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], correct_answer: "Lyon", points: 15
         });
     });
 });
@@ -38,6 +38,15 @@ describe("US-011/CA-10 - RepositoryQuizQuestions.questionAt(quizId, index) of a 
         vi.mocked(questionRepository.getById).mockReturnValue({ title: "Titre", time_limit: 25, type: "SPEED" } as Question);
 
         expect(quizQuestions.questionAt(QUIZ_ID, 0).choices).toEqual([]);
+    });
+});
+
+describe("US-012/CA-4 - RepositoryQuizQuestions.questionAt(quizId, index) tells the type of the question", () => {
+    it("should return the SPEED type of a SPEED question", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue({ question_ids: QUESTION_IDS } as Quiz);
+        vi.mocked(questionRepository.getById).mockReturnValue({ title: "Titre", time_limit: 25, type: "SPEED" } as Question);
+
+        expect(quizQuestions.questionAt(QUIZ_ID, 0).type).toBe("SPEED");
     });
 });
 
