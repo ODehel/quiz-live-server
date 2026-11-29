@@ -57,6 +57,11 @@ export type QuestionCorrection =
     | { kind: "answers_pending" }
     | { kind: "invalid_state" };
 
+export type NextQuestionMove =
+    | { kind: "moved" }
+    | { kind: "completed", ranking: RankedParticipant[] }
+    | { kind: "invalid_state" };
+
 export interface GamePilot {
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
@@ -68,4 +73,6 @@ export interface GamePilot {
     announceAllAnswered(): boolean;
     // Closes the question open now: scores it, saves the result of every participant and moves the game to QUESTION_CLOSED.
     correctQuestion(): QuestionCorrection;
+    // Opens the next question of the quiz: the game goes back to OPEN with the next question index.
+    moveToNextQuestion(): NextQuestionMove;
 }

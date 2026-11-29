@@ -37,8 +37,9 @@ function expectTitleRefusedWithoutReadOrWrite(): void {
 
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-29T10:00:00Z")) };
-    games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn(), participantOfBuzzer: vi.fn(), participantScores: vi.fn(), closeQuestion: vi.fn() };
+    games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn(), moveToQuestion: vi.fn(), participantOfBuzzer: vi.fn(), participantScores: vi.fn(), closeQuestion: vi.fn() };
     quizQuestions = {
+        hasQuestionAt: vi.fn().mockReturnValue(true),
         questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
     };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
@@ -695,5 +696,105 @@ describe("US-011/CA-26 and decision #136 - DefaultGamePilot.correctQuestion() ra
             { rank: 3, participant_name: "Bob", cumulative_score: 30, total_time_ms: 104000 },
             { rank: 4, participant_name: "Dave", cumulative_score: 20, total_time_ms: 38000 }
         ]);
+    });
+});
+
+describe("US-011/CA-30 - DefaultGamePilot.moveToNextQuestion() opens the next question of the quiz", () => {
+    it("should move the game to the next index, OPEN, at the date of the message, and report that it moved, when the quiz has a question at that place", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+
+        expect(pilot.moveToNextQuestion()).toEqual({ kind: "moved" });
+
+        expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 3);
+        expect(games.moveToQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, 3, "2026-11-29T10:00:00.000Z");
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
+// The question just corrected is the last one of the quiz: the game is QUESTION_CLOSED and the quiz has no question at the next place.
+function closeLastQuestion(): void {
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+    vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+}
+
+describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() completes the game after the last question", () => {
+    it("should write the COMPLETED status at the date of the message, keep the question index, and report that the game is completed, when the quiz has no question at the next place", () => {
+        closeLastQuestion();
+        standingsBefore({ score: 10, total_time_ms: 1000 });
+
+        expect(pilot.moveToNextQuestion().kind).toBe("completed");
+
+        expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 3);
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "COMPLETED", "2026-11-29T10:00:00.000Z");
+        expect(games.moveToQuestion).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-011/CA-31 and decision #136 - DefaultGamePilot.moveToNextQuestion() gives the final ranking of the scores saved", () => {
+    it("should rank every participant by score then by total time, with the same rank for a tie, from the scores saved, read before the game is written COMPLETED", () => {
+        closeLastQuestion();
+        standingsBefore({ score: 20, total_time_ms: 38000 }, { score: 30, total_time_ms: 104000 }, { score: 30, total_time_ms: 15000 }, { score: 30, total_time_ms: 15000 });
+
+        const move = pilot.moveToNextQuestion();
+
+        expect(move).toEqual({
+            kind: "completed",
+            ranking: [
+                { rank: 1, participant_name: "Charlie", cumulative_score: 30, total_time_ms: 15000 },
+                { rank: 1, participant_name: "Dave", cumulative_score: 30, total_time_ms: 15000 },
+                { rank: 3, participant_name: "Bob", cumulative_score: 30, total_time_ms: 104000 },
+                { rank: 4, participant_name: "Alice", cumulative_score: 20, total_time_ms: 38000 }
+            ]
+        });
+        expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+        expect(vi.mocked(games.participantScores).mock.invocationCallOrder[0] ?? Infinity).toBeLessThan(vi.mocked(games.transition).mock.invocationCallOrder[0] ?? 0);
+    });
+});
+
+describe("US-011/CA-32 - DefaultGamePilot.moveToNextQuestion() refuses a game whose question is not closed", () => {
+    function expectNextQuestionRefusedWithoutReadOrWrite(): void {
+        expect(pilot.moveToNextQuestion()).toEqual({ kind: "invalid_state" });
+        expect(quizQuestions.hasQuestionAt).not.toHaveBeenCalled();
+        expect(games.participantScores).not.toHaveBeenCalled();
+        expect(games.moveToQuestion).not.toHaveBeenCalled();
+        expect(games.transition).not.toHaveBeenCalled();
+    }
+
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED"])("should refuse the next question of a game whose status is %s, read nothing and write nothing", (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expectNextQuestionRefusedWithoutReadOrWrite();
+    });
+    it("should refuse the next question when there is no active game, read nothing and write nothing", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expectNextQuestionRefusedWithoutReadOrWrite();
+    });
+});
+
+describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() leaves the game QUESTION_CLOSED when the scores cannot be read", () => {
+    it("should let the error out and write nothing, so that the game is not COMPLETED without anyone being told", () => {
+        closeLastQuestion();
+        vi.mocked(games.participantScores).mockImplementation(() => { throw new Error("disk unreadable"); });
+
+        expect(() => pilot.moveToNextQuestion()).toThrow("disk unreadable");
+        expect(games.transition).not.toHaveBeenCalled();
+        expect(games.moveToQuestion).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-011/CA-30 and CA-31 - DefaultGamePilot.moveToNextQuestion() leaves the game as it was when it cannot write", () => {
+    it("should let the error out, and give no ranking, when the next question cannot be opened", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+        vi.mocked(games.moveToQuestion).mockImplementation(() => { throw new Error("disk full"); });
+
+        expect(() => pilot.moveToNextQuestion()).toThrow("disk full");
+    });
+    it("should let the error out, and give no ranking, when the game cannot be completed", () => {
+        closeLastQuestion();
+        standingsBefore({ score: 10, total_time_ms: 1000 });
+        vi.mocked(games.transition).mockImplementation(() => { throw new Error("disk full"); });
+
+        expect(() => pilot.moveToNextQuestion()).toThrow("disk full");
     });
 });

@@ -2328,4 +2328,84 @@ describe('hub games (US-010, US-011)', () => {
             sockets.forEach(socket => socket.close())
         }
     }, TEST_TIMEOUT_MS)
+
+    // The game as the hub stored it: the question index and the status, read from its database file.
+    function storedGame(gameId: string): { index: number, status: string } {
+        const database = new Database(join(workDirectory, 'hub.db'), { readonly: true })
+        try {
+            return database.prepare('SELECT GAM_CURRENT_QUESTION_INDEX AS "index", GAM_STATUS AS status FROM T_GAME_GAM WHERE GAM_ID = ?').get(gameId) as { index: number, status: string }
+        } finally {
+            database.close()
+        }
+    }
+
+    type Table = Awaited<ReturnType<typeof seatAliceAndBob>>
+
+    // The question that is open is played: Alice gives the right answer, A, and Bob a wrong one, B; the admin corrects it, which closes it.
+    async function answerAndCorrect({ everyone, sendFrom }: Table): Promise<void> {
+        await sendFrom(everyone.alice, { type: 'answer', value: 'A' })
+        await sendFrom(everyone.bob, { type: 'answer', value: 'B' })
+        await sendFrom(everyone.admin, { type: 'trigger_correction' })
+    }
+
+    // Each of the questions is played from its title to its correction, the first from the open game, the next ones after trigger_next_question.
+    async function playQuestions(table: Table, count: number): Promise<void> {
+        for (let played = 0; played < count; played++) {
+            if (played > 0) await table.sendFrom(table.everyone.admin, { type: 'trigger_next_question' })
+            await table.sendFrom(table.everyone.admin, { type: 'trigger_title' })
+            await table.sendFrom(table.everyone.admin, { type: 'trigger_choices' })
+            await answerAndCorrect(table)
+        }
+    }
+
+    it('US-011/CA-30 and CA-32 opens the second question when the admin asks for the next one after the correction, sends nothing to anyone, refuses it before the correction and again once the second question is announced, and announces the title of the second question', async () => {
+        const table = await seatAliceAndBob(5)
+        const { admin } = table.everyone
+        try {
+            await table.sendFrom(admin, { type: 'trigger_title' })
+            await table.sendFrom(admin, { type: 'trigger_choices' })
+            const whileOpen = await table.sendFrom(admin, { type: 'trigger_next_question' })
+            await answerAndCorrect(table)
+            const stateBefore = storedGame(table.created.id)
+            const moved = await table.sendFrom(admin, { type: 'trigger_next_question' })
+            const stateAfter = storedGame(table.created.id)
+            const announced = await table.sendFrom(admin, { type: 'trigger_title' })
+            const againAfterTitle = await table.sendFrom(admin, { type: 'trigger_next_question' })
+
+            expect(whileOpen).toEqual([[INVALID_STATE], [], [], []])
+            expect(stateBefore).toEqual({ index: 0, status: 'QUESTION_CLOSED' })
+            expect(moved).toEqual(NOTHING)
+            expect(stateAfter).toEqual({ index: 1, status: 'OPEN' })
+            expect(announced).toEqual([[{ ...FIRST_QUESTION_TITLE, question_index: 1, title: 'Quelle est la capitale numéro 2', time_limit: 5 }], [expect.objectContaining({ question_index: 1 })], [expect.anything()], [expect.anything()]])
+            expect(againAfterTitle).toEqual([[INVALID_STATE], [], [], []])
+        } finally {
+            table.sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('US-011/CA-31 completes the game when the admin asks for the next question after the tenth, writes COMPLETED, tells the admin and every buzzer, the one without participant included, the final ranking of the scores saved, and then refuses the next question for lack of an active game', async () => {
+        const table = await seatAliceAndBob(5)
+        const { admin } = table.everyone
+        try {
+            await playQuestions(table, 10)
+            const stateBefore = storedGame(table.created.id)
+            const completed = await table.sendFrom(admin, { type: 'trigger_next_question' })
+            const stateAfter = storedGame(table.created.id)
+            const again = await table.sendFrom(admin, { type: 'trigger_next_question' })
+
+            const gameCompleted = {
+                type: 'game_completed',
+                ranking: [
+                    { rank: 1, participant_name: 'Alice', cumulative_score: 100, total_time_ms: expect.any(Number) as unknown },
+                    { rank: 2, participant_name: 'Bob', cumulative_score: 0, total_time_ms: expect.any(Number) as unknown }
+                ]
+            }
+            expect(stateBefore).toEqual({ index: 9, status: 'QUESTION_CLOSED' })
+            expect(completed).toEqual([[gameCompleted], [gameCompleted], [gameCompleted], [gameCompleted]])
+            expect(stateAfter).toEqual({ index: 9, status: 'COMPLETED' })
+            expect(again).toEqual([[INVALID_STATE], [], [], []])
+        } finally {
+            table.sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
 })

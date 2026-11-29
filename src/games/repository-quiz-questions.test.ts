@@ -59,3 +59,21 @@ describe("US-011/CA-8 - RepositoryQuizQuestions.questionAt(quizId, index) has no
         expect(() => quizQuestions.questionAt(QUIZ_ID, 0)).toThrow(NotFoundError);
     });
 });
+
+describe("US-011/CA-30 and CA-31 - RepositoryQuizQuestions.hasQuestionAt(quizId, index) says whether the quiz has a question at that place", () => {
+    it.each([
+        ["the first place", 0, true],
+        ["the last place", 2, true],
+        ["the place after the last one", 3, false]
+    ])("should say %s of a quiz of three questions is %s", (_place, index, expected) => {
+        vi.mocked(quizRepository.getById).mockReturnValue({ question_ids: QUESTION_IDS } as Quiz);
+
+        expect(quizQuestions.hasQuestionAt(QUIZ_ID, index)).toBe(expected);
+        expect(questionRepository.getById).not.toHaveBeenCalled();
+    });
+    it("should say there is none when the quiz is unknown", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue(undefined);
+
+        expect(quizQuestions.hasQuestionAt(QUIZ_ID, 0)).toBe(false);
+    });
+});

@@ -1,11 +1,11 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, ParticipantOutcome, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, NextQuestionMove, ParticipantOutcome, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
-import { rankParticipants } from "./ranking";
+import { rankParticipants, Standing } from "./ranking";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 
 export class DefaultGamePilot implements GamePilot {
@@ -96,6 +96,22 @@ export class DefaultGamePilot implements GamePilot {
         };
     }
 
+    moveToNextQuestion(): NextQuestionMove {
+        const game = this.activeGameIn("QUESTION_CLOSED");
+        if (game === undefined) {
+            return { kind: "invalid_state" };
+        }
+        const nextIndex = game.current_question_index + 1;
+        if (this.quizQuestions.hasQuestionAt(game.quiz_id, nextIndex)) {
+            this.games.moveToQuestion(game.id, nextIndex, this.clock.now().toISOString());
+            return { kind: "moved" };
+        }
+        // The scores are saved by the correction, so they are read before the write: a read that fails leaves the game QUESTION_CLOSED.
+        const ranking = rankParticipants(this.games.participantScores(game.id).map(standingOf));
+        this.games.transition(game.id, "COMPLETED", this.clock.now().toISOString());
+        return { kind: "completed", ranking };
+    }
+
     // What is saved for a participant of the game, under the question and with an id of its own.
     private resultOf(outcome: ParticipantOutcome, questionId: string): QuestionResult {
         return {
@@ -128,6 +144,11 @@ function outcomeOf(standing: ParticipantScore, given: GivenAnswer | undefined, c
         },
         total_time_ms: standing.total_time_ms + timeMs
     };
+}
+
+// A participant of the game as the ranking reads it, with the points and the time of the questions saved.
+function standingOf(score: ParticipantScore): Standing {
+    return { participant_order: score.order, participant_name: score.name, cumulative_score: score.score, total_time_ms: score.total_time_ms };
 }
 
 // An answer that is not recorded, with the game it was meant for when there is one and the participant when the buzzer has one.

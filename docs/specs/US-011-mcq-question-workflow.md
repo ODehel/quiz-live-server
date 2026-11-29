@@ -107,6 +107,13 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-31 | Si c'était la dernière question, la partie passe en `COMPLETED`, puis le serveur diffuse `game_completed` à tous les buzzers connectés et à Angular (décision #120) | `GAM_STATUS` mis à jour en base à `COMPLETED` avant la diffusion ; `game_completed` porte le classement final calculé sur les scores persistés (format ci-dessous) |
 | CA-32 | `trigger_next_question` reçu alors que l'état n'est pas `QUESTION_CLOSED` | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 
+> **Précisions du code (décision #142).**
+> - **Refus `INVALID_STATE`** (CA-32) : le hub résout la partie active (#117, #131). Sans partie active (aucune partie, ou toutes finies : une partie `COMPLETED` n'en est plus une), ou dans un statut autre que `QUESTION_CLOSED`, l'admin reçoit seul `error` `INVALID_STATE` ; rien n'est lu ni écrit.
+> - **« Dernière question »** (CA-30, CA-31) : le hub regarde si le quiz a une question au rang suivant (`GAM_CURRENT_QUESTION_INDEX + 1`) dans sa liste ordonnée ; il ne lit pas la question.
+> - **Questions restantes** (CA-30) : `GAM_CURRENT_QUESTION_INDEX` est incrémenté, `GAM_STATUS` passe à `OPEN` et `GAM_LAST_UPDATED_AT` prend la date du message, dans une seule écriture. **Aucun message n'est envoyé**, ni aux buzzers ni à l'admin : le CDC n'en prévoit pas, l'admin n'a donc pas de retour de succès (le `question_title` de la question suivante, à son prochain `trigger_title`, en est la suite visible).
+> - **Dernière question** (CA-31) : `GAM_STATUS` passe à `COMPLETED` avec `GAM_LAST_UPDATED_AT` (date du message) ; l'index ne change pas. Une fois l'écriture faite, et seulement alors, `game_completed` est envoyé à tous les buzzers connectés, avec ou sans participant dans la partie, et à l'admin qui a envoyé `trigger_next_question`. Son `ranking` est celui de la règle de #136 (même forme, même tri, mêmes rangs ex æquo 1, 1, 3), calculé sur les scores persistés par la correction, lus juste avant l'écriture de `COMPLETED` (ils ne changent pas entre les deux) ; tous les participants y figurent. Un buzzer ou un admin déconnecté à cet instant ne reçoit rien et rien ne lui est rejoué (#120, US-019).
+> - **Erreur SQLite** : ni la lecture des scores ni l'écriture ne sont rejouées. L'exception suit le chemin existant : la socket de l'admin se ferme en `1011` (US-009 CA-24), `INTERNAL_ERROR` n'est pas envoyé (CA-35, CA-36 non codés). Que la lecture des scores ou l'écriture échoue, la partie reste `QUESTION_CLOSED`, sans message.
+
 ### Persistance des scores
 
 | # | Critère | Résultat attendu |

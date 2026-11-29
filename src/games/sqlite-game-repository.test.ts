@@ -365,6 +365,41 @@ describe("US-011/CA-33 and CA-27 - SqliteGameRepository.closeQuestion(gameId, re
     });
 });
 
+describe("US-011/CA-30 - SqliteGameRepository.moveToQuestion(id, index, updatedAt) opens the question at that place", () => {
+    it("should set the question index, the status OPEN and the last update date, and keep the creation date, the quiz and the participants", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'QUESTION_CLOSED', GAM_CURRENT_QUESTION_INDEX = 4 WHERE GAM_ID = ?").run(GAME_ID);
+
+        repository.moveToQuestion(GAME_ID, 5, "2026-11-29T10:01:00.000Z");
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf({ status: "OPEN", last_updated_at: "2026-11-29T10:01:00.000Z" }));
+        expect(repository.getActive()?.current_question_index).toBe(5);
+    });
+    it("should leave another game untouched", () => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED', GAM_CURRENT_QUESTION_INDEX = 9 WHERE GAM_ID = ?").run(OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+
+        repository.moveToQuestion(GAME_ID, 1, "2026-11-29T10:01:00.000Z");
+
+        expect(repository.getById(OTHER_GAME_ID)).toEqual(gameOf({ id: OTHER_GAME_ID, status: "COMPLETED", participants: [{ order: 1, name: "Zoé" }] }));
+        expect(database.prepare("SELECT GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE GAM_ID = ?").pluck().get(OTHER_GAME_ID)).toBe(9);
+    });
+});
+
+describe("US-011/CA-30 - SqliteGameRepository.moveToQuestion(id, index, updatedAt) writes the index and the status all or nothing", () => {
+    it("should leave the index, the status and the date as they were when the status cannot be written", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'QUESTION_CLOSED', GAM_CURRENT_QUESTION_INDEX = 4 WHERE GAM_ID = ?").run(GAME_ID);
+        database.exec("CREATE TRIGGER refuse_opening BEFORE UPDATE OF GAM_STATUS ON T_GAME_GAM WHEN NEW.GAM_STATUS = 'OPEN' BEGIN SELECT RAISE(ABORT, 'refused'); END");
+
+        expect(() => repository.moveToQuestion(GAME_ID, 5, "2026-11-29T10:01:00.000Z")).toThrow("refused");
+
+        expect(repository.getById(GAME_ID)).toMatchObject({ status: "QUESTION_CLOSED", last_updated_at: null });
+        expect(repository.getActive()?.current_question_index).toBe(4);
+    });
+});
+
 describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId) totals the points each participant has earned", () => {
     it("should list every participant of the game by order with 0 before any question is saved", () => {
         repository.insertIfNoActiveGame(gameOf());
