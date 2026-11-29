@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NotFoundError } from "../common/not-found-error";
 import { Clock } from "../common/clock.interface";
 import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
@@ -63,5 +64,14 @@ describe("US-011/CA-7 - DefaultGamePilot.announceTitle() without an active game"
         vi.mocked(games.getActive).mockReturnValue(undefined);
 
         expectTitleRefusedWithoutReadOrWrite();
+    });
+});
+
+describe("US-011/CA-2 - DefaultGamePilot.announceTitle() reads the question before it writes the status", () => {
+    it("should leave the game OPEN, writing nothing, when the question cannot be read", () => {
+        vi.mocked(quizQuestions.questionAt).mockImplementation(() => { throw new NotFoundError(); });
+
+        expect(() => pilot.announceTitle()).toThrow(NotFoundError);
+        expect(games.transition).not.toHaveBeenCalled();
     });
 });
