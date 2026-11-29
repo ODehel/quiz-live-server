@@ -7,7 +7,7 @@ import { rawDataToString } from "./raw-data-to-string";
 import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
 import { classifyIncomingMessage } from "./incoming-message";
-import { ANSWERS_PENDING, INVALID_STATE } from "../common/error-codes";
+import { ANSWERS_PENDING, INVALID_STATE, NO_MORE_QUESTIONS } from "../common/error-codes";
 import { CorrectedQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 
@@ -20,6 +20,7 @@ const WS_CLOSE_SERVER_FULL = { code: 4005, reason: "Server is full." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
 
 const WS_ERROR_INVALID_STATE = { type: "error", code: INVALID_STATE, message: "This action is not allowed in the current game state." } as const;
+const WS_ERROR_NO_MORE_QUESTIONS = { type: "error", code: NO_MORE_QUESTIONS, message: "There is no more question to play." } as const;
 const WS_ERROR_ANSWERS_PENDING = { type: "error", code: ANSWERS_PENDING, message: "Some players have not answered yet." } as const;
 
 const AUTH_TIMEOUT_WS = 60_000;
@@ -95,6 +96,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             } else if (announcement.kind === "opened") {
                 sendToBuzzersAnd(socket, { type: "question_open", ...announcement.question });
                 questionTimer = config.scheduler.schedule(closeSpeedQuestion, announcement.question.time_limit * 1000);
+            } else if (announcement.kind === "no_more_questions") {
+                socket.send(JSON.stringify(WS_ERROR_NO_MORE_QUESTIONS));
             } else {
                 refuseControl();
             }
