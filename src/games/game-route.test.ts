@@ -273,3 +273,14 @@ describe("US-010/CA-59 and CA-68 - POST /api/v1/games/:id/start answers the game
         expect(gameService.startGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
     });
 });
+
+describe("US-010/CA-60 - POST /api/v1/games/:id/start does not read its body", () => {
+    it("should open the game when the body is empty, whatever the content type announced", async () => {
+        vi.mocked(gameService.startGame).mockReturnValue(STARTED);
+
+        const response = await startGame(CREATED.id, { headers: { "content-type": "application/json" }, payload: "" });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(STARTED);
+    });
+});
