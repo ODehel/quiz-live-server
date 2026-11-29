@@ -7,6 +7,7 @@ import { rawDataToString } from "./raw-data-to-string";
 import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
 import { ConnectionRegistry } from "./connection-registry";
+import { classifyIncomingMessage } from "./incoming-message";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_INVALID_TOKEN = { code: 4001, reason: "Invalid token." } as const;
@@ -15,10 +16,6 @@ const WS_CLOSE_AUTH_TIMEOUT = { code: 4003, reason: "Authentication timeout." } 
 const WS_CLOSE_SESSION_REPLACED = { code: 4004, reason: "Session replaced." } as const;
 const WS_CLOSE_SERVER_FULL = { code: 4005, reason: "Server is full." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
-
-const ADMIN_MESSAGE_TYPES = ["trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer"];
-
-const BUZZER_MESSAGE_TYPES = ["answer", "buzz"];
 
 const AUTH_TIMEOUT_WS = 60_000;
 
@@ -54,33 +51,17 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             socket.close(WS_CLOSE_AUTH_TIMEOUT.code, WS_CLOSE_AUTH_TIMEOUT.reason);
         };
         const handle = config.scheduler.schedule(schedulerCallback, AUTH_TIMEOUT_WS);
-        const answerGameStateRequest = (data: RawData) => {
-            try {
-                const syncMessage = JSON.parse(rawDataToString(data)) as { type?: string } | null;
-                if (typeof syncMessage !== "object" || syncMessage === null || Array.isArray(syncMessage)) {
-                    config.wsEventReporter.messageIgnored(request.ip, "invalid_message");
-                    return;
-                }
-                if (syncMessage.type === "request_game_state") {
-                    const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
-                    socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
-                    return;
-                }
-                if (typeof syncMessage.type === "string" && ADMIN_MESSAGE_TYPES.includes(syncMessage.type)) {
-                    if (role !== UserRole.ADMIN) {
-                        config.wsEventReporter.messageIgnored(request.ip, "not_permitted_for_role");
-                    }
-                    return;
-                }
-                if (typeof syncMessage.type === "string" && BUZZER_MESSAGE_TYPES.includes(syncMessage.type)) {
-                    if (role !== UserRole.PLAYER) {
-                        config.wsEventReporter.messageIgnored(request.ip, "not_permitted_for_role");
-                    }
-                    return;
-                }
-                config.wsEventReporter.messageIgnored(request.ip, "unknown_type");
-            } catch {
-                config.wsEventReporter.messageIgnored(request.ip, "invalid_message");
+        const answerGameStateRequest = () => {
+            const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
+            socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
+        };
+        // A well-formed message of the right role is accepted without effect: each treatment is plugged here by the slice that brings it.
+        const routeMessage = (data: RawData) => {
+            const verdict = classifyIncomingMessage(rawDataToString(data), role);
+            if (verdict.kind === "ignored") {
+                config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
+            } else if (verdict.kind === "request_game_state") {
+                answerGameStateRequest();
             }
         };
         const rejectInvalidToken = () => {
@@ -153,7 +134,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const handleMessage = async (data: RawData) => {
             try {
                 if (authenticated) {
-                    answerGameStateRequest(data);
+                    routeMessage(data);
                     return;
                 }
                 authenticated = true;
