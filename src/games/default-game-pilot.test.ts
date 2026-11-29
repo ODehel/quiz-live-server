@@ -349,3 +349,43 @@ describe("US-011/CA-17 and decision #134 - DefaultGamePilot.announceAllAnswered(
         expect(pilot.announceAllAnswered()).toBe(false);
     });
 });
+
+describe("US-011/CA-17 - DefaultGamePilot.announceAllAnswered() only for the question that is open", () => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should be false when every buzzer has answered but the game is %s", (status) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A");
+        pilot.recordAnswer("sub-A", "A");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expect(pilot.announceAllAnswered()).toBe(false);
+    });
+    it("should be false when there is no active game", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A");
+        pilot.recordAnswer("sub-A", "A");
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expect(pilot.announceAllAnswered()).toBe(false);
+    });
+    it("should be false when this hub never revealed the choices of the question", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+        connectBuzzers("sub-A");
+
+        expect(pilot.announceAllAnswered()).toBe(false);
+    });
+});
+
+describe("US-011/CA-17 - DefaultGamePilot.revealChoices() lets the admin be told again for the next question", () => {
+    it("should be true again when every required player has answered the next question", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A");
+        pilot.recordAnswer("sub-A", "A");
+        pilot.announceAllAnswered();
+
+        openQuestionAnsweredAt("2026-11-29T10:01:00.000Z", "2026-11-29T10:01:01.000Z");
+        const beforeTheAnswer = pilot.announceAllAnswered();
+        pilot.recordAnswer("sub-A", "B");
+
+        expect([beforeTheAnswer, pilot.announceAllAnswered()]).toEqual([false, true]);
+    });
+});
