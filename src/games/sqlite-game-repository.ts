@@ -1,6 +1,6 @@
 import { Database } from 'better-sqlite3'
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
-import { GamePilotRepository, ActiveGame, BuzzerParticipant } from "./game-pilot-repository.interface";
+import { GamePilotRepository, ActiveGame, BuzzerParticipant, QuestionResult } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
@@ -81,6 +81,13 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     participantOfBuzzer(gameId: string, sub: string): BuzzerParticipant | undefined {
         const row = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? AND GPA_BUZZER_SUB = ?").get(gameId, sub) as ParticipantRow | undefined;
         return row === undefined ? undefined : { order: row.GPA_ORDER, name: row.GPA_NAME };
+    }
+
+    closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void {
+        const insert = this.db.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS,
+            GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+        results.forEach(result => insert.run(result.id, gameId, result.question_id, result.participant_order, result.answer, result.time_ms,
+            result.points_earned, result.cumulative_score, closedAt));
     }
 
     private hasActiveGame(): boolean {
