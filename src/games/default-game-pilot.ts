@@ -20,7 +20,12 @@ export class DefaultGamePilot implements GamePilot {
         if (game === undefined) {
             return { kind: "invalid_state" };
         }
-        const { title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const { type, title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        if (type === "SPEED") {
+            const startedAt = this.clock.now().toISOString();
+            this.games.transition(game.id, "QUESTION_OPEN", startedAt);
+            return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: startedAt, time_limit } };
+        }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
         return { kind: "announced", question: { question_index: game.current_question_index, question_type: "MCQ", title, time_limit } };
     }

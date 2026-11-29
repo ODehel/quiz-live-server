@@ -8,6 +8,14 @@ interface QuestionTitle {
     time_limit: number;
 }
 
+interface QuestionOpen {
+    question_index: number;
+    question_type: "SPEED";
+    title: string;
+    started_at: string;
+    time_limit: number;
+}
+
 interface QuestionChoices {
     question_index: number;
     choices: string[];
@@ -17,6 +25,7 @@ interface QuestionChoices {
 
 export type TitleAnnouncement =
     | { kind: "announced", question: QuestionTitle }
+    | { kind: "opened", question: QuestionOpen }
     | { kind: "invalid_state" };
 
 export type ChoicesRevelation =
