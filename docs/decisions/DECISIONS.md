@@ -2343,3 +2343,95 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `docs/specs/US-011-mcq-question-workflow.md` : un encadré sous les CA des propositions écrit les points 1, 2, 4, 5 et 6.
 - Condition de réouverture : `trigger_correction` (annulation du chrono, CA-23) ; `answer` (non-répondants, CA-34) ; la tranche SPEED ; un client qui lit `question_index` dans `question_choices` ou le destinataire de `timer_end` quand l'admin change.
 - À challenger : (a) `question_index` ajouté à `question_choices` ; (b) `timer_end` à l'admin connecté à l'expiration et non à l'émetteur ; (c) CA-12 en deux parties, l'enregistrement des non-répondants repoussé ; (d) le chrono dans la route et non dans le pilote ; (e) `choices: []` pour une SPEED jusqu'à la tranche SPEED ; (f) le test du hub réel qui attend 5 s.
+
+---
+
+## #133 — docs(specs): settle who must answer before the correction and how ties rank — les joueurs requis
+
+*`docs(specs)` — US-011 CA-17, CA-23, CA-29, § « Buzzers non connectés en cours de partie » ; `JALON-premiere-partie-jouable.md` (ligne US-015). #1 à #132 ne sont pas modifiées.*
+
+**Contexte.** CA-17 disait « tous les joueurs connectés », CA-23 et CA-29 « tous les joueurs » et « au moins un joueur », la section sur les buzzers non connectés traitait le déconnecté comme absent, et `JALON` disait qu'un fantôme empêche `all_answered`. Le code n'a ni `answer` ni `trigger_correction`.
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent.
+1. Joueur requis = participant dont le buzzer est assigné (US-010 CA-65) **et** connecté au moment de l'évaluation. Un participant sans buzzer (CA-66) ou dont le buzzer est déconnecté ne bloque pas.
+2. Un buzzer mort que le hub croit connecté (pas de heartbeat, US-015 repoussée) reste requis : il bloque `all_answered` et la correction jusqu'à `timer_end`.
+3. Garde de `trigger_correction` (reporté d'office, le plus simple) : `timer_end` envoyé pour la question **ou** tous les joueurs requis ont répondu à cet instant, sinon `ANSWERS_PENDING` ; avec zéro joueur requis la garde est remplie. `all_answered` va à l'admin seul, comme `player_answered`.
+
+- **Écartées** : tous les participants assignés, connectés ou non (un déconnecté bloquerait) ; photo des connectés au `trigger_choices` (un joueur qui rejoint est ignoré) ; tous les participants (un buzzer manquant bloque toujours).
+
+**Conséquences.** CA-17, CA-23, CA-29, la table des transitions, le flux, § « Buzzers non connectés » et `JALON` sont alignés ; un encadré sous les CA de la correction écrit le point 3.
+- Condition de réouverture : un fantôme qui gêne en jeu réel (heartbeat, US-015) ; un client qui lit `all_answered`.
+- À challenger : (a) le fantôme bloque jusqu'à `timer_end` ; (b) `all_answered` à l'admin seul ; (c) la garde lit un drapeau « `timer_end` envoyé » et non l'horloge.
+
+---
+
+## #134 — docs(specs): settle who must answer before the correction and how ties rank — réévaluation et `all_answered`
+
+*`docs(specs)` — US-011 CA-17.*
+
+**Contexte.** CA-17 ne dit pas quand « tous ont répondu » se recalcule : à la seule réponse, un départ du dernier non-répondant ne débloquait rien ; sans joueur requis la condition est vide.
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent.
+1. Réévaluer à chaque réponse acceptée et à chaque déconnexion ou reconnexion d'un buzzer.
+2. `all_answered` est émis une seule fois par question.
+3. Zéro joueur requis : pas d'émission, correction permise.
+
+- **Écartées** : réévaluer à la seule réponse ; zéro requis qui refuse la correction avant l'expiration.
+
+**Conséquences.** CA-17 écrit les trois points. Un buzzer qui se reconnecte sans avoir répondu redevient requis (§ « Buzzers non connectés »), sans que `all_answered` déjà émis soit retiré.
+- Condition de réouverture : un maître qui veut un second signal quand un joueur se reconnecte.
+- À challenger : (a) pas de message qui annule `all_answered` à la reconnexion ; (b) correction permise sans aucun joueur requis.
+
+---
+
+## #135 — docs(specs): settle who must answer before the correction and how ties rank — les absents enregistrés à la correction
+
+*`docs(specs)` — US-011 CA-12, CA-34, section Chronomètre, flux, § « Buzzers non connectés ».*
+
+**Contexte.** CA-12 enregistrait les non-répondants à `timer_end`, CA-34 « avant expiration » et CA-33 à la correction. Une correction avant l'expiration (tous les requis ont répondu) ne laissait personne enregistrer les absents, donc leur temps cumulé manquait.
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent.
+1. À la correction, une ligne par participant de la partie : `answer: null`, `time_ms: time_limit * 1000`, `points_earned: 0` pour qui n'a pas de réponse (n'a pas répondu, buzzer déconnecté, sans buzzer).
+2. `timer_end` n'est plus qu'un signal (et pose le drapeau de la garde, #133) : il n'enregistre personne.
+3. À la correction (reporté d'office), `question_result` d'un absent porte `player_answer: null`, `correct: false`.
+
+- **Écartées** : enregistrer à `timer_end` puis compléter à la correction (deux chemins d'écriture) ; un `time_ms` égal au temps écoulé pour les absents (avantage au départage).
+
+**Conséquences.** La dette « Les joueurs sans réponse ne sont pas enregistrés à l'expiration » est soldée (le code est conforme : `timer_end` n'enregistre rien) ; l'enregistrement viendra avec la correction (tranche 10, CA-33, CA-34).
+- Condition de réouverture : un client qui lit `timer_end` comme signal d'enregistrement.
+- À challenger : (a) un participant qui n'a jamais eu de buzzer cumule `time_limit * 1000` par question ; (b) l'écriture d'une ligne par participant vaut pour le MCQ seulement (SPEED : #119).
+
+---
+
+## #136 — docs(specs): settle who must answer before the correction and how ties rank — les ex æquo
+
+*`docs(specs)` — VISION.md (§ Points et classement), US-011 CA-26 et CA-31, US-013 CA-3, US-014 CA-6. Complète #119 (point 3).*
+
+**Contexte.** #119 laissait l'égalité parfaite de score et de temps cumulé sans règle (`DEBTS.md`, section `spec`).
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent.
+1. Deux participants au même score et au même temps cumulé portent le même `rank`, et le rang suivant saute les places prises (1, 1, 3) : `rank` = 1 + le nombre de participants strictement mieux classés.
+2. Entre ex æquo, l'ordre d'affichage suit `participant_order` croissant ; ce troisième critère ne joue pas sur `rank`.
+3. Même règle pour `question_result_summary`, `game_completed`, US-013 et US-014.
+
+- **Écartées** : même rang sans saut (1, 1, 2) ; rang strict départagé par `participant_order` (un vainqueur arbitraire) ; un troisième critère (nombre de bonnes réponses), règle neuve.
+
+**Conséquences.** La dette sur l'égalité parfaite est soldée ; VISION.md porte la règle, les US y renvoient.
+- Condition de réouverture : un départage jugé injuste en jeu réel ; un client qui ne sait pas afficher deux premiers.
+- À challenger : (a) `participant_order` n'est pas dans le classement de `game_completed` (dette) ; (b) l'ordre d'affichage entre ex æquo est invisible pour le joueur.
+
+---
+
+## #137 — docs(specs): settle who must answer before the correction and how ties rank — l'asymétrie MCQ / SPEED conservée
+
+*`docs(specs)` — aucune spec modifiée. Réaffirme #119 (« à challenger (a) »).*
+
+**Contexte.** Un MCQ raté ou sans réponse cumule `time_limit * 1000` au départage, un SPEED non gagné 0 (US-012 CA-27, seul le gagnant a une ligne).
+
+**Décision.** Sur choix d'Olivier (2026-11-29), recommandation de l'agent : garder la règle de #119 telle quelle.
+
+- **Écartées** : un non-gagnant SPEED qui cumule `time_limit * 1000` (une ligne par joueur en SPEED, qui casse la « Cohérence MCQ / SPEED » d'US-012) ; un temps cumulé qui ne compte que les MCQ.
+
+**Conséquences.** Aucune spec ni dette changée.
+- Condition de réouverture : celle de #119, un départage jugé injuste en jeu réel.
+- À challenger : (a) un joueur qui rate beaucoup de MCQ perd le départage face à un non-gagnant SPEED ; (b) la règle est décidée sans partie jouée.

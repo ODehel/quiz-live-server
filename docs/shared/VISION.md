@@ -117,8 +117,9 @@ Règle unique, reprise par [US-011](../specs/US-011-mcq-question-workflow.md), [
 | Score cumulé | Somme des `points_earned` du participant sur les questions terminées |
 | Temps cumulé (`total_time_ms`) | Somme des `GAA_TIME_MS` persistés du participant. MCQ sans réponse : `time_limit * 1000`. SPEED : seul le gagnant a une ligne, donc le temps SPEED d'un non-gagnant vaut `0` |
 | Classement | Score cumulé décroissant, puis temps cumulé croissant (US-013 CA-3) |
+| Ex æquo | Deux participants au même score cumulé **et** au même temps cumulé portent le même `rank`, et le rang suivant saute les places prises (1, 1, 3). `rank` = 1 + nombre de participants strictement mieux classés. Entre ex æquo l'ordre d'affichage suit `participant_order` croissant (décision #136) |
 
-> Deux participants au même score et au même temps cumulé : la règle n'est pas définie (voir `DEBTS.md`, section `spec`).
+> Ordre d'un classement : score décroissant, temps cumulé croissant, `participant_order` croissant. Seul le troisième critère ne joue pas sur le `rank`.
 
 ---
 

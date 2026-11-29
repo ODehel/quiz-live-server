@@ -32,7 +32,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-6 | Le classement est trié d'abord par **score cumulé** (décroissant), puis par **temps total cumulé** (croissant) | Résultat conforme aux règles de départage de [VISION.md — Points et classement](../shared/VISION.md#-points-et-classement) (décision #119) |
+| CA-6 | Le classement est trié d'abord par **score cumulé** (décroissant), puis par **temps total cumulé** (croissant) | Résultat conforme aux règles de départage de [VISION.md — Points et classement](../shared/VISION.md#-points-et-classement) (décision #119) ; ex æquo : même `rank` avec saut (1, 1, 3), affichés par ordre du participant croissant (décision #136) |
 | CA-7 | Le classement inclut **tous les participants** de la partie, même ceux avec un score nul | Complétude garantie |
 | CA-8 | Les scores cumulés sont calculés exclusivement à partir des données persistées en base (`T_GAME_ANSWER_GAA`), correspondant à la dernière question complètement terminée | Cohérence garantie avec le point de vigilance « Cohérence du classement pendant une question en cours » |
 | CA-9 | Le temps total cumulé inclut la somme de tous les `GAA_TIME_MS` pour chaque participant jusqu'à la dernière question terminée | Calcul conforme à la définition dans VISION.md |
