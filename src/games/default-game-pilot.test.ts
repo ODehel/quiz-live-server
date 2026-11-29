@@ -723,3 +723,25 @@ describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() completes the gam
         expect(games.moveToQuestion).not.toHaveBeenCalled();
     });
 });
+
+describe("US-011/CA-31 and decision #136 - DefaultGamePilot.moveToNextQuestion() gives the final ranking of the scores saved", () => {
+    it("should rank every participant by score then by total time, with the same rank for a tie, from the scores read once the game is COMPLETED", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+        standingsBefore({ score: 20, total_time_ms: 38000 }, { score: 30, total_time_ms: 104000 }, { score: 30, total_time_ms: 15000 }, { score: 30, total_time_ms: 15000 });
+
+        const move = pilot.moveToNextQuestion();
+
+        expect(move).toEqual({
+            kind: "completed",
+            ranking: [
+                { rank: 1, participant_name: "Charlie", cumulative_score: 30, total_time_ms: 15000 },
+                { rank: 1, participant_name: "Dave", cumulative_score: 30, total_time_ms: 15000 },
+                { rank: 3, participant_name: "Bob", cumulative_score: 30, total_time_ms: 104000 },
+                { rank: 4, participant_name: "Alice", cumulative_score: 20, total_time_ms: 38000 }
+            ]
+        });
+        expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+        expect(vi.mocked(games.transition).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(games.participantScores).mock.invocationCallOrder[0]);
+    });
+});
