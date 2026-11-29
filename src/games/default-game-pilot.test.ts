@@ -375,6 +375,22 @@ describe("US-011/CA-17 - DefaultGamePilot.announceAllAnswered() only for the que
     });
 });
 
+describe("US-011/CA-17 and CA-21 - DefaultGamePilot.announceAllAnswered() once the timer of the question is over", () => {
+    it("should be false when the last required player disconnects after the timer is over, and for the next question again true", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A", "sub-B");
+        pilot.recordAnswer("sub-A", "A");
+        pilot.expireQuestion();
+        connectBuzzers("sub-A");
+        const afterTimerEnd = pilot.announceAllAnswered();
+
+        openQuestionAnsweredAt("2026-11-29T10:01:00.000Z", "2026-11-29T10:01:01.000Z");
+        pilot.recordAnswer("sub-A", "B");
+
+        expect([afterTimerEnd, pilot.announceAllAnswered()]).toEqual([false, true]);
+    });
+});
+
 describe("US-011/CA-17 - DefaultGamePilot.revealChoices() lets the admin be told again for the next question", () => {
     it("should be true again when every required player has answered the next question", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
