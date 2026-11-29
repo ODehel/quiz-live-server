@@ -507,3 +507,16 @@ describe("US-011/CA-23 and CA-29 - DefaultGamePilot.correctQuestion() waits for 
         expect([whileOneIsMissing.kind, pilot.correctQuestion().kind]).toEqual(["answers_pending", "corrected"]);
     });
 });
+
+describe("US-011/CA-23 and decision #133 - DefaultGamePilot.correctQuestion() once the timer of the question is over", () => {
+    it("should close the question though a required player has not answered, and save that player as having given no answer", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        connectBuzzers("sub-A", "sub-B");
+        scoresBefore(0, 0);
+        pilot.recordAnswer("sub-A", "A");
+        pilot.expireQuestion();
+
+        expect(pilot.correctQuestion()).toMatchObject({ kind: "corrected", participants_count: 2 });
+        expect(games.closeQuestion).toHaveBeenCalledOnce();
+    });
+});
