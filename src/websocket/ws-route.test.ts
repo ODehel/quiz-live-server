@@ -1376,6 +1376,14 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.answerIgnored).toHaveBeenCalledExactlyOnceWith({ reason, game_id: GAME_ID, participant_order: 2, sub: "token-B" });
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
+    it("US-011/CA-21 tells the pilot, in the very call of the timer, that the question is over when its timer expires, and not before", async () => {
+        await triggerChoicesWithTwoBuzzers({ kind: "revealed", question: QUESTION_CHOICES });
+        expect(gamePilot.expireQuestion).not.toHaveBeenCalled();
+
+        vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
+
+        expect(gamePilot.expireQuestion).toHaveBeenCalledOnce();
+    });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await sendWithTwoBuzzers("admin", { type: "trigger_title" });
