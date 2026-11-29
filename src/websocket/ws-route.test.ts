@@ -1420,6 +1420,12 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[BUZZ_ACCEPTED_MESSAGE, GAME_STATE_SYNC], [BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]]);
     });
+    it("US-012/CA-14 reports the buzz received, with its game, its question, its participant and its time, when the pilot locks the question on it", async () => {
+        await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE);
+
+        expect(mockWsEventReporter.buzzReceived).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, question_index: 2, participant_order: 3, time_ms: 4100 });
+        expect(mockWsEventReporter.buzzIgnored).not.toHaveBeenCalled();
+    });
     it("US-011/CA-14 to CA-16 sends answer_received to the buzzer alone and player_answered to the admin alone when the pilot records the answer of a buzzer", async () => {
         const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers(RECORDED_ANSWER);
 
