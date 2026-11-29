@@ -59,7 +59,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 if (syncMessage.type === "request_game_state") {
                     const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
                     socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
+                    return;
                 }
+                config.wsEventReporter.messageIgnored(request.ip, "unknown_type");
             } catch {
                 config.wsEventReporter.messageIgnored(request.ip, "invalid_message");
             }
