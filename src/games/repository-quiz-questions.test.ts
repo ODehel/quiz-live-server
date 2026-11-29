@@ -28,6 +28,15 @@ describe("US-011/CA-5 - RepositoryQuizQuestions.questionAt(quizId, index) reads 
     });
 });
 
+describe("US-011/CA-10 - RepositoryQuizQuestions.questionAt(quizId, index) of a question that has no propositions", () => {
+    it("should return no choices for a SPEED question", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue({ question_ids: QUESTION_IDS } as Quiz);
+        vi.mocked(questionRepository.getById).mockReturnValue({ title: "Titre", time_limit: 25, type: "SPEED" } as Question);
+
+        expect(quizQuestions.questionAt(QUIZ_ID, 0).choices).toEqual([]);
+    });
+});
+
 describe("US-011/CA-8 - RepositoryQuizQuestions.questionAt(quizId, index) has no question to give", () => {
     // CA-8 (NO_MORE_QUESTIONS) is not coded: no path reaches these cases (DEBTS.md), the adapter refuses to invent a question.
     it.each([
