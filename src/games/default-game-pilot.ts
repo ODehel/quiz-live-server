@@ -81,7 +81,7 @@ export class DefaultGamePilot implements GamePilot {
         if (game === undefined || question === undefined) {
             return { kind: "invalid_state" };
         }
-        if (!this.requiredParticipants(game.id).every(order => question.hasAnswered(order))) {
+        if (!question.isExpired() && !this.requiredParticipants(game.id).every(order => question.hasAnswered(order))) {
             return { kind: "answers_pending" };
         }
         const results = this.resultsOf(game, question, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index));
