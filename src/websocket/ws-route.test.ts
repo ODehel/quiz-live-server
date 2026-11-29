@@ -1441,6 +1441,27 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
     });
+    it("US-012/CA-12 keeps the timer of the SPEED question running when the pilot ignores a buzz", async () => {
+        const timerCancel = vi.fn();
+        const { admin, buzzer } = await openSpeedQuestionThenBuzz(IGNORED_BUZZ, timerCancel);
+        const reception = receiveUntil(buzzer, "game_state_sync");
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
+        await reception;
+
+        expect(timerCancel).not.toHaveBeenCalled();
+        [admin, buzzer].forEach(client => client.close());
+    });
+    it("US-009/CA-24 closes the socket of the buzzer with 1011 and reports an internal error when the pilot throws on buzz", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.buzz).mockImplementation(() => { throw new Error("the game cannot be written"); });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const closing = new Promise<{ code: number, reason: string }>(resolve => buzzer.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        buzzer.send(JSON.stringify({ type: "buzz" }));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+    });
     it("US-011/CA-14 to CA-16 sends answer_received to the buzzer alone and player_answered to the admin alone when the pilot records the answer of a buzzer", async () => {
         const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers(RECORDED_ANSWER);
 
