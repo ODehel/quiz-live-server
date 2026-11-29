@@ -1,4 +1,4 @@
-import { AnswerIgnoredReason } from "../games/game-pilot.interface";
+import { AnswerIgnoredReason, BuzzIgnoredReason } from "../games/game-pilot.interface";
 
 export type IgnoredMessageReason = "invalid_message" | "unknown_type" | "not_permitted_for_role";
 
@@ -7,6 +7,20 @@ export interface IgnoredAnswer {
     game_id: string | null;
     participant_order: number | null;
     sub: string;
+}
+
+export interface IgnoredBuzz {
+    reason: BuzzIgnoredReason;
+    game_id: string | null;
+    participant_order: number | null;
+    sub: string;
+}
+
+export interface ReceivedBuzz {
+    game_id: string;
+    question_index: number;
+    participant_order: number;
+    time_ms: number;
 }
 
 export interface SavedScores {
@@ -27,5 +41,7 @@ export interface WsEventReporter {
     rateLimited(clientIp: string): void;
     messageIgnored(clientIp: string, reason: IgnoredMessageReason): void;
     answerIgnored(answer: IgnoredAnswer): void;
+    buzzIgnored(buzz: IgnoredBuzz): void;
+    buzzReceived(buzz: ReceivedBuzz): void;
     scoresSaved(scores: SavedScores): void;
 }

@@ -1,4 +1,4 @@
-import { IgnoredAnswer, IgnoredMessageReason, SavedScores, WsEventReporter } from "./ws-event-reporter.interface";
+import { IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, ReceivedBuzz, SavedScores, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
 
 export class PinoWsEventReporter implements WsEventReporter {
@@ -57,6 +57,14 @@ export class PinoWsEventReporter implements WsEventReporter {
 
     answerIgnored(answer: IgnoredAnswer): void {
         this.logger.warn({ event: "GAME_ANSWER_IGNORED", reason: answer.reason, participant_order: answer.participant_order, game_id: answer.game_id, sub: answer.sub });
+    }
+
+    buzzIgnored(buzz: IgnoredBuzz): void {
+        this.logger.warn({ event: "GAME_BUZZ_IGNORED", reason: buzz.reason, participant_order: buzz.participant_order, game_id: buzz.game_id, sub: buzz.sub });
+    }
+
+    buzzReceived(buzz: ReceivedBuzz): void {
+        this.logger.info({ event: "GAME_BUZZ_RECEIVED", game_id: buzz.game_id, question_index: buzz.question_index, participant_order: buzz.participant_order, time_ms: buzz.time_ms });
     }
 
     scoresSaved(scores: SavedScores): void {

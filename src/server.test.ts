@@ -118,6 +118,8 @@ const mockWsEventReporter: WsEventReporter = {
 	rateLimited: vi.fn(),
 	messageIgnored: vi.fn(),
 	answerIgnored: vi.fn(),
+	buzzIgnored: vi.fn(),
+	buzzReceived: vi.fn(),
 	scoresSaved: vi.fn()
 };
 const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
