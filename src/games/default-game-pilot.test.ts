@@ -9,6 +9,8 @@ import { QuizQuestions } from "./quiz-questions.interface";
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 
+const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
+
 let clock: Clock;
 let games: GamePilotRepository;
 let quizQuestions: QuizQuestions;
@@ -27,7 +29,7 @@ function expectTitleRefusedWithoutReadOrWrite(): void {
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-29T10:00:00Z")) };
     games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn() };
-    quizQuestions = { questionAt: vi.fn().mockReturnValue({ title: "Quelle est la capitale de la France ?", time_limit: 30 }) };
+    quizQuestions = { questionAt: vi.fn().mockReturnValue({ title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES }) };
     pilot = new DefaultGamePilot(clock, games, quizQuestions);
 });
 
@@ -73,5 +75,19 @@ describe("US-011/CA-2 - DefaultGamePilot.announceTitle() reads the question befo
 
         expect(() => pilot.announceTitle()).toThrow(NotFoundError);
         expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-011/CA-9 and CA-10 - DefaultGamePilot.revealChoices() reveals the choices of the current question of the active game", () => {
+    it("should reveal the index, the four choices, the start date and the time limit of the question at the current index of the quiz of the game", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+
+        const revelation = pilot.revealChoices();
+
+        expect(revelation).toEqual({
+            kind: "revealed",
+            question: { question_index: 2, choices: CHOICES, started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 }
+        });
+        expect(quizQuestions.questionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
     });
 });

@@ -150,7 +150,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { announceTitle: vi.fn() };
+        gamePilot = { announceTitle: vi.fn(), revealChoices: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
             gamePilot,
