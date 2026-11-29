@@ -342,3 +342,25 @@ describe("US-011/CA-27 - SqliteGameRepository.closeQuestion(gameId, results, clo
         expect(repository.getActive()?.current_question_index).toBe(4);
     });
 });
+
+describe("US-011/CA-33 and CA-27 - SqliteGameRepository.closeQuestion(gameId, results, closedAt) writes all or nothing", () => {
+    it("should leave no row and the game QUESTION_OPEN when a result cannot be stored", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'QUESTION_OPEN' WHERE GAM_ID = ?").run(GAME_ID);
+        const sameParticipantTwice = [resultOf(), resultOf({ id: "019d9a00-0000-7000-8000-0000000000b2" })];
+
+        expect(() => repository.closeQuestion(GAME_ID, sameParticipantTwice, "2026-11-29T10:00:32.000Z")).toThrow();
+
+        expect(countOf("T_GAME_ANSWER_GAA")).toBe(0);
+        expect(repository.getById(GAME_ID)).toMatchObject({ status: "QUESTION_OPEN", last_updated_at: null });
+    });
+    it("should leave the game QUESTION_OPEN when its rows are stored but the status cannot be written", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'QUESTION_OPEN' WHERE GAM_ID = ?").run(GAME_ID);
+        database.exec("CREATE TRIGGER refuse_closing BEFORE UPDATE OF GAM_STATUS ON T_GAME_GAM WHEN NEW.GAM_STATUS = 'QUESTION_CLOSED' BEGIN SELECT RAISE(ABORT, 'refused'); END");
+
+        expect(() => repository.closeQuestion(GAME_ID, [resultOf()], "2026-11-29T10:00:32.000Z")).toThrow("refused");
+
+        expect(countOf("T_GAME_ANSWER_GAA")).toBe(0);
+    });
+});
