@@ -301,3 +301,15 @@ describe("US-011/CA-17 - DefaultGamePilot.announceAllAnswered() tells when every
         expect(pilot.announceAllAnswered()).toBe(true);
     });
 });
+
+describe("US-011/CA-17 and decision #134 - DefaultGamePilot.announceAllAnswered() without any required player", () => {
+    it.each<[string, string[]]>([
+        ["no buzzer is connected", []],
+        ["the only buzzer connected has no participant in the game", ["sub-late"]]
+    ])("should be false when %s", (_description, subs) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers(...subs);
+
+        expect(pilot.announceAllAnswered()).toBe(false);
+    });
+});
