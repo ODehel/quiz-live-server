@@ -94,7 +94,7 @@ function createServer(): QuizServer {
     };
     const wsRouteConfiguration: WsRouteConfiguration = {
         registry,
-        gamePilot: new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers),
+        gamePilot: new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers, new Uuidv7Generator()),
         tokenValidator: new JwtValidator(jwtSettings.secret),
         scheduler: new SystemScheduler(),
         subjectExtractor: new JwtSubjectExtractor(),
