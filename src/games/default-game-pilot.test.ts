@@ -52,3 +52,13 @@ describe("US-011/CA-2 and CA-4 - DefaultGamePilot.announceTitle() moves the game
         expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_TITLE", "2026-11-29T10:00:00.000Z");
     });
 });
+
+describe("US-011/CA-7 - DefaultGamePilot.announceTitle() without an active game", () => {
+    it("should refuse the title, read nothing and write nothing", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expect(pilot.announceTitle()).toEqual({ kind: "invalid_state" });
+        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
