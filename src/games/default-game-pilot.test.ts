@@ -1,0 +1,77 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NotFoundError } from "../common/not-found-error";
+import { Clock } from "../common/clock.interface";
+import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
+import { DefaultGamePilot } from "./default-game-pilot";
+import { GameStatus } from "./game-status.interface";
+import { QuizQuestions } from "./quiz-questions.interface";
+
+const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
+const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+
+let clock: Clock;
+let games: GamePilotRepository;
+let quizQuestions: QuizQuestions;
+let pilot: DefaultGamePilot;
+
+function activeGame(overrides: Partial<ActiveGame> = {}): ActiveGame {
+    return { id: GAME_ID, quiz_id: QUIZ_ID, status: "OPEN", current_question_index: 2, ...overrides };
+}
+
+function expectTitleRefusedWithoutReadOrWrite(): void {
+    expect(pilot.announceTitle()).toEqual({ kind: "invalid_state" });
+    expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+    expect(games.transition).not.toHaveBeenCalled();
+}
+
+beforeEach(() => {
+    clock = { now: vi.fn().mockReturnValue(new Date("2026-11-29T10:00:00Z")) };
+    games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn() };
+    quizQuestions = { questionAt: vi.fn().mockReturnValue({ title: "Quelle est la capitale de la France ?", time_limit: 30 }) };
+    pilot = new DefaultGamePilot(clock, games, quizQuestions);
+});
+
+describe("US-011/CA-4 and CA-5 - DefaultGamePilot.announceTitle() announces the current question of the active game", () => {
+    it("should announce the index, the MCQ type, the title and the time limit of the question at the current index of the quiz of the game", () => {
+        const announcement = pilot.announceTitle();
+
+        expect(announcement).toEqual({
+            kind: "announced",
+            question: { question_index: 2, question_type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30 }
+        });
+        expect(quizQuestions.questionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
+    });
+});
+
+describe("US-011/CA-6 and CA-7 - DefaultGamePilot.announceTitle() refuses a game that is not OPEN", () => {
+    it.each<GameStatus>(["PENDING", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should refuse the title of a game whose status is %s, read nothing and write nothing", (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expectTitleRefusedWithoutReadOrWrite();
+    });
+});
+
+describe("US-011/CA-2 and CA-4 - DefaultGamePilot.announceTitle() moves the game to QUESTION_TITLE", () => {
+    it("should write the QUESTION_TITLE status of the active game with the current date", () => {
+        pilot.announceTitle();
+
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_TITLE", "2026-11-29T10:00:00.000Z");
+    });
+});
+
+describe("US-011/CA-7 - DefaultGamePilot.announceTitle() without an active game", () => {
+    it("should refuse the title, read nothing and write nothing", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expectTitleRefusedWithoutReadOrWrite();
+    });
+});
+
+describe("US-011/CA-2 - DefaultGamePilot.announceTitle() reads the question before it writes the status", () => {
+    it("should leave the game OPEN, writing nothing, when the question cannot be read", () => {
+        vi.mocked(quizQuestions.questionAt).mockImplementation(() => { throw new NotFoundError(); });
+
+        expect(() => pilot.announceTitle()).toThrow(NotFoundError);
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});

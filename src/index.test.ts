@@ -7,7 +7,8 @@ import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { WebSocket } from 'ws'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { rawDataToString } from './websocket/raw-data-to-string'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // `npm start` runs `tsx src/index.ts`: these tests start the same entry point in a child process
 // and observe it from outside (exit code, console, open port). The rule on PORT is proved
@@ -1757,13 +1758,14 @@ function requestAs(port: number, token: string): HubRequest {
     })
 }
 
-// Ten questions of a new theme, created by the real API: the least a quiz is made of (US-008 CA-5).
-async function createTenQuestions(request: HubRequest): Promise<string[]> {
+// Ten questions of a new theme, created by the real API: the least a quiz is made of (US-008 CA-5). SPEED unless the type is given.
+async function createTenQuestions(request: HubRequest, type: 'MCQ' | 'SPEED' = 'SPEED'): Promise<string[]> {
     const theme = await (await request('POST', '/api/v1/themes', { name: 'Géographie' })).json() as { id: string }
     const ids: string[] = []
     for (let number = 1; number <= 10; number++) {
+        const choices = type === 'MCQ' ? { choices: ['Paris', 'Lyon', 'Nice', 'Lille'] } : {}
         const created = await request('POST', '/api/v1/questions', {
-            type: 'SPEED', theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: 30, points: 10
+            type, theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: 30, points: 10, ...choices
         })
         ids.push((await created.json() as { id: string }).id)
     }
@@ -1808,7 +1810,7 @@ describe('hub quizzes (US-008)', () => {
 // US-010/CA-1, CA-6, CA-7, CA-19, CA-20, CA-59, CA-60 and CA-65 to CA-68 on the real process: index.ts wires the game route to the real service and repositories of the hub (the same
 // database as the quizzes). The rules are proved by the tests of src/games/; here the hub is seeded, the administrator logs in, a quiz is
 // created from questions created by the real API, then a game is created for it and a second one is refused while the first is active; the game created is read back by its id; buzzers connect to the WebSocket of the hub, then the game is started and takes them in the order of their connection (the registry of the WebSocket route and the one the game reads are the same).
-describe('hub games (US-010)', () => {
+describe('hub games (US-010, US-011)', () => {
     const ADMIN = { username: 'admin', password: 'an-admin-password-1' }
 
     async function startSeededHub(): Promise<number> {
@@ -1830,8 +1832,8 @@ describe('hub games (US-010)', () => {
         return requestAs(port, await loginAs(port, ADMIN))
     }
 
-    async function createQuizOf(request: HubRequest): Promise<{ id: string }> {
-        const questionIds = await createTenQuestions(request)
+    async function createQuizOf(request: HubRequest, type: 'MCQ' | 'SPEED' = 'SPEED'): Promise<{ id: string }> {
+        const questionIds = await createTenQuestions(request, type)
         return await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }
     }
 
@@ -1864,9 +1866,9 @@ describe('hub games (US-010)', () => {
         expect([unknown.status, await unknown.json()]).toEqual([404, { status: 404, error: 'NOT_FOUND', message: 'The requested game was not found.' }])
     }, TEST_TIMEOUT_MS)
 
-    // A buzzer connected as the hub's WebSocket route sees it: the authentication is the first message, the answer says it is registered.
-    async function connectBuzzer(port: number, username: string, number: number): Promise<WebSocket> {
-        const token = await loginAs(port, { username, password: `a-buzzer-password-${number}` })
+    // A client connected as the hub's WebSocket route sees it: the authentication is the first message, the answer says it is registered.
+    async function connectAs(port: number, credentials: { username: string, password: string }): Promise<WebSocket> {
+        const token = await loginAs(port, credentials)
         const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws')
         await new Promise<void>((done, fail) => {
             socket.once('error', fail)
@@ -1874,6 +1876,10 @@ describe('hub games (US-010)', () => {
             socket.once('open', () => socket.send(JSON.stringify({ type: 'auth', token })))
         })
         return socket
+    }
+
+    async function connectBuzzer(port: number, username: string, number: number): Promise<WebSocket> {
+        return await connectAs(port, { username, password: `a-buzzer-password-${number}` })
     }
 
     it('US-010/CA-59, CA-60 and CA-65 to CA-68 starts the game and assigns the buzzers connected to its participants in the order of their connection', async () => {
@@ -1897,6 +1903,55 @@ describe('hub games (US-010)', () => {
             expect((await read.json() as { participants: object[] }).participants).toEqual([{ order: 1, name: 'Alice' }, { order: 2, name: 'Bob' }, { order: 3, name: 'Charlie' }])
         } finally {
             buzzers.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    // A connected socket with what it receives from now on, the notices of the registry left out.
+    interface Inbox { socket: WebSocket, messages: { type: string }[] }
+
+    function listenTo(socket: WebSocket): Inbox {
+        const inbox: Inbox = { socket, messages: [] }
+        socket.on('message', data => {
+            const message = JSON.parse(rawDataToString(data)) as { type: string }
+            if (message.type !== 'buzzer_connected' && message.type !== 'buzzer_disconnected') inbox.messages.push(message)
+        })
+        return inbox
+    }
+
+    // The hub handles the messages of a socket in order: once its game_state_sync is back, everything it sent before to that socket is in the inbox.
+    async function drain(inbox: Inbox): Promise<object[]> {
+        inbox.socket.send(JSON.stringify({ type: 'request_game_state' }))
+        await vi.waitFor(() => expect(inbox.messages.some(message => message.type === 'game_state_sync')).toBe(true))
+        return inbox.messages.splice(0).filter(message => message.type !== 'game_state_sync')
+    }
+
+    const INVALID_STATE = { type: 'error', code: 'INVALID_STATE', message: 'This action is not allowed in the current game state.' }
+    const FIRST_QUESTION_TITLE = { type: 'question_title', question_index: 0, question_type: 'MCQ', title: 'Quelle est la capitale numéro 1', time_limit: 30 }
+
+    it('US-011/CA-2 and CA-4 to CA-7 announces the title of the first question to the buzzers and to the admin once the game is OPEN, and refuses it before the start and after the announcement', async () => {
+        const port = await startSeededHub()
+        const request = requestAs(port, await loginAs(port, ADMIN))
+        const quiz = await createQuizOf(request, 'MCQ')
+        const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
+        const buzzers = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
+        const admin = listenTo(await connectAs(port, ADMIN))
+        const sockets = [admin, ...buzzers].map(inbox => inbox.socket)
+        try {
+            admin.socket.send(JSON.stringify({ type: 'trigger_title' }))
+            const beforeStart = [await drain(admin), ...await Promise.all(buzzers.map(drain))]
+            await request('POST', '/api/v1/games/' + created.id + '/start')
+            admin.socket.send(JSON.stringify({ type: 'trigger_title' }))
+            const announced = [await drain(admin), ...await Promise.all(buzzers.map(drain))]
+            const read = await request('GET', '/api/v1/games/' + created.id)
+            admin.socket.send(JSON.stringify({ type: 'trigger_title' }))
+            const afterAnnouncement = [await drain(admin), ...await Promise.all(buzzers.map(drain))]
+
+            expect(beforeStart).toEqual([[INVALID_STATE], [], []])
+            expect(announced).toEqual([[FIRST_QUESTION_TITLE], [FIRST_QUESTION_TITLE], [FIRST_QUESTION_TITLE]])
+            expect((await read.json() as { status: string }).status).toBe('QUESTION_TITLE')
+            expect(afterAnnouncement).toEqual([[INVALID_STATE], [], []])
+        } finally {
+            sockets.forEach(socket => socket.close())
         }
     }, TEST_TIMEOUT_MS)
 })

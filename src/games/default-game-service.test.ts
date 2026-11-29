@@ -12,6 +12,7 @@ import { ActiveGameExistsError } from "./active-game-exists-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
+import { GameStatus } from "./game-status.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
@@ -282,7 +283,7 @@ describe("US-010/CA-63 - DefaultGameService.startGame(id) refuses a game that do
 });
 
 describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is not PENDING", () => {
-    it.each(["OPEN", "COMPLETED", "IN_ERROR"])("should refuse a %s game with INVALID_TRANSITION to OPEN, and neither read the buzzers nor write", (status) => {
+    it.each<GameStatus>(["OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "COMPLETED", "IN_ERROR"])("should refuse a %s game with INVALID_TRANSITION to OPEN, and neither read the buzzers nor write", (status) => {
         vi.mocked(gameRepository.getById).mockReturnValue({ ...PENDING_GAME, status });
 
         expect(() => service.startGame(GAME_ID)).toThrow(InvalidTransitionError);

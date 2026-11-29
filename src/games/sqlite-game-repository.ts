@@ -1,14 +1,26 @@
 import { Database } from 'better-sqlite3'
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
+import { GamePilotRepository, ActiveGame } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
+import { GameStatus } from "./game-status.interface";
+
+// An active game is one that is neither COMPLETED nor IN_ERROR (decision #117).
+const IS_ACTIVE = "GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')";
 
 interface GameRow {
     GAM_ID: string;
     GAM_QUIZ_ID: string;
-    GAM_STATUS: string;
+    GAM_STATUS: GameStatus;
     GAM_CREATED_AT: string;
     GAM_LAST_UPDATED_AT: string | null;
+}
+
+interface ActiveGameRow {
+    GAM_ID: string;
+    GAM_QUIZ_ID: string;
+    GAM_STATUS: GameStatus;
+    GAM_CURRENT_QUESTION_INDEX: number;
 }
 
 interface ParticipantRow {
@@ -16,7 +28,7 @@ interface ParticipantRow {
     GPA_NAME: string;
 }
 
-export class SqliteGameRepository implements GameRepository {
+export class SqliteGameRepository implements GameRepository, GamePilotRepository {
     private db: Database;
 
     constructor(db: Database) {
@@ -57,8 +69,17 @@ export class SqliteGameRepository implements GameRepository {
         })();
     }
 
+    getActive(): ActiveGame | undefined {
+        const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE ${IS_ACTIVE}`).get() as ActiveGameRow | undefined;
+        return row === undefined ? undefined : { id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
+    }
+
+    transition(id: string, status: GameStatus, updatedAt: string): void {
+        this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?, GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(status, updatedAt, id);
+    }
+
     private hasActiveGame(): boolean {
-        const count = this.db.prepare("SELECT COUNT(GAM_ID) FROM T_GAME_GAM WHERE GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')").pluck().get() as number;
+        const count = this.db.prepare(`SELECT COUNT(GAM_ID) FROM T_GAME_GAM WHERE ${IS_ACTIVE}`).pluck().get() as number;
         return count > 0;
     }
 

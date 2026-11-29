@@ -38,6 +38,8 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-7 | `trigger_title` reçu alors que l'état n'est pas `OPEN` (autre que `PENDING` : `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_CLOSED`, `COMPLETED`, `IN_ERROR`, etc.) | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 | CA-8 | `trigger_title` reçu alors qu'il n'y a plus de question disponible (index hors limites) | Serveur envoie `error` à Angular avec code `NO_MORE_QUESTIONS` |
 
+> **Précisions du code (décision #131).** Le hub résout la partie active (ni `COMPLETED` ni `IN_ERROR`, décision #117) : sans partie active (aucune partie créée, ou toutes finies), `trigger_title` reçoit le même `error` `INVALID_STATE` que pour une partie `COMPLETED` ou `IN_ERROR` (CA-7). `question_index` est la valeur de `GAM_CURRENT_QUESTION_INDEX` (la première question vaut `0`) ; `title` et `time_limit` sont lus dans la question de ce rang du quiz au moment du message. La transition écrit `GAM_STATUS` et `GAM_LAST_UPDATED_AT` (date du message) ; l'index ne change qu'au passage à la question suivante (CA-30). `question_title` va à tous les buzzers connectés et à l'admin qui a envoyé `trigger_title` ; `error` ne va qu'à ce dernier.
+
 ### Déclenchement des propositions — `trigger_choices`
 
 | # | Critère | Résultat attendu |

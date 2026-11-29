@@ -207,3 +207,55 @@ describe("US-010/CA-59 and CA-65 - SqliteGameRepository.start(id, startedAt, ass
         ]);
     });
 });
+
+describe("US-011/CA-2 - SqliteGameRepository.getActive() reads the active game with its status and its current question index", () => {
+    it.each(ACTIVE_STATUSES)("should return the id, the quiz, the status %s and the current question index of the active game", (status) => {
+        insertRowWithStatus(GAME_ID, status);
+        database.prepare("UPDATE T_GAME_GAM SET GAM_CURRENT_QUESTION_INDEX = 3 WHERE GAM_ID = ?").run(GAME_ID);
+
+        expect(repository.getActive()).toEqual({ id: GAME_ID, quiz_id: QUIZ_ID, status, current_question_index: 3 });
+    });
+    it("should return a current question index of 0 for a game that has just been created", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(repository.getActive()).toEqual({ id: GAME_ID, quiz_id: QUIZ_ID, status: "PENDING", current_question_index: 0 });
+    });
+    it("should return undefined when no game is stored", () => {
+        expect(repository.getActive()).toBeUndefined();
+    });
+    it.each(FINAL_STATUSES)("should return undefined when the only game is %s", (status) => {
+        insertRowWithStatus(GAME_ID, status);
+
+        expect(repository.getActive()).toBeUndefined();
+    });
+    it.each(FINAL_STATUSES)("should return the active game, not the %s one stored before it", (status) => {
+        insertRowWithStatus(OTHER_GAME_ID, status);
+        insertRowWithStatus(GAME_ID, "OPEN");
+
+        expect(repository.getActive()?.id).toBe(GAME_ID);
+    });
+});
+
+describe("US-011/CA-2 - SqliteGameRepository.transition(id, status, updatedAt) persists the status of the game", () => {
+    it("should set the status and the last update date, and keep the creation date, the quiz, the question index and the participants", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_CURRENT_QUESTION_INDEX = 4 WHERE GAM_ID = ?").run(GAME_ID);
+
+        repository.transition(GAME_ID, "QUESTION_TITLE", "2026-11-29T10:05:00.000Z");
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf({ status: "QUESTION_TITLE", last_updated_at: "2026-11-29T10:05:00.000Z" }));
+        expect(repository.getActive()?.current_question_index).toBe(4);
+    });
+});
+
+describe("US-011/CA-2 - SqliteGameRepository.transition(id, status, updatedAt) writes the game it is given only", () => {
+    it("should leave another game untouched", () => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+
+        repository.transition(GAME_ID, "QUESTION_TITLE", "2026-11-29T10:05:00.000Z");
+
+        expect(repository.getById(OTHER_GAME_ID)).toEqual(gameOf({ id: OTHER_GAME_ID, status: "COMPLETED", participants: [{ order: 1, name: "Zoé" }] }));
+    });
+});
