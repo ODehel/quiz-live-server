@@ -70,11 +70,13 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         const revealChoices = () => {
             const revelation = config.gamePilot.revealChoices();
-            if (revelation.kind === "revealed") {
-                const message = JSON.stringify({ type: "question_choices", ...revelation.question });
-                registry.players().forEach(player => player.ws.send(message));
-                socket.send(message);
+            if (revelation.kind === "invalid_state") {
+                socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
+                return;
             }
+            const message = JSON.stringify({ type: "question_choices", ...revelation.question });
+            registry.players().forEach(player => player.ws.send(message));
+            socket.send(message);
         };
         // A well-formed message of the right role is accepted without effect: each treatment is plugged here by the slice that brings it.
         const routeMessage = (data: RawData) => {
