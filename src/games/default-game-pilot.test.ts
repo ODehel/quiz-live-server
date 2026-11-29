@@ -317,6 +317,27 @@ describe("US-011/CA-17 and decision #134 - DefaultGamePilot.announceAllAnswered(
     });
 });
 
+describe("US-011/CA-17 and decision #133 - DefaultGamePilot.announceAllAnswered() waits for the buzzers connected now", () => {
+    it("should be true when the buzzer that has not answered is disconnected, and false again when it reconnects", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A", "sub-B");
+        pilot.recordAnswer("sub-A", "A");
+        connectBuzzers("sub-A");
+        const afterBLeaving = pilot.announceAllAnswered();
+        connectBuzzers("sub-A", "sub-B");
+        const afterBReturning = pilot.announceAllAnswered();
+
+        expect([afterBLeaving, afterBReturning]).toEqual([true, false]);
+    });
+    it("should ignore a connected buzzer that has no participant in the game", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A", "sub-late");
+        pilot.recordAnswer("sub-A", "A");
+
+        expect(pilot.announceAllAnswered()).toBe(true);
+    });
+});
+
 describe("US-011/CA-17 and decision #134 - DefaultGamePilot.announceAllAnswered() without any required player", () => {
     it.each<[string, string[]]>([
         ["no buzzer is connected", []],
