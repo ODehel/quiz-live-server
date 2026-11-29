@@ -182,6 +182,17 @@ describe("US-010/CA-65 to CA-67 - SqliteGameRepository.start(id, startedAt, assi
             { GPA_ORDER: 1, GPA_BUZZER_SUB: "sub-A" }, { GPA_ORDER: 2, GPA_BUZZER_SUB: "sub-B" }, { GPA_ORDER: 3, GPA_BUZZER_SUB: null }
         ]);
     });
+    it("should leave the participants of another game, and the other game itself, untouched", () => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf());
+
+        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }]);
+
+        expect(buzzerSubsByOrder(OTHER_GAME_ID)).toEqual([{ GPA_ORDER: 1, GPA_BUZZER_SUB: null }]);
+        expect(repository.getById(OTHER_GAME_ID)?.status).toBe("COMPLETED");
+        expect(repository.getById(OTHER_GAME_ID)?.last_updated_at).toBeNull();
+    });
 });
 
 describe("US-010/CA-59 and CA-65 - SqliteGameRepository.start(id, startedAt, assignments) writes all or nothing", () => {
