@@ -27,6 +27,7 @@ export class DefaultGamePilot implements GamePilot {
         if (type === "SPEED") {
             const startedAt = this.clock.now().toISOString();
             this.games.transition(game.id, "QUESTION_OPEN", startedAt);
+            this.question = undefined;
             return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: startedAt, time_limit } };
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
