@@ -247,3 +247,15 @@ describe("US-011/CA-2 - SqliteGameRepository.transition(id, status, updatedAt) p
         expect(repository.getActive()?.current_question_index).toBe(4);
     });
 });
+
+describe("US-011/CA-2 - SqliteGameRepository.transition(id, status, updatedAt) writes the game it is given only", () => {
+    it("should leave another game untouched", () => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+
+        repository.transition(GAME_ID, "QUESTION_TITLE", "2026-11-29T10:05:00.000Z");
+
+        expect(repository.getById(OTHER_GAME_ID)).toEqual(gameOf({ id: OTHER_GAME_ID, status: "COMPLETED", participants: [{ order: 1, name: "Zoé" }] }));
+    });
+});
