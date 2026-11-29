@@ -47,10 +47,10 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-9 | Le maître du jeu envoie `trigger_choices` depuis Angular | La partie passe en `QUESTION_OPEN`, le serveur diffuse `question_choices` à tous les buzzers et à Angular, le chronomètre démarre |
 | CA-10 | Le message `question_choices` contient les 4 propositions A/B/C/D, l'horodatage de démarrage du chrono (`started_at`) et la durée (`time_limit`) | Données conformes à la question en base |
 | CA-11 | Le serveur envoie un tick de resynchronisation `timer_tick` toutes les 5 secondes avec le temps restant | Format : `{ "type": "timer_tick", "remaining_seconds": N }` |
-| CA-12 | À expiration du chrono, le serveur envoie automatiquement `timer_end` à tous les buzzers et à Angular | **Informatif uniquement** : le message indique que le temps est écoulé et enregistre les joueurs n'ayant pas répondu avec `time_limit` comme temps de réponse. La transition vers `QUESTION_CLOSED` n'est pas automatique — le maître doit envoyer `trigger_correction` |
+| CA-12 | À expiration du chrono, le serveur envoie automatiquement `timer_end` à tous les buzzers et à Angular | **Informatif uniquement** : le message indique que le temps est écoulé, et rien d'autre (il n'enregistre personne : les joueurs sans réponse sont enregistrés à la correction, CA-34, décision #135). La transition vers `QUESTION_CLOSED` n'est pas automatique — le maître doit envoyer `trigger_correction` |
 | CA-13 | `trigger_choices` reçu alors que l'état n'est pas `QUESTION_TITLE` | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 
-> **Précisions du code (décision #132).** `trigger_choices` résout la partie active comme `trigger_title` (#131) : sans partie active, ou dans un statut autre que `QUESTION_TITLE`, l'admin reçoit seul `error` `INVALID_STATE` (CA-13) et aucun chrono ne démarre. Sinon la partie passe en `QUESTION_OPEN` (`GAM_STATUS` et `GAM_LAST_UPDATED_AT`, écrits avant la diffusion) et `question_choices` va à tous les buzzers connectés et à l'admin qui a envoyé le message. Il porte `question_index` (valeur de `GAM_CURRENT_QUESTION_INDEX`, ajouté à l'exemple du format, qui ne le montre pas), `choices` (les quatre propositions A, B, C, D dans l'ordre stocké de la question du quiz à ce rang), `started_at` (la date du message, la même que `GAM_LAST_UPDATED_AT`) et `time_limit`. Le chrono est confié au planificateur pour `time_limit` secondes ; à son expiration `timer_end` va à tous les buzzers connectés et à l'admin alors connecté (pas forcément celui qui a déclenché), sans rien changer à la partie : elle reste en `QUESTION_OPEN` jusqu'à `trigger_correction`. Rien n'est enregistré pour les joueurs sans réponse (CA-12, deuxième partie) : aucune réponse n'est stockée avant CA-14, la partie vient avec `answer` et la correction. `timer_tick` (CA-11) n'est pas émis.
+> **Précisions du code (décision #132).** `trigger_choices` résout la partie active comme `trigger_title` (#131) : sans partie active, ou dans un statut autre que `QUESTION_TITLE`, l'admin reçoit seul `error` `INVALID_STATE` (CA-13) et aucun chrono ne démarre. Sinon la partie passe en `QUESTION_OPEN` (`GAM_STATUS` et `GAM_LAST_UPDATED_AT`, écrits avant la diffusion) et `question_choices` va à tous les buzzers connectés et à l'admin qui a envoyé le message. Il porte `question_index` (valeur de `GAM_CURRENT_QUESTION_INDEX`, ajouté à l'exemple du format, qui ne le montre pas), `choices` (les quatre propositions A, B, C, D dans l'ordre stocké de la question du quiz à ce rang), `started_at` (la date du message, la même que `GAM_LAST_UPDATED_AT`) et `time_limit`. Le chrono est confié au planificateur pour `time_limit` secondes ; à son expiration `timer_end` va à tous les buzzers connectés et à l'admin alors connecté (pas forcément celui qui a déclenché), sans rien changer à la partie : elle reste en `QUESTION_OPEN` jusqu'à `trigger_correction`. Rien n'est enregistré à l'expiration : depuis la décision #135, CA-12 n'enregistre plus personne, l'enregistrement des joueurs sans réponse se fait à la correction (CA-34). `timer_tick` (CA-11) n'est pas émis.
 
 ### Réponse d'un buzzer — `answer`
 
@@ -59,7 +59,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-14 | Un buzzer envoie `answer` avec une valeur `A`, `B`, `C` ou `D` en état `QUESTION_OPEN` | Le serveur enregistre la réponse en mémoire, accuse réception au buzzer (`answer_received`), notifie Angular en temps réel (`player_answered`) |
 | CA-15 | Le message `answer_received` envoyé au buzzer confirme la prise en compte de sa réponse | Format : `{ "type": "answer_received" }` |
 | CA-16 | Le message `player_answered` envoyé à Angular contient le nom du participant, sa réponse et son temps de réponse | Permet au maître du jeu de voir les réponses en direct avec le chrono |
-| CA-17 | Quand tous les joueurs connectés ont répondu, le serveur notifie Angular via `all_answered` | Le maître du jeu peut alors déclencher la correction sans attendre la fin du chrono |
+| CA-17 | Quand tous les joueurs **requis** ont répondu, le serveur notifie Angular (à l'admin seul) via `all_answered`, une seule fois par question | Le maître du jeu peut alors déclencher la correction sans attendre la fin du chrono. Un joueur requis est un participant dont le buzzer est assigné (US-010 CA-65) **et** connecté au moment de l'évaluation ; un participant sans buzzer assigné (CA-66) ou dont le buzzer est déconnecté ne bloque pas (décision #133). Le serveur réévalue à chaque réponse acceptée et à chaque déconnexion ou reconnexion d'un buzzer (décision #134) ; s'il n'y a aucun joueur requis, `all_answered` n'est pas émis |
 | CA-18 | Réponse reçue alors que l'état n'est pas `QUESTION_OPEN` | Serveur ignore silencieusement, log `WARN` |
 | CA-19 | Deuxième réponse d'un même buzzer pour la même question | Serveur ignore silencieusement, log `WARN` |
 | CA-20 | Valeur de réponse invalide (ni `A`, `B`, `C`, ni `D`) | Serveur ignore silencieusement, log `WARN` |
@@ -70,13 +70,19 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-23 | Le maître du jeu envoie `trigger_correction` depuis Angular | **Seul déclencheur** de la transition `QUESTION_OPEN → QUESTION_CLOSED`. Condition : tous les joueurs ont répondu **ou** le chrono est expiré (`timer_end` reçu). Sinon : `error` avec code `ANSWERS_PENDING`. Attendre `timer_end` ne suffit pas — le maître doit explicitement envoyer `trigger_correction` |
+| CA-23 | Le maître du jeu envoie `trigger_correction` depuis Angular | **Seul déclencheur** de la transition `QUESTION_OPEN → QUESTION_CLOSED`. Condition : tous les joueurs requis (CA-17) ont répondu au moment du message **ou** `timer_end` a été envoyé pour cette question ; avec zéro joueur requis la condition est remplie. Sinon : `error` avec code `ANSWERS_PENDING`. Attendre `timer_end` ne suffit pas — le maître doit explicitement envoyer `trigger_correction` |
 | CA-24 | Le serveur calcule les scores, les persiste en base et diffuse les résultats | Points d'une réponse correcte = `points` de la question, `0` sinon, sans bonus de rapidité ([VISION.md — Points et classement](../shared/VISION.md#-points-et-classement), décision #119) ; voir section Persistance |
 | CA-25 | Le serveur envoie `question_result` individuellement à chaque buzzer | Contient : la bonne réponse, la réponse du joueur, un indicateur `correct` (booléen), les points gagnés sur la question, le score cumulé du joueur |
 | CA-26 | Le serveur envoie `question_result_summary` à Angular | Contient : la bonne réponse, le détail complet de tous les joueurs (nom, réponse, temps de réponse, points gagnés, score cumulé), le classement mis à jour |
 | CA-27 | La partie passe en `QUESTION_CLOSED` | `GAM_STATUS` mis à jour en base |
 | CA-28 | `trigger_correction` reçu alors que l'état n'est pas `QUESTION_OPEN` | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
-| CA-29 | `trigger_correction` reçu alors que le chrono tourne encore et qu'au moins un joueur n'a pas répondu | Serveur envoie `error` à Angular avec code `ANSWERS_PENDING` |
+| CA-29 | `trigger_correction` reçu alors que `timer_end` n'a pas été envoyé pour la question et qu'au moins un joueur requis (CA-17) n'a pas répondu | Serveur envoie `error` à Angular avec code `ANSWERS_PENDING` ; la partie reste en `QUESTION_OPEN` |
+
+> **Précisions de la spec (décisions #133 à #135, constats reportés d'office).**
+> - **Joueur requis** : voir CA-17 (#133). Le calcul se refait à chaque réponse acceptée et à chaque déconnexion ou reconnexion (#134) ; `all_answered` part une seule fois par question, à l'admin seul (comme `player_answered`, CA-16), et pas du tout s'il n'y a aucun joueur requis, la correction restant permise.
+> - **Garde de `trigger_correction`** : remplie si `timer_end` a été envoyé pour la question **ou** si tous les joueurs requis ont répondu à cet instant ; sinon `ANSWERS_PENDING` (CA-23, CA-29). `timer_end` pose un drapeau « expiré » pour la question et rien d'autre.
+> - **À la correction** : un participant sans réponse reçoit `question_result` avec `player_answer: null`, `correct: false`, `points_earned: 0` et son score cumulé inchangé (CA-25) ; il figure dans `question_result_summary` avec `answer: null` et `time_ms: time_limit * 1000` (CA-26, CA-34).
+> - **Classement** : `ranking` de `question_result_summary` et de `game_completed` suit la règle de [VISION.md](../shared/VISION.md#-points-et-classement), égalités comprises (décision #136).
 
 ### Passage à la question suivante — `trigger_next_question`
 
@@ -91,7 +97,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-33 | À la fin de chaque question (déclenchement de la correction), les données sont sauvegardées en base pour chaque participant | Réponse donnée, temps de réponse (ms), points gagnés sur la question, score cumulé mis à jour |
-| CA-34 | Les joueurs n'ayant pas répondu avant expiration sont enregistrés avec `answer: null`, `time_ms: time_limit * 1000`, `points_earned: 0` | Score cumulé inchangé |
+| CA-34 | À la correction, tout participant de la partie sans réponse enregistrée (joueur qui n'a pas répondu, buzzer déconnecté, participant sans buzzer assigné) est enregistré avec `answer: null`, `time_ms: time_limit * 1000`, `points_earned: 0`, que la correction vienne avant ou après `timer_end` (décision #135) | Une ligne par participant et par question ; score cumulé inchangé |
 | CA-35 | En cas d'erreur SQLite lors de la sauvegarde, le serveur effectue jusqu'à 3 tentatives | Délai exponentiel entre les tentatives |
 | CA-36 | Après 3 tentatives échouées, la partie passe en `IN_ERROR`, le serveur envoie `error` à Angular avec code `INTERNAL_ERROR` | Log `ERROR` avec détail technique |
 | CA-37 | En cas de crash serveur en cours de question (état `QUESTION_TITLE` ou `QUESTION_OPEN`), la reprise repart de la dernière question complètement terminée | La question interrompue est rejouée depuis `OPEN` |
@@ -184,12 +190,12 @@ IN_ERROR  ← depuis tout état en cas d'erreur SQLite après 3 tentatives
 |---|---|---|
 | `OPEN → QUESTION_TITLE` | `trigger_title` (admin) | Questions restantes disponibles |
 | `QUESTION_TITLE → QUESTION_OPEN` | `trigger_choices` (admin) | État = `QUESTION_TITLE` |
-| `QUESTION_OPEN → QUESTION_CLOSED` | `trigger_correction` (admin) | Tous ont répondu **ou** chrono expiré (`timer_end` reçu) — le `trigger_correction` **doit** être envoyé pour effectuer la transition |
+| `QUESTION_OPEN → QUESTION_CLOSED` | `trigger_correction` (admin) | Tous les joueurs requis (CA-17) ont répondu **ou** `timer_end` envoyé — le `trigger_correction` **doit** être envoyé pour effectuer la transition |
 | `QUESTION_CLOSED → OPEN` | `trigger_next_question` (admin) | Questions restantes disponibles |
 | `QUESTION_CLOSED → COMPLETED` | `trigger_next_question` (admin) | Dernière question atteinte ; le serveur diffuse ensuite `game_completed` |
 | `* → IN_ERROR` | Serveur | Échec SQLite après 3 tentatives |
 
-> ⚠️ **Clarification importante** — `timer_end` est purement **informatif** : il signale au maître que le chrono a expiré, mais **ne déclenche pas automatiquement la transition**. Le maître doit explicitement envoyer `trigger_correction` pour passer à `QUESTION_CLOSED`.
+> ⚠️ **Clarification importante** — `timer_end` est purement **informatif** : il signale au maître que le chrono a expiré, mais **ne déclenche pas automatiquement la transition**, et **n'enregistre aucun joueur** (décision #135). Le maître doit explicitement envoyer `trigger_correction` pour passer à `QUESTION_CLOSED`.
 
 ### Chronomètre — Approche hybride
 
@@ -201,12 +207,12 @@ trigger_choices reçu
   → 3. Toutes les 5s : diffusion timer_tick { remaining_seconds }
        Les clients corrigent leur dérive locale
   → 4a. À expiration du setTimeout : serveur envoie timer_end (informatif)
-        → Enregistre les joueurs n'ayant pas répondu
+        → Drapeau « expiré » posé pour la question (rien n'est enregistré)
         → ⚠️ La transition vers QUESTION_CLOSED n'est PAS automatique
   → 4b. trigger_correction reçu (tous les joueurs ont répondu OU timer_end reçu)
         → Seul déclencheur de la transition QUESTION_OPEN → QUESTION_CLOSED
         → clearInterval + clearTimeout
-        → Calcul + persistance des scores
+        → Enregistrement des participants sans réponse (CA-34), calcul + persistance des scores
 ```
 
 ### Traitement atomique des réponses (race condition)
@@ -352,7 +358,7 @@ Les réponses des buzzers et l'expiration du chrono sont traitées de manière a
 }
 ```
 
-> Même contenu et même ordre que le `ranking` de `question_result_summary` (tri de [VISION.md](../shared/VISION.md#-points-et-classement)), tous les participants y figurent. Le message est identique pour les buzzers et pour Angular. Il est diffusé pour une dernière question MCQ comme pour une dernière question SPEED (US-012 CA-33).
+> Même contenu et même ordre que le `ranking` de `question_result_summary` (tri et égalités : [VISION.md](../shared/VISION.md#-points-et-classement), décision #136 : deux participants à égalité de score et de temps cumulé portent le même `rank`, le suivant saute les rangs pris — 1, 1, 3 — et ils se suivent par `participant_order` croissant), tous les participants y figurent. Le message est identique pour les buzzers et pour Angular. Il est diffusé pour une dernière question MCQ comme pour une dernière question SPEED (US-012 CA-33).
 
 **Erreurs — Serveur → Client émetteur**
 
@@ -370,7 +376,7 @@ Les réponses des buzzers et l'expiration du chrono sont traitées de manière a
 |---|---|
 | `INVALID_STATE` | Transition d'état non autorisée depuis l'état courant |
 | `NO_MORE_QUESTIONS` | `trigger_title` reçu alors que toutes les questions ont été jouées |
-| `ANSWERS_PENDING` | `trigger_correction` reçu alors que le chrono tourne et qu'au moins un joueur n'a pas répondu |
+| `ANSWERS_PENDING` | `trigger_correction` reçu alors que `timer_end` n'a pas été envoyé et qu'au moins un joueur requis n'a pas répondu |
 | `INVALID_MESSAGE` | Message avec champs manquants ou invalides |
 | `INTERNAL_ERROR` | Erreur SQLite après 3 tentatives — partie passée en `IN_ERROR` |
 
@@ -489,13 +495,13 @@ src/
   → Serveur : validation (état, doublon, appartenance)
   → answer_received → buzzer émetteur
   → player_answered → Angular
-  → Si tous ont répondu → all_answered → Angular
+  → Si tous les joueurs requis ont répondu → all_answered → Angular (admin seul, une fois)
 
 [Serveur] timer_end (expiration) — informatif uniquement
-  → Enregistre les joueurs n'ayant pas répondu
+  → Drapeau « expiré » posé pour la question (rien n'est enregistré)
   → ⚠️ N'entraîne PAS la transition
 
-[Angular] trigger_correction (condition : tous ont répondu OU timer_end reçu)
+[Angular] trigger_correction (condition : tous les joueurs requis ont répondu OU timer_end envoyé, sinon ANSWERS_PENDING)
   → Seul déclencheur de la transition QUESTION_OPEN → QUESTION_CLOSED
   → Serveur : calcul + persistance des scores (3 tentatives)
   → question_result → chaque buzzer individuellement
@@ -513,8 +519,8 @@ src/
 > **`trigger_correction` est le seul déclencheur** de la transition `QUESTION_OPEN → QUESTION_CLOSED`. Le maître du jeu doit explicitement envoyer `trigger_correction` pour passer à la correction, même s'il a reçu `timer_end`.
 >
 > Scénarios :
-> - **Cas normal** : Avant expiration, tous les joueurs répondent → serveur envoie `all_answered` → maître envoie `trigger_correction` → transition
-> - **Cas expiration** : Chrono expire → serveur envoie `timer_end` (enregistre les manquants) → maître envoie `trigger_correction` → transition
+> - **Cas normal** : Avant expiration, tous les joueurs requis répondent → serveur envoie `all_answered` → maître envoie `trigger_correction` → transition
+> - **Cas expiration** : Chrono expire → serveur envoie `timer_end` (signal seul) → maître envoie `trigger_correction` → transition
 > - **Attendre `timer_end` ne suffit pas** : Le serveur n'envoie jamais la transition automatiquement, même après `timer_end`. Le maître doit toujours prendre la décision consciente d'envoyer `trigger_correction`.
 
 ### Réutilisation de l'US-009 et résolution `sub → participant_order`
@@ -581,7 +587,7 @@ La sauvegarde des scores en fin de question implique plusieurs écritures en bas
 
 ### Buzzers non connectés en cours de partie
 
-Un participant dont le buzzer n'est plus connecté (déconnexion définitive après 3 tentatives, définie dans l'US-009) est traité comme n'ayant pas répondu : `answer: null`, `time_ms: time_limit * 1000`, `points_earned: 0`. Son absence ne bloque pas le déclenchement de la correction — le maître du jeu peut toujours déclencher `trigger_correction` dès que le chrono expire ou que les joueurs connectés ont tous répondu.
+Un participant dont le buzzer n'est plus connecté (US-009) ou n'a pas de buzzer assigné (US-010 CA-66) n'est pas un joueur requis (CA-17) : il ne bloque pas le déclenchement de la correction, et s'il n'a pas répondu il est enregistré à la correction comme n'ayant pas répondu (CA-34 : `answer: null`, `time_ms: time_limit * 1000`, `points_earned: 0`). Une réponse déjà donnée avant la déconnexion reste acquise. Un buzzer qui se reconnecte (même `sub`, US-009 CA-13) redevient requis s'il n'a pas répondu. Un buzzer mort que le hub croit encore connecté (pas de heartbeat, US-015 repoussée) bloque `all_answered` et la correction jusqu'à `timer_end` (décision #133).
 
 ### Unicité de la partie active
 

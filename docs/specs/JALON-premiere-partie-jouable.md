@@ -28,7 +28,7 @@ Les US du jalon sont livrées dans l'ordre numérique (008, 010, 011, 012), par 
 | US-012 SPEED | **Nécessaire, à découper** | CA-1 à 8, 10 à 28, 31 à 39 | CA-9 (`timer_tick`), 29 et 30 (retry et `IN_ERROR`) | Le chrono suspendu puis repris (CA-12, 13, 24) est nécessaire : `buzz_unlocked` porte `remaining_seconds`. |
 | US-013 résultats | Repoussée | | CA-1 à 16 | Le classement final passe par `game_completed` (décision #120). Seul CA-3 sert déjà, via VISION.md. |
 | US-014 classement à la demande | Repoussée | | CA-1 à 16 | Le calcul du classement est dans le résumé d'US-011 CA-26 ; seul le déclencheur `trigger_intermediate_ranking` est repoussé. |
-| US-015 heartbeat | Repoussée | | CA-1 à 13 | Un buzzer fantôme empêche `all_answered` ; le maître passe par `timer_end` (US-011 CA-23). |
+| US-015 heartbeat | Repoussée | | CA-1 à 13 | Un buzzer fantôme (mort que le hub croit connecté) reste un joueur requis : il empêche `all_answered` et la correction (US-011 CA-17, CA-23, décision #133) ; le maître passe par `timer_end`. Un buzzer déconnecté, détecté, ne bloque pas. |
 | US-016, 017, 018 médias, jingles, sons | Repoussées | | Tous | `image_path` et `audio_path` valent `null` (US-005 CA-18). |
 | US-019 reprise | Repoussée | | CA-1 à 26 | Après un crash la partie reste active et bloque `POST /games` (CA-7) : sortie par `DELETE` (US-010 CA-47, repoussé juste après le jalon). |
 | US-020 health | Dans le code | | | `/health` existe (`routes/health-route.ts`). |
@@ -45,6 +45,7 @@ Tranchées avec Olivier le 2026-11-28, toutes sur la recommandation de l'agent. 
 | #117 | Partie active = statut ni `COMPLETED` ni `IN_ERROR`, partout ; une seule partie active ; pas de `game_id` dans le pilotage | US-010 CA-7, 52, SQL, erreurs ; US-008 CA-38, 39 ; US-011 renvoi |
 | #118 | Assignation buzzer → participant par ordre de connexion ; la réponse de `/start` expose `buzzer_username` | US-010 CA-68 (nouveau), format de réponse de `/start` |
 | #119 | Points entiers de la question, pas de bonus ; départage : score décroissant puis temps cumulé croissant ; temps SPEED des non-gagnants = 0 | VISION.md (§ Points et classement), US-011 CA-24, US-012 CA-27, US-013 CA-3, US-014 CA-6 |
+| #133 à #137 (2026-11-29, après le jalon cadré) | Joueurs requis avant la correction (#133), réévaluation et `all_answered` (#134), absents enregistrés à la correction (#135), ex æquo (#136), asymétrie MCQ / SPEED conservée (#137) | US-011 CA-12, 17, 23, 29, 34, machine à états, flux ; VISION.md ; US-013 CA-3 ; US-014 CA-6 |
 | #120 | Nouveau message `game_completed` avec le classement final, aux buzzers et à Angular ; US-013 repoussée | US-011 CA-31, format, flux ; US-012 CA-33 |
 | #121 | Minimum de 10 questions par quiz conservé ; le smoke crée 10 questions MCQ et SPEED et termine tôt par `PUT OPEN → COMPLETED` (US-010 CA-25) | aucun CA modifié |
 | #122 | Plafond de connexions : 10 buzzers, l'admin n'y compte pas | US-009 CA-12, CA-16, code `4005` |
