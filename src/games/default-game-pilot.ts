@@ -66,7 +66,7 @@ export class DefaultGamePilot implements GamePilot {
     announceAllAnswered(): boolean {
         const game = this.activeGameIn("QUESTION_OPEN");
         const question = this.question;
-        if (game === undefined || question === undefined) {
+        if (game === undefined || question === undefined || question.isExpired()) {
             return false;
         }
         const required = this.requiredParticipants(game.id);
