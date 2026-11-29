@@ -20,7 +20,7 @@ const MAX_NAME_LENGTH = 50;
 
 export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
-        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, connectedBuzzers: ConnectedBuzzers) {
+        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers) {
     }
 
     createGame(input: CreateGameInput): Game {
@@ -58,10 +58,16 @@ export class DefaultGameService implements GameService {
     startGame(id: string): StartedGame {
         const game = this.gameRepository.getById(id) as Game;
         const startedAt = this.clock.now().toISOString();
-        this.gameRepository.start(id, startedAt, []);
+        const buzzers = this.connectedBuzzers.inConnectionOrder();
+        const buzzerOf = (participant: { order: number }) => buzzers[participant.order - 1];
+        const assignments = game.participants.flatMap(participant => {
+            const buzzer = buzzerOf(participant);
+            return buzzer === undefined ? [] : [{ order: participant.order, sub: buzzer.sub }];
+        });
+        this.gameRepository.start(id, startedAt, assignments);
         return {
             ...game, status: "OPEN", last_updated_at: startedAt,
-            participants: game.participants.map(participant => ({ ...participant, buzzer_username: null }))
+            participants: game.participants.map(participant => ({ ...participant, buzzer_username: buzzerOf(participant)?.username ?? null }))
         };
     }
 
