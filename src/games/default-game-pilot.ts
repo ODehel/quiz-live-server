@@ -64,7 +64,17 @@ export class DefaultGamePilot implements GamePilot {
     }
 
     announceAllAnswered(): boolean {
-        return this.connectedBuzzers.inConnectionOrder().length > 0;
+        const game = this.activeGameIn("QUESTION_OPEN");
+        const question = this.question;
+        if (game === undefined || question === undefined) {
+            return false;
+        }
+        return this.requiredParticipants(game.id).every(order => question.hasAnswered(order));
+    }
+
+    // The participants whose buzzer is connected now: the players the question waits for.
+    private requiredParticipants(gameId: string): number[] {
+        return this.connectedBuzzers.inConnectionOrder().flatMap(({ sub }) => this.games.participantOfBuzzer(gameId, sub)?.order ?? []);
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.
