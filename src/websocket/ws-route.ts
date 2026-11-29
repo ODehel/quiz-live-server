@@ -81,6 +81,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const announcement = config.gamePilot.announceTitle();
             if (announcement.kind === "announced") {
                 sendToBuzzersAnd(socket, { type: "question_title", ...announcement.question });
+            } else if (announcement.kind === "opened") {
+                sendToBuzzersAnd(socket, { type: "question_open", ...announcement.question });
             } else {
                 refuseControl();
             }
