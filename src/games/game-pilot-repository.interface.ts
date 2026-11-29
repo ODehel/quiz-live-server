@@ -37,6 +37,8 @@ export interface GamePilotRepository {
     // The one game whose status is neither COMPLETED nor IN_ERROR; undefined when there is none.
     getActive(): ActiveGame | undefined;
     transition(id: string, status: GameStatus, updatedAt: string): void;
+    // Sets the question index and moves the game to OPEN, in one write.
+    moveToQuestion(id: string, index: number, updatedAt: string): void;
     // The participant of the game the buzzer with that subject was assigned to at the start; undefined when there is none.
     participantOfBuzzer(gameId: string, sub: string): BuzzerParticipant | undefined;
     // Every participant of the game with the points and the time of the questions saved so far, by order.
