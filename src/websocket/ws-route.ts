@@ -6,7 +6,6 @@ import { RawData } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
-import { ConnectionRegistry } from "./connection-registry";
 import { classifyIncomingMessage } from "./incoming-message";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
@@ -34,7 +33,7 @@ function readAuthToken(data: RawData): string | undefined {
 }
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
-    const registry = new ConnectionRegistry(config.clock);
+    const { registry } = config;
     app.get('/ws', { websocket: true }, (socket, request) => {
         if (!config.wsConnectionPolicy.admit(request.ip, config.clock.now())) {
             config.wsEventReporter.rateLimited(request.ip);
