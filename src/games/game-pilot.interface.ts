@@ -42,11 +42,18 @@ export interface ParticipantOutcome {
 }
 
 // correct_answer is the letter of the correct proposition, null when no proposition is the correct answer; results has every participant by order, ranking every participant by place.
+export interface CorrectedQuestion {
+    kind: "corrected";
+    game_id: string;
+    question_index: number;
+    participants_count: number;
+    correct_answer: AnswerValue | null;
+    results: ParticipantOutcome[];
+    ranking: RankedParticipant[];
+}
+
 export type QuestionCorrection =
-    | {
-        kind: "corrected", game_id: string, question_index: number, participants_count: number,
-        correct_answer: AnswerValue | null, results: ParticipantOutcome[], ranking: RankedParticipant[]
-    }
+    | CorrectedQuestion
     | { kind: "answers_pending" }
     | { kind: "invalid_state" };
 
