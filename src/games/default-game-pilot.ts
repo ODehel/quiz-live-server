@@ -54,6 +54,9 @@ export class DefaultGamePilot implements GamePilot {
         return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: question.elapsedAt(this.clock.now()) };
     }
 
+    expireQuestion(): void {
+    }
+
     // The active game when it is in the given status; undefined when there is none or it is in another one.
     private activeGameIn(status: GameStatus): ActiveGame | undefined {
         const game = this.games.getActive();

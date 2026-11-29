@@ -191,3 +191,30 @@ describe("US-011/CA-19 - DefaultGamePilot.recordAnswer(sub, value) ignores a sec
         expect(other).toMatchObject({ kind: "recorded", participant_order: 3 });
     });
 });
+
+describe("US-011/CA-21 - DefaultGamePilot.expireQuestion() closes the answers to the question when its timer is over", () => {
+    it("should record the answer received before the end of the timer and ignore the one received after it, the game staying QUESTION_OPEN", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:29.999Z");
+        vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => sub === "sub-B" ? { order: 2, name: "Bob" } : { order: 3, name: "Charlie" });
+
+        const before = pilot.recordAnswer("sub-B", "A");
+        pilot.expireQuestion();
+        const after = pilot.recordAnswer("sub-C", "A");
+
+        expect(before).toMatchObject({ kind: "recorded", participant_order: 2 });
+        expect(after).toEqual({ kind: "ignored", reason: "TIMER_EXPIRED", game_id: GAME_ID, participant_order: 3 });
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_OPEN", "2026-11-29T10:00:00.000Z");
+    });
+    it("should ignore an answer to the question after its timer is over, though the clock has not reached the time limit", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+
+        pilot.expireQuestion();
+
+        expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "ignored", reason: "TIMER_EXPIRED" });
+    });
+    it("should do nothing when no question was opened", () => {
+        expect(() => pilot.expireQuestion()).not.toThrow();
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});

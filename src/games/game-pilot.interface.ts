@@ -33,4 +33,6 @@ export interface GamePilot {
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
     recordAnswer(sub: string, value: unknown): AnswerRecording;
+    // The timer of the question open now is over: no answer is recorded for it any more, and the status of the game does not change.
+    expireQuestion(): void;
 }
