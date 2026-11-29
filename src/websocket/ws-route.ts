@@ -163,6 +163,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const sub = subject as string;
             const buzz = config.gamePilot.buzz(sub);
             if (buzz.kind === "locked") {
+                config.wsEventReporter.buzzReceived({
+                    game_id: buzz.game_id, question_index: buzz.question_index, participant_order: buzz.participant_order, time_ms: buzz.time_ms
+                });
                 socket.send(JSON.stringify({ type: "buzz_accepted" }));
                 sendToBuzzersAnd(registry.admin()?.ws, {
                     type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
