@@ -1245,6 +1245,7 @@ describe("WebSocket", () => {
     ])("reports an ignored message when a buzzer sends the control message %s", async (type) => {
         await expectIgnored(UserRole.PLAYER, JSON.stringify({ type }), "not_permitted_for_role");
         expect(gamePilot.announceTitle).not.toHaveBeenCalled();
+        expect(gamePilot.revealChoices).not.toHaveBeenCalled();
     });
     it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type }), "not_permitted_for_role");
@@ -1262,6 +1263,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.messageIgnored).not.toHaveBeenCalled();
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
         expect(gamePilot.announceTitle).not.toHaveBeenCalled();
+        expect(gamePilot.revealChoices).not.toHaveBeenCalled();
     });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
@@ -1338,6 +1340,34 @@ describe("WebSocket", () => {
         [admin, ...buzzers].forEach(client => client.close());
         expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]]);
+    });
+    it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_choices", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.revealChoices).mockImplementation(() => { throw new Error("the game cannot be read"); });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        admin.send(JSON.stringify({ type: "trigger_choices" }));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS]);
+    });
+    it("US-011/CA-12 sends timer_end to the buzzers alone when the admin has left before the timer expires", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const reception = receiveUntil(buzzer, "timer_end");
+        admin.send(JSON.stringify({ type: "trigger_choices" }));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(30_000));
+        admin.close();
+        await vi.waitFor(() => expect(registry.admin()).toBeUndefined());
+
+        vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
+
+        await expect(reception).resolves.toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE]);
+        buzzer.close();
     });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
