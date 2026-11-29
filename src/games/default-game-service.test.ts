@@ -24,7 +24,7 @@ let service: DefaultGameService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
-    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn() };
+    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator());
 });

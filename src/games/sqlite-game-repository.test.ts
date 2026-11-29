@@ -171,3 +171,15 @@ describe("US-010/CA-59 - SqliteGameRepository.start(id, startedAt, assignments) 
         expect(repository.getById(GAME_ID)).toEqual(gameOf({ status: "OPEN", last_updated_at: "2026-11-28T10:05:00.000Z" }));
     });
 });
+
+describe("US-010/CA-65 to CA-67 - SqliteGameRepository.start(id, startedAt, assignments) stores the buzzer of each participant", () => {
+    it("should store the subject of the buzzer assigned to each participant of the game, and leave the others without buzzer", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 2, sub: "sub-B" }]);
+
+        expect(buzzerSubsByOrder(GAME_ID)).toEqual([
+            { GPA_ORDER: 1, GPA_BUZZER_SUB: "sub-A" }, { GPA_ORDER: 2, GPA_BUZZER_SUB: "sub-B" }, { GPA_ORDER: 3, GPA_BUZZER_SUB: null }
+        ]);
+    });
+});
