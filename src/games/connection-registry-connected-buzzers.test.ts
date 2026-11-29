@@ -30,4 +30,11 @@ describe("US-010/CA-65 - ConnectionRegistryConnectedBuzzers.inConnectionOrder() 
             { sub: "sub-B", username: "quiz_buzzer_02" }
         ]);
     });
+    it("should order the buzzers by connection time, whatever the order in which the registry holds them", () => {
+        connect("sub-A", "quiz_buzzer_01", UserRole.PLAYER, "2026-11-29T10:05:00Z");
+        connect("sub-B", "quiz_buzzer_02", UserRole.PLAYER, "2026-11-29T10:00:00Z");
+        connect("sub-C", "quiz_buzzer_03", UserRole.PLAYER, "2026-11-29T10:02:00Z");
+
+        expect(connectedBuzzers.inConnectionOrder().map(buzzer => buzzer.sub)).toEqual(["sub-B", "sub-C", "sub-A"]);
+    });
 });
