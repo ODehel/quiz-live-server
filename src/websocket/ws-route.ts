@@ -225,6 +225,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username }));
                 const buzzersConnected = registry.players().length;
                 config.wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: config.maxConnections });
+                announceAllAnswered();
             }
         });
     });
