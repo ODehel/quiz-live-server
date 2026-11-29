@@ -2073,9 +2073,9 @@ describe('hub games (US-010, US-011)', () => {
         return { port, request, created, everyone, sockets: Object.values(everyone).map(inbox => inbox.socket), sendFrom }
     }
 
-    // The choices of the first question (30 s) are revealed.
-    async function openFirstQuestion() {
-        const table = await seatAliceAndBob(30)
+    // The choices of the first question are revealed.
+    async function openFirstQuestion(timeLimit = 30) {
+        const table = await seatAliceAndBob(timeLimit)
         await table.sendFrom(table.everyone.admin, { type: 'trigger_title' })
         await table.sendFrom(table.everyone.admin, { type: 'trigger_choices' })
         return table
@@ -2120,6 +2120,76 @@ describe('hub games (US-010, US-011)', () => {
                 [{ type: 'player_answered', participant_order: 2, participant_name: 'Bob', answer: 'D', time_ms: expect.any(Number) as unknown }],
                 [], []
             ])
+        } finally {
+            sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    // The admin of the credentials, listening from its very first message: the answer to its authentication and what follows it are not lost to a listener set up late.
+    async function connectListening(port: number, credentials: { username: string, password: string }): Promise<Inbox> {
+        const token = await loginAs(port, credentials)
+        const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+        const inbox = listenTo(socket)
+        await new Promise<void>((done, fail) => {
+            socket.once('error', fail)
+            socket.on('message', data => { if ((JSON.parse(rawDataToString(data)) as { type: string }).type === 'auth_success') done() })
+            socket.once('open', () => socket.send(JSON.stringify({ type: 'auth', token })))
+        })
+        inbox.messages = inbox.messages.filter(message => message.type !== 'auth_success')
+        return inbox
+    }
+
+    // Resolves once the hub told the admin that a buzzer left: the hub has then handled the closing, evaluation of the answers included.
+    function waitForBuzzerToLeave(admin: Inbox): Promise<void> {
+        return new Promise(done => admin.socket.on('message', data => { if ((JSON.parse(rawDataToString(data)) as { type: string }).type === 'buzzer_disconnected') done() }))
+    }
+
+    const closed = (socket: WebSocket) => new Promise(done => socket.once('close', done))
+    const answerOf = (value: string) => JSON.stringify({ type: 'answer', value })
+
+    it('US-011/CA-17 tells the admin who authenticates after every required player has answered, once, and not again when a buzzer or the admin reconnects', async () => {
+        const { port, request, created, everyone, sockets } = await openFirstQuestion()
+        const { admin, alice, bob, late } = everyone
+        try {
+            admin.socket.close()
+            await closed(admin.socket)
+            await request('GET', '/api/v1/games/' + created.id)
+            alice.socket.send(answerOf('A'))
+            bob.socket.send(answerOf('B'))
+            const whileNoAdmin = [await drain(alice), await drain(bob), await drain(late)]
+            const arriving = await connectListening(port, ADMIN)
+            sockets.push(arriving.socket)
+            const onArrival = await drain(arriving)
+            const bobLeft = waitForBuzzerToLeave(arriving)
+            bob.socket.close()
+            await bobLeft
+            sockets.push(await connectBuzzer(port, 'quiz_buzzer_02', 2))
+            const afterBuzzerReturned = await drain(arriving)
+            arriving.socket.close()
+            await closed(arriving.socket)
+            const returning = await connectListening(port, ADMIN)
+            sockets.push(returning.socket)
+
+            expect(whileNoAdmin).toEqual([[ANSWER_RECEIVED], [ANSWER_RECEIVED], []])
+            expect(onArrival).toEqual([ALL_ANSWERED])
+            expect(afterBuzzerReturned).toEqual([])
+            expect(await drain(returning)).toEqual([])
+        } finally {
+            sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('US-011/CA-17 and CA-21 tells the admin nothing when the buzzer that had not answered disconnects after timer_end', async () => {
+        const { everyone, sockets, sendFrom } = await openFirstQuestion(5)
+        const { admin, alice, bob } = everyone
+        try {
+            await sendFrom(alice, { type: 'answer', value: 'A' })
+            await vi.waitFor(() => expect(admin.messages.some(message => message.type === 'timer_end')).toBe(true), { timeout: 10_000 })
+            const bobLeft = waitForBuzzerToLeave(admin)
+            bob.socket.close()
+            await bobLeft
+
+            expect(await drain(admin)).toEqual([TIMER_END])
         } finally {
             sockets.forEach(socket => socket.close())
         }
