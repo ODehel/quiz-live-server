@@ -37,8 +37,9 @@ export function classifyIncomingMessage(raw: string, role: UserRole | undefined)
         return { kind: "request_game_state" };
     }
     const type = message.type;
-    if (typeof type !== "string" || !SENDER_BY_TYPE.has(type)) {
+    const sender = typeof type === "string" ? SENDER_BY_TYPE.get(type) : undefined;
+    if (typeof type !== "string" || sender === undefined) {
         return { kind: "ignored", reason: "unknown_type" };
     }
-    return SENDER_BY_TYPE.get(type) === role ? { kind: "accepted", type } : { kind: "ignored", reason: "not_permitted_for_role" };
+    return sender === role ? { kind: "accepted", type } : { kind: "ignored", reason: "not_permitted_for_role" };
 }
