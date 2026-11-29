@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { Game } from "./game.interface";
+import { QuestionResult } from "./game-pilot-repository.interface";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
@@ -9,6 +10,9 @@ import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
+const THEME_ID = "019d6cdd-0000-7000-8000-0000000000a1";
+const QUESTION_ID = "019d6cdd-0000-7000-8000-000000000001";
+const OTHER_QUESTION_ID = "019d6cdd-0000-7000-8000-000000000002";
 
 const ACTIVE_STATUSES = ["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"];
 const FINAL_STATUSES = ["COMPLETED", "IN_ERROR"];
@@ -43,6 +47,12 @@ beforeEach(() => {
     new SqliteQuizRepository(database);
     database.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT) VALUES (?, ?, ?)").run(QUIZ_ID, "Culture générale", "2026-11-28T08:00:00.000Z");
     repository = new SqliteGameRepository(database);
+    new SqliteThemeRepository(database).insert({ id: THEME_ID, name: "Géographie", created_at: "2026-11-28T08:00:00.000Z", last_updated_at: null });
+    const questions = new SqliteQuestionRepository(database);
+    [QUESTION_ID, OTHER_QUESTION_ID].forEach((id, position) => questions.insert({
+        id, type: "MCQ", theme_id: THEME_ID, title: `Question number ${position}`, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], correct_answer: "Paris",
+        level: 1, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: "2026-11-28T08:00:00.000Z", last_updated_at: null
+    }));
 });
 
 describe("US-010/schema - SqliteGameRepository creates its three tables", () => {
@@ -289,5 +299,34 @@ describe("US-011/CA-22 - SqliteGameRepository.participantOfBuzzer(gameId, sub) a
         expect(repository.participantOfBuzzer(GAME_ID, "sub-unknown")).toBeUndefined();
         expect(repository.participantOfBuzzer(GAME_ID, "sub-other")).toBeUndefined();
         expect(repository.participantOfBuzzer(OTHER_GAME_ID, "sub-other")).toEqual({ order: 1, name: "Zoé" });
+    });
+});
+
+function resultOf(overrides: Partial<QuestionResult> = {}): QuestionResult {
+    return {
+        id: "019d9a00-0000-7000-8000-0000000000b1", question_id: QUESTION_ID, participant_order: 1, answer: "A", time_ms: 3100, points_earned: 10, cumulative_score: 10, ...overrides
+    };
+}
+
+describe("US-011/CA-33 and CA-34 - SqliteGameRepository.closeQuestion(gameId, results, closedAt) saves one row per result", () => {
+    it("should store the id, the game, the question, the participant, the answer, the time, the points, the cumulative score and the date of each result", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+
+        repository.closeQuestion(GAME_ID, [
+            resultOf(),
+            resultOf({ id: "019d9a00-0000-7000-8000-0000000000b2", participant_order: 2, answer: null, time_ms: 30000, points_earned: 0, cumulative_score: 25 })
+        ], "2026-11-29T10:00:32.000Z");
+
+        const rows = database.prepare("SELECT * FROM T_GAME_ANSWER_GAA ORDER BY GAA_PARTICIPANT_ORDER").all();
+        expect(rows).toEqual([
+            {
+                GAA_ID: "019d9a00-0000-7000-8000-0000000000b1", GAA_GAME_ID: GAME_ID, GAA_QUESTION_ID: QUESTION_ID, GAA_PARTICIPANT_ORDER: 1, GAA_ANSWER: "A",
+                GAA_TIME_MS: 3100, GAA_POINTS_EARNED: 10, GAA_CUMULATIVE_SCORE: 10, GAA_CREATED_AT: "2026-11-29T10:00:32.000Z"
+            },
+            {
+                GAA_ID: "019d9a00-0000-7000-8000-0000000000b2", GAA_GAME_ID: GAME_ID, GAA_QUESTION_ID: QUESTION_ID, GAA_PARTICIPANT_ORDER: 2, GAA_ANSWER: null,
+                GAA_TIME_MS: 30000, GAA_POINTS_EARNED: 0, GAA_CUMULATIVE_SCORE: 25, GAA_CREATED_AT: "2026-11-29T10:00:32.000Z"
+            }
+        ]);
     });
 });
