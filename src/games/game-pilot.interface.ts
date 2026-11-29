@@ -46,6 +46,10 @@ export type BuzzOutcome =
     | { kind: "locked", game_id: string, question_index: number, participant_order: number, participant_name: string, time_ms: number }
     | { kind: "ignored", reason: BuzzIgnoredReason, game_id: string | null, participant_order: number | null };
 
+export type SpeedQuestionClosing =
+    | { kind: "closed" }
+    | { kind: "invalid_state" };
+
 // What a participant of the game got for the question that was corrected; buzzer_sub is the buzzer assigned to it, null when there is none.
 export interface ParticipantOutcome {
     participant_order: number;
@@ -86,6 +90,8 @@ export interface GamePilot {
     recordAnswer(sub: string, value: unknown): AnswerRecording;
     // The buzz of the buzzer with that subject to the SPEED question open now: the first one locks the question on its participant.
     buzz(sub: string): BuzzOutcome;
+    // The timer of the SPEED question open now is over and nobody has buzzed: closes it, no point given.
+    closeExpiredSpeedQuestion(): SpeedQuestionClosing;
     // The timer of the question open now is over: no answer is recorded for it any more, and the status of the game does not change.
     expireQuestion(): void;
     // True, once per question, when every player required by the question open now has answered it before its timer is over; false at any other time.

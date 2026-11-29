@@ -1,7 +1,7 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, NextQuestionMove, ParticipantOutcome, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, NextQuestionMove, ParticipantOutcome, QuestionCorrection, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -90,6 +90,12 @@ export class DefaultGamePilot implements GamePilot {
             kind: "locked", game_id: game.id, question_index: game.current_question_index, participant_order: participant.order, participant_name: participant.name,
             time_ms: now.getTime() - startedAt.getTime()
         };
+    }
+
+    closeExpiredSpeedQuestion(): SpeedQuestionClosing {
+        const game = this.games.getActive() as ActiveGame;
+        this.games.transition(game.id, "QUESTION_CLOSED", this.clock.now().toISOString());
+        return { kind: "closed" };
     }
 
     expireQuestion(): void {
