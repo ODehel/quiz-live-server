@@ -39,13 +39,19 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
         }
     });
 
-    app.post('/api/v1/games/:id/start', async (request, reply) => {
-        const { id } = request.params as { id: string };
-        try {
-            reply.status(200).send(options.gameService.startGame(id));
-        } catch (error) {
-            sendRefusal(reply, error, REFUSALS);
-        }
+    // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
+    app.register((instance) => {
+        instance.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, _body, done) => {
+            done(null, null);
+        });
+        instance.post('/api/v1/games/:id/start', async (request, reply) => {
+            const { id } = request.params as { id: string };
+            try {
+                reply.status(200).send(options.gameService.startGame(id));
+            } catch (error) {
+                sendRefusal(reply, error, REFUSALS);
+            }
+        });
     });
 
     app.post('/api/v1/games', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
