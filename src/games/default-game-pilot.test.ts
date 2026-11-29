@@ -290,4 +290,14 @@ describe("US-011/CA-17 - DefaultGamePilot.announceAllAnswered() tells when every
 
         expect(pilot.announceAllAnswered()).toBe(true);
     });
+    it("should be false while a connected buzzer has not answered, and true when the last one answers", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        connectBuzzers("sub-A", "sub-B");
+        pilot.recordAnswer("sub-A", "A");
+        const withOneAnswer = pilot.announceAllAnswered();
+        pilot.recordAnswer("sub-B", "C");
+
+        expect(withOneAnswer).toBe(false);
+        expect(pilot.announceAllAnswered()).toBe(true);
+    });
 });
