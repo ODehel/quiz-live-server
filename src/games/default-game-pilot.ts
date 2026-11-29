@@ -1,7 +1,7 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, NextQuestionMove, ParticipantOutcome, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, NextQuestionMove, ParticipantOutcome, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -10,6 +10,7 @@ import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 
 export class DefaultGamePilot implements GamePilot {
     private question: QuestionAnswers | undefined;
+    private speedStartedAt: Date | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator) {
@@ -25,10 +26,11 @@ export class DefaultGamePilot implements GamePilot {
         }
         const { type, title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         if (type === "SPEED") {
-            const startedAt = this.clock.now().toISOString();
-            this.games.transition(game.id, "QUESTION_OPEN", startedAt);
+            const now = this.clock.now();
+            this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
             this.question = undefined;
-            return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: startedAt, time_limit } };
+            this.speedStartedAt = now;
+            return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: now.toISOString(), time_limit } };
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
         return { kind: "announced", question: { question_index: game.current_question_index, question_type: "MCQ", title, time_limit } };
@@ -69,6 +71,24 @@ export class DefaultGamePilot implements GamePilot {
         const timeMs = question.elapsedAt(this.clock.now());
         question.recordAnswerOf(participant.order, value, timeMs);
         return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: timeMs };
+    }
+
+    buzz(sub: string): BuzzOutcome {
+        const game = this.games.getActive();
+        const startedAt = this.speedStartedAt;
+        if (game?.status !== "QUESTION_OPEN" || startedAt === undefined) {
+            return ignoredBuzz("INVALID_STATE", game, null);
+        }
+        const participant = this.games.participantOfBuzzer(game.id, sub);
+        if (participant === undefined) {
+            return ignoredBuzz("UNKNOWN_PARTICIPANT", game, null);
+        }
+        const now = this.clock.now();
+        this.games.transition(game.id, "QUESTION_BUZZED", now.toISOString());
+        return {
+            kind: "locked", game_id: game.id, question_index: game.current_question_index, participant_order: participant.order, participant_name: participant.name,
+            time_ms: now.getTime() - startedAt.getTime()
+        };
     }
 
     expireQuestion(): void {
@@ -162,5 +182,10 @@ function standingOf(score: ParticipantScore): Standing {
 
 // An answer that is not recorded, with the game it was meant for when there is one and the participant when the buzzer has one.
 function ignored(reason: AnswerIgnoredReason, game: ActiveGame | undefined, participantOrder: number | null): AnswerRecording {
+    return { kind: "ignored", reason, game_id: game?.id ?? null, participant_order: participantOrder };
+}
+
+// A buzz that is not taken, with the game it was meant for when there is one.
+function ignoredBuzz(reason: BuzzIgnoredReason, game: ActiveGame | undefined, participantOrder: number | null): BuzzOutcome {
     return { kind: "ignored", reason, game_id: game?.id ?? null, participant_order: participantOrder };
 }
