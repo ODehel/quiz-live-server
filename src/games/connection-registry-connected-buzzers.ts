@@ -6,6 +6,9 @@ export class ConnectionRegistryConnectedBuzzers implements ConnectedBuzzers {
     }
 
     inConnectionOrder(): ConnectedBuzzer[] {
-        return this.registry.players().map(({ sub, username }) => ({ sub, username }));
+        // An ISO 8601 UTC string of fixed width sorts as the instant does.
+        return this.registry.players()
+            .sort((first, second) => first.connectedAt.localeCompare(second.connectedAt))
+            .map(({ sub, username }) => ({ sub, username }));
     }
 }
