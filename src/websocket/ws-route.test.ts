@@ -49,7 +49,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored'>;
     const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -111,7 +111,8 @@ describe("WebSocket", () => {
             internalError: vi.fn(),
             authenticated: vi.fn(),
             disconnected: vi.fn(),
-            rateLimited: vi.fn()
+            rateLimited: vi.fn(),
+            messageIgnored: vi.fn()
         }
         mockThemeService = {
             createTheme: vi.fn(),
@@ -1215,6 +1216,14 @@ describe("WebSocket", () => {
             listPlayers.mockRestore();
         }
     });
+    it("reports an ignored message, and answers nothing, when an authenticated client sends invalid JSON", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const received = await sendThenRequestGameState(admin, "bonjour");
+        expect(received).toEqual(["game_state_sync"]);
+        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "invalid_message");
+        admin.close();
+    });
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
@@ -1238,6 +1247,21 @@ function connectAuthenticated(port: number, token: string): Promise<{ client: We
         client.once('message', (data) => resolve({ client, answer: parseJson(rawDataToString(data)) }));
         client.once('close', (code) => reject(new Error(`closed with code ${code} before any answer`)));
         client.once('error', reject);
+    });
+}
+
+// Sends the raw text, then a request_game_state, and resolves with the types received up to the game_state_sync.
+// The hub handles the messages of a socket in order: a lone game_state_sync proves nothing was sent back for the raw text.
+function sendThenRequestGameState(client: WebSocket, raw: string): Promise<string[]> {
+    return new Promise((resolve, reject) => {
+        const received: string[] = [];
+        client.on('message', (data) => {
+            received.push(parseJson<{ type: string }>(rawDataToString(data)).type);
+            if (received.at(-1) === "game_state_sync") resolve(received);
+        });
+        client.once('close', (code) => reject(new Error(`closed with code ${code} before the game_state_sync`)));
+        client.send(raw);
+        client.send(JSON.stringify({ type: "request_game_state" }));
     });
 }
 
