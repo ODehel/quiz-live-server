@@ -1,10 +1,11 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
-import { ActiveGame, GamePilotRepository, QuestionResult } from "./game-pilot-repository.interface";
+import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, ParticipantOutcome, QuestionCorrection, TitleAnnouncement } from "./game-pilot.interface";
+import { ActiveGame, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
-import { correctAnswerOf, isAnswerValue, QuestionAnswers } from "./question-answers";
+import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
+import { rankParticipants } from "./ranking";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 
 export class DefaultGamePilot implements GamePilot {
@@ -84,22 +85,23 @@ export class DefaultGamePilot implements GamePilot {
         if (!question.isExpired() && !question.haveAllAnswered(this.requiredParticipants(game.id))) {
             return { kind: "answers_pending" };
         }
-        const results = this.resultsOf(game, question, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index));
-        this.games.closeQuestion(game.id, results, this.clock.now().toISOString());
-        return { kind: "corrected", game_id: game.id, question_index: game.current_question_index, participants_count: results.length };
+        const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const correctAnswer = correctAnswerOf(quizQuestion.choices, quizQuestion.correct_answer);
+        const rows = this.games.participantScores(game.id).map(standing => outcomeOf(standing, question.answerOf(standing.order), correctAnswer, quizQuestion));
+        this.games.closeQuestion(game.id, rows.map(({ outcome }) => this.resultOf(outcome, quizQuestion.id)), this.clock.now().toISOString());
+        return {
+            kind: "corrected", game_id: game.id, question_index: game.current_question_index, participants_count: rows.length,
+            correct_answer: correctAnswer ?? null, results: rows.map(({ outcome }) => outcome),
+            ranking: rankParticipants(rows.map(({ outcome, total_time_ms }) => ({ ...outcome, total_time_ms })))
+        };
     }
 
-    // One result per participant of the game: what the participant answered, or nothing, and the points that earns.
-    private resultsOf(game: ActiveGame, answers: QuestionAnswers, question: QuizQuestion): QuestionResult[] {
-        const correctAnswer = correctAnswerOf(question.choices, question.correct_answer);
-        return this.games.participantScores(game.id).map(({ order, score }) => {
-            const given = answers.answerOf(order);
-            const points = given !== undefined && given.answer === correctAnswer ? question.points : 0;
-            return {
-                id: this.uuids.generate(), question_id: question.id, participant_order: order, answer: given?.answer ?? null,
-                time_ms: given?.time_ms ?? question.time_limit * 1000, points_earned: points, cumulative_score: score + points
-            };
-        });
+    // What is saved for a participant of the game, under the question and with an id of its own.
+    private resultOf(outcome: ParticipantOutcome, questionId: string): QuestionResult {
+        return {
+            id: this.uuids.generate(), question_id: questionId, participant_order: outcome.participant_order, answer: outcome.answer,
+            time_ms: outcome.time_ms, points_earned: outcome.points_earned, cumulative_score: outcome.cumulative_score
+        };
     }
 
     // The participants whose buzzer is connected now: the players the question waits for.
@@ -112,6 +114,20 @@ export class DefaultGamePilot implements GamePilot {
         const game = this.games.getActive();
         return game?.status === status ? game : undefined;
     }
+}
+
+// What a participant of the game gets for the question: what it answered, or nothing, the points that earns and its place in the total of the game.
+function outcomeOf(standing: ParticipantScore, given: GivenAnswer | undefined, correctAnswer: AnswerValue | undefined, question: QuizQuestion): { outcome: ParticipantOutcome, total_time_ms: number } {
+    const correct = given !== undefined && given.answer === correctAnswer;
+    const points = correct ? question.points : 0;
+    const timeMs = given?.time_ms ?? question.time_limit * 1000;
+    return {
+        outcome: {
+            participant_order: standing.order, participant_name: standing.name, buzzer_sub: standing.buzzer_sub, answer: given?.answer ?? null, time_ms: timeMs,
+            correct, points_earned: points, cumulative_score: standing.score + points
+        },
+        total_time_ms: standing.total_time_ms + timeMs
+    };
 }
 
 // An answer that is not recorded, with the game it was meant for when there is one and the participant when the buzzer has one.
