@@ -1,5 +1,6 @@
 import { Database } from 'better-sqlite3'
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
+import { GamePilotRepository, ActiveGame } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 
@@ -16,7 +17,7 @@ interface ParticipantRow {
     GPA_NAME: string;
 }
 
-export class SqliteGameRepository implements GameRepository {
+export class SqliteGameRepository implements GameRepository, GamePilotRepository {
     private db: Database;
 
     constructor(db: Database) {
@@ -55,6 +56,13 @@ export class SqliteGameRepository implements GameRepository {
             const assign = this.db.prepare("UPDATE T_GAME_PARTICIPANT_GPA SET GPA_BUZZER_SUB = ? WHERE GPA_GAME_ID = ? AND GPA_ORDER = ?");
             assignments.forEach(assignment => assign.run(assignment.sub, id, assignment.order));
         })();
+    }
+
+    getActive(): ActiveGame | undefined {
+        return { id: "", quiz_id: "", status: "", current_question_index: -1 };
+    }
+
+    transition(_id: string, _status: string, _updatedAt: string): void {
     }
 
     private hasActiveGame(): boolean {
