@@ -18,6 +18,8 @@ const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as 
 
 const ADMIN_MESSAGE_TYPES = ["trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer"];
 
+const BUZZER_MESSAGE_TYPES = ["answer", "buzz"];
+
 const AUTH_TIMEOUT_WS = 60_000;
 
 // The token of an authentication message; undefined when the message is not JSON, is not of type "auth" or carries no token.
@@ -66,6 +68,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 }
                 if (typeof syncMessage.type === "string" && ADMIN_MESSAGE_TYPES.includes(syncMessage.type)) {
                     if (role !== UserRole.ADMIN) {
+                        config.wsEventReporter.messageIgnored(request.ip, "not_permitted_for_role");
+                    }
+                    return;
+                }
+                if (typeof syncMessage.type === "string" && BUZZER_MESSAGE_TYPES.includes(syncMessage.type)) {
+                    if (role !== UserRole.PLAYER) {
                         config.wsEventReporter.messageIgnored(request.ip, "not_permitted_for_role");
                     }
                     return;
