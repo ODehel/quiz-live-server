@@ -85,4 +85,13 @@ describe("Pino websocket event reporter", () => {
         reporter.messageIgnored(clientIp, reason);
         expect(mockPino.warn).toHaveBeenCalledWith({ event: "WEBSOCKET_MESSAGE_IGNORED", reason, ip: clientIp });
     });
+
+    it.each([
+        ["UNKNOWN_PARTICIPANT", "019d9a00-0000-7000-8000-000000000001", null],
+        ["DUPLICATE_ANSWER", "019d9a00-0000-7000-8000-000000000001", 2],
+        ["INVALID_STATE", null, null]
+    ] as const)("US-011/CA-18 to CA-22 reports an ignored answer with its reason %s, its game, its participant and the subject of the buzzer, as a warning", (reason, gameId, participantOrder) => {
+        reporter.answerIgnored({ reason, game_id: gameId, participant_order: participantOrder, sub: "sub-B" });
+        expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "GAME_ANSWER_IGNORED", reason, participant_order: participantOrder, game_id: gameId, sub: "sub-B" });
+    });
 });

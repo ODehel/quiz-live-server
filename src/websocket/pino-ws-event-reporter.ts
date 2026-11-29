@@ -1,4 +1,4 @@
-import { IgnoredMessageReason, WsEventReporter } from "./ws-event-reporter.interface";
+import { IgnoredAnswer, IgnoredMessageReason, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
 
 export class PinoWsEventReporter implements WsEventReporter {
@@ -53,6 +53,9 @@ export class PinoWsEventReporter implements WsEventReporter {
 
     messageIgnored(clientIp: string, reason: IgnoredMessageReason): void {
         this.logger.warn({ event: "WEBSOCKET_MESSAGE_IGNORED", reason, ip: clientIp });
+    }
+
+    answerIgnored(_answer: IgnoredAnswer): void {
     }
 
     private reportAuthFailure(reason: string, clientIp: string): void {
