@@ -112,6 +112,16 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
+        // The next question opens without any message. After the last question the game is completed, and every buzzer connected, whether or not it has a participant,
+        // and the admin whose message it answers are sent the final ranking; the admin is refused when the question is not closed.
+        const moveToNextQuestion = () => {
+            const move = config.gamePilot.moveToNextQuestion();
+            if (move.kind === "completed") {
+                sendToBuzzersAnd(socket, { type: "game_completed", ranking: move.ranking });
+            } else if (move.kind === "invalid_state") {
+                refuseControl();
+            }
+        };
         const sendResults = (correction: CorrectedQuestion) => {
             correction.results.forEach(result => {
                 if (result.buzzer_sub !== null) {
@@ -162,6 +172,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["trigger_title", announceTitle],
             ["trigger_choices", revealChoices],
             ["trigger_correction", correctQuestion],
+            ["trigger_next_question", moveToNextQuestion],
             ["answer", recordAnswer]
         ]);
         const routeMessage = (data: RawData) => {
