@@ -88,6 +88,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
             GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
         results.forEach(result => insert.run(result.id, gameId, result.question_id, result.participant_order, result.answer, result.time_ms,
             result.points_earned, result.cumulative_score, closedAt));
+        this.transition(gameId, "QUESTION_CLOSED", closedAt);
     }
 
     private hasActiveGame(): boolean {
