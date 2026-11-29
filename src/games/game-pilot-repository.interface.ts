@@ -24,12 +24,19 @@ export interface QuestionResult {
     cumulative_score: number;
 }
 
+export interface ParticipantScore {
+    order: number;
+    score: number;
+}
+
 export interface GamePilotRepository {
     // The one game whose status is neither COMPLETED nor IN_ERROR; undefined when there is none.
     getActive(): ActiveGame | undefined;
     transition(id: string, status: GameStatus, updatedAt: string): void;
     // The participant of the game the buzzer with that subject was assigned to at the start; undefined when there is none.
     participantOfBuzzer(gameId: string, sub: string): BuzzerParticipant | undefined;
-    // Saves the results of a question.
+    // Every participant of the game with the points earned on the questions saved so far, by order.
+    participantScores(gameId: string): ParticipantScore[];
+    // Saves the results of a question and moves the game to QUESTION_CLOSED, both or neither.
     closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void;
 }

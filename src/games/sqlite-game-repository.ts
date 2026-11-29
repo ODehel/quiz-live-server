@@ -1,6 +1,6 @@
 import { Database } from 'better-sqlite3'
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
-import { GamePilotRepository, ActiveGame, BuzzerParticipant, QuestionResult } from "./game-pilot-repository.interface";
+import { GamePilotRepository, ActiveGame, BuzzerParticipant, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
@@ -81,6 +81,12 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     participantOfBuzzer(gameId: string, sub: string): BuzzerParticipant | undefined {
         const row = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? AND GPA_BUZZER_SUB = ?").get(gameId, sub) as ParticipantRow | undefined;
         return row === undefined ? undefined : { order: row.GPA_ORDER, name: row.GPA_NAME };
+    }
+
+    participantScores(gameId: string): ParticipantScore[] {
+        return this.db.prepare(`SELECT GPA_ORDER AS "order", COALESCE(SUM(GAA_POINTS_EARNED), 0) AS score FROM T_GAME_PARTICIPANT_GPA
+            LEFT JOIN T_GAME_ANSWER_GAA ON GAA_GAME_ID = GPA_GAME_ID AND GAA_PARTICIPANT_ORDER = GPA_ORDER
+            WHERE GPA_GAME_ID = ? GROUP BY GPA_ORDER ORDER BY GPA_ORDER`).all(gameId) as ParticipantScore[];
     }
 
     closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void {
