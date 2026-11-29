@@ -238,6 +238,15 @@ describe("US-012/CA-18 - DefaultGamePilot.buzz() of a buzzer that is no particip
     });
 });
 
+describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion() closes a SPEED question whose timer is over", () => {
+    it("should close a SPEED question that nobody buzzed on, writing QUESTION_CLOSED with the date of the expiry", () => {
+        aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:15.000Z"));
+
+        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "closed" });
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_CLOSED", "2026-11-29T10:00:15.000Z");
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
