@@ -1415,6 +1415,34 @@ describe("WebSocket", () => {
         expect(gamePilot.announceAllAnswered).toHaveBeenCalledOnce();
         [admin, waiting, returning].forEach(client => client.close());
     });
+    it("US-011/CA-17 fails nowhere when the pilot says that every required player has answered while no admin is connected", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.recordAnswer).mockReturnValue(RECORDED_ANSWER);
+        vi.mocked(gamePilot.announceAllAnswered).mockReturnValue(true);
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const reception = receiveUntil(buzzer, "game_state_sync");
+
+        buzzer.send(JSON.stringify({ type: "answer", value: "A" }));
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
+
+        await expect(reception).resolves.toEqual([ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC]);
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+        buzzer.close();
+    });
+    it("US-011/CA-17 does not ask the pilot whether every required player has answered when the answer of a buzzer is ignored", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.recordAnswer).mockReturnValue({ kind: "ignored", reason: "DUPLICATE_ANSWER", game_id: GAME_ID, participant_order: 2 });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        vi.mocked(gamePilot.announceAllAnswered).mockClear();
+        const reception = receiveUntil(buzzer, "game_state_sync");
+
+        buzzer.send(JSON.stringify({ type: "answer", value: "A" }));
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
+        await reception;
+
+        expect(gamePilot.announceAllAnswered).not.toHaveBeenCalled();
+        buzzer.close();
+    });
     it.each<AnswerIgnoredReason>(["INVALID_STATE", "UNKNOWN_PARTICIPANT", "INVALID_VALUE", "TIMER_EXPIRED", "DUPLICATE_ANSWER"])("US-011/CA-18 to CA-22 sends nothing to anyone and reports a warning when the pilot ignores the answer of a buzzer: %s", async (reason) => {
         const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers({ kind: "ignored", reason, game_id: GAME_ID, participant_order: 2 });
 
