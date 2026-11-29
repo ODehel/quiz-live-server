@@ -44,3 +44,11 @@ describe("US-011/CA-6 and CA-7 - DefaultGamePilot.announceTitle() refuses a game
         expect(games.transition).not.toHaveBeenCalled();
     });
 });
+
+describe("US-011/CA-2 and CA-4 - DefaultGamePilot.announceTitle() moves the game to QUESTION_TITLE", () => {
+    it("should write the QUESTION_TITLE status of the active game with the current date", () => {
+        pilot.announceTitle();
+
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_TITLE", "2026-11-29T10:00:00.000Z");
+    });
+});
