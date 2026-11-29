@@ -247,6 +247,31 @@ describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion() closes a S
     });
 });
 
+describe("US-012/CA-10 and CA-12 - DefaultGamePilot.closeExpiredSpeedQuestion() of a question that is not open to the buzzes", () => {
+    it.each<GameStatus>(["OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should not close a game whose status is %s, and write nothing", (status) => {
+        aSpeedQuestionOpenAt();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+    it("should not close anything without any active game", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+    it("should not close the QUESTION_OPEN game of an MCQ, as the timer of a SPEED question that came before it would ask", () => {
+        aSpeedQuestionOpenAt();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+        pilot.revealChoices();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+        vi.mocked(games.transition).mockClear();
+        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
