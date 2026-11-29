@@ -93,7 +93,10 @@ export class DefaultGamePilot implements GamePilot {
     }
 
     closeExpiredSpeedQuestion(): SpeedQuestionClosing {
-        const game = this.games.getActive() as ActiveGame;
+        const game = this.games.getActive();
+        if (game?.status !== "QUESTION_OPEN" || this.speedStartedAt === undefined) {
+            return { kind: "invalid_state" };
+        }
         this.games.transition(game.id, "QUESTION_CLOSED", this.clock.now().toISOString());
         return { kind: "closed" };
     }
