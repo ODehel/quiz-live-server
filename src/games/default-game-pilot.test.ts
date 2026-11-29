@@ -119,9 +119,11 @@ describe("US-012/CA-4 and CA-5 - DefaultGamePilot.announceTitle() opens a SPEED 
 });
 
 // An MCQ was played, then a SPEED question is open in its place: the game is QUESTION_OPEN, the question of the quiz is the SPEED one.
-function openASpeedQuestionAfterAnMcq(): void {
+function openASpeedQuestionAfterAnMcq(duringTheMcq: () => void = () => { }): void {
     vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
     pilot.revealChoices();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+    duringTheMcq();
     vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "OPEN" }));
     aSpeedQuestionAtTheCurrentIndex();
     pilot.announceTitle();
@@ -136,6 +138,23 @@ describe("US-012/CA-41 - DefaultGamePilot.correctQuestion() of a SPEED question"
         openASpeedQuestionAfterAnMcq();
 
         expectCorrectionRefusedWithoutReadOrWrite();
+    });
+});
+
+describe("US-012 and decision #150 - DefaultGamePilot ignores what only an MCQ takes while a SPEED question is open", () => {
+    it("should ignore the answer of a buzzer, with INVALID_STATE and the participant not read, once a SPEED question is open after an MCQ", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 1, name: "Alice" });
+        openASpeedQuestionAfterAnMcq();
+
+        expect(pilot.recordAnswer("sub-A", "A")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
+    });
+    it("should not tell that every player has answered, once a SPEED question is open after an MCQ that every required player had answered", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 1, name: "Alice" });
+        vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue([{ sub: "sub-A", username: "quiz_buzzer_01" }]);
+        openASpeedQuestionAfterAnMcq(() => pilot.recordAnswer("sub-A", "A"));
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+
+        expect(pilot.announceAllAnswered()).toBe(false);
     });
 });
 
