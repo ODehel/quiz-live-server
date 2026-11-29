@@ -17,6 +17,8 @@ const WS_CLOSE_SESSION_REPLACED = { code: 4004, reason: "Session replaced." } as
 const WS_CLOSE_SERVER_FULL = { code: 4005, reason: "Server is full." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
 
+const WS_ERROR_INVALID_STATE = { type: "error", code: INVALID_STATE, message: "This action is not allowed in the current game state." } as const;
+
 const AUTH_TIMEOUT_WS = 60_000;
 
 // The token of an authentication message; undefined when the message is not JSON, is not of type "auth" or carries no token.
@@ -55,14 +57,16 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
             socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
         };
+        // The title goes to every buzzer and to the admin, whose message it answers.
         const announceTitle = () => {
             const announcement = config.gamePilot.announceTitle();
             if (announcement.kind === "invalid_state") {
-                socket.send(JSON.stringify({ type: "error", code: INVALID_STATE, message: "This action is not allowed in the current game state." }));
+                socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
                 return;
             }
             const message = JSON.stringify({ type: "question_title", ...announcement.question });
-            [...registry.players(), registry.admin()].forEach(connection => connection?.ws.send(message));
+            registry.players().forEach(player => player.ws.send(message));
+            socket.send(message);
         };
         // A well-formed message of the right role is accepted without effect: each treatment is plugged here by the slice that brings it.
         const routeMessage = (data: RawData) => {

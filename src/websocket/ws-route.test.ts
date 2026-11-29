@@ -1371,13 +1371,14 @@ function sendThenRequestGameState(client: WebSocket, raw: string): Promise<strin
 }
 
 // Resolves with the messages the client receives up to and including the first of the given type, the notices of the registry
-// (buzzer_connected, buzzer_disconnected) skipped; rejects if the connection closes first.
+// (buzzer_connected, buzzer_disconnected) skipped unless they are the type awaited; rejects if the connection closes first.
 function receiveUntil(client: WebSocket, type: string): Promise<unknown[]> {
     return new Promise((resolve, reject) => {
         const received: unknown[] = [];
         client.on('message', (data) => {
             const message = parseJson<{ type: string }>(rawDataToString(data));
-            if (message.type === "buzzer_connected" || message.type === "buzzer_disconnected") return;
+            const isNotice = message.type === "buzzer_connected" || message.type === "buzzer_disconnected";
+            if (isNotice && message.type !== type) return;
             received.push(message);
             if (message.type === type) resolve(received);
         });
@@ -1386,12 +1387,6 @@ function receiveUntil(client: WebSocket, type: string): Promise<unknown[]> {
 }
 
 // Resolves with the first message of the given type (others are skipped), rejects if the connection closes first.
-function waitForMessage(client: WebSocket, type: string): Promise<unknown> {
-    return new Promise((resolve, reject) => {
-        client.on('message', (data) => {
-            const message = parseJson<{ type: string }>(rawDataToString(data));
-            if (message.type === type) resolve(message);
-        });
-        client.once('close', (code) => reject(new Error(`closed with code ${code} before a ${type} message`)));
-    });
+async function waitForMessage(client: WebSocket, type: string): Promise<unknown> {
+    return (await receiveUntil(client, type)).at(-1);
 }
