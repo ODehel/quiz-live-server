@@ -59,6 +59,7 @@ export type QuestionCorrection =
 
 export type NextQuestionMove =
     | { kind: "moved" }
+    | { kind: "completed", ranking: RankedParticipant[] }
     | { kind: "invalid_state" };
 
 export interface GamePilot {
