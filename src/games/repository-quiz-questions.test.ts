@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NotFoundError } from "../common/not-found-error";
 import { Question } from "../questions/question.interface";
 import { QuestionRepository } from "../questions/question-repository.interface";
 import { QuizRepository } from "../quizzes/quiz-repository.interface";
@@ -24,5 +25,25 @@ describe("US-011/CA-5 - RepositoryQuizQuestions.questionAt(quizId, index) reads 
         vi.mocked(questionRepository.getById).mockImplementation(id => ({ id, title: `Titre de ${id}`, time_limit: 25, type: "MCQ" }) as Question);
 
         expect(quizQuestions.questionAt(QUIZ_ID, 1)).toEqual({ title: `Titre de ${QUESTION_IDS[1]}`, time_limit: 25 });
+    });
+});
+
+describe("US-011/CA-8 - RepositoryQuizQuestions.questionAt(quizId, index) has no question to give", () => {
+    // CA-8 (NO_MORE_QUESTIONS) is not coded: no path reaches these cases (DEBTS.md), the adapter refuses to invent a question.
+    it.each([
+        ["the quiz is unknown", undefined, 0],
+        ["the index is past the last question of the quiz", { question_ids: QUESTION_IDS }, 3],
+        ["the index is negative", { question_ids: QUESTION_IDS }, -1]
+    ])("should throw NotFoundError when %s", (_case, quiz, index) => {
+        vi.mocked(quizRepository.getById).mockReturnValue(quiz as Quiz | undefined);
+        vi.mocked(questionRepository.getById).mockReturnValue({ title: "Titre", time_limit: 25, type: "MCQ" } as Question);
+
+        expect(() => quizQuestions.questionAt(QUIZ_ID, index)).toThrow(NotFoundError);
+    });
+    it("should throw NotFoundError when the quiz lists a question that is not stored", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue({ question_ids: QUESTION_IDS } as Quiz);
+        vi.mocked(questionRepository.getById).mockReturnValue(undefined);
+
+        expect(() => quizQuestions.questionAt(QUIZ_ID, 0)).toThrow(NotFoundError);
     });
 });
