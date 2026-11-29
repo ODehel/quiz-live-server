@@ -20,7 +20,17 @@ export type ChoicesRevelation =
     | { kind: "revealed", question: QuestionChoices }
     | { kind: "invalid_state" };
 
+export type AnswerValue = "A" | "B" | "C" | "D";
+
+export type AnswerIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "INVALID_VALUE" | "TIMER_EXPIRED" | "DUPLICATE_ANSWER";
+
+export type AnswerRecording =
+    | { kind: "recorded", participant_order: number, participant_name: string, answer: AnswerValue, time_ms: number }
+    | { kind: "ignored", reason: AnswerIgnoredReason, game_id: string | null, participant_order: number | null };
+
 export interface GamePilot {
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
+    // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
+    recordAnswer(sub: string, value: unknown): AnswerRecording;
 }

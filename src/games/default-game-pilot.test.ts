@@ -131,3 +131,24 @@ describe("US-011/CA-2 - DefaultGamePilot.revealChoices() reads the question befo
         expect(games.transition).not.toHaveBeenCalled();
     });
 });
+
+// The game is in QUESTION_TITLE, the choices are revealed at the given date and the clock moves on to the answer date.
+function openQuestionAnsweredAt(startedAt: string, answeredAt: string): void {
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+    vi.mocked(clock.now).mockReturnValue(new Date(startedAt));
+    pilot.revealChoices();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+    vi.mocked(clock.now).mockReturnValue(new Date(answeredAt));
+}
+
+describe("US-011/CA-14 and CA-16 - DefaultGamePilot.recordAnswer(sub, value) records the answer of a buzzer to the question that is open", () => {
+    it("should record the answer under the participant of the buzzer, with the time elapsed since the choices were revealed", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:04.230Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+
+        const recording = pilot.recordAnswer("sub-B", "A");
+
+        expect(recording).toEqual({ kind: "recorded", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 4230 });
+        expect(games.participantOfBuzzer).toHaveBeenCalledExactlyOnceWith(GAME_ID, "sub-B");
+    });
+});
