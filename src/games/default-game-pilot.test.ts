@@ -746,3 +746,41 @@ describe("US-011/CA-31 and decision #136 - DefaultGamePilot.moveToNextQuestion()
         expect(vi.mocked(games.transition).mock.invocationCallOrder[0] ?? Infinity).toBeLessThan(vi.mocked(games.participantScores).mock.invocationCallOrder[0] ?? 0);
     });
 });
+
+describe("US-011/CA-32 - DefaultGamePilot.moveToNextQuestion() refuses a game whose question is not closed", () => {
+    function expectNextQuestionRefusedWithoutReadOrWrite(): void {
+        expect(pilot.moveToNextQuestion()).toEqual({ kind: "invalid_state" });
+        expect(quizQuestions.hasQuestionAt).not.toHaveBeenCalled();
+        expect(games.participantScores).not.toHaveBeenCalled();
+        expect(games.moveToQuestion).not.toHaveBeenCalled();
+        expect(games.transition).not.toHaveBeenCalled();
+    }
+
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED"])("should refuse the next question of a game whose status is %s, read nothing and write nothing", (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expectNextQuestionRefusedWithoutReadOrWrite();
+    });
+    it("should refuse the next question when there is no active game, read nothing and write nothing", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expectNextQuestionRefusedWithoutReadOrWrite();
+    });
+});
+
+describe("US-011/CA-30 and CA-31 - DefaultGamePilot.moveToNextQuestion() leaves the game as it was when it cannot write", () => {
+    it("should let the error out, and give no ranking, when the next question cannot be opened", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+        vi.mocked(games.moveToQuestion).mockImplementation(() => { throw new Error("disk full"); });
+
+        expect(() => pilot.moveToNextQuestion()).toThrow("disk full");
+    });
+    it("should let the error out, and read no score, when the game cannot be completed", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+        vi.mocked(games.transition).mockImplementation(() => { throw new Error("disk full"); });
+
+        expect(() => pilot.moveToNextQuestion()).toThrow("disk full");
+        expect(games.participantScores).not.toHaveBeenCalled();
+    });
+});
