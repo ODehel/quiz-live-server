@@ -85,17 +85,19 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             sendToBuzzersAnd(socket, { type: "question_choices", ...revelation.question });
             config.scheduler.schedule(announceTimerEnd, revelation.question.time_limit * 1000);
         };
-        // A well-formed message of the right role is accepted without effect: each treatment is plugged here by the slice that brings it.
+        // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
+        const controls = new Map<string, () => void>([
+            ["trigger_title", announceTitle],
+            ["trigger_choices", revealChoices]
+        ]);
         const routeMessage = (data: RawData) => {
             const verdict = classifyIncomingMessage(rawDataToString(data), role);
             if (verdict.kind === "ignored") {
                 config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
             } else if (verdict.kind === "request_game_state") {
                 answerGameStateRequest();
-            } else if (verdict.type === "trigger_title") {
-                announceTitle();
-            } else if (verdict.type === "trigger_choices") {
-                revealChoices();
+            } else {
+                controls.get(verdict.type)?.();
             }
         };
         const rejectInvalidToken = () => {
