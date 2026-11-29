@@ -1,8 +1,8 @@
 import { Clock } from "../common/clock.interface";
-import { AnswerRecording, AnswerValue, ChoicesRevelation, GamePilot, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerRecording, ChoicesRevelation, GamePilot, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
-import { QuestionAnswers } from "./question-answers";
+import { isAnswerValue, QuestionAnswers } from "./question-answers";
 import { QuizQuestions } from "./quiz-questions.interface";
 
 export class DefaultGamePilot implements GamePilot {
@@ -44,7 +44,10 @@ export class DefaultGamePilot implements GamePilot {
         if (participant === undefined) {
             return { kind: "ignored", reason: "UNKNOWN_PARTICIPANT", game_id: game.id, participant_order: null };
         }
-        return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value as AnswerValue, time_ms: question.elapsedAt(this.clock.now()) };
+        if (!isAnswerValue(value)) {
+            return { kind: "ignored", reason: "INVALID_VALUE", game_id: game.id, participant_order: participant.order };
+        }
+        return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: question.elapsedAt(this.clock.now()) };
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.
