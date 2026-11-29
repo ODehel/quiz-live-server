@@ -18,23 +18,19 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
     ["buzz", UserRole.PLAYER]
 ]);
 
-// The message as an object; undefined when the text is not JSON or the JSON is not an object (null, number, string, array).
-function parseObject(raw: string): { type?: unknown } | undefined {
-    let parsed: unknown;
+// The message as an object; null when the text is not JSON or the JSON is not an object (number, string, array; the JSON null is null itself).
+function parseObject(raw: string): { type?: unknown } | null {
     try {
-        parsed = JSON.parse(raw);
+        const parsed: unknown = JSON.parse(raw);
+        return typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
     } catch {
-        return undefined;
+        return null;
     }
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-        return undefined;
-    }
-    return parsed;
 }
 
 export function classifyIncomingMessage(raw: string, role: UserRole | undefined): IncomingMessageVerdict {
     const message = parseObject(raw);
-    if (message === undefined) {
+    if (message === null) {
         return { kind: "ignored", reason: "invalid_message" };
     }
     if (message.type === "request_game_state") {
