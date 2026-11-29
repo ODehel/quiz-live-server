@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Clock } from "../common/clock.interface";
 import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
+import { GameStatus } from "./game-status.interface";
 import { QuizQuestions } from "./quiz-questions.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
@@ -36,7 +37,7 @@ describe("US-011/CA-4 and CA-5 - DefaultGamePilot.announceTitle() announces the 
 });
 
 describe("US-011/CA-6 and CA-7 - DefaultGamePilot.announceTitle() refuses a game that is not OPEN", () => {
-    it.each(["PENDING", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should refuse the title of a game whose status is %s, read nothing and write nothing", (status) => {
+    it.each<GameStatus>(["PENDING", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should refuse the title of a game whose status is %s, read nothing and write nothing", (status) => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
 
         expect(pilot.announceTitle()).toEqual({ kind: "invalid_state" });

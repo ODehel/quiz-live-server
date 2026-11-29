@@ -3,11 +3,12 @@ import { BuzzerAssignment } from "./buzzer-assignment.interface";
 import { GamePilotRepository, ActiveGame } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
+import { GameStatus } from "./game-status.interface";
 
 interface GameRow {
     GAM_ID: string;
     GAM_QUIZ_ID: string;
-    GAM_STATUS: string;
+    GAM_STATUS: GameStatus;
     GAM_CREATED_AT: string;
     GAM_LAST_UPDATED_AT: string | null;
 }
@@ -15,7 +16,7 @@ interface GameRow {
 interface ActiveGameRow {
     GAM_ID: string;
     GAM_QUIZ_ID: string;
-    GAM_STATUS: string;
+    GAM_STATUS: GameStatus;
     GAM_CURRENT_QUESTION_INDEX: number;
 }
 
@@ -70,7 +71,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return row === undefined ? undefined : { id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
-    transition(id: string, status: string, updatedAt: string): void {
+    transition(id: string, status: GameStatus, updatedAt: string): void {
         this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?, GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(status, updatedAt, id);
     }
 
