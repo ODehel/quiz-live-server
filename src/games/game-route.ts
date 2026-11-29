@@ -1,4 +1,4 @@
-import { FastifyInstance } from "fastify";
+import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ACTIVE_GAME_EXISTS, INVALID_TRANSITION, INVALID_UUID, NOT_FOUND, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal } from "../common/find-body-refusal";
 import { NotFoundError } from "../common/not-found-error";
@@ -27,33 +27,31 @@ const REFUSALS: Refusal[] = [
     { type: ActiveGameExistsError, status: 409, error: ACTIVE_GAME_EXISTS, message: 'A game is already active. Delete it before creating a new one.' }
 ];
 
+// The handler of a route on the id of a game: the 200 with what the service answers for the id, or the refusal.
+function answerOfGame(answer: (id: string) => unknown) {
+    return async (request: FastifyRequest, reply: FastifyReply) => {
+        const { id } = request.params as { id: string };
+        try {
+            reply.status(200).send(answer(id));
+        } catch (error) {
+            sendRefusal(reply, error, REFUSALS);
+        }
+    };
+}
+
 export default async function gameRoute(app: FastifyInstance, options: GameRouteConfiguration) {
     await options.middleware(app, { tokenValidator: options.tokenValidator, tokenDecoder: options.tokenDecoder });
 
     app.removeContentTypeParser('text/plain');
 
-    app.get('/api/v1/games/:id', async (request, reply) => {
-        const { id } = request.params as { id: string };
-        try {
-            reply.status(200).send(options.gameService.getGameById(id));
-        } catch (error) {
-            sendRefusal(reply, error, REFUSALS);
-        }
-    });
+    app.get('/api/v1/games/:id', answerOfGame(id => options.gameService.getGameById(id)));
 
     // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
     app.register((instance) => {
         instance.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, _body, done) => {
             done(null, null);
         });
-        instance.post('/api/v1/games/:id/start', async (request, reply) => {
-            const { id } = request.params as { id: string };
-            try {
-                reply.status(200).send(options.gameService.startGame(id));
-            } catch (error) {
-                sendRefusal(reply, error, REFUSALS);
-            }
-        });
+        instance.post('/api/v1/games/:id/start', answerOfGame(id => options.gameService.startGame(id)));
     });
 
     app.post('/api/v1/games', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
