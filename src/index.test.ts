@@ -1995,6 +1995,11 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
+    async function createGameOfMcqQuiz(request: HubRequest, participants: string[], timeLimit: number): Promise<{ id: string }> {
+        const quiz = await createQuizOf(request, 'MCQ', timeLimit)
+        return await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants })).json() as { id: string }
+    }
+
     const ANSWER_RECEIVED = { type: 'answer_received' }
     const FIRST_PLAYER_ANSWERED = { type: 'player_answered', participant_order: 1, participant_name: 'Alice', answer: 'B', time_ms: expect.any(Number) as unknown }
 
@@ -2012,8 +2017,7 @@ describe('hub games (US-010, US-011)', () => {
     it('US-011/CA-14 to CA-16 and CA-18 to CA-22 acknowledges the answer of a buzzer to that buzzer alone and tells the admin who answered what, and ignores with a warning the answers given too early, twice, with another value than A to D, by a buzzer without participant, or after the timer', async () => {
         const port = await startSeededHub()
         const request = requestAs(port, await loginAs(port, ADMIN))
-        const quiz = await createQuizOf(request, 'MCQ', 5)
-        const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
+        const created = await createGameOfMcqQuiz(request, ['Alice', 'Bob'], 5)
         const [alice, bob] = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
         await request('POST', '/api/v1/games/' + created.id + '/start')
         const late = listenTo(await connectBuzzer(port, 'quiz_buzzer_03', 3))
