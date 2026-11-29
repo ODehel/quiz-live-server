@@ -35,16 +35,24 @@ export type ChoicesRevelation =
 
 export type AnswerIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "INVALID_VALUE" | "TIMER_EXPIRED" | "DUPLICATE_ANSWER";
 
+// A message that is not taken, with the game it was meant for when there is one and the participant when the buzzer has one.
+export interface IgnoredMessage<Reason> {
+    kind: "ignored";
+    reason: Reason;
+    game_id: string | null;
+    participant_order: number | null;
+}
+
 export type AnswerRecording =
     | { kind: "recorded", participant_order: number, participant_name: string, answer: AnswerValue, time_ms: number }
-    | { kind: "ignored", reason: AnswerIgnoredReason, game_id: string | null, participant_order: number | null };
+    | IgnoredMessage<AnswerIgnoredReason>;
 
 export type BuzzIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT";
 
 // time_ms is the time of the timer that had run when the buzzer buzzed.
 export type BuzzOutcome =
     | { kind: "locked", game_id: string, question_index: number, participant_order: number, participant_name: string, time_ms: number }
-    | { kind: "ignored", reason: BuzzIgnoredReason, game_id: string | null, participant_order: number | null };
+    | IgnoredMessage<BuzzIgnoredReason>;
 
 export type SpeedQuestionClosing =
     | { kind: "closed" }

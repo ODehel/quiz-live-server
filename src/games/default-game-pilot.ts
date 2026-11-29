@@ -1,8 +1,8 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, NextQuestionMove, ParticipantOutcome, QuestionCorrection, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
-import { ActiveGame, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, NextQuestionMove, ParticipantOutcome, QuestionCorrection, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { ActiveGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
 import { rankParticipants, Standing } from "./ranking";
@@ -51,15 +51,11 @@ export class DefaultGamePilot implements GamePilot {
     }
 
     recordAnswer(sub: string, value: unknown): AnswerRecording {
-        const game = this.games.getActive();
-        const question = this.question;
-        if (game?.status !== "QUESTION_OPEN" || question === undefined) {
-            return ignored("INVALID_STATE", game, null);
+        const seat = this.seatInOpenQuestion(sub, this.question);
+        if (seat.kind === "refused") {
+            return seat.ignored;
         }
-        const participant = this.games.participantOfBuzzer(game.id, sub);
-        if (participant === undefined) {
-            return ignored("UNKNOWN_PARTICIPANT", game, null);
-        }
+        const { game, participant, memory: question } = seat;
         if (!isAnswerValue(value)) {
             return ignored("INVALID_VALUE", game, participant.order);
         }
@@ -75,15 +71,11 @@ export class DefaultGamePilot implements GamePilot {
     }
 
     buzz(sub: string): BuzzOutcome {
-        const game = this.games.getActive();
-        const startedAt = this.speedStartedAt;
-        if (game?.status !== "QUESTION_OPEN" || startedAt === undefined) {
-            return ignoredBuzz("INVALID_STATE", game, null);
+        const seat = this.seatInOpenQuestion(sub, this.speedStartedAt);
+        if (seat.kind === "refused") {
+            return seat.ignored;
         }
-        const participant = this.games.participantOfBuzzer(game.id, sub);
-        if (participant === undefined) {
-            return ignoredBuzz("UNKNOWN_PARTICIPANT", game, null);
-        }
+        const { game, participant, memory: startedAt } = seat;
         const now = this.clock.now();
         this.games.transition(game.id, "QUESTION_BUZZED", now.toISOString());
         return {
@@ -164,6 +156,17 @@ export class DefaultGamePilot implements GamePilot {
         return this.connectedBuzzers.inConnectionOrder().flatMap(({ sub }) => this.games.participantOfBuzzer(gameId, sub)?.order ?? []);
     }
 
+    // The participant of the buzzer in the active game whose question is open, with what the hub remembers of that question; refused when the game is not
+    // QUESTION_OPEN, when the hub remembers no such question (it did not open it), or when the buzzer is no participant of the game.
+    private seatInOpenQuestion<Memory>(sub: string, memory: Memory | undefined): Seat<Memory> {
+        const game = this.games.getActive();
+        if (game?.status !== "QUESTION_OPEN" || memory === undefined) {
+            return { kind: "refused", ignored: ignored("INVALID_STATE", game, null) };
+        }
+        const participant = this.games.participantOfBuzzer(game.id, sub);
+        return participant === undefined ? { kind: "refused", ignored: ignored("UNKNOWN_PARTICIPANT", game, null) } : { kind: "seated", game, participant, memory };
+    }
+
     // The active game when it is in the given status; undefined when there is none or it is in another one.
     private activeGameIn(status: GameStatus): ActiveGame | undefined {
         const game = this.games.getActive();
@@ -190,12 +193,11 @@ function standingOf(score: ParticipantScore): Standing {
     return { participant_order: score.order, participant_name: score.name, cumulative_score: score.score, total_time_ms: score.total_time_ms };
 }
 
-// An answer that is not recorded, with the game it was meant for when there is one and the participant when the buzzer has one.
-function ignored(reason: AnswerIgnoredReason, game: ActiveGame | undefined, participantOrder: number | null): AnswerRecording {
+// A message that is not taken, whatever the reason.
+function ignored<Reason extends AnswerIgnoredReason>(reason: Reason, game: ActiveGame | undefined, participantOrder: number | null): IgnoredMessage<Reason> {
     return { kind: "ignored", reason, game_id: game?.id ?? null, participant_order: participantOrder };
 }
 
-// A buzz that is not taken, with the game it was meant for when there is one.
-function ignoredBuzz(reason: BuzzIgnoredReason, game: ActiveGame | undefined, participantOrder: number | null): BuzzOutcome {
-    return { kind: "ignored", reason, game_id: game?.id ?? null, participant_order: participantOrder };
-}
+type Seat<Memory> =
+    | { kind: "seated", game: ActiveGame, participant: BuzzerParticipant, memory: Memory }
+    | { kind: "refused", ignored: IgnoredMessage<BuzzIgnoredReason> };
