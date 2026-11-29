@@ -1433,6 +1433,14 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(timerCancel).toHaveBeenCalledOnce());
         [admin, buzzer].forEach(client => client.close());
     });
+    it("US-012/CA-17 and CA-18 reports the buzz ignored, with its reason, its game, its participant and the subject of the buzzer, and sends nothing to anyone, when the pilot ignores it", async () => {
+        const { adminMessages, buzzerMessages } = await buzzWithTwoBuzzers(IGNORED_BUZZ);
+
+        expect(mockWsEventReporter.buzzIgnored).toHaveBeenCalledExactlyOnceWith({ reason: "UNKNOWN_PARTICIPANT", game_id: GAME_ID, participant_order: null, sub: "token-B" });
+        expect(mockWsEventReporter.buzzReceived).not.toHaveBeenCalled();
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+    });
     it("US-011/CA-14 to CA-16 sends answer_received to the buzzer alone and player_answered to the admin alone when the pilot records the answer of a buzzer", async () => {
         const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers(RECORDED_ANSWER);
 
@@ -1834,6 +1842,7 @@ const TIMER_END_MESSAGE = { type: "timer_end" };
 const RECORDED_ANSWER = { kind: "recorded" as const, participant_order: 2, participant_name: "Bob", answer: "A" as const, time_ms: 4230 };
 const PLAYER_ANSWERED_MESSAGE = { type: "player_answered", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 4230 };
 const LOCKED_ON_CHARLIE = { kind: "locked" as const, game_id: GAME_ID, question_index: 2, participant_order: 3, participant_name: "Charlie", time_ms: 4100 };
+const IGNORED_BUZZ = { kind: "ignored" as const, reason: "UNKNOWN_PARTICIPANT" as const, game_id: GAME_ID, participant_order: null };
 const BUZZ_ACCEPTED_MESSAGE = { type: "buzz_accepted" };
 const BUZZ_LOCKED_MESSAGE = { type: "buzz_locked", buzzer_username: "user of token-B", participant_order: 3, participant_name: "Charlie" };
 const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
