@@ -16,6 +16,8 @@ const WS_CLOSE_SESSION_REPLACED = { code: 4004, reason: "Session replaced." } as
 const WS_CLOSE_SERVER_FULL = { code: 4005, reason: "Server is full." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
 
+const ADMIN_MESSAGE_TYPES = ["trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer"];
+
 const AUTH_TIMEOUT_WS = 60_000;
 
 // The token of an authentication message; undefined when the message is not JSON, is not of type "auth" or carries no token.
@@ -43,6 +45,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         let authenticated = false;
         let subject: string | undefined;
         let username: string | undefined;
+        let role: UserRole | undefined;
         config.wsEventReporter.connected(request.ip);
         const schedulerCallback = () => {
             config.wsEventReporter.authenticationTimeout(request.ip);
@@ -59,6 +62,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 if (syncMessage.type === "request_game_state") {
                     const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
                     socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
+                    return;
+                }
+                if (typeof syncMessage.type === "string" && ADMIN_MESSAGE_TYPES.includes(syncMessage.type)) {
+                    if (role !== UserRole.ADMIN) {
+                        config.wsEventReporter.messageIgnored(request.ip, "not_permitted_for_role");
+                    }
                     return;
                 }
                 config.wsEventReporter.messageIgnored(request.ip, "unknown_type");
@@ -84,6 +93,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 existing.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
             }
             username = participant.username;
+            role = participant.role;
             registry.register(sub, socket, participant);
             return true;
         };
