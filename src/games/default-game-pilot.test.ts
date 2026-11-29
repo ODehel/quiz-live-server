@@ -4,8 +4,9 @@ import { Clock } from "../common/clock.interface";
 import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
 import { GameStatus } from "./game-status.interface";
-import { QuizQuestions } from "./quiz-questions.interface";
+import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
+import { UuidGenerator } from "../common/uuid-generator.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -17,6 +18,7 @@ let clock: Clock;
 let games: GamePilotRepository;
 let quizQuestions: QuizQuestions;
 let connectedBuzzers: ConnectedBuzzers;
+let uuids: UuidGenerator;
 let pilot: DefaultGamePilot;
 
 function activeGame(overrides: Partial<ActiveGame> = {}): ActiveGame {
@@ -40,7 +42,9 @@ beforeEach(() => {
         questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
     };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
-    pilot = new DefaultGamePilot(clock, games, quizQuestions, connectedBuzzers);
+    let generated = 0;
+    uuids = { generate: vi.fn(() => `019d9a00-0000-7000-8000-00000000010${++generated}`) };
+    pilot = new DefaultGamePilot(clock, games, quizQuestions, connectedBuzzers, uuids);
 });
 
 describe("US-011/CA-4 and CA-5 - DefaultGamePilot.announceTitle() announces the current question of the active game", () => {
@@ -435,3 +439,33 @@ function expectCorrectionRefusedWithoutReadOrWrite(): void {
     expect(games.participantScores).not.toHaveBeenCalled();
     expect(games.closeQuestion).not.toHaveBeenCalled();
 }
+
+// The question of the quiz as the pilot reads it, with the fields the test is about.
+function quizQuestion(overrides: Partial<QuizQuestion> = {}): QuizQuestion {
+    return { id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, ...overrides };
+}
+
+// Every participant of the game has this score before the question is corrected.
+function scoresBefore(...scores: number[]): void {
+    vi.mocked(games.participantScores).mockReturnValue(scores.map((score, index) => ({ order: index + 1, score })));
+}
+
+describe("US-011/CA-24 and CA-33 - DefaultGamePilot.correctQuestion() saves the result of a participant who answered right", () => {
+    it("should save the answer, its time, the points of the question and the score before plus those points, under the question, and close the question at the date of the correction", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ correct_answer: "Lyon", points: 15 }));
+        connectBuzzers("sub-A");
+        scoresBefore(5);
+        pilot.recordAnswer("sub-A", "B");
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:32.000Z"));
+
+        const correction = pilot.correctQuestion();
+
+        expect(correction).toEqual({ kind: "corrected", game_id: GAME_ID, question_index: 2, participants_count: 1 });
+        expect(games.closeQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, [
+            { id: "019d9a00-0000-7000-8000-000000000101", question_id: QUESTION_ID, participant_order: 1, answer: "B", time_ms: 3100, points_earned: 15, cumulative_score: 20 }
+        ], "2026-11-29T10:00:32.000Z");
+        expect(quizQuestions.questionAt).toHaveBeenLastCalledWith(QUIZ_ID, 2);
+        expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+    });
+});
