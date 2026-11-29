@@ -39,6 +39,15 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
         }
     });
 
+    app.post('/api/v1/games/:id/start', async (request, reply) => {
+        const { id } = request.params as { id: string };
+        try {
+            reply.status(200).send(options.gameService.startGame(id));
+        } catch (error) {
+            sendRefusal(reply, error, REFUSALS);
+        }
+    });
+
     app.post('/api/v1/games', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         const refusal = findBodyRefusal(request.body, 'Game', BODY_FIELDS);
         if (refusal !== undefined) {
