@@ -1249,13 +1249,13 @@ describe("WebSocket", () => {
         expect(gamePilot.announceTitle).not.toHaveBeenCalled();
         expect(gamePilot.revealChoices).not.toHaveBeenCalled();
         expect(gamePilot.correctQuestion).not.toHaveBeenCalled();
+        expect(gamePilot.moveToNextQuestion).not.toHaveBeenCalled();
     });
     it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
         expect(gamePilot.recordAnswer).not.toHaveBeenCalled();
     });
     it.each([
-        [UserRole.ADMIN, "trigger_next_question"],
         [UserRole.ADMIN, "validate_answer"],
         [UserRole.ADMIN, "invalidate_answer"],
         [UserRole.PLAYER, "buzz"]
@@ -1593,6 +1593,36 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(timerCancel).toHaveBeenCalledOnce());
         secondAdmin.close();
     });
+    it("US-011/CA-30 sends nothing to the admin nor to any buzzer when the pilot moves the game to the next question", async () => {
+        const { adminMessages, buzzerMessages } = await triggerNextQuestionWithTwoBuzzers({ kind: "moved" });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(gamePilot.moveToNextQuestion).toHaveBeenCalledOnce();
+    });
+    it("US-011/CA-31 sends game_completed with the final ranking to the admin and to every buzzer when the pilot completes the game", async () => {
+        const { adminMessages, buzzerMessages } = await triggerNextQuestionWithTwoBuzzers({ kind: "completed", ranking: RANKING });
+
+        const gameCompleted = { type: "game_completed", ranking: RANKING };
+        expect(adminMessages).toEqual([gameCompleted, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[gameCompleted, GAME_STATE_SYNC], [gameCompleted, GAME_STATE_SYNC]]);
+    });
+    it("US-011/CA-32 sends an INVALID_STATE error to the admin alone when the pilot refuses the next question", async () => {
+        const outcome = await triggerNextQuestionWithTwoBuzzers({ kind: "invalid_state" });
+
+        expectRefusedToTheAdminAlone(outcome);
+    });
+    it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_next_question", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.moveToNextQuestion).mockImplementation(() => { throw new Error("the game cannot be written"); });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        admin.send(JSON.stringify({ type: "trigger_next_question" }));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+    });
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await sendWithTwoBuzzers("admin", { type: "trigger_title" });
@@ -1604,6 +1634,10 @@ describe("WebSocket", () => {
     async function triggerCorrectionWithTwoBuzzers(correction: ReturnType<GamePilot["correctQuestion"]>) {
         vi.mocked(gamePilot.correctQuestion).mockReturnValue(correction);
         return await sendWithTwoBuzzers("admin", { type: "trigger_correction" });
+    }
+    async function triggerNextQuestionWithTwoBuzzers(move: ReturnType<GamePilot["moveToNextQuestion"]>) {
+        vi.mocked(gamePilot.moveToNextQuestion).mockReturnValue(move);
+        return await sendWithTwoBuzzers("admin", { type: "trigger_next_question" });
     }
     // The admin reveals the choices, which starts a timer whose cancellation is the spy, then asks for the correction, which the pilot answers as given.
     async function revealChoicesThenCorrect(correction: ReturnType<GamePilot["correctQuestion"]>, timerCancel: () => void) {
