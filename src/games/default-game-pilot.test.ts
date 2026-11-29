@@ -469,3 +469,17 @@ describe("US-011/CA-24 and CA-33 - DefaultGamePilot.correctQuestion() saves the 
         expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
     });
 });
+
+describe("US-011/CA-24 and US-005/CA-10 - DefaultGamePilot.correctQuestion() finds the correct proposition without regard to case", () => {
+    it.each(["lyon", "LYON"])("should credit the points of the question to the participant who answered the proposition Lyon when the correct answer is stored as %s", (correctAnswer) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:03.100Z");
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ correct_answer: correctAnswer, points: 15 }));
+        connectBuzzers("sub-A");
+        scoresBefore(0);
+        pilot.recordAnswer("sub-A", "B");
+
+        pilot.correctQuestion();
+
+        expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [expect.objectContaining({ answer: "B", points_earned: 15, cumulative_score: 15 })], expect.any(String));
+    });
+});
