@@ -1,5 +1,5 @@
 import { Clock } from "../common/clock.interface";
-import { AnswerRecording, ChoicesRevelation, GamePilot, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, ChoicesRevelation, GamePilot, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -38,20 +38,20 @@ export class DefaultGamePilot implements GamePilot {
         const game = this.games.getActive();
         const question = this.question;
         if (game?.status !== "QUESTION_OPEN" || question === undefined) {
-            return { kind: "ignored", reason: "INVALID_STATE", game_id: null, participant_order: null };
+            return ignored("INVALID_STATE", game, null);
         }
         const participant = this.games.participantOfBuzzer(game.id, sub);
         if (participant === undefined) {
-            return { kind: "ignored", reason: "UNKNOWN_PARTICIPANT", game_id: game.id, participant_order: null };
+            return ignored("UNKNOWN_PARTICIPANT", game, null);
         }
         if (!isAnswerValue(value)) {
-            return { kind: "ignored", reason: "INVALID_VALUE", game_id: game.id, participant_order: participant.order };
+            return ignored("INVALID_VALUE", game, participant.order);
         }
         if (question.isExpired()) {
-            return { kind: "ignored", reason: "TIMER_EXPIRED", game_id: game.id, participant_order: participant.order };
+            return ignored("TIMER_EXPIRED", game, participant.order);
         }
         if (question.hasAnswered(participant.order)) {
-            return { kind: "ignored", reason: "DUPLICATE_ANSWER", game_id: game.id, participant_order: participant.order };
+            return ignored("DUPLICATE_ANSWER", game, participant.order);
         }
         question.recordAnswerOf(participant.order);
         return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: question.elapsedAt(this.clock.now()) };
@@ -66,4 +66,9 @@ export class DefaultGamePilot implements GamePilot {
         const game = this.games.getActive();
         return game?.status === status ? game : undefined;
     }
+}
+
+// An answer that is not recorded, with the game it was meant for when there is one and the participant when the buzzer has one.
+function ignored(reason: AnswerIgnoredReason, game: ActiveGame | undefined, participantOrder: number | null): AnswerRecording {
+    return { kind: "ignored", reason, game_id: game?.id ?? null, participant_order: participantOrder };
 }
