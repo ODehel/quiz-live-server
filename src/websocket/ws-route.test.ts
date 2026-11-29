@@ -1267,6 +1267,33 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role");
         admin.close();
     });
+    it.each([
+        ["admin", "token-A", "trigger_title"],
+        ["admin", "token-A", "trigger_choices"],
+        ["admin", "token-A", "trigger_correction"],
+        ["admin", "token-A", "trigger_next_question"],
+        ["admin", "token-A", "validate_answer"],
+        ["admin", "token-A", "invalidate_answer"],
+        ["buzzer", "token-B", "answer"],
+        ["buzzer", "token-B", "buzz"]
+    ])("accepts without effect and without warning the message of the right role: the %s sends %s", async (_role, token, type) => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const { client } = await connectAuthenticated(port, token);
+        const received = await sendThenRequestGameState(client, JSON.stringify({ type, anything: "else" }));
+        expect(received).toEqual(["game_state_sync"]);
+        expect(mockWsEventReporter.messageIgnored).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+        client.close();
+    });
+    it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const gameState = waitForMessage(buzzer, "game_state_sync");
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
+        await expect(gameState).resolves.toEqual({ type: "game_state_sync", connected_buzzers: [{ username: "user of token-B" }] });
+        expect(mockWsEventReporter.messageIgnored).not.toHaveBeenCalled();
+        buzzer.close();
+    });
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
