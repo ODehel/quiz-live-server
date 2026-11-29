@@ -190,6 +190,20 @@ describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED quest
     });
 });
 
+describe("US-012 and decision #150 - DefaultGamePilot.buzz() during an MCQ", () => {
+    it("should ignore the buzz of a participant, with INVALID_STATE and nothing written, once the choices of an MCQ are revealed after a SPEED question", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+        pilot.revealChoices();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+        vi.mocked(games.transition).mockClear();
+
+        expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
