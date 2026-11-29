@@ -1249,6 +1249,16 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "unknown_type");
         admin.close();
     });
+    it.each([
+        "trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer"
+    ])("reports an ignored message, and answers nothing, when a buzzer sends the control message %s", async (type) => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const received = await sendThenRequestGameState(buzzer, JSON.stringify({ type }));
+        expect(received).toEqual(["game_state_sync"]);
+        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role");
+        buzzer.close();
+    });
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
