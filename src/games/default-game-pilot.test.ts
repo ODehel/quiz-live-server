@@ -331,6 +331,60 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
     });
 });
 
+describe("US-012/CA-22 and CA-25 - DefaultGamePilot.invalidateAnswer() closes the question when no player is available", () => {
+    it("should close the question at the date of the invalidation, writing no QUESTION_OPEN, when the buzzer invalidated is the only one connected: a participant who is not connected holds nothing", () => {
+        connectSpeedPlayers("sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:30.000Z"));
+
+        expect(pilot.invalidateAnswer()).toMatchObject({ kind: "closed", invalidated_sub: "sub-C" });
+        expect(games.closeQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, [], "2026-11-29T10:00:30.000Z");
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+    it("should close the question when the last connected player is invalidated after another one", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        pilot.invalidateAnswer();
+        reopenedAt("10:00:06.000");
+        pilot.buzz("sub-A");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
+        vi.mocked(games.transition).mockClear();
+
+        expect(pilot.invalidateAnswer()).toMatchObject({ kind: "closed", invalidated_sub: "sub-A" });
+        expect(games.transition).not.toHaveBeenCalled();
+        expect(games.closeQuestion).toHaveBeenCalledOnce();
+    });
+    it("should not let a connected buzzer that has no participant in the game hold the question", () => {
+        connectSpeedPlayers("sub-C", "sub-Z");
+        aBuzzAt("sub-C", "10:00:04.100");
+
+        expect(pilot.invalidateAnswer()).toMatchObject({ kind: "closed" });
+    });
+    it("should put the question back in play, closing nothing, when a connected player has not buzzed yet", () => {
+        connectSpeedPlayers("sub-B", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+
+        expect(pilot.invalidateAnswer()).toMatchObject({ kind: "reopened" });
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-012/CA-13 and CA-25 - DefaultGamePilot.invalidateAnswer() closes the question when no time is left", () => {
+    it("should close the question, though a player is available, when the timer had run the whole time limit at the buzz", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:15.000");
+
+        expect(pilot.invalidateAnswer()).toMatchObject({ kind: "closed", invalidated_sub: "sub-C" });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+    it("should put the question back in play with a millisecond left when the buzz was a millisecond before the time limit", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:14.999");
+
+        expect(pilot.invalidateAnswer()).toMatchObject({ kind: "reopened", remaining_ms: 1 });
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
