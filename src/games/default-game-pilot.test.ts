@@ -1452,3 +1452,14 @@ describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets nothing whe
         expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "recorded" });
     });
 });
+
+describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the SPEED question open in the game that is deleted", () => {
+    it("should ignore a buzz on the question once its game is forgotten, as if this hub had never opened it", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+
+        pilot.forgetGame(GAME_ID);
+
+        expectBuzzIgnored("INVALID_STATE", GAME_ID);
+    });
+});
