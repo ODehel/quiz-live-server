@@ -2,7 +2,7 @@ import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -131,8 +131,9 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "closed", question: this.closeSpeedQuestion(game, this.speed.invalidatedBuzzes(), undefined) };
     }
 
-    expireQuestion(): void {
+    expireQuestion(_open: OpenQuestion): boolean {
         this.question?.expire();
+        return true;
     }
 
     announceAllAnswered(): boolean {

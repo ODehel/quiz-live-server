@@ -132,6 +132,12 @@ export type NextQuestionMove =
     | { kind: "completed", ranking: RankedParticipant[] }
     | { kind: "invalid_state" };
 
+// The question a timer is started for: its game and its index. The end of that timer concerns this question only, whatever is open when it ends.
+export interface OpenQuestion {
+    game_id: string;
+    question_index: number;
+}
+
 export interface GamePilot {
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
@@ -146,7 +152,8 @@ export interface GamePilot {
     // The timer of the SPEED question open now is over and nobody has buzzed: closes it, no point given.
     closeExpiredSpeedQuestion(): SpeedQuestionClosing;
     // The timer of the question open now is over: no answer is recorded for it any more, and the status of the game does not change.
-    expireQuestion(): void;
+    // True when the timer is the one of the question open now.
+    expireQuestion(open: OpenQuestion): boolean;
     // True, once per question, when every player required by the question open now has answered it before its timer is over; false at any other time.
     announceAllAnswered(): boolean;
     // Closes the question open now: scores it, saves the result of every participant and moves the game to QUESTION_CLOSED.
