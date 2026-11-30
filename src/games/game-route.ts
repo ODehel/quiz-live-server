@@ -57,7 +57,18 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
         instance.post('/api/v1/games/:id/start', answerOfGame(id => options.gameService.startGame(id)));
     });
 
-    app.delete('/api/v1/games/:id', answerOfGame(id => options.gameService.deleteGame(id), 204));
+    // The delete does not read its body either (CA-51), and ignores the content type, as the other deletes do (decision #82): its own plugin drops the header,
+    // so that the parser of every type gives nothing.
+    app.register((instance) => {
+        instance.addHook('onRequest', (request, _reply, done) => {
+            delete request.headers['content-type'];
+            done();
+        });
+        instance.addContentTypeParser('*', BODY_READ_AS_TEXT, (_request, _body, done) => {
+            done(null, null);
+        });
+        instance.delete('/api/v1/games/:id', answerOfGame(id => options.gameService.deleteGame(id), 204));
+    });
 
     app.post('/api/v1/games', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         const refusal = findBodyRefusal(request.body, 'Game', BODY_FIELDS);
