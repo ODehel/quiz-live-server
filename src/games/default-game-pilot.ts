@@ -106,8 +106,7 @@ export class DefaultGamePilot implements GamePilot {
         const remainingMs = speed.remainingMsAt(buzz);
         const playerAvailable = this.requiredParticipants(game.id).some(order => invalidated.every(({ participant_order }) => participant_order !== order));
         if (!playerAvailable || remainingMs <= 0) {
-            this.games.closeQuestion(game.id, [], now.toISOString());
-            return { kind: "closed", invalidated_sub: buzz.sub };
+            return { kind: "closed", invalidated_sub: buzz.sub, question: this.closeSpeedQuestion(game, invalidated, undefined) };
         }
         this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
         speed.reopen(buzz, now);
@@ -119,8 +118,7 @@ export class DefaultGamePilot implements GamePilot {
         if (game?.status !== "QUESTION_OPEN" || this.speed === undefined) {
             return { kind: "invalid_state" };
         }
-        this.games.transition(game.id, "QUESTION_CLOSED", this.clock.now().toISOString());
-        return { kind: "closed" };
+        return { kind: "closed", question: this.closeSpeedQuestion(game, this.speed.invalidatedBuzzes(), undefined) };
     }
 
     expireQuestion(): void {

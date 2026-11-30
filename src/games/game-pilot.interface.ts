@@ -92,11 +92,11 @@ export type SpeedAnswerValidation =
 // it is closed instead when no player is available or no time is left.
 export type SpeedAnswerInvalidation =
     | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number }
-    | { kind: "closed", invalidated_sub: string }
+    | { kind: "closed", invalidated_sub: string, question: ClosedSpeedQuestion }
     | { kind: "invalid_state" };
 
 export type SpeedQuestionClosing =
-    | { kind: "closed" }
+    | { kind: "closed", question: ClosedSpeedQuestion }
     | { kind: "invalid_state" };
 
 // What a participant of the game got for the question that was corrected; buzzer_sub is the buzzer assigned to it, null when there is none.

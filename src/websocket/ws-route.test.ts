@@ -1297,7 +1297,7 @@ describe("WebSocket", () => {
     });
     it("US-012/CA-10 asks the pilot to close the question, then sends timer_end to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
-        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed" });
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_CLOSED_WITHOUT_WINNER });
 
         const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_title", 15_000);
 
@@ -1853,6 +1853,7 @@ const LOCKED_ON_CHARLIE = { kind: "locked" as const, game_id: GAME_ID, question_
 const IGNORED_BUZZ = { kind: "ignored" as const, reason: "UNKNOWN_PARTICIPANT" as const, game_id: GAME_ID, participant_order: null };
 const BUZZ_ACCEPTED_MESSAGE = { type: "buzz_accepted" };
 const BUZZ_LOCKED_MESSAGE = { type: "buzz_locked", buzzer_username: "user of token-B", participant_order: 3, participant_name: "Charlie" };
+const SPEED_CLOSED_WITHOUT_WINNER = { game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique", winner: null, buzzers: [], results: [], ranking: [] };
 const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const INVALID_STATE_MESSAGE = { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." };
