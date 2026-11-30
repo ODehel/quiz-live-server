@@ -177,7 +177,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - La partie, ses participants et le contrôle de la partie active (CA-7) s'écrivent dans une seule transaction du dépôt : un échec ne laisse aucune ligne, et deux créations ne peuvent pas être toutes deux acceptées.
 - Une partie créée a `last_updated_at: null` (colonne `GAM_LAST_UPDATED_AT`, ajoutée à la DDL ci-dessus : le CDC la renvoyait sans la déclarer), `GAM_CURRENT_QUESTION_INDEX` à `0` et `GPA_BUZZER_SUB` à `NULL` (l'assignation vient avec le démarrage, CA-65 à CA-67).
 - Les deux tables sont créées au démarrage par le dépôt SQLite des parties (comme `T_QUIZ_QUZ`), non par `src/database/database.js`, que le hub n'a pas.
-- `Allow` de `/api/v1/games` : `POST` seul tant que la liste (CA-15) n'est pas livrée ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, POST`. `/api/v1/games/:id` répond `GET` depuis la lecture par ID (voir « Lecture — constats reportés ») : toute autre méthode y répond `405`, `Allow: GET`.
+- `Allow` de `/api/v1/games` : `POST` seul tant que la liste (CA-15) n'est pas livrée ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, POST`. `/api/v1/games/:id` répond `GET` depuis la lecture par ID (voir « Lecture — constats reportés ») et `DELETE` depuis la suppression (voir « Suppression — constats reportés ») : toute autre méthode y répond `405`, `Allow: GET, DELETE`.
 - L'existence du quiz se juge par le port `QuizExistenceChecker` de `games/`, qui enveloppe `QuizRepository.getById` : la lecture du quiz et de ses questions sert ici à répondre oui ou non.
 
 ### Lecture — constats reportés (décision #127)
@@ -199,9 +199,30 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 **Autres constats.**
 - L'identifiant est comparé tel que reçu, casse comprise : l'identifiant d'une partie existante écrit en majuscules répond `404`, non `200`. L'identifiant d'exemple de CA-6 (`018e4f5a-0000-0000-0000-000000000000`) est bien formé : `404`, pas `400`.
 - Segment vide : `GET /api/v1/games/` est jugé comme un `:id` vide, donc mal formé (`400 INVALID_UUID`), et non comme la liste. `/api/v1/games//` et `/api/v1/games/a/b` répondent le `404` générique (`The requested resource was not found.`). Le texte d'une requête (`?page=2`) est ignoré.
-- Conséquence sur les autres méthodes : `POST`, `PUT`, `PATCH` et `DELETE` sur `/api/v1/games/` (barre finale) répondent `405`, `Allow: GET`, parce que la route de lecture capte le segment vide ; `POST` répondait le `404` générique avant cette lecture. Constaté à la sonde (2026-11-28, les quatre méthodes), non testé.
-- `HEAD` et `OPTIONS` sur `/api/v1/games/:id` répondent `405`, `Allow: GET` (sans `HEAD` ni `OPTIONS`), comme partout (décision #32). `POST`, `PUT`, `PATCH` et `DELETE` aussi, tant que `PUT`, `PATCH` et `DELETE` (CA-22 à CA-51) ne sont pas livrés ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, PATCH, DELETE`.
+- Conséquence sur les autres méthodes : `POST`, `PUT` et `PATCH` sur `/api/v1/games/` (barre finale) répondent `405`, `Allow: GET, DELETE`, parce que les routes de lecture et de suppression captent le segment vide ; `POST` répondait le `404` générique avant cette lecture. `DELETE` y est jugé comme une suppression d'identifiant vide : `400 INVALID_UUID`, comme le `GET`, et non plus `405` (décision #157, testé sur le serveur assemblé).
+- `HEAD` et `OPTIONS` sur `/api/v1/games/:id` répondent `405`, `Allow: GET, DELETE` (sans `HEAD` ni `OPTIONS`), comme partout (décision #32). `POST`, `PUT` et `PATCH` aussi, tant que `PUT` et `PATCH` (CA-22 à CA-46) ne sont pas livrés ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, PATCH, DELETE`.
 - Un identifiant dont l'encodage en pour-cent est invalide (`%E0%A4%A`) reçoit la réponse native de Fastify (`400 FST_ERR_BAD_URL`), avant toute route, comme sur les autres ressources.
+
+### Suppression — constats reportés (décision #157)
+
+> Constats reportés d'office : seul l'administrateur supprime une partie, par un identifiant que le hub lui a rendu. Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté** : CA-47 à CA-51 sont livrés.
+
+**Ordre des contrôles du `DELETE /api/v1/games/:id`** (le CDC n'en fixe aucun ; rang 1 comme pour le `GET`).
+
+| Rang | Contrôle | Réponse |
+|---|---|---|
+| 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-53 à 55) |
+| 2 | Forme de l'identifiant (`8-4-4-4-12`, toute version, décision #1) | `400 INVALID_UUID` (CA-50) |
+| 3 | Aucune partie sous cet identifiant | `404 NOT_FOUND` (CA-49), message `The requested game was not found.` |
+| 4 | Suppression | `204 No Content`, sans corps (CA-47) |
+
+- **Quel que soit le statut (CA-47).** `PENDING` (annuler un lobby), `OPEN`, `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED` (abandonner une partie en cours), `COMPLETED` et `IN_ERROR`. La partie supprimée n'est plus active : une nouvelle partie peut être créée (CA-7).
+- **Cascade (CA-48).** Les participants de `T_GAME_PARTICIPANT_GPA` et les réponses de `T_GAME_ANSWER_GAA` (`GAA_GAME_ID` déclare lui aussi `ON DELETE CASCADE`) partent avec la partie. Les clés étrangères reposent sur le réglage par défaut de `better-sqlite3` (actives) : le code n'écrit aucun `PRAGMA foreign_keys`.
+- **Corps ignoré (CA-51).** Le corps n'est jamais lu, quel que soit le `Content-Type` annoncé : JSON (même mal formé ou vide), `text/plain`, XML ou formulaire répondent `204`. Seul un `Content-Type` présent mais vide répond `415` (`DEBTS.md`).
+- **Ce que le hub oublie.** Supprimer la partie active fait oublier au hub la question qu'il tenait en mémoire (MCQ : les réponses reçues et le drapeau « expiré » ; SPEED : le buzz, les invalidés et le temps couru), avant que la ligne disparaisse. Supprimer une autre partie, une partie terminée par exemple, ne lui fait rien oublier : la question de la partie active reste jouable.
+- **Règle du chrono.** Chaque chrono est lancé pour une question, que le hub identifie par sa partie et son index. À son terme, `timer_end` (MCQ) et la clôture d'une SPEED sans buzz n'ont d'effet que si cette partie est la partie active, à cette question, en `QUESTION_OPEN` ; sinon le chrono est ignoré : la question n'est pas expirée ni clôturée et **aucun message** ne part, ni aux buzzers ni à l'admin. Conséquence : une partie abandonnée puis remplacée n'a aucun effet sur la question de la nouvelle partie, même si son chrono arrive à terme après l'ouverture de la première question de la nouvelle partie. Le chrono d'une partie supprimée n'est pas arrêté : il court jusqu'à son terme et ne fait rien.
+- **Aucun message de suppression.** Les buzzers et l'admin ne sont pas prévenus qu'une partie est supprimée : aucun nouveau message n'existe. L'admin a la réponse `204` ; un buzzer connecté ne reçoit rien, et ses `answer` et `buzz` suivants sont ignorés (`INVALID_STATE`, journalisés) tant qu'aucune nouvelle question n'est ouverte.
+- **Sortie d'une partie bloquée.** `DELETE` est la sortie d'une partie qu'aucun client ne sait terminer : une SPEED que le hub ne sait plus clore après un redémarrage, ou toute partie active qui bloque `POST /api/v1/games` (CA-7).
 
 ---
 
@@ -668,7 +689,7 @@ Modifier le statut seul :
 | `/api/v1/games/:id` | `GET, PUT, PATCH, DELETE` |
 | `/api/v1/games/:id/start` | `POST` |
 
-Livré à ce jour (décision #127) : `/api/v1/games` répond `POST` et `/api/v1/games/:id` répond `GET` ; la cible du tableau se complète avec la liste (CA-15) et `PUT`, `PATCH`, `DELETE` (CA-22 à CA-51).
+Livré à ce jour (décisions #127, #130 et #157) : `/api/v1/games` répond `POST`, `/api/v1/games/:id` répond `GET` et `DELETE`, `/api/v1/games/:id/start` répond `POST` ; la cible du tableau se complète avec la liste (CA-15) et `PUT`, `PATCH` (CA-22 à CA-46).
 
 ---
 
@@ -854,6 +875,8 @@ Le message `game_state_sync` envoyé après le démarrage (CA-61) inclut la list
 Lorsqu'une partie est supprimée (`DELETE /api/v1/games/:id`), les assignations sont automatiquement supprimées via `ON DELETE CASCADE`. Le `Map<sub, participant_order>` en mémoire doit être vidé dans le callback `onGameDeleted()`.
 
 ### Nettoyage des ressources en mémoire lors de la suppression d'une partie active
+
+> **Réalisation (décision #157).** Le code ne passe pas par un callback `onGameDeleted()` ni par un arrêt des timers : le service demande au pilote d'oublier la partie (port `GameMemory`, avant la suppression SQL) et chaque chrono porte la partie et la question pour lesquelles il a été lancé, que le pilote compare à la partie active quand il arrive à terme (voir « Suppression — constats reportés »). Un chrono orphelin court donc jusqu'à son terme sans rien écrire : aucune erreur SQLite ne peut en venir. Le test d'intégration demandé plus bas est le test du hub assemblé (`src/games/abandoned-game-hub.test.ts`). Le texte qui suit décrit le besoin ; sa solution (`cleanupTimer()`, callback) n'est pas celle du code.
 
 La suppression d'une partie (`DELETE /api/v1/games/:id`) entraîne la suppression de toutes les données en base (avec cascade). **Cependant**, si une partie est supprimée pendant que des timers sont actifs en mémoire (états `QUESTION_OPEN`, `QUESTION_BUZZED` avec `setInterval`/`setTimeout` en cours d'exécution dans l'orchestrateur), ces timers orphelins continueront de s'exécuter et tenteront de mettre à jour une partie inexistante en base, causant des erreurs SQLite.
 
