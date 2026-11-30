@@ -225,6 +225,12 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
         expect(response.statusCode).toBe(405);
         expect(response.headers["allow"]).toBe("GET, DELETE");
     });
+    it.each(["POST", "PUT", "PATCH"] as const)("answers 405 with Allow GET, DELETE to an administrator's %s on the game resource with a trailing slash", async (method) => {
+        const response = await server.inject({ method, url: "/api/v1/games/", headers: { authorization: "Bearer admin" } });
+
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("GET, DELETE");
+    });
     it("answers 401 to a PUT on a game by id without a valid token, before the 405", async () => {
         const response = await server.inject({ method: "PUT", url: `/api/v1/games/${GAME_ID}`, headers: { authorization: `Bearer ${INVALID_TOKEN}` } });
 
