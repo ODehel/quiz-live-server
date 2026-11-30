@@ -1816,6 +1816,15 @@ describe("WebSocket", () => {
         expect(outcome.adminMessages[0]).toEqual({ type: "question_result_summary", winner: null, buzzers: [], ranking: [] });
         expect(mockWsEventReporter.scoresSaved).not.toHaveBeenCalled();
     });
+    it.each<[string, ReturnType<GamePilot["invalidateAnswer"]>]>([
+        ["puts the question back in play", { ...REOPENED_WITHOUT_CHARLIE, invalidated_sub: "token-Z", invalidated_subs: ["token-Z"] }],
+        ["closes the question", { kind: "closed", invalidated_sub: "token-Z", question: SPEED_WON_BY_CHARLIE }]
+    ])("US-012/CA-23 sends buzz_invalidated to nobody, and keeps every connection open, when the buzzer invalidated is gone and the pilot %s", async (_description, invalidation) => {
+        const { buzzerMessages } = await invalidateWithTwoBuzzers(invalidation);
+
+        expect(buzzerMessages.flat()).not.toContainEqual(BUZZ_INVALIDATED_MESSAGE);
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
     it("US-012/CA-26 sends an INVALID_STATE error to the admin alone, and starts no timer, when the pilot refuses the invalidation", async () => {
         const outcome = await invalidateWithTwoBuzzers({ kind: "invalid_state" });
 
