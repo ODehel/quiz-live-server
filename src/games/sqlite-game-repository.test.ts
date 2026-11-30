@@ -459,3 +459,17 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
         expect(repository.participantScores(GAME_ID).map(score => score.order)).toEqual([1, 2, 3]);
     });
 });
+
+describe("US-010/CA-47 and CA-48 - SqliteGameRepository.delete(id) removes the game with its participants and its answers", () => {
+    it("should remove the game, each of its participants and each answer saved for it, and answer true", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        repository.closeQuestion(GAME_ID, [resultOf(), resultOf({ id: "019d9a00-0000-7000-8000-0000000000b2", participant_order: 2 })], "2026-11-29T10:00:32.000Z");
+
+        const deleted = repository.delete(GAME_ID);
+
+        expect(deleted).toBe(true);
+        expect(countOf("T_GAME_GAM")).toBe(0);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
+        expect(countOf("T_GAME_ANSWER_GAA")).toBe(0);
+    });
+});
