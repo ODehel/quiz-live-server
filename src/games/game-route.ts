@@ -30,12 +30,12 @@ const REFUSALS: Refusal[] = [
     { type: ActiveGameExistsError, status: 409, error: ACTIVE_GAME_EXISTS, message: 'A game is already active. Delete it before creating a new one.' }
 ];
 
-// The handler of a route on the id of a game: the 200 with what the service answers for the id, or the refusal.
-function answerOfGame(answer: (id: string) => unknown) {
+// The handler of a route on the id of a game: the status given, 200 unless said otherwise, with what the service answers for the id, or the refusal.
+function answerOfGame(answer: (id: string) => unknown, status = 200) {
     return async (request: FastifyRequest, reply: FastifyReply) => {
         const { id } = request.params as { id: string };
         try {
-            reply.status(200).send(answer(id));
+            reply.status(status).send(answer(id));
         } catch (error) {
             sendRefusal(reply, error, REFUSALS);
         }
@@ -57,11 +57,7 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
         instance.post('/api/v1/games/:id/start', answerOfGame(id => options.gameService.startGame(id)));
     });
 
-    app.delete('/api/v1/games/:id', async (request, reply) => {
-        const { id } = request.params as { id: string };
-        options.gameService.deleteGame(id);
-        reply.status(204).send();
-    });
+    app.delete('/api/v1/games/:id', answerOfGame(id => options.gameService.deleteGame(id), 204));
 
     app.post('/api/v1/games', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         const refusal = findBodyRefusal(request.body, 'Game', BODY_FIELDS);
