@@ -1,16 +1,17 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, NextQuestionMove, ParticipantOutcome, QuestionCorrection, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, NextQuestionMove, ParticipantOutcome, QuestionCorrection, SpeedAnswerInvalidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
 import { rankParticipants, Standing } from "./ranking";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
+import { SpeedQuestion } from "./speed-question";
 
 export class DefaultGamePilot implements GamePilot {
     private question: QuestionAnswers | undefined;
-    private speedStartedAt: Date | undefined;
+    private speed: SpeedQuestion | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator) {
@@ -29,7 +30,7 @@ export class DefaultGamePilot implements GamePilot {
             const now = this.clock.now();
             this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
             this.question = undefined;
-            this.speedStartedAt = now;
+            this.speed = new SpeedQuestion(now, time_limit * 1000);
             return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: now.toISOString(), time_limit } };
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
@@ -46,7 +47,7 @@ export class DefaultGamePilot implements GamePilot {
         const startedAt = now.toISOString();
         this.games.transition(game.id, "QUESTION_OPEN", startedAt);
         this.question = new QuestionAnswers(now);
-        this.speedStartedAt = undefined;
+        this.speed = undefined;
         return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit } };
     }
 
@@ -71,22 +72,34 @@ export class DefaultGamePilot implements GamePilot {
     }
 
     buzz(sub: string): BuzzOutcome {
-        const seat = this.seatInOpenQuestion(sub, this.speedStartedAt);
+        const seat = this.seatInOpenQuestion(sub, this.speed);
         if (seat.kind === "refused") {
             return seat.ignored;
         }
-        const { game, participant, memory: startedAt } = seat;
+        const { game, participant, memory: speed } = seat;
         const now = this.clock.now();
         this.games.transition(game.id, "QUESTION_BUZZED", now.toISOString());
-        return {
-            kind: "locked", game_id: game.id, question_index: game.current_question_index, participant_order: participant.order, participant_name: participant.name,
-            time_ms: now.getTime() - startedAt.getTime()
-        };
+        const { time_ms } = speed.lock(sub, participant, now);
+        return { kind: "locked", game_id: game.id, question_index: game.current_question_index, participant_order: participant.order, participant_name: participant.name, time_ms };
+    }
+
+    invalidateAnswer(): SpeedAnswerInvalidation {
+        const game = this.activeGameIn("QUESTION_BUZZED");
+        const speed = this.speed;
+        const buzz = speed?.lockedOn();
+        if (game === undefined || speed === undefined || buzz === undefined) {
+            return { kind: "invalid_state" };
+        }
+        const now = this.clock.now();
+        this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
+        const remainingMs = speed.remainingMsAt(buzz);
+        speed.reopen(buzz, now);
+        return { kind: "reopened", invalidated_sub: buzz.sub, invalidated_subs: speed.invalidatedBuzzes().map(invalidated => invalidated.sub), remaining_ms: remainingMs };
     }
 
     closeExpiredSpeedQuestion(): SpeedQuestionClosing {
         const game = this.games.getActive();
-        if (game?.status !== "QUESTION_OPEN" || this.speedStartedAt === undefined) {
+        if (game?.status !== "QUESTION_OPEN" || this.speed === undefined) {
             return { kind: "invalid_state" };
         }
         this.games.transition(game.id, "QUESTION_CLOSED", this.clock.now().toISOString());

@@ -320,6 +320,7 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
     it("should give every buzzer invalidated so far, the latest last, once a second buzzer is invalidated", () => {
         connectSpeedPlayers("sub-A", "sub-B", "sub-C");
         aBuzzAt("sub-C", "10:00:04.100");
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:30.000Z"));
         pilot.invalidateAnswer();
         reopenedAt("10:00:33.000");
         pilot.buzz("sub-A");

@@ -54,6 +54,11 @@ export type BuzzOutcome =
     | { kind: "locked", game_id: string, question_index: number, participant_order: number, participant_name: string, time_ms: number }
     | IgnoredMessage<BuzzIgnoredReason>;
 
+// The question is open again for every buzzer but the invalidated ones (invalidated_subs, the latest being invalidated_sub), with remaining_ms on its timer.
+export type SpeedAnswerInvalidation =
+    | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number }
+    | { kind: "invalid_state" };
+
 export type SpeedQuestionClosing =
     | { kind: "closed" }
     | { kind: "invalid_state" };
@@ -98,6 +103,8 @@ export interface GamePilot {
     recordAnswer(sub: string, value: unknown): AnswerRecording;
     // The buzz of the buzzer with that subject to the SPEED question open now: the first one locks the question on its participant.
     buzz(sub: string): BuzzOutcome;
+    // The admin invalidates the answer of the buzzer that holds the SPEED question: it is out of the question, which is open again with the time that was left.
+    invalidateAnswer(): SpeedAnswerInvalidation;
     // The timer of the SPEED question open now is over and nobody has buzzed: closes it, no point given.
     closeExpiredSpeedQuestion(): SpeedQuestionClosing;
     // The timer of the question open now is over: no answer is recorded for it any more, and the status of the game does not change.
