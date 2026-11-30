@@ -855,6 +855,18 @@ describe("US-011/CA-21 - DefaultGamePilot.expireQuestion(open) says whether the 
 
         expect(pilot.expireQuestion(OPEN_QUESTION)).toBe(true);
     });
+    it.each([
+        ["the game deleted, whose game is gone", { game_id: OTHER_GAME_ID, question_index: 2 }],
+        ["another question of the game", { game_id: GAME_ID, question_index: 3 }],
+        ["the first question of another game, as a game started after the abandon opens it", { game_id: OTHER_GAME_ID, question_index: 0 }]
+    ])("should answer false for the timer of %s, and keep taking the answers to the question open now", (_label, open) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+
+        expect(pilot.expireQuestion(open)).toBe(false);
+
+        expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "recorded", participant_order: 2 });
+    });
 });
 
 // The answer is ignored for the state of the game, the game named when there is one, and no participant is looked for.
