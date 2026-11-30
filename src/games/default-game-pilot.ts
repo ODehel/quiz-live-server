@@ -244,6 +244,9 @@ function ignored<Reason extends string>(reason: Reason, game: ActiveGame | undef
     return { kind: "ignored", reason, game_id: game?.id ?? null, participant_order: participantOrder };
 }
 
+// The reasons a buzz and an answer are both refused for when the sender has no seat in the game.
+type SeatRefusal = Extract<BuzzIgnoredReason, AnswerIgnoredReason>;
+
 type Seat<Memory> =
     | { kind: "seated", game: ActiveGame, participant: BuzzerParticipant, memory: Memory }
-    | { kind: "refused", ignored: IgnoredMessage<Extract<BuzzIgnoredReason, AnswerIgnoredReason>> };
+    | { kind: "refused", ignored: IgnoredMessage<SeatRefusal> };

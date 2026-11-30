@@ -13,9 +13,10 @@ export function speedResultOf(gameId: string, questionIndex: number, scores: Par
         const pointsEarned = savedTimeMs === undefined ? 0 : question.points;
         return { score, correct: savedTimeMs !== undefined, points_earned: pointsEarned, cumulative_score: score.score + pointsEarned, total_time_ms: score.total_time_ms + (savedTimeMs ?? 0) };
     });
-    const buzzerOf = (buzz: Buzz, status: "winner" | "invalidated", timeMs: number) => participants.flatMap(participant => participant.score.order === buzz.participant_order
-        ? [{ participant_order: buzz.participant_order, participant_name: buzz.participant_name, status, time_ms: timeMs, points_earned: participant.points_earned, cumulative_score: participant.cumulative_score }]
-        : []);
+    const buzzerOf = (buzz: Buzz, status: "winner" | "invalidated", timeMs: number) => {
+        const participant = participants.find(({ score }) => score.order === buzz.participant_order);
+        return participant === undefined ? [] : [{ participant_order: buzz.participant_order, participant_name: buzz.participant_name, status, time_ms: timeMs, points_earned: participant.points_earned, cumulative_score: participant.cumulative_score }];
+    };
     const [winnerBuzzer] = winner === undefined ? [] : buzzerOf(winner, "winner", winner.time_ms);
     return {
         game_id: gameId, question_index: questionIndex, correct_answer: question.correct_answer, winner: winnerBuzzer ?? null,
