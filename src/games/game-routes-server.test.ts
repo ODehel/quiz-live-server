@@ -44,7 +44,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
         gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(memoryDatabase),
-            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry))
+            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry), { forgetGame: () => { } })
     };
     const hubConfiguration: QuizServerConfiguration = {
         clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, port: 0,

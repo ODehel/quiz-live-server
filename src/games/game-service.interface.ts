@@ -6,4 +6,5 @@ export interface GameService {
     createGame(input: CreateGameInput): Game;
     getGameById(id: string): Game;
     startGame(id: string): StartedGame;
+    deleteGame(id: string): void;
 }
