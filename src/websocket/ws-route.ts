@@ -63,10 +63,10 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
             socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
         };
-        // A broadcast goes to every buzzer connected, but the one whose subject is given, and to the admin given, which is none when no admin is connected.
-        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSub?: string) => {
+        // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
+        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs: string[] = []) => {
             const text = JSON.stringify(message);
-            registry.players().filter(player => player.sub !== exceptSub).forEach(player => player.ws.send(text));
+            registry.players().filter(player => !exceptSubs.includes(player.sub)).forEach(player => player.ws.send(text));
             admin?.send(text);
         };
         // The question is closed to the answers before anyone is told, in the same turn of the event loop as the answers it races with.
@@ -170,6 +170,22 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
+        // The answer of the buzzer that holds the question is invalidated: that buzzer is told, then either the question closes and the results go out, with no
+        // buzz_unlocked, or it is put back in play: its timer runs again with the time left and every buzzer not invalidated, and the admin, are told they may buzz.
+        const invalidateAnswer = () => {
+            const invalidation = config.gamePilot.invalidateAnswer();
+            if (invalidation.kind === "invalid_state") {
+                refuseControl();
+                return;
+            }
+            registry.get(invalidation.invalidated_sub)?.ws.send(JSON.stringify({ type: "buzz_invalidated" }));
+            if (invalidation.kind === "closed") {
+                sendSpeedResults(invalidation.question, socket);
+                return;
+            }
+            questionTimer = config.scheduler.schedule(closeSpeedQuestion, invalidation.remaining_ms);
+            sendToBuzzersAnd(socket, { type: "buzz_unlocked", remaining_seconds: Math.ceil(invalidation.remaining_ms / 1000) }, invalidation.invalidated_subs);
+        };
         const sendResults = (correction: CorrectedQuestion) => {
             correction.results.forEach(result => {
                 if (result.buzzer_sub !== null) {
@@ -202,7 +218,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify({ type: "buzz_accepted" }));
                 sendToBuzzersAnd(registry.admin()?.ws, {
                     type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
-                }, sub);
+                }, [sub]);
             } else {
                 config.wsEventReporter.buzzIgnored({ reason: buzz.reason, game_id: buzz.game_id, participant_order: buzz.participant_order, sub });
             }
@@ -240,6 +256,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["trigger_correction", correctQuestion],
             ["trigger_next_question", moveToNextQuestion],
             ["validate_answer", validateAnswer],
+            ["invalidate_answer", invalidateAnswer],
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);
