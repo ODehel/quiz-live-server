@@ -70,8 +70,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     delete(id: string): boolean {
-        this.db.prepare("DELETE FROM T_GAME_GAM WHERE GAM_ID = ?").run(id);
-        return true;
+        return this.db.prepare("DELETE FROM T_GAME_GAM WHERE GAM_ID = ?").run(id).changes > 0;
     }
 
     getActive(): ActiveGame | undefined {
