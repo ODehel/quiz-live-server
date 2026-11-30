@@ -484,3 +484,24 @@ describe("US-010/CA-47 and CA-48 - A game is deleted with its participants, on t
         expect((await getGame(GAME_ID)).statusCode).toBe(404);
     });
 });
+
+describe("US-010/CA-49 and CA-50 - A delete of a game that does not exist or of an id that is not well formed is refused, on the assembled server", () => {
+    it("answers 404 NOT_FOUND to a well formed id that is not the id of a game, and keeps the game that exists", async () => {
+        await createGame(["Alice"]);
+
+        const response = await deleteGame(OTHER_GAME_ID);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested game was not found." });
+        expect(countOf("T_GAME_GAM")).toBe(1);
+    });
+    it.each(["pas-un-uuid", "019d9a00-0000-7000-8000-00000000000", "%20", ""])("answers 400 INVALID_UUID to the id %j and keeps the game that exists", async (id) => {
+        await createGame(["Alice"]);
+
+        const response = await deleteGame(id);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+        expect(countOf("T_GAME_GAM")).toBe(1);
+    });
+});

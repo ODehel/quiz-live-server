@@ -248,7 +248,8 @@ describe("US-010/CA-19 - GET /api/v1/games/:id answers the game", () => {
 
 describe.each([
     ["GET /api/v1/games/:id", "CA-20 and CA-21", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)],
-    ["POST /api/v1/games/:id/start", "CA-63 and CA-64", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)]
+    ["POST /api/v1/games/:id/start", "CA-63 and CA-64", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)],
+    ["DELETE /api/v1/games/:id", "CA-49 and CA-50", () => deleteGame(CREATED.id), () => vi.mocked(gameService.deleteGame)]
 ])("US-010/%s - %s - answers the refusals of the service with their code", (_route, _criteria, ask, serviceCall) => {
     it.each([
         ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
