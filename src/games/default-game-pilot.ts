@@ -19,9 +19,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator) {
     }
 
-    forgetGame(): void {
-        this.question = undefined;
-        this.speed = undefined;
+    // The memory is the one of the active game, read from the database: the caller deletes the game after this.
+    forgetGame(gameId: string): void {
+        if (this.games.getActive()?.id === gameId) {
+            this.question = undefined;
+            this.speed = undefined;
+        }
     }
 
     announceTitle(): TitleAnnouncement {
