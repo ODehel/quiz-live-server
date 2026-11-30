@@ -95,6 +95,21 @@ describe("Pino websocket event reporter", () => {
         expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "GAME_ANSWER_IGNORED", reason, participant_order: participantOrder, game_id: gameId, sub: "sub-B" });
     });
 
+    it("US-012/CA-14 reports a buzz received with its game, its question index, its participant and its time, as information", () => {
+        reporter.buzzReceived({ game_id: "019d9a00-0000-7000-8000-000000000001", question_index: 2, participant_order: 3, time_ms: 4100 });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({
+            event: "GAME_BUZZ_RECEIVED", game_id: "019d9a00-0000-7000-8000-000000000001", question_index: 2, participant_order: 3, time_ms: 4100
+        });
+    });
+
+    it.each([
+        ["UNKNOWN_PARTICIPANT", "019d9a00-0000-7000-8000-000000000001", null],
+        ["INVALID_STATE", null, null]
+    ] as const)("US-012/CA-17 and CA-18 reports an ignored buzz with its reason %s, its game, its participant and the subject of the buzzer, as a warning", (reason, gameId, participantOrder) => {
+        reporter.buzzIgnored({ reason, game_id: gameId, participant_order: participantOrder, sub: "sub-B" });
+        expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "GAME_BUZZ_IGNORED", reason, participant_order: participantOrder, game_id: gameId, sub: "sub-B" });
+    });
+
     it("US-011/CA-24 and CA-33 reports the scores saved for a question with its game, its index and the number of participants, as information", () => {
         reporter.scoresSaved({ game_id: "019d9a00-0000-7000-8000-000000000001", question_index: 0, participants_count: 3 });
         expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({

@@ -8,6 +8,14 @@ interface QuestionTitle {
     time_limit: number;
 }
 
+interface QuestionOpen {
+    question_index: number;
+    question_type: "SPEED";
+    title: string;
+    started_at: string;
+    time_limit: number;
+}
+
 interface QuestionChoices {
     question_index: number;
     choices: string[];
@@ -17,6 +25,8 @@ interface QuestionChoices {
 
 export type TitleAnnouncement =
     | { kind: "announced", question: QuestionTitle }
+    | { kind: "opened", question: QuestionOpen }
+    | { kind: "no_more_questions" }
     | { kind: "invalid_state" };
 
 export type ChoicesRevelation =
@@ -25,9 +35,28 @@ export type ChoicesRevelation =
 
 export type AnswerIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "INVALID_VALUE" | "TIMER_EXPIRED" | "DUPLICATE_ANSWER";
 
+// A message that is not taken, with the game it was meant for when there is one and the participant when the buzzer has one.
+export interface IgnoredMessage<Reason> {
+    kind: "ignored";
+    reason: Reason;
+    game_id: string | null;
+    participant_order: number | null;
+}
+
 export type AnswerRecording =
     | { kind: "recorded", participant_order: number, participant_name: string, answer: AnswerValue, time_ms: number }
-    | { kind: "ignored", reason: AnswerIgnoredReason, game_id: string | null, participant_order: number | null };
+    | IgnoredMessage<AnswerIgnoredReason>;
+
+export type BuzzIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT";
+
+// time_ms is the time of the timer that had run when the buzzer buzzed.
+export type BuzzOutcome =
+    | { kind: "locked", game_id: string, question_index: number, participant_order: number, participant_name: string, time_ms: number }
+    | IgnoredMessage<BuzzIgnoredReason>;
+
+export type SpeedQuestionClosing =
+    | { kind: "closed" }
+    | { kind: "invalid_state" };
 
 // What a participant of the game got for the question that was corrected; buzzer_sub is the buzzer assigned to it, null when there is none.
 export interface ParticipantOutcome {
@@ -67,6 +96,10 @@ export interface GamePilot {
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
     recordAnswer(sub: string, value: unknown): AnswerRecording;
+    // The buzz of the buzzer with that subject to the SPEED question open now: the first one locks the question on its participant.
+    buzz(sub: string): BuzzOutcome;
+    // The timer of the SPEED question open now is over and nobody has buzzed: closes it, no point given.
+    closeExpiredSpeedQuestion(): SpeedQuestionClosing;
     // The timer of the question open now is over: no answer is recorded for it any more, and the status of the game does not change.
     expireQuestion(): void;
     // True, once per question, when every player required by the question open now has answered it before its timer is over; false at any other time.

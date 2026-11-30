@@ -40,7 +40,7 @@ beforeEach(() => {
     games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn(), moveToQuestion: vi.fn(), participantOfBuzzer: vi.fn(), participantScores: vi.fn(), closeQuestion: vi.fn() };
     quizQuestions = {
         hasQuestionAt: vi.fn().mockReturnValue(true),
-        questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
+        questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
     };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
     let generated = 0;
@@ -89,6 +89,199 @@ describe("US-011/CA-2 - DefaultGamePilot.announceTitle() reads the question befo
         vi.mocked(quizQuestions.questionAt).mockImplementation(() => { throw new NotFoundError(); });
 
         expect(() => pilot.announceTitle()).toThrow(NotFoundError);
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
+// A SPEED question has no title step: the game opens it at once, with a start date.
+function aSpeedQuestionAtTheCurrentIndex(): void {
+    vi.mocked(quizQuestions.questionAt).mockReturnValue({ id: QUESTION_ID, type: "SPEED", title: "Quel est le plus grand ocean du monde ?", time_limit: 15, choices: [], correct_answer: "Pacifique", points: 20 });
+}
+
+describe("US-012/CA-4 and CA-5 - DefaultGamePilot.announceTitle() opens a SPEED question", () => {
+    it("should open the SPEED question at the current index, with its index, type, title, start date and time limit, and not announce a title", () => {
+        aSpeedQuestionAtTheCurrentIndex();
+
+        expect(pilot.announceTitle()).toEqual({
+            kind: "opened",
+            question: {
+                question_index: 2, question_type: "SPEED", title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15
+            }
+        });
+    });
+    it("should write the QUESTION_OPEN status, not QUESTION_TITLE, with the date that is the start of the timer", () => {
+        aSpeedQuestionAtTheCurrentIndex();
+
+        pilot.announceTitle();
+
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_OPEN", "2026-11-29T10:00:00.000Z");
+    });
+});
+
+// An MCQ was played, then a SPEED question is open in its place: the game is QUESTION_OPEN, the question of the quiz is the SPEED one.
+function openASpeedQuestionAfterAnMcq(duringTheMcq: () => void = () => { }): void {
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+    pilot.revealChoices();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+    duringTheMcq();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "OPEN" }));
+    aSpeedQuestionAtTheCurrentIndex();
+    pilot.announceTitle();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+    vi.mocked(games.participantScores).mockReturnValue([]);
+    vi.mocked(quizQuestions.questionAt).mockClear();
+    vi.mocked(games.transition).mockClear();
+}
+
+describe("US-012/CA-41 - DefaultGamePilot.correctQuestion() of a SPEED question", () => {
+    it("should refuse the correction of a SPEED question open after an MCQ, read nothing and write nothing: the answers of the MCQ are forgotten", () => {
+        openASpeedQuestionAfterAnMcq();
+
+        expectCorrectionRefusedWithoutReadOrWrite();
+    });
+});
+
+describe("US-012 and decision #150 - DefaultGamePilot ignores what only an MCQ takes while a SPEED question is open", () => {
+    it("should ignore the answer of a buzzer, with INVALID_STATE and the participant not read, once a SPEED question is open after an MCQ", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 1, name: "Alice" });
+        openASpeedQuestionAfterAnMcq();
+
+        expect(pilot.recordAnswer("sub-A", "A")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
+    });
+    it("should not tell that every player has answered, once a SPEED question is open after an MCQ that every required player had answered", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 1, name: "Alice" });
+        vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue([{ sub: "sub-A", username: "quiz_buzzer_01" }]);
+        openASpeedQuestionAfterAnMcq(() => pilot.recordAnswer("sub-A", "A"));
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+
+        expect(pilot.announceAllAnswered()).toBe(false);
+    });
+});
+
+const BUZZ_TIME = new Date("2026-11-29T10:00:04.100Z");
+
+// A SPEED question was opened at 10:00:00 by the game (QUESTION_OPEN), and the clock then says the given date.
+function aSpeedQuestionOpenAt(now: Date = BUZZ_TIME): void {
+    aSpeedQuestionAtTheCurrentIndex();
+    pilot.announceTitle();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+    vi.mocked(games.transition).mockClear();
+    vi.mocked(quizQuestions.questionAt).mockClear();
+    vi.mocked(clock.now).mockReturnValue(now);
+}
+
+// The choices of an MCQ are revealed after the SPEED question: the game is QUESTION_OPEN again, with an MCQ.
+function revealAnMcqAfterTheSpeedQuestion(): void {
+    aSpeedQuestionOpenAt();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+    pilot.revealChoices();
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+    vi.mocked(games.transition).mockClear();
+}
+
+// The buzz is ignored for that reason, with that game id, and nothing is written.
+function expectBuzzIgnored(reason: "INVALID_STATE" | "UNKNOWN_PARTICIPANT", gameId: string | null): void {
+    expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason, game_id: gameId, participant_order: null });
+    expect(games.transition).not.toHaveBeenCalled();
+}
+
+describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED question on the buzz of a participant", () => {
+    it("should lock on the first buzz, with the participant of the buzzer and the time from the start of the question to the buzz", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+
+        expect(pilot.buzz("sub-C")).toEqual({
+            kind: "locked", game_id: GAME_ID, question_index: 2, participant_order: 3, participant_name: "Charlie", time_ms: 4100
+        });
+        expect(games.participantOfBuzzer).toHaveBeenCalledExactlyOnceWith(GAME_ID, "sub-C");
+    });
+    it("should write the QUESTION_BUZZED status of the active game with the date of the buzz", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+
+        pilot.buzz("sub-C");
+
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_BUZZED", "2026-11-29T10:00:04.100Z");
+    });
+});
+
+describe("US-012 and decision #150 - DefaultGamePilot.buzz() during an MCQ", () => {
+    it("should ignore the buzz of a participant, with INVALID_STATE and nothing written, once the choices of an MCQ are revealed after a SPEED question", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        revealAnMcqAfterTheSpeedQuestion();
+
+        expectBuzzIgnored("INVALID_STATE", GAME_ID);
+    });
+});
+
+describe("US-012/CA-17 - DefaultGamePilot.buzz() of a game that is not QUESTION_OPEN", () => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should ignore the buzz of a game whose status is %s, with INVALID_STATE, read no participant and write nothing", (status) => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expectBuzzIgnored("INVALID_STATE", GAME_ID);
+        expect(games.participantOfBuzzer).not.toHaveBeenCalled();
+    });
+    it("should ignore the buzz without any active game, with no game id", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expectBuzzIgnored("INVALID_STATE", null);
+    });
+    it("should ignore the buzz of a game QUESTION_OPEN that this hub did not open, as after a restart of the hub", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+
+        expectBuzzIgnored("INVALID_STATE", GAME_ID);
+    });
+});
+
+describe("US-012/CA-18 - DefaultGamePilot.buzz() of a buzzer that is no participant of the game", () => {
+    it("should ignore the buzz, with UNKNOWN_PARTICIPANT, and write nothing", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue(undefined);
+        aSpeedQuestionOpenAt();
+
+        expectBuzzIgnored("UNKNOWN_PARTICIPANT", GAME_ID);
+    });
+});
+
+describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion() closes a SPEED question whose timer is over", () => {
+    it("should close a SPEED question that nobody buzzed on, writing QUESTION_CLOSED with the date of the expiry", () => {
+        aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:15.000Z"));
+
+        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "closed" });
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_CLOSED", "2026-11-29T10:00:15.000Z");
+    });
+});
+
+describe("US-012/CA-10 and CA-12 - DefaultGamePilot.closeExpiredSpeedQuestion() of a question that is not open to the buzzes", () => {
+    it.each<GameStatus>(["OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should not close a game whose status is %s, and write nothing", (status) => {
+        aSpeedQuestionOpenAt();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+    it("should not close anything without any active game", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+    it("should not close the QUESTION_OPEN game of an MCQ, as the timer of a SPEED question that came before it would ask", () => {
+        revealAnMcqAfterTheSpeedQuestion();
+
+        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
+    it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
+        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+
+        expect(pilot.announceTitle()).toEqual({ kind: "no_more_questions" });
+        expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
+        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
         expect(games.transition).not.toHaveBeenCalled();
     });
 });
@@ -443,7 +636,7 @@ function expectCorrectionRefusedWithoutReadOrWrite(): void {
 
 // The question of the quiz as the pilot reads it, with the fields the test is about.
 function quizQuestion(overrides: Partial<QuizQuestion> = {}): QuizQuestion {
-    return { id: QUESTION_ID, title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, ...overrides };
+    return { id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, ...overrides };
 }
 
 const PARTICIPANT_NAMES = ["Alice", "Bob", "Charlie", "Dave"];

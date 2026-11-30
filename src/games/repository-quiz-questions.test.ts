@@ -27,7 +27,7 @@ describe("US-011/CA-5 - RepositoryQuizQuestions.questionAt(quizId, index) reads 
         }) as Question);
 
         expect(quizQuestions.questionAt(QUIZ_ID, 1)).toEqual({
-            id: QUESTION_IDS[1], title: `Titre de ${QUESTION_IDS[1]}`, time_limit: 25, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], correct_answer: "Lyon", points: 15
+            id: QUESTION_IDS[1], type: "MCQ", title: `Titre de ${QUESTION_IDS[1]}`, time_limit: 25, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], correct_answer: "Lyon", points: 15
         });
     });
 });
@@ -41,8 +41,17 @@ describe("US-011/CA-10 - RepositoryQuizQuestions.questionAt(quizId, index) of a 
     });
 });
 
+describe("US-012/CA-4 - RepositoryQuizQuestions.questionAt(quizId, index) tells the type of the question", () => {
+    it("should return the SPEED type of a SPEED question", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue({ question_ids: QUESTION_IDS } as Quiz);
+        vi.mocked(questionRepository.getById).mockReturnValue({ title: "Titre", time_limit: 25, type: "SPEED" } as Question);
+
+        expect(quizQuestions.questionAt(QUIZ_ID, 0).type).toBe("SPEED");
+    });
+});
+
 describe("US-011/CA-8 - RepositoryQuizQuestions.questionAt(quizId, index) has no question to give", () => {
-    // CA-8 (NO_MORE_QUESTIONS) is not coded: no path reaches these cases (DEBTS.md), the adapter refuses to invent a question.
+    // CA-8 (NO_MORE_QUESTIONS) is told by the pilot, from hasQuestionAt, before it reads a question: no path reaches these cases, the adapter refuses to invent a question.
     it.each([
         ["the quiz is unknown", undefined, 0],
         ["the index is past the last question of the quiz", { question_ids: QUESTION_IDS }, 3]

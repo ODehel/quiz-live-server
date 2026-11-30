@@ -1,5 +1,6 @@
 export interface QuizQuestion {
     id: string;
+    type: "MCQ" | "SPEED";
     title: string;
     time_limit: number;
     // The propositions A, B, C, D in that order; empty for a question that has none (a SPEED question).

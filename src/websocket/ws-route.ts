@@ -7,7 +7,7 @@ import { rawDataToString } from "./raw-data-to-string";
 import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
 import { classifyIncomingMessage } from "./incoming-message";
-import { ANSWERS_PENDING, INVALID_STATE } from "../common/error-codes";
+import { ANSWERS_PENDING, INVALID_STATE, NO_MORE_QUESTIONS } from "../common/error-codes";
 import { CorrectedQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 
@@ -20,6 +20,7 @@ const WS_CLOSE_SERVER_FULL = { code: 4005, reason: "Server is full." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
 
 const WS_ERROR_INVALID_STATE = { type: "error", code: INVALID_STATE, message: "This action is not allowed in the current game state." } as const;
+const WS_ERROR_NO_MORE_QUESTIONS = { type: "error", code: NO_MORE_QUESTIONS, message: "There is no more question to play." } as const;
 const WS_ERROR_ANSWERS_PENDING = { type: "error", code: ANSWERS_PENDING, message: "Some players have not answered yet." } as const;
 
 const AUTH_TIMEOUT_WS = 60_000;
@@ -62,16 +63,27 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
             socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
         };
-        // A broadcast goes to every buzzer connected and to the admin given, which is none when no admin is connected.
-        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object) => {
+        // A broadcast goes to every buzzer connected, but the one whose subject is given, and to the admin given, which is none when no admin is connected.
+        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSub?: string) => {
             const text = JSON.stringify(message);
-            registry.players().forEach(player => player.ws.send(text));
+            registry.players().filter(player => player.sub !== exceptSub).forEach(player => player.ws.send(text));
             admin?.send(text);
         };
         // The question is closed to the answers before anyone is told, in the same turn of the event loop as the answers it races with.
         const announceTimerEnd = () => {
             config.gamePilot.expireQuestion();
             sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+        };
+        // The SPEED question nobody buzzed on is closed, then every buzzer and the admin then connected are told that its timer is over. The timer has no message to
+        // answer and no connection to close: what the pilot throws is reported, and nothing is sent (the game stays QUESTION_OPEN).
+        const closeSpeedQuestion = () => {
+            try {
+                if (config.gamePilot.closeExpiredSpeedQuestion().kind === "closed") {
+                    sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+                }
+            } catch {
+                config.wsEventReporter.internalError(request.ip);
+            }
         };
         const refuseControl = () => {
             socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
@@ -81,6 +93,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const announcement = config.gamePilot.announceTitle();
             if (announcement.kind === "announced") {
                 sendToBuzzersAnd(socket, { type: "question_title", ...announcement.question });
+            } else if (announcement.kind === "opened") {
+                sendToBuzzersAnd(socket, { type: "question_open", ...announcement.question });
+                questionTimer = config.scheduler.schedule(closeSpeedQuestion, announcement.question.time_limit * 1000);
+            } else if (announcement.kind === "no_more_questions") {
+                socket.send(JSON.stringify(WS_ERROR_NO_MORE_QUESTIONS));
             } else {
                 refuseControl();
             }
@@ -140,6 +157,25 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 ranking: correction.ranking
             }));
         };
+        // A buzzer is registered, so its subject is known, before any message of its role is accepted.
+        const buzzerSubject = () => subject as string;
+        // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
+        const recordBuzz = () => {
+            const sub = buzzerSubject();
+            const buzz = config.gamePilot.buzz(sub);
+            if (buzz.kind === "locked") {
+                questionTimer?.cancel();
+                config.wsEventReporter.buzzReceived({
+                    game_id: buzz.game_id, question_index: buzz.question_index, participant_order: buzz.participant_order, time_ms: buzz.time_ms
+                });
+                socket.send(JSON.stringify({ type: "buzz_accepted" }));
+                sendToBuzzersAnd(registry.admin()?.ws, {
+                    type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
+                }, sub);
+            } else {
+                config.wsEventReporter.buzzIgnored({ reason: buzz.reason, game_id: buzz.game_id, participant_order: buzz.participant_order, sub });
+            }
+        };
         // The admin is told once per question that every player required has answered; the pilot says when. Without an admin the pilot is not asked,
         // so that the admin who authenticates next is the one told.
         const announceAllAnswered = () => {
@@ -150,8 +186,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = (value: unknown) => {
-            // A buzzer is registered, so its subject is known, before any message of its role is accepted.
-            const sub = subject as string;
+            const sub = buzzerSubject();
             const recording = config.gamePilot.recordAnswer(sub, value);
             if (recording.kind === "ignored") {
                 config.wsEventReporter.answerIgnored({ reason: recording.reason, game_id: recording.game_id, participant_order: recording.participant_order, sub });
@@ -173,7 +208,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["trigger_choices", revealChoices],
             ["trigger_correction", correctQuestion],
             ["trigger_next_question", moveToNextQuestion],
-            ["answer", recordAnswer]
+            ["answer", recordAnswer],
+            ["buzz", recordBuzz]
         ]);
         const routeMessage = (data: RawData) => {
             const verdict = classifyIncomingMessage(rawDataToString(data), role);
