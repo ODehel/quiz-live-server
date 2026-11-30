@@ -123,9 +123,9 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "reopened", invalidated_sub: buzz.sub, invalidated_subs: invalidated.map(({ sub }) => sub), remaining_ms: remainingMs };
     }
 
-    closeExpiredSpeedQuestion(): SpeedQuestionClosing {
-        const game = this.games.getActive();
-        if (game?.status !== "QUESTION_OPEN" || this.speed === undefined) {
+    closeExpiredSpeedQuestion(open: OpenQuestion): SpeedQuestionClosing {
+        const game = this.gameOpenAt(open);
+        if (game === undefined || this.speed === undefined) {
             return { kind: "invalid_state" };
         }
         return { kind: "closed", question: this.closeSpeedQuestion(game, this.speed.invalidatedBuzzes(), undefined) };

@@ -149,8 +149,9 @@ export interface GamePilot {
     validateAnswer(): SpeedAnswerValidation;
     // The admin invalidates the answer of the buzzer that holds the SPEED question: it is out of the question, which is open again with the time that was left.
     invalidateAnswer(): SpeedAnswerInvalidation;
-    // The timer of the SPEED question open now is over and nobody has buzzed: closes it, no point given.
-    closeExpiredSpeedQuestion(): SpeedQuestionClosing;
+    // The timer of the SPEED question open now is over and nobody has buzzed: closes it, no point given. A timer that is not the one of the question open now
+    // closes nothing (invalid_state).
+    closeExpiredSpeedQuestion(open: OpenQuestion): SpeedQuestionClosing;
     // The timer of the question open now is over: no answer is recorded for it any more, and the status of the game does not change.
     // True when the timer is the one of the question open now.
     expireQuestion(open: OpenQuestion): boolean;
