@@ -2771,6 +2771,7 @@ describe('hub games (US-010, US-011)', () => {
                 })])
 
                 let mcqPlayed = 0
+                const winnerTimes: number[] = []   // the time of each SPEED winner, as the admin was told (US-012 CA-27, #145)
                 for (const [index, turn] of TURNS.entries()) {
                     const previous = index === 0 ? {} : defined(TURNS[index - 1]).scores
                     if (index > 0) await send(hall, hall.admin, { type: 'trigger_next_question' })
@@ -2778,13 +2779,16 @@ describe('hub games (US-010, US-011)', () => {
                     else await playSpeed(hall, turn.buzzes)
                     mcqPlayed += turn.type === 'MCQ' ? 1 : 0
                     const expected = turn.type === 'MCQ' ? mcqReception(index, turn.answers, turn.scores, previous, mcqPlayed) : speedReception(index, turn.buzzes, turn.scores, previous, mcqPlayed)
-                    expect(takeReceived(hall), 'question ' + (index + 1)).toEqual(expected)
+                    const received = takeReceived(hall)
+                    expect(received, 'question ' + (index + 1)).toEqual(expected)
+                    if (turn.type === 'SPEED') winnerTimes.push((defined(received[0]).at(-1) as { winner: { time_ms: number } }).winner.time_ms)
                     expect(storedGame(hall.gameId), 'question ' + (index + 1)).toEqual({ index, status: 'QUESTION_CLOSED' })
                 }
 
                 await send(hall, hall.admin, { type: 'trigger_next_question' })
                 const gameCompleted = { type: 'game_completed', ranking: rankingOf(defined(TURNS.at(-1)).scores, mcqPlayed) }
-                expect(takeReceived(hall)).toEqual(hall.everyone.map(() => [gameCompleted]))
+                const completed = takeReceived(hall)
+                expect(completed).toEqual(hall.everyone.map(() => [gameCompleted]))
                 expect(await statusOf(hall.request, hall.gameId)).toBe('COMPLETED')
                 expect(storedGame(hall.gameId)).toEqual({ index: 9, status: 'COMPLETED' })
                 const saved = savedAnswers() as Array<{ participant_order: number, answer: string | null, time_ms: number, points_earned: number }>
@@ -2792,6 +2796,12 @@ describe('hub games (US-010, US-011)', () => {
                 expect(PLAYERS.map(name => saved.filter(row => row.participant_order === orderOf(name)).reduce((sum, row) => sum + row.points_earned, 0))).toEqual([60, 0, 40, 0])
                 expect(PLAYERS.map(name => saved.filter(row => row.participant_order === orderOf(name)).reduce((sum, row) => sum + (row.answer === null ? row.time_ms : 0), 0))).toEqual([0, 20_000, 0, 20_000])
                 expect(saved.filter(row => row.answer === 'SPEED_WIN')).toHaveLength(6)
+                // US-012 CA-27: the row of a SPEED winner keeps the time that the admin was told, within the time limit; US-011 CA-26 and #119: the total time of the final ranking is the sum of the saved times.
+                const winnerRows = saved.filter(row => row.answer === 'SPEED_WIN').map(row => row.time_ms)
+                expect(winnerRows.every(time => time > 0 && time <= TIME_LIMIT_MS)).toBe(true)
+                expect([...winnerRows].sort((first, second) => first - second)).toEqual([...winnerTimes].sort((first, second) => first - second))
+                const finalRanking = (defined(completed[0])[0] as { ranking: Array<{ participant_name: string, total_time_ms: number }> }).ranking
+                expect(finalRanking.map(entry => entry.total_time_ms)).toEqual(finalRanking.map(entry => saved.filter(row => row.participant_order === orderOf(entry.participant_name)).reduce((sum, row) => sum + row.time_ms, 0)))
             } finally {
                 hall.everyone.forEach(inbox => inbox.socket.close())
             }
