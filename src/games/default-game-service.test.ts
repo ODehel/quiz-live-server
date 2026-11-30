@@ -304,3 +304,11 @@ describe("US-010/CA-47 - DefaultGameService.deleteGame(id) deletes the game", ()
         expect(gameRepository.delete).toHaveBeenCalledExactlyOnceWith(GAME_ID);
     });
 });
+
+describe("US-010/CA-49 - DefaultGameService.deleteGame(id) refuses a game that does not exist", () => {
+    it("should throw NotFoundError when the repository deleted no game", () => {
+        vi.mocked(gameRepository.delete).mockReturnValue(false);
+
+        expect(() => service.deleteGame(GAME_ID)).toThrow(NotFoundError);
+    });
+});
