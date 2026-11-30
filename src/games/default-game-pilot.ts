@@ -1,6 +1,7 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
+import { GameMemory } from "./game-memory.interface";
 import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
@@ -10,12 +11,17 @@ import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { speedResultOf } from "./speed-result";
 import { Buzz, SpeedQuestion } from "./speed-question";
 
-export class DefaultGamePilot implements GamePilot {
+export class DefaultGamePilot implements GamePilot, GameMemory {
     private question: QuestionAnswers | undefined;
     private speed: SpeedQuestion | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator) {
+    }
+
+    forgetGame(): void {
+        this.question = undefined;
+        this.speed = undefined;
     }
 
     announceTitle(): TitleAnnouncement {
