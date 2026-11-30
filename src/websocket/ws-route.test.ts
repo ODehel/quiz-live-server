@@ -583,7 +583,7 @@ describe("WebSocket", () => {
         mockWsRouteConfiguration.maxConnections = 1;
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation(token => token === "token-A" ? "sub-A" : "sub-B");
-        mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01" });
+        mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
         const clientA = new WebSocket(`ws://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
@@ -608,7 +608,7 @@ describe("WebSocket", () => {
         mockWsRouteConfiguration.maxConnections = 1;
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation(token => token === "token-A" ? "sub-A" : "sub-B");
-        mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01" });
+        mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
         const clientA = new WebSocket(`ws://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
@@ -1147,6 +1147,24 @@ describe("WebSocket", () => {
         first.client.close();
         second.client.close();
         admin.client.close();
+    });
+    it("does not count a connected admin against the cap of the buzzers, and refuses the buzzer beyond it", async () => {
+        mockWsRouteConfiguration.maxConnections = 2;
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER, "token-D": UserRole.PLAYER });
+        const admin = await connectAuthenticated(port, "token-A");
+        const first = await connectAuthenticated(port, "token-B");
+        const second = await connectAuthenticated(port, "token-C");
+        const refused = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
+            const third = new WebSocket(`ws://localhost:${port}/ws`);
+            third.once('open', () => third.send(JSON.stringify({ type: "auth", token: "token-D" })));
+            third.once('message', () => reject(new Error("expected close, but received a message")));
+            third.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+            third.once('error', reject);
+        });
+        expect(refused).toEqual({ code: 4005, reason: "Server is full." });
+        admin.client.close();
+        first.client.close();
+        second.client.close();
     });
     it("reports the username of the disconnected player to the admin", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
