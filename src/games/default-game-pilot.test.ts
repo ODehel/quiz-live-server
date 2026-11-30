@@ -245,11 +245,13 @@ describe("US-012/CA-18 - DefaultGamePilot.buzz() of a buzzer that is no particip
 });
 
 describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion() closes a SPEED question whose timer is over", () => {
-    it("should close a SPEED question that nobody buzzed on, writing QUESTION_CLOSED with the date of the expiry", () => {
+    it("should close a SPEED question that nobody buzzed on, saving no row and writing QUESTION_CLOSED with the date of the expiry", () => {
+        speedStandingsBefore({ score: 0, total_time_ms: 0 });
         aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:15.000Z"));
 
-        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "closed" });
-        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_CLOSED", "2026-11-29T10:00:15.000Z");
+        expect(pilot.closeExpiredSpeedQuestion()).toMatchObject({ kind: "closed" });
+        expect(games.closeQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, [], "2026-11-29T10:00:15.000Z");
+        expect(games.transition).not.toHaveBeenCalled();
     });
 });
 
@@ -285,6 +287,7 @@ function connectSpeedPlayers(...subs: string[]): void {
 
 // The SPEED question was opened at 10:00:00 and the buzzer with that subject buzzed at the given time: the game is QUESTION_BUZZED, the writes so far are forgotten.
 function aBuzzAt(sub: string, time: string): void {
+    speedStandingsBefore({ score: 0, total_time_ms: 0 }, { score: 0, total_time_ms: 0 }, { score: 0, total_time_ms: 0 });
     aSpeedQuestionOpenAt(new Date(`2026-11-29T${time}Z`));
     pilot.buzz(sub);
     vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
@@ -434,8 +437,8 @@ function speedStandingsBefore(...standings: Array<{ score: number, total_time_ms
 // QUESTION_BUZZED, the SPEED question is worth 30 points now and the admin validates at 10:00:20.
 function charlieHoldsTheQuestionAfterAlice(): void {
     connectSpeedPlayers("sub-A", "sub-B", "sub-C");
-    speedStandingsBefore({ score: 45, total_time_ms: 20000 }, { score: 25, total_time_ms: 12400 }, { score: 35, total_time_ms: 10000 });
     aBuzzAt("sub-A", "10:00:02.300");
+    speedStandingsBefore({ score: 45, total_time_ms: 20000 }, { score: 25, total_time_ms: 12400 }, { score: 35, total_time_ms: 10000 });
     vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:10.000Z"));
     pilot.invalidateAnswer();
     reopenedAt("10:00:11.800");
@@ -506,6 +509,72 @@ describe("US-012/CA-31 and CA-32 - DefaultGamePilot.validateAnswer() gives the r
         const validation = pilot.validateAnswer();
 
         expect(validation).toMatchObject({ question: { results: [expect.anything(), expect.anything(), { buzzer_sub: null, correct: false, points_earned: 0, cumulative_score: 0 }] } });
+    });
+});
+
+describe("US-012/CA-25, CA-31 and CA-32 - DefaultGamePilot.invalidateAnswer() gives the result of the question it closes", () => {
+    it("should give no winner, every invalidated buzzer in the order of the buzzes with the time limit as time, 0 point for all and the scores as they were", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-A", "10:00:02.300");
+        speedStandingsBefore({ score: 45, total_time_ms: 20000 }, { score: 25, total_time_ms: 12400 }, { score: 35, total_time_ms: 10000 });
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:10.000Z"));
+        pilot.invalidateAnswer();
+        reopenedAt("10:00:11.800");
+        pilot.buzz("sub-C");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
+
+        expect(pilot.invalidateAnswer()).toEqual({
+            kind: "closed", invalidated_sub: "sub-C",
+            question: {
+                game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique", winner: null,
+                buzzers: [
+                    { participant_order: 1, participant_name: "Alice", status: "invalidated", time_ms: 15000, points_earned: 0, cumulative_score: 45 },
+                    { participant_order: 3, participant_name: "Charlie", status: "invalidated", time_ms: 15000, points_earned: 0, cumulative_score: 35 }
+                ],
+                results: [
+                    { buzzer_sub: "sub-A", correct: false, points_earned: 0, cumulative_score: 45 },
+                    { buzzer_sub: "sub-B", correct: false, points_earned: 0, cumulative_score: 25 },
+                    { buzzer_sub: "sub-C", correct: false, points_earned: 0, cumulative_score: 35 }
+                ],
+                ranking: [
+                    { rank: 1, participant_name: "Alice", cumulative_score: 45, total_time_ms: 20000 },
+                    { rank: 2, participant_name: "Charlie", cumulative_score: 35, total_time_ms: 10000 },
+                    { rank: 3, participant_name: "Bob", cumulative_score: 25, total_time_ms: 12400 }
+                ]
+            }
+        });
+    });
+});
+
+describe("US-012/CA-10, CA-31 and CA-32 - DefaultGamePilot.closeExpiredSpeedQuestion() gives the result of the question it closes", () => {
+    it("should give no winner and no buzzer, 0 point for all and the scores as they were, when nobody buzzed", () => {
+        speedStandingsBefore({ score: 45, total_time_ms: 20000 }, { score: 25, total_time_ms: 12400 });
+        aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:15.000Z"));
+
+        expect(pilot.closeExpiredSpeedQuestion()).toEqual({
+            kind: "closed",
+            question: {
+                game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique", winner: null, buzzers: [],
+                results: [
+                    { buzzer_sub: "sub-A", correct: false, points_earned: 0, cumulative_score: 45 },
+                    { buzzer_sub: "sub-B", correct: false, points_earned: 0, cumulative_score: 25 }
+                ],
+                ranking: [
+                    { rank: 1, participant_name: "Alice", cumulative_score: 45, total_time_ms: 20000 },
+                    { rank: 2, participant_name: "Bob", cumulative_score: 25, total_time_ms: 12400 }
+                ]
+            }
+        });
+    });
+    it("should give the buzzers invalidated before the timer ran out, when the question was put back in play and nobody buzzed again", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-A", "10:00:02.300");
+        pilot.invalidateAnswer();
+        reopenedAt("10:00:15.000");
+
+        const closing = pilot.closeExpiredSpeedQuestion();
+
+        expect(closing).toMatchObject({ kind: "closed", question: { winner: null, buzzers: [{ participant_order: 1, status: "invalidated", time_ms: 15000 }] } });
     });
 });
 
