@@ -583,7 +583,7 @@ describe("WebSocket", () => {
         mockWsRouteConfiguration.maxConnections = 1;
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation(token => token === "token-A" ? "sub-A" : "sub-B");
-        mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01" });
+        mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
         const clientA = new WebSocket(`ws://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
@@ -608,7 +608,7 @@ describe("WebSocket", () => {
         mockWsRouteConfiguration.maxConnections = 1;
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation(token => token === "token-A" ? "sub-A" : "sub-B");
-        mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01" });
+        mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
         const clientA = new WebSocket(`ws://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
@@ -1135,6 +1135,26 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.serverFull).not.toHaveBeenCalled();
         replaced.client.close();
         replacing.client.close();
+    });
+    it("accepts the admin when the buzzers have reached the cap", async () => {
+        mockWsRouteConfiguration.maxConnections = 2;
+        acceptAnyToken({ "token-A": UserRole.PLAYER, "token-B": UserRole.PLAYER, "token-C": UserRole.ADMIN });
+        const first = await connectAuthenticated(port, "token-A");
+        const second = await connectAuthenticated(port, "token-B");
+        const admin = await connectAuthenticated(port, "token-C");
+        expect(admin.answer).toMatchObject({ type: "auth_success", username: "user of token-C", role: "admin" });
+        expect(mockWsEventReporter.serverFull).not.toHaveBeenCalled();
+        closeAll(first.client, second.client, admin.client);
+    });
+    it("does not count a connected admin against the cap of the buzzers, and refuses the buzzer beyond it", async () => {
+        mockWsRouteConfiguration.maxConnections = 2;
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER, "token-D": UserRole.PLAYER });
+        const admin = await connectAuthenticated(port, "token-A");
+        const first = await connectAuthenticated(port, "token-B");
+        const second = await connectAuthenticated(port, "token-C");
+        const refused = await connectRefused(port, "token-D");
+        expect(refused).toEqual({ code: 4005, reason: "Server is full." });
+        closeAll(admin.client, first.client, second.client);
     });
     it("reports the username of the disconnected player to the admin", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
@@ -2063,6 +2083,21 @@ function connectAuthenticated(port: number, token: string): Promise<{ client: We
         client.once('close', (code) => reject(new Error(`closed with code ${code} before any answer`)));
         client.once('error', reject);
     });
+}
+
+// Resolves with the close code and reason the hub gives to the authentication of the token, rejects if the hub answers it.
+function connectRefused(port: number, token: string): Promise<{ code: number, reason: string }> {
+    return new Promise((resolve, reject) => {
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
+        client.once('message', () => reject(new Error("expected close, but received a message")));
+        client.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+        client.once('error', reject);
+    });
+}
+
+function closeAll(...clients: WebSocket[]): void {
+    clients.forEach(client => client.close());
 }
 
 // Sends the raw text, then a request_game_state, and resolves with the types received up to the game_state_sync.

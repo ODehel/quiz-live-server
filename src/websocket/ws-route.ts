@@ -281,7 +281,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 oldAdmin?.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
             }
             const existing = registry.get(sub);
-            if (existing === undefined && registry.size >= config.maxConnections) {
+            if (existing === undefined && participant.role !== UserRole.ADMIN && registry.players().length >= config.maxConnections) {
                 return false;
             }
             if (existing !== undefined) {

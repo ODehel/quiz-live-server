@@ -34,10 +34,6 @@ export class ConnectionRegistry {
         return this.adminEntry()?.[1];
     }
 
-    get size(): number {
-        return this.connections.size;
-    }
-
     delete(sub: string): void {
         this.connections.delete(sub);
     }

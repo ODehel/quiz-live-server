@@ -52,12 +52,13 @@ describe("ConnectionRegistry", () => {
         expect(registry.admin()?.ws).toBe(adminSocket);
     });
 
-    it("counts every connection, the admin included, and a participant that registers again once", () => {
+    it("lists a participant that registers again once", () => {
         registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
         registry.register("sub-admin", fakeSocket(), { id: "id-admin", username: "admin", role: UserRole.ADMIN });
         registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
 
-        expect(registry.size).toBe(2);
+        expect(registry.players().map(connection => connection.sub)).toEqual(["sub-A"]);
+        expect(registry.admin()?.sub).toBe("sub-admin");
     });
 
     it("forgets a connection that is deleted", () => {
@@ -79,14 +80,14 @@ describe("ConnectionRegistry", () => {
 
         expect(taken?.ws).toBe(adminSocket);
         expect(registry.get("sub-admin")).toBeUndefined();
-        expect(registry.size).toBe(1);
+        expect(registry.players()).toHaveLength(1);
     });
 
     it("takes nothing out of the registry when no admin is connected", () => {
         registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
 
         expect(registry.removeAdmin()).toBeUndefined();
-        expect(registry.size).toBe(1);
+        expect(registry.players()).toHaveLength(1);
     });
 });
 
