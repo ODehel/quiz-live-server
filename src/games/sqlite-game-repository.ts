@@ -69,6 +69,11 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         })();
     }
 
+    delete(id: string): boolean {
+        this.db.prepare("DELETE FROM T_GAME_GAM WHERE GAM_ID = ?").run(id);
+        return true;
+    }
+
     getActive(): ActiveGame | undefined {
         const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE ${IS_ACTIVE}`).get() as ActiveGameRow | undefined;
         return row === undefined ? undefined : { id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
