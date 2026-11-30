@@ -320,3 +320,14 @@ describe("US-010/CA-50 - DefaultGameService.deleteGame(id) judges the form of th
         expect(gameRepository.delete).not.toHaveBeenCalled();
     });
 });
+
+describe("US-010/CA-47 - DefaultGameService.deleteGame(id) has the hub forget the game before it is deleted", () => {
+    it("should forget the game of the id, then delete it: the memory reads the active game in the database, which the deletion removes", () => {
+        vi.mocked(gameRepository.delete).mockReturnValue(true);
+
+        service.deleteGame(GAME_ID);
+
+        expect(gameMemory.forgetGame).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+        expect(vi.mocked(gameMemory.forgetGame).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(gameRepository.delete).mock.invocationCallOrder[0]);
+    });
+});
