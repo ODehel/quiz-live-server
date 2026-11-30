@@ -312,3 +312,11 @@ describe("US-010/CA-49 - DefaultGameService.deleteGame(id) refuses a game that d
         expect(() => service.deleteGame(GAME_ID)).toThrow(NotFoundError);
     });
 });
+
+describe("US-010/CA-50 - DefaultGameService.deleteGame(id) judges the form of the id", () => {
+    it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, forget nothing and delete nothing", (id) => {
+        expect(() => service.deleteGame(id)).toThrow(InvalidUuidError);
+        expect(gameMemory.forgetGame).not.toHaveBeenCalled();
+        expect(gameRepository.delete).not.toHaveBeenCalled();
+    });
+});
