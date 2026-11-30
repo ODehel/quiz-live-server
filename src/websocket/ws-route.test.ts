@@ -1748,6 +1748,75 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.validateAnswer).mockReturnValue(validation);
         return await sendWithTwoBuzzers("admin", { type: "validate_answer" });
     }
+    it("US-012/CA-23 sends buzz_invalidated to the buzzer invalidated alone, when the pilot puts the question back in play", async () => {
+        const { buzzerMessages } = await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE);
+
+        expect(buzzerMessages[1]).toEqual([BUZZ_INVALIDATED_MESSAGE, GAME_STATE_SYNC]);
+        expect(gamePilot.invalidateAnswer).toHaveBeenCalledOnce();
+    });
+    it("US-012/CA-24 sends buzz_unlocked, with the time left rounded up to the second, to the admin and to every buzzer that is not invalidated, but not to the invalidated ones", async () => {
+        const { adminMessages, buzzerMessages } = await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE);
+
+        expect(adminMessages).toEqual([BUZZ_UNLOCKED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages[0]).toEqual([BUZZ_UNLOCKED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages[1]).not.toContainEqual(BUZZ_UNLOCKED_MESSAGE);
+    });
+    it.each([[10_900, 11], [10_001, 11], [10_000, 10], [1, 1]])("US-012/CA-24 rounds %i ms left up to %i seconds in buzz_unlocked (decision #152)", async (remainingMs, seconds) => {
+        const { adminMessages } = await invalidateWithTwoBuzzers({ ...REOPENED_WITHOUT_CHARLIE, remaining_ms: remainingMs });
+
+        expect(adminMessages[0]).toEqual({ type: "buzz_unlocked", remaining_seconds: seconds });
+    });
+    it("US-012/CA-13 starts the timer again with the time left, in milliseconds, when the pilot puts the question back in play", async () => {
+        await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE);
+
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 10_900]);
+    });
+    it("US-012/CA-13 closes the question when the timer started again expires, as it does for the first timer, and tells everyone the timer is over", async () => {
+        vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(REOPENED_WITHOUT_CHARLIE);
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_CLOSED_WITHOUT_WINNER });
+
+        const { buzzerMessages } = await expireTimerWithTwoBuzzers("invalidate_answer", 10_900);
+
+        expect(gamePilot.closeExpiredSpeedQuestion).toHaveBeenCalledOnce();
+        expect(buzzerMessages[0]).toContainEqual(TIMER_END_MESSAGE);
+    });
+    it("US-012/CA-25 sends buzz_invalidated to the last buzzer invalidated, then its result to every buzzer and the summary to the admin, but no buzz_unlocked, when the pilot closes the question", async () => {
+        const outcome = await invalidateWithTwoBuzzers({ kind: "closed", invalidated_sub: "token-C", question: SPEED_WON_BY_CHARLIE });
+
+        expect(outcome.buzzerMessages).toEqual([
+            [{ type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, GAME_STATE_SYNC],
+            [BUZZ_INVALIDATED_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 20, cumulative_score: 55 }, GAME_STATE_SYNC]
+        ]);
+        expect(outcome.adminMessages).toEqual([expect.objectContaining({ type: "question_result_summary" }), GAME_STATE_SYNC]);
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
+    });
+    it("US-012/CA-25 tells no winner as null in the summary, and reports no scores saved, when the pilot closes the question without a winner", async () => {
+        const outcome = await invalidateWithTwoBuzzers({ kind: "closed", invalidated_sub: "token-C", question: SPEED_CLOSED_WITHOUT_WINNER });
+
+        expect(outcome.adminMessages[0]).toEqual({ type: "question_result_summary", winner: null, buzzers: [], ranking: [] });
+        expect(mockWsEventReporter.scoresSaved).not.toHaveBeenCalled();
+    });
+    it("US-012/CA-26 sends an INVALID_STATE error to the admin alone, and starts no timer, when the pilot refuses the invalidation", async () => {
+        const outcome = await invalidateWithTwoBuzzers({ kind: "invalid_state" });
+
+        expectRefusedToTheAdminAlone(outcome);
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
+    });
+    it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on invalidate_answer", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.invalidateAnswer).mockImplementation(() => { throw new Error("the game cannot be written"); });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        admin.send(JSON.stringify({ type: "invalidate_answer" }));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+    });
+    async function invalidateWithTwoBuzzers(invalidation: ReturnType<GamePilot["invalidateAnswer"]>) {
+        vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(invalidation);
+        return await sendWithTwoBuzzers("admin", { type: "invalidate_answer" });
+    }
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await sendWithTwoBuzzers("admin", { type: "trigger_title" });
@@ -1910,6 +1979,9 @@ const SPEED_WON_BY_CHARLIE = {
         { rank: 2, participant_name: "Alice", cumulative_score: 45, total_time_ms: 20000 }
     ]
 };
+const REOPENED_WITHOUT_CHARLIE = { kind: "reopened" as const, invalidated_sub: "token-C", invalidated_subs: ["token-C"], remaining_ms: 10_900 };
+const BUZZ_INVALIDATED_MESSAGE = { type: "buzz_invalidated" };
+const BUZZ_UNLOCKED_MESSAGE = { type: "buzz_unlocked", remaining_seconds: 11 };
 const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const INVALID_STATE_MESSAGE = { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." };
