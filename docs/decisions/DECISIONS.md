@@ -2848,3 +2848,20 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - Le CDC d'US-010 livre CA-47 à 51, la règle du chrono et le silence ; le jalon (`JALON-premiere-partie-jouable.md`) passe CA-47 à 51 dans le code.
 - Condition de réouverture : Angular ou le firmware qui doit être prévenu d'une suppression ; un arrêt du hub qui doit être immédiat (chrono annulé) ; US-019 ; une factorisation des routes sans corps.
 - À challenger : (a) aucun message aux buzzers ni à l'admin (point 6) ; (b) l'oubli de la mémoire (point 4) n'est observable qu'à l'unité : au hub, la mémoire d'une partie supprimée est de toute façon remplacée à l'ouverture de la question suivante, et c'est la comparaison du chrono à la base (point 5) qui empêche le brouillage ; (c) l'oubli passe avant la suppression : une erreur SQLite à la suppression laisserait la partie sans mémoire, comme après un redémarrage ; (d) les chronos des parties supprimées ne sont pas annulés ; (e) le port `GameMemory` : un second consommateur du pilote pour le service ; (f) le code répond `415` à un `Content-Type` présent mais vide sur le `DELETE`, ce que le CDC (CA-51, #82 point 3) ne prévoit pas : écart consigné en dette seule, sans test qui le fige, et non une règle ; (g) `DELETE /api/v1/games/` en `400` et non plus `405` ; (h) pas de test de la limite de débit propre au `DELETE` (le compteur est posé par `QuizServer`, aucun mutant ne la distingue) ; (i) le test du hub assemblé simule le `Scheduler`, donc il ne dit rien d'un chrono réel (la réussite du hub réel est prouvée par `index.test.ts` pour la seule suppression).
+
+---
+
+## #158 — fix(websocket): list the connected buzzers as usernames
+
+*Jalon Angular, cible H1 (décision #131 d'Angular : le CDC fait foi). #1 à #157 ne sont pas modifiées.*
+
+**Contexte.** `answerGameStateRequest` (`ws-route.ts`) répondait `connected_buzzers: [{ username }]`. US-010 CA-61 et US-019 CA-14 (exemples JSON compris) décrivent une liste de chaînes, les usernames des buzzers connectés issus du registre WebSocket. Angular, qui suit le CDC, ne pouvait pas lire le format du hub. Le CDC est net sur ce point : aucun trou rencontré.
+
+**Décision.** `connected_buzzers` est la liste des usernames seuls (`["quiz_buzzer_01", ...]`), le CDC faisant foi, dans l'ordre du registre (inchangé : un buzzer qui se reconnecte garde sa place, #128). Quatre tests de `ws-route.test.ts` qui figeaient les objets sont réécrits ; le cinquième (liste vide) n'est pas touché, une liste vide ayant le même format.
+
+- **Écartées** : garder les objets et corriger le CDC (le CDC fait foi, Angular et US-019 l'attendent) ; ajouter `game_id`, `status`, `question_index`, `quiz_id`, les scores ou l'émission de CA-61 (hors périmètre, restent en dette) ; modifier US-009 CA-29 et l'état des lieux (ils disent seulement « inclut `connected_buzzers` », sans contradiction).
+
+**Conséquences.**
+- `DEBTS.md` : la dette « trois formats » est réduite à ce qui reste (champs de CA-14, émission de CA-61).
+- Condition de réouverture : US-019, ou l'émission de CA-61 au démarrage.
+- À challenger : l'ordre exposé est celui du registre, donc de la première connexion, ce que le CDC ne précise pas pour `connected_buzzers`.
