@@ -72,6 +72,7 @@ export class DefaultGameService implements GameService {
     }
 
     deleteGame(id: string): void {
+        this.rejectMalformedId(id);
         if (!this.gameRepository.delete(id)) {
             throw new NotFoundError();
         }
