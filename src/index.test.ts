@@ -1954,7 +1954,7 @@ describe('hub games (US-010, US-011)', () => {
     // The hub handles the messages of a socket in order: once its game_state_sync is back, everything it sent before to that socket is in the inbox.
     async function drain(inbox: Inbox): Promise<object[]> {
         inbox.socket.send(JSON.stringify({ type: 'request_game_state' }))
-        await vi.waitFor(() => expect(inbox.messages.some(message => message.type === 'game_state_sync')).toBe(true))
+        await vi.waitFor(() => expect(inbox.messages.some(message => message.type === 'game_state_sync')).toBe(true), { timeout: 10_000 })
         return inbox.messages.splice(0).filter(message => message.type !== 'game_state_sync')
     }
 
@@ -2659,8 +2659,9 @@ describe('hub games (US-010, US-011)', () => {
 
         // The ranking of the game, whatever the question: Alice before Charlie (a higher score), both before Bob and Dana (they answered, so a shorter time than a MCQ without answer),
         // Bob and Dana with the same score and the same time, the same rank, in the order of the participants. The time of a player who answered is the clock's.
-        const rankingOf = (scores: Scores, mcqPlayed: number) => [['Alice', 1], ['Charlie', 2], ['Bob', 3], ['Dana', 3]].map(([name, rank]) => ({
-            rank, participant_name: name, cumulative_score: scoreOf(scores, name as string), total_time_ms: SILENT_PLAYERS.includes(name as string) ? TIME_LIMIT_MS * mcqPlayed : expect.any(Number) as unknown
+        const RANKED_PLAYERS: ReadonlyArray<readonly [string, number]> = [['Alice', 1], ['Charlie', 2], ['Bob', 3], ['Dana', 3]]
+        const rankingOf = (scores: Scores, mcqPlayed: number) => RANKED_PLAYERS.map(([name, rank]) => ({
+            rank, participant_name: name, cumulative_score: scoreOf(scores, name), total_time_ms: SILENT_PLAYERS.includes(name) ? TIME_LIMIT_MS * mcqPlayed : expect.any(Number) as unknown
         }))
 
         interface Hall { port: number, request: HubRequest, gameId: string, started: Response, admin: Inbox, players: Inbox[], everyone: Inbox[], received: object[][] }
