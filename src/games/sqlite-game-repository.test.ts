@@ -473,3 +473,15 @@ describe("US-010/CA-47 and CA-48 - SqliteGameRepository.delete(id) removes the g
         expect(countOf("T_GAME_ANSWER_GAA")).toBe(0);
     });
 });
+
+describe("US-010/CA-47 and CA-49 - SqliteGameRepository.delete(id) removes the game of the id and no other", () => {
+    it("should answer false and keep every game when no game has that id", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        const deleted = repository.delete(OTHER_GAME_ID);
+
+        expect(deleted).toBe(false);
+        expect(countOf("T_GAME_GAM")).toBe(1);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(3);
+    });
+});
