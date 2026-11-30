@@ -1906,6 +1906,27 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
+    // US-009/CA-12 and CA-16 (decision #122) on the real process: the ten accounts of buzzers of the seed fill the cap of ten, and the admin, the eleventh connection, is still accepted.
+    it('US-009/CA-12 and CA-16 accepts the admin when ten buzzers are connected', async () => {
+        const port = await startSeededHub()
+        const buzzers: WebSocket[] = []
+        try {
+            for (let number = 1; number <= 10; number++) buzzers.push(await connectBuzzer(port, 'quiz_buzzer_' + String(number).padStart(2, '0'), number))
+            const token = await loginAs(port, ADMIN)
+            const admin = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+            buzzers.push(admin)
+            const answer = await new Promise<{ type: string, role: string }>((done, fail) => {
+                admin.once('error', fail)
+                admin.once('close', code => fail(new Error('The admin was closed with code ' + code)))
+                admin.once('message', data => done(JSON.parse(rawDataToString(data)) as { type: string, role: string }))
+                admin.once('open', () => admin.send(JSON.stringify({ type: 'auth', token })))
+            })
+            expect(answer).toMatchObject({ type: 'auth_success', role: 'admin' })
+        } finally {
+            buzzers.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
     // A connected socket with what it receives from now on, the notices of the registry left out.
     interface Inbox { socket: WebSocket, messages: { type: string }[] }
 
