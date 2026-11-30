@@ -54,9 +54,11 @@ export type BuzzOutcome =
     | { kind: "locked", game_id: string, question_index: number, participant_order: number, participant_name: string, time_ms: number }
     | IgnoredMessage<BuzzIgnoredReason>;
 
-// The question is open again for every buzzer but the invalidated ones (invalidated_subs, the latest being invalidated_sub), with remaining_ms on its timer.
+// The question is open again for every buzzer but the invalidated ones (invalidated_subs, the latest being invalidated_sub), with remaining_ms on its timer;
+// it is closed instead when no player is available or no time is left.
 export type SpeedAnswerInvalidation =
     | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number }
+    | { kind: "closed", invalidated_sub: string }
     | { kind: "invalid_state" };
 
 export type SpeedQuestionClosing =
