@@ -21,6 +21,11 @@ const BODY_FIELDS: BodyField[] = [
 // The body of a request that drops it is still read to the end, as text (the parser must consume what it ignores).
 const BODY_READ_AS_TEXT = { parseAs: 'string' } as const;
 
+// The parser of a body that is read to the end and dropped.
+function dropBody(_request: FastifyRequest, _body: string, done: (error: Error | null, body?: unknown) => void): void {
+    done(null, null);
+}
+
 const REFUSALS: Refusal[] = [
     { type: ValidationError, status: 400, error: VALIDATION_ERROR, message: error => error.message },
     { type: InvalidUuidError, status: 400, error: INVALID_UUID, message: 'The provided ID is not a valid UUID.' },
@@ -51,22 +56,15 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
 
     // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
     app.register((instance) => {
-        instance.addContentTypeParser('application/json', BODY_READ_AS_TEXT, (_request, _body, done) => {
-            done(null, null);
-        });
+        instance.addContentTypeParser('application/json', BODY_READ_AS_TEXT, dropBody);
         instance.post('/api/v1/games/:id/start', answerOfGame(id => options.gameService.startGame(id)));
     });
 
-    // The delete does not read its body either (CA-51), and ignores the content type, as the other deletes do (decision #82): its own plugin drops the header,
-    // so that the parser of every type gives nothing.
+    // The delete does not read its body either (CA-51), whatever the content type announced, as the other deletes (decision #82): a parser that drops it is given for
+    // JSON, and one for any other type.
     app.register((instance) => {
-        instance.addHook('onRequest', (request, _reply, done) => {
-            delete request.headers['content-type'];
-            done();
-        });
-        instance.addContentTypeParser('*', BODY_READ_AS_TEXT, (_request, _body, done) => {
-            done(null, null);
-        });
+        instance.addContentTypeParser('application/json', BODY_READ_AS_TEXT, dropBody);
+        instance.addContentTypeParser('*', BODY_READ_AS_TEXT, dropBody);
         instance.delete('/api/v1/games/:id', answerOfGame(id => options.gameService.deleteGame(id), 204));
     });
 
