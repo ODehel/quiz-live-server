@@ -72,7 +72,9 @@ export class DefaultGameService implements GameService {
     }
 
     deleteGame(id: string): void {
-        this.gameRepository.delete(id);
+        if (!this.gameRepository.delete(id)) {
+            throw new NotFoundError();
+        }
     }
 
     private getStoredGame(id: string): Game {
