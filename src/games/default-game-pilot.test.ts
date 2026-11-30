@@ -10,6 +10,8 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
+// The question that the default active game has open: the one a timer started for.
+const OPEN_QUESTION = { game_id: GAME_ID, question_index: 2 };
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 
 const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
@@ -820,13 +822,13 @@ describe("US-011/CA-19 - DefaultGamePilot.recordAnswer(sub, value) ignores a sec
     });
 });
 
-describe("US-011/CA-21 - DefaultGamePilot.expireQuestion() closes the answers to the question when its timer is over", () => {
+describe("US-011/CA-21 - DefaultGamePilot.expireQuestion(open) closes the answers to the question when its timer is over", () => {
     it("should record the answer received before the end of the timer and ignore the one received after it, the game staying QUESTION_OPEN", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:29.999Z");
         vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => sub === "sub-B" ? { order: 2, name: "Bob" } : { order: 3, name: "Charlie" });
 
         const before = pilot.recordAnswer("sub-B", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
         const after = pilot.recordAnswer("sub-C", "A");
 
         expect(before).toMatchObject({ kind: "recorded", participant_order: 2 });
@@ -837,13 +839,21 @@ describe("US-011/CA-21 - DefaultGamePilot.expireQuestion() closes the answers to
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
         vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
 
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "ignored", reason: "TIMER_EXPIRED" });
     });
     it("should do nothing when no question was opened", () => {
-        expect(() => pilot.expireQuestion()).not.toThrow();
+        expect(() => pilot.expireQuestion(OPEN_QUESTION)).not.toThrow();
         expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-011/CA-21 - DefaultGamePilot.expireQuestion(open) says whether the timer that is over was the one of the question open now", () => {
+    it("should answer true for the question the timer was started for, which is open now", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+
+        expect(pilot.expireQuestion(OPEN_QUESTION)).toBe(true);
     });
 });
 
@@ -889,7 +899,7 @@ describe("US-011/CA-19 and CA-21 - DefaultGamePilot.revealChoices() starts the a
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.000Z");
         vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
         pilot.recordAnswer("sub-B", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         openQuestionAnsweredAt("2026-11-29T10:01:00.000Z", "2026-11-29T10:01:02.500Z");
         const recording = pilot.recordAnswer("sub-B", "A");
@@ -1005,7 +1015,7 @@ describe("US-011/CA-17 and CA-21 - DefaultGamePilot.announceAllAnswered() once t
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
         connectBuzzers("sub-A", "sub-B");
         pilot.recordAnswer("sub-A", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
         connectBuzzers("sub-A");
         const afterTimerEnd = pilot.announceAllAnswered();
 
@@ -1140,7 +1150,7 @@ describe("US-011/CA-23 and decision #133 - DefaultGamePilot.correctQuestion() on
         connectBuzzers("sub-A", "sub-B");
         scoresBefore(0, 0);
         pilot.recordAnswer("sub-A", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         expect(pilot.correctQuestion()).toMatchObject({ kind: "corrected", participants_count: 2 });
         expect(games.closeQuestion).toHaveBeenCalledOnce();
@@ -1168,7 +1178,7 @@ describe("US-011/CA-24 - DefaultGamePilot.correctQuestion() credits no point for
         connectBuzzers("sub-A", "sub-B");
         scoresBefore(0, 0);
         pilot.recordAnswer("sub-A", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         pilot.correctQuestion();
 
@@ -1187,7 +1197,7 @@ describe("US-011/CA-34 and decision #135 - DefaultGamePilot.correctQuestion() sa
         scoresBefore(5, 12, 7, 0);
         pilot.recordAnswer("sub-B", "A");
         connectBuzzers("sub-A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         const correction = pilot.correctQuestion();
 
@@ -1310,7 +1320,7 @@ describe("US-011/CA-26 and decision #136 - DefaultGamePilot.correctQuestion() ra
         pilot.recordAnswer("sub-A", "A");
         pilot.recordAnswer("sub-B", "C");
         pilot.recordAnswer("sub-C", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         expect(corrected().ranking).toEqual([
             { rank: 1, participant_name: "Alice", cumulative_score: 30, total_time_ms: 15000 },
