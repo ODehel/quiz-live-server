@@ -8,7 +8,7 @@ import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
 import { classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_STATE, NO_MORE_QUESTIONS } from "../common/error-codes";
-import { CorrectedQuestion } from "../games/game-pilot.interface";
+import { ClosedSpeedQuestion, CorrectedQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
@@ -139,6 +139,37 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
+        // The SPEED question is closed: each buzzer connected of a participant is sent the result of that participant, with the correct answer as the question stores it
+        // and no answer of the player, and the admin given is sent the summary, which has no correct answer; nothing is replayed to a buzzer that is not connected.
+        const sendSpeedResults = (question: ClosedSpeedQuestion, admin: WebSocket | undefined) => {
+            question.results.forEach(result => {
+                if (result.buzzer_sub !== null) {
+                    registry.get(result.buzzer_sub)?.ws.send(JSON.stringify({
+                        type: "question_result", correct_answer: question.correct_answer, correct: result.correct, points_earned: result.points_earned,
+                        cumulative_score: result.cumulative_score
+                    }));
+                }
+            });
+            const { winner } = question;
+            admin?.send(JSON.stringify({
+                type: "question_result_summary",
+                winner: winner === null ? null : {
+                    participant_order: winner.participant_order, participant_name: winner.participant_name, time_ms: winner.time_ms, points_earned: winner.points_earned,
+                    cumulative_score: winner.cumulative_score
+                },
+                buzzers: question.buzzers, ranking: question.ranking
+            }));
+        };
+        // The answer of the buzzer that holds the question is validated: the scores saved are reported and the results go out. The admin is refused when no buzzer holds the question.
+        const validateAnswer = () => {
+            const validation = config.gamePilot.validateAnswer();
+            if (validation.kind === "validated") {
+                config.wsEventReporter.scoresSaved({ game_id: validation.question.game_id, question_index: validation.question.question_index, participants_count: 1 });
+                sendSpeedResults(validation.question, socket);
+            } else {
+                refuseControl();
+            }
+        };
         const sendResults = (correction: CorrectedQuestion) => {
             correction.results.forEach(result => {
                 if (result.buzzer_sub !== null) {
@@ -208,6 +239,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["trigger_choices", revealChoices],
             ["trigger_correction", correctQuestion],
             ["trigger_next_question", moveToNextQuestion],
+            ["validate_answer", validateAnswer],
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);
