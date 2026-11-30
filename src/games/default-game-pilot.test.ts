@@ -275,6 +275,61 @@ describe("US-012/CA-10 and CA-12 - DefaultGamePilot.closeExpiredSpeedQuestion() 
     });
 });
 
+const SPEED_PLAYERS: Record<string, { order: number, name: string }> = { "sub-A": { order: 1, name: "Alice" }, "sub-B": { order: 2, name: "Bob" }, "sub-C": { order: 3, name: "Charlie" } };
+
+// The buzzers with these subjects are connected, each assigned to the participant of the same letter (Alice, Bob, Charlie); any other buzzer has none.
+function connectSpeedPlayers(...subs: string[]): void {
+    vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue(subs.map(sub => ({ sub, username: "user of " + sub })));
+    vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => SPEED_PLAYERS[sub]);
+}
+
+// The SPEED question was opened at 10:00:00 and the buzzer with that subject buzzed at the given time: the game is QUESTION_BUZZED, the writes so far are forgotten.
+function aBuzzAt(sub: string, time: string): void {
+    aSpeedQuestionOpenAt(new Date(`2026-11-29T${time}Z`));
+    pilot.buzz(sub);
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
+    vi.mocked(games.transition).mockClear();
+}
+
+// The game is QUESTION_OPEN again after an invalidation, and the clock says the given time.
+function reopenedAt(time: string): void {
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+    vi.mocked(clock.now).mockReturnValue(new Date(`2026-11-29T${time}Z`));
+    vi.mocked(games.transition).mockClear();
+}
+
+describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() puts the question back in play with the time that was left", () => {
+    it("should write QUESTION_OPEN with the date of the invalidation, and give the invalidated buzzer and the time left at the buzz, when another connected player is available", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:30.000Z"));
+
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900 });
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_OPEN", "2026-11-29T10:00:30.000Z");
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+    });
+    it("should count the time already run for the buzz that follows: the time of a second buzz leaves out what the judgement took", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:30.000Z"));
+        pilot.invalidateAnswer();
+        reopenedAt("10:00:33.000");
+
+        expect(pilot.buzz("sub-A")).toMatchObject({ kind: "locked", participant_order: 1, time_ms: 7100 });
+    });
+    it("should give every buzzer invalidated so far, the latest last, once a second buzzer is invalidated", () => {
+        connectSpeedPlayers("sub-A", "sub-B", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        pilot.invalidateAnswer();
+        reopenedAt("10:00:33.000");
+        pilot.buzz("sub-A");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:01:00.000Z"));
+
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-A", invalidated_subs: ["sub-C", "sub-A"], remaining_ms: 7900 });
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
