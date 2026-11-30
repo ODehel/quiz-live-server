@@ -88,22 +88,20 @@ export class DefaultGamePilot implements GamePilot {
     }
 
     validateAnswer(): SpeedAnswerValidation {
-        const game = this.activeGameIn("QUESTION_BUZZED");
-        const speed = this.speed;
-        const buzz = speed?.lockedOn();
-        if (game === undefined || speed === undefined || buzz === undefined) {
+        const locked = this.lockedSpeedQuestion();
+        if (locked === undefined) {
             return { kind: "invalid_state" };
         }
+        const { game, speed, buzz } = locked;
         return { kind: "validated", question: this.closeSpeedQuestion(game, speed.invalidatedBuzzes(), buzz) };
     }
 
     invalidateAnswer(): SpeedAnswerInvalidation {
-        const game = this.activeGameIn("QUESTION_BUZZED");
-        const speed = this.speed;
-        const buzz = speed?.lockedOn();
-        if (game === undefined || speed === undefined || buzz === undefined) {
+        const locked = this.lockedSpeedQuestion();
+        if (locked === undefined) {
             return { kind: "invalid_state" };
         }
+        const { game, speed, buzz } = locked;
         const now = this.clock.now();
         const invalidated = [...speed.invalidatedBuzzes(), buzz];
         const remainingMs = speed.remainingMsAt(buzz);
@@ -172,6 +170,14 @@ export class DefaultGamePilot implements GamePilot {
         const ranking = rankParticipants(this.games.participantScores(game.id).map(standingOf));
         this.games.transition(game.id, "COMPLETED", this.clock.now().toISOString());
         return { kind: "completed", ranking };
+    }
+
+    // The active game when it is QUESTION_BUZZED, with the SPEED question this hub knows and the buzz that holds it; undefined when the game is in another status or
+    // when this hub knows no buzz that holds a SPEED question (the game is read from the database, the buzz from memory).
+    private lockedSpeedQuestion(): { game: ActiveGame, speed: SpeedQuestion, buzz: Buzz } | undefined {
+        const game = this.activeGameIn("QUESTION_BUZZED");
+        const buzz = this.speed?.lockedOn();
+        return game === undefined || this.speed === undefined || buzz === undefined ? undefined : { game, speed: this.speed, buzz };
     }
 
     // The SPEED question is closed: what its buzzers got is saved, the winner's row if there is one, and the game moves to QUESTION_CLOSED, both or neither.
