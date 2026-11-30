@@ -55,7 +55,7 @@ export type BuzzOutcome =
     | IgnoredMessage<BuzzIgnoredReason>;
 
 // What a buzzer that buzzed on a SPEED question got: its time is the one of its timer for the winner, the time limit for an invalidated buzzer (decision #149).
-export interface SpeedBuzzer {
+interface SpeedBuzzer {
     participant_order: number;
     participant_name: string;
     status: "winner" | "invalidated";
@@ -65,7 +65,7 @@ export interface SpeedBuzzer {
 }
 
 // What a participant of the game got for a SPEED question; buzzer_sub is the buzzer assigned to it, null when there is none.
-export interface SpeedParticipantResult {
+interface SpeedParticipantResult {
     buzzer_sub: string | null;
     correct: boolean;
     points_earned: number;
