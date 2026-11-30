@@ -423,6 +423,92 @@ describe("US-012/CA-26 - DefaultGamePilot.invalidateAnswer() of a game that is n
     });
 });
 
+// What each participant had before the SPEED question is judged: Alice, Bob and Charlie, each with the buzzer of the same letter.
+function speedStandingsBefore(...standings: Array<{ score: number, total_time_ms: number }>): void {
+    vi.mocked(games.participantScores).mockReturnValue(standings.map(({ score, total_time_ms }, index) => ({
+        order: index + 1, name: ["Alice", "Bob", "Charlie"][index] ?? `Participant ${index + 1}`, buzzer_sub: ["sub-A", "sub-B", "sub-C"][index] ?? null, score, total_time_ms
+    })));
+}
+
+// Alice buzzed at 2.3 s and was invalidated at 10:00:10; Charlie buzzed at 10:00:11.8, 4.1 s of timer, the 7.7 s of judgement left out; Charlie is on the buzz, the game is
+// QUESTION_BUZZED, the SPEED question is worth 30 points now and the admin validates at 10:00:20.
+function charlieHoldsTheQuestionAfterAlice(): void {
+    connectSpeedPlayers("sub-A", "sub-B", "sub-C");
+    speedStandingsBefore({ score: 45, total_time_ms: 20000 }, { score: 25, total_time_ms: 12400 }, { score: 35, total_time_ms: 10000 });
+    aBuzzAt("sub-A", "10:00:02.300");
+    vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:10.000Z"));
+    pilot.invalidateAnswer();
+    reopenedAt("10:00:11.800");
+    pilot.buzz("sub-C");
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
+    vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ type: "SPEED", choices: [], correct_answer: "Pacifique", time_limit: 15, points: 30 }));
+    vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:20.000Z"));
+    vi.mocked(games.transition).mockClear();
+    vi.mocked(games.closeQuestion).mockClear();
+}
+
+describe("US-012/CA-27 and decisions #119 and #145 - DefaultGamePilot.validateAnswer() saves the winner alone", () => {
+    it("should save one row, for the participant on the buzz: SPEED_WIN, its time of timer, the points of the question read now and its score before plus them, and close the question", () => {
+        charlieHoldsTheQuestionAfterAlice();
+
+        pilot.validateAnswer();
+
+        expect(games.closeQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, [
+            { id: "019d9a00-0000-7000-8000-000000000101", question_id: QUESTION_ID, participant_order: 3, answer: "SPEED_WIN", time_ms: 4100, points_earned: 30, cumulative_score: 65 }
+        ], "2026-11-29T10:00:20.000Z");
+        expect(quizQuestions.questionAt).toHaveBeenLastCalledWith(QUIZ_ID, 2);
+        expect(games.participantScores).toHaveBeenCalledWith(GAME_ID);
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-012/CA-31 and CA-32 - DefaultGamePilot.validateAnswer() gives the result of the question to tell", () => {
+    it("should give the correct answer as the question stores it, the winner, the buzzers in the order of the buzzes, each participant's result and the ranking", () => {
+        charlieHoldsTheQuestionAfterAlice();
+
+        expect(pilot.validateAnswer()).toEqual({
+            kind: "validated",
+            question: {
+                game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique",
+                winner: { participant_order: 3, participant_name: "Charlie", status: "winner", time_ms: 4100, points_earned: 30, cumulative_score: 65 },
+                buzzers: [
+                    { participant_order: 1, participant_name: "Alice", status: "invalidated", time_ms: 15000, points_earned: 0, cumulative_score: 45 },
+                    { participant_order: 3, participant_name: "Charlie", status: "winner", time_ms: 4100, points_earned: 30, cumulative_score: 65 }
+                ],
+                results: [
+                    { buzzer_sub: "sub-A", correct: false, points_earned: 0, cumulative_score: 45 },
+                    { buzzer_sub: "sub-B", correct: false, points_earned: 0, cumulative_score: 25 },
+                    { buzzer_sub: "sub-C", correct: true, points_earned: 30, cumulative_score: 65 }
+                ],
+                ranking: [
+                    { rank: 1, participant_name: "Charlie", cumulative_score: 65, total_time_ms: 14100 },
+                    { rank: 2, participant_name: "Alice", cumulative_score: 45, total_time_ms: 20000 },
+                    { rank: 3, participant_name: "Bob", cumulative_score: 25, total_time_ms: 12400 }
+                ]
+            }
+        });
+    });
+    it("should give the time limit of the question as the time of an invalidated buzzer, read with the question now", () => {
+        charlieHoldsTheQuestionAfterAlice();
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ type: "SPEED", choices: [], correct_answer: "Pacifique", time_limit: 20, points: 30 }));
+
+        const validation = pilot.validateAnswer();
+
+        expect(validation).toMatchObject({ question: { buzzers: [expect.objectContaining({ participant_order: 1, time_ms: 20000 }), expect.anything()] } });
+    });
+    it("should give a participant with no buzzer no result to send: its buzzer is null", () => {
+        charlieHoldsTheQuestionAfterAlice();
+        vi.mocked(games.participantScores).mockReturnValue([
+            { order: 1, name: "Alice", buzzer_sub: "sub-A", score: 45, total_time_ms: 20000 }, { order: 3, name: "Charlie", buzzer_sub: "sub-C", score: 35, total_time_ms: 10000 },
+            { order: 4, name: "Dave", buzzer_sub: null, score: 0, total_time_ms: 0 }
+        ]);
+
+        const validation = pilot.validateAnswer();
+
+        expect(validation).toMatchObject({ question: { results: [expect.anything(), expect.anything(), { buzzer_sub: null, correct: false, points_earned: 0, cumulative_score: 0 }] } });
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
