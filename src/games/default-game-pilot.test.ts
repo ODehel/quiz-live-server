@@ -1431,3 +1431,24 @@ describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the MCQ que
         expectAnswerRefusedForState(GAME_ID);
     });
 });
+
+describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets nothing when the game deleted is not the active game", () => {
+    it("should keep the question open in the active game when another game, a game that is over for instance, is deleted", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+
+        pilot.forgetGame(OTHER_GAME_ID);
+
+        expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "recorded", participant_order: 2 });
+    });
+    it("should keep the question when there is no active game to compare with the game deleted", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        pilot.forgetGame(GAME_ID);
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+
+        expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "recorded" });
+    });
+});
