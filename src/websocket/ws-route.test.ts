@@ -556,7 +556,7 @@ describe("WebSocket", () => {
         const clientA = new WebSocket(`ws://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
-        const syncMessage = await new Promise<{ type: string, connected_buzzers: { username: string }[] }>((resolve, reject) => {
+        const syncMessage = await new Promise<{ type: string, connected_buzzers: string[] }>((resolve, reject) => {
             clientA.on('open', () => clientA.send(JSON.stringify({ type: "auth", token: "X" })));
             clientA.on('message', () => {
                 if (!authenticated) {
@@ -564,7 +564,7 @@ describe("WebSocket", () => {
                     clientB = new WebSocket(`ws://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "X" })));
                     clientB.on('message', (data) => {
-                        const message = JSON.parse(rawDataToString(data)) as { type: string, connected_buzzers: { username: string }[] };
+                        const message = JSON.parse(rawDataToString(data)) as { type: string, connected_buzzers: string[] };
                         if (message.type === "auth_success") {
                             setTimeout(() => clientB.send(JSON.stringify({ type: "request_game_state" })), 100);
                         } else if (message.type === "game_state_sync") {
@@ -576,7 +576,7 @@ describe("WebSocket", () => {
             });
             clientA.on('error', (err) => reject(err));
         });
-        expect(syncMessage.connected_buzzers).toEqual([{ username: "quiz_buzzer_01" }]);
+        expect(syncMessage.connected_buzzers).toEqual(["quiz_buzzer_01"]);
         clientB!.close();
     });
     it("rejects a new connection when server is full", async () => {
@@ -968,7 +968,7 @@ describe("WebSocket", () => {
         client.close();
     });
     it("includes the connected buzzers in the game state sync", async () => {
-        let connectedBuzzers: Array<{ username: string }> = [];
+        let connectedBuzzers: string[] = [];
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation(token => token === "token-A" ? "sub-A" : "sub-B");
         mockParticipantResolver.resolve = vi.fn().mockImplementation(
@@ -1006,7 +1006,7 @@ describe("WebSocket", () => {
             });
             playerSocket.on('error', (err) => reject(err));
         });
-        expect(connectedBuzzers).toContainEqual({ username: "quiz_buzzer_01" });
+        expect(connectedBuzzers).toContainEqual("quiz_buzzer_01");
         playerSocket.close();
     });
     it("closes the connection when an error is thrown", async () => {
@@ -1216,7 +1216,7 @@ describe("WebSocket", () => {
         second.client.send(JSON.stringify({ type: "request_game_state" }));
         await expect(gameState).resolves.toEqual({
             type: "game_state_sync",
-            connected_buzzers: [{ username: "user of token-A" }, { username: "user of token-B" }]
+            connected_buzzers: ["user of token-A", "user of token-B"]
         });
         first.client.close();
         second.client.close();
@@ -1282,7 +1282,7 @@ describe("WebSocket", () => {
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
         const gameState = waitForMessage(buzzer, "game_state_sync");
         buzzer.send(JSON.stringify({ type: "request_game_state" }));
-        await expect(gameState).resolves.toEqual({ type: "game_state_sync", connected_buzzers: [{ username: "user of token-B" }] });
+        await expect(gameState).resolves.toEqual({ type: "game_state_sync", connected_buzzers: ["user of token-B"] });
         expect(mockWsEventReporter.messageIgnored).not.toHaveBeenCalled();
         buzzer.close();
     });
