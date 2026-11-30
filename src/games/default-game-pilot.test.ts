@@ -385,6 +385,44 @@ describe("US-012/CA-13 and CA-25 - DefaultGamePilot.invalidateAnswer() closes th
     });
 });
 
+describe("US-012/CA-26 - DefaultGamePilot.invalidateAnswer() of a game that is not QUESTION_BUZZED", () => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_CLOSED"])("should refuse a game whose status is %s, and write nothing", (status) => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "invalid_state" });
+        expect(games.transition).not.toHaveBeenCalled();
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+    });
+    it("should refuse the invalidation without any active game", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "invalid_state" });
+    });
+    it("should refuse the invalidation of a game QUESTION_BUZZED that this hub did not open, as after a restart of the hub (decision #150)", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
+
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "invalid_state" });
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+    });
+    it("should refuse the invalidation of a QUESTION_BUZZED game when no buzz holds the SPEED question this hub knows: the game is read from the database, the buzz from memory", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aSpeedQuestionOpenAt();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
+
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "invalid_state" });
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+    it("should refuse the invalidation of a QUESTION_BUZZED game while the question this hub knows is an MCQ (decision #150)", () => {
+        revealAnMcqAfterTheSpeedQuestion();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
+
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "invalid_state" });
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
