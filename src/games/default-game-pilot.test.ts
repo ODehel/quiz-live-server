@@ -109,7 +109,8 @@ describe("US-012/CA-4 and CA-5 - DefaultGamePilot.announceTitle() opens a SPEED 
             kind: "opened",
             question: {
                 question_index: 2, question_type: "SPEED", title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15
-            }
+            },
+            open: OPEN_QUESTION
         });
     });
     it("should write the QUESTION_OPEN status, not QUESTION_TITLE, with the date that is the start of the timer", () => {
@@ -327,7 +328,7 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
         aBuzzAt("sub-C", "10:00:04.100");
         vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:30.000Z"));
 
-        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900 });
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900, open: OPEN_QUESTION });
         expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_OPEN", "2026-11-29T10:00:30.000Z");
         expect(games.closeQuestion).not.toHaveBeenCalled();
     });
@@ -350,7 +351,7 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
         vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:01:00.000Z"));
 
-        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-A", invalidated_subs: ["sub-C", "sub-A"], remaining_ms: 7900 });
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-A", invalidated_subs: ["sub-C", "sub-A"], remaining_ms: 7900, open: OPEN_QUESTION });
     });
 });
 
@@ -714,7 +715,7 @@ describe("US-012 and decision #150 - DefaultGamePilot leaves the SPEED question 
         vi.mocked(games.transition).mockImplementationOnce(() => { throw new Error("disk full"); });
 
         expect(() => pilot.invalidateAnswer()).toThrow("disk full");
-        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900 });
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900, open: OPEN_QUESTION });
     });
 });
 
@@ -737,7 +738,8 @@ describe("US-011/CA-9 and CA-10 - DefaultGamePilot.revealChoices() reveals the c
 
         expect(revelation).toEqual({
             kind: "revealed",
-            question: { question_index: 2, choices: CHOICES, started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 }
+            question: { question_index: 2, choices: CHOICES, started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 },
+            open: OPEN_QUESTION
         });
         expect(quizQuestions.questionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
     });
