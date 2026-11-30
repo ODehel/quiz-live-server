@@ -459,3 +459,42 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
         expect(repository.participantScores(GAME_ID).map(score => score.order)).toEqual([1, 2, 3]);
     });
 });
+
+describe("US-010/CA-47 and CA-48 - SqliteGameRepository.delete(id) removes the game with its participants and its answers", () => {
+    it("should remove the game, each of its participants and each answer saved for it, and answer true", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        repository.closeQuestion(GAME_ID, [resultOf(), resultOf({ id: "019d9a00-0000-7000-8000-0000000000b2", participant_order: 2 })], "2026-11-29T10:00:32.000Z");
+
+        const deleted = repository.delete(GAME_ID);
+
+        expect(deleted).toBe(true);
+        expect(countOf("T_GAME_GAM")).toBe(0);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
+        expect(countOf("T_GAME_ANSWER_GAA")).toBe(0);
+    });
+});
+
+describe("US-010/CA-47 and CA-49 - SqliteGameRepository.delete(id) removes the game of the id and no other", () => {
+    it("should answer false and keep every game when no game has that id", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        const deleted = repository.delete(OTHER_GAME_ID);
+
+        expect(deleted).toBe(false);
+        expect(countOf("T_GAME_GAM")).toBe(1);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(3);
+    });
+    it.each([...ACTIVE_STATUSES, ...FINAL_STATUSES])("should remove a game whose status is %s, and keep the participants and the answers of another game", (status) => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        repository.closeQuestion(OTHER_GAME_ID, [resultOf({ id: "019d9a00-0000-7000-8000-0000000000c1" })], "2026-11-29T09:00:32.000Z");
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
+        insertRowWithStatus(GAME_ID, status);
+
+        const deleted = repository.delete(GAME_ID);
+
+        expect(deleted).toBe(true);
+        expect(database.prepare("SELECT GAM_ID FROM T_GAME_GAM").pluck().all()).toEqual([OTHER_GAME_ID]);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(1);
+        expect(countOf("T_GAME_ANSWER_GAA")).toBe(1);
+    });
+});

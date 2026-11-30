@@ -9,6 +9,9 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
+const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
+// The question that the default active game has open: the one a timer started for.
+const OPEN_QUESTION = { game_id: GAME_ID, question_index: 2 };
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 
 const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
@@ -106,7 +109,8 @@ describe("US-012/CA-4 and CA-5 - DefaultGamePilot.announceTitle() opens a SPEED 
             kind: "opened",
             question: {
                 question_index: 2, question_type: "SPEED", title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15
-            }
+            },
+            open: OPEN_QUESTION
         });
     });
     it("should write the QUESTION_OPEN status, not QUESTION_TITLE, with the date that is the start of the timer", () => {
@@ -244,36 +248,53 @@ describe("US-012/CA-18 - DefaultGamePilot.buzz() of a buzzer that is no particip
     });
 });
 
-describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion() closes a SPEED question whose timer is over", () => {
+describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion(open) closes a SPEED question whose timer is over", () => {
     it("should close a SPEED question that nobody buzzed on, saving no row and writing QUESTION_CLOSED with the date of the expiry", () => {
         speedStandingsBefore({ score: 0, total_time_ms: 0 });
         aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:15.000Z"));
 
-        expect(pilot.closeExpiredSpeedQuestion()).toMatchObject({ kind: "closed" });
+        expect(pilot.closeExpiredSpeedQuestion(OPEN_QUESTION)).toMatchObject({ kind: "closed" });
         expect(games.closeQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, [], "2026-11-29T10:00:15.000Z");
         expect(games.transition).not.toHaveBeenCalled();
     });
 });
 
-describe("US-012/CA-10 and CA-12 - DefaultGamePilot.closeExpiredSpeedQuestion() of a question that is not open to the buzzes", () => {
+describe("US-012/CA-10 and CA-12 - DefaultGamePilot.closeExpiredSpeedQuestion(open) of a question that is not open to the buzzes", () => {
     it.each<GameStatus>(["OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should not close a game whose status is %s, and write nothing", (status) => {
         aSpeedQuestionOpenAt();
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
 
-        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(pilot.closeExpiredSpeedQuestion(OPEN_QUESTION)).toEqual({ kind: "invalid_state" });
         expect(games.transition).not.toHaveBeenCalled();
     });
     it("should not close anything without any active game", () => {
         vi.mocked(games.getActive).mockReturnValue(undefined);
 
-        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(pilot.closeExpiredSpeedQuestion(OPEN_QUESTION)).toEqual({ kind: "invalid_state" });
         expect(games.transition).not.toHaveBeenCalled();
     });
     it("should not close the QUESTION_OPEN game of an MCQ, as the timer of a SPEED question that came before it would ask", () => {
         revealAnMcqAfterTheSpeedQuestion();
 
-        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(pilot.closeExpiredSpeedQuestion(OPEN_QUESTION)).toEqual({ kind: "invalid_state" });
         expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion(open) ignores the end of a timer that is not the one of the question open now", () => {
+    it.each([
+        ["the game deleted, whose game is gone", { game_id: OTHER_GAME_ID, question_index: 2 }],
+        ["another question of the game", { game_id: GAME_ID, question_index: 1 }],
+        ["the first question of another game, as a game started after the abandon opens it", { game_id: OTHER_GAME_ID, question_index: 0 }]
+    ])("should not close the SPEED question open now for the timer of %s, write nothing, and keep it open to the buzzes", (_label, open) => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+
+        expect(pilot.closeExpiredSpeedQuestion(open)).toEqual({ kind: "invalid_state" });
+
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+        expect(games.transition).not.toHaveBeenCalled();
+        expect(pilot.buzz("sub-C")).toMatchObject({ kind: "locked", participant_order: 3 });
     });
 });
 
@@ -307,7 +328,7 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
         aBuzzAt("sub-C", "10:00:04.100");
         vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:30.000Z"));
 
-        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900 });
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900, open: OPEN_QUESTION });
         expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_OPEN", "2026-11-29T10:00:30.000Z");
         expect(games.closeQuestion).not.toHaveBeenCalled();
     });
@@ -330,7 +351,7 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
         vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:01:00.000Z"));
 
-        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-A", invalidated_subs: ["sub-C", "sub-A"], remaining_ms: 7900 });
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-A", invalidated_subs: ["sub-C", "sub-A"], remaining_ms: 7900, open: OPEN_QUESTION });
     });
 });
 
@@ -555,12 +576,12 @@ describe("US-012/CA-25, CA-31 and CA-32 - DefaultGamePilot.invalidateAnswer() gi
     });
 });
 
-describe("US-012/CA-10, CA-31 and CA-32 - DefaultGamePilot.closeExpiredSpeedQuestion() gives the result of the question it closes", () => {
+describe("US-012/CA-10, CA-31 and CA-32 - DefaultGamePilot.closeExpiredSpeedQuestion(open) gives the result of the question it closes", () => {
     it("should give no winner and no buzzer, 0 point for all and the scores as they were, when nobody buzzed", () => {
         speedStandingsBefore({ score: 45, total_time_ms: 20000 }, { score: 25, total_time_ms: 12400 });
         aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:15.000Z"));
 
-        expect(pilot.closeExpiredSpeedQuestion()).toEqual({
+        expect(pilot.closeExpiredSpeedQuestion(OPEN_QUESTION)).toEqual({
             kind: "closed",
             question: {
                 game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique", winner: null, buzzers: [],
@@ -581,7 +602,7 @@ describe("US-012/CA-10, CA-31 and CA-32 - DefaultGamePilot.closeExpiredSpeedQues
         pilot.invalidateAnswer();
         reopenedAt("10:00:15.000");
 
-        const closing = pilot.closeExpiredSpeedQuestion();
+        const closing = pilot.closeExpiredSpeedQuestion(OPEN_QUESTION);
 
         expect(closing).toMatchObject({ kind: "closed", question: { winner: null, buzzers: [{ participant_order: 1, status: "invalidated", time_ms: 15000 }] } });
     });
@@ -694,7 +715,7 @@ describe("US-012 and decision #150 - DefaultGamePilot leaves the SPEED question 
         vi.mocked(games.transition).mockImplementationOnce(() => { throw new Error("disk full"); });
 
         expect(() => pilot.invalidateAnswer()).toThrow("disk full");
-        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900 });
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900, open: OPEN_QUESTION });
     });
 });
 
@@ -717,7 +738,8 @@ describe("US-011/CA-9 and CA-10 - DefaultGamePilot.revealChoices() reveals the c
 
         expect(revelation).toEqual({
             kind: "revealed",
-            question: { question_index: 2, choices: CHOICES, started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 }
+            question: { question_index: 2, choices: CHOICES, started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 },
+            open: OPEN_QUESTION
         });
         expect(quizQuestions.questionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
     });
@@ -819,13 +841,13 @@ describe("US-011/CA-19 - DefaultGamePilot.recordAnswer(sub, value) ignores a sec
     });
 });
 
-describe("US-011/CA-21 - DefaultGamePilot.expireQuestion() closes the answers to the question when its timer is over", () => {
+describe("US-011/CA-21 - DefaultGamePilot.expireQuestion(open) closes the answers to the question when its timer is over", () => {
     it("should record the answer received before the end of the timer and ignore the one received after it, the game staying QUESTION_OPEN", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:29.999Z");
         vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => sub === "sub-B" ? { order: 2, name: "Bob" } : { order: 3, name: "Charlie" });
 
         const before = pilot.recordAnswer("sub-B", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
         const after = pilot.recordAnswer("sub-C", "A");
 
         expect(before).toMatchObject({ kind: "recorded", participant_order: 2 });
@@ -836,13 +858,33 @@ describe("US-011/CA-21 - DefaultGamePilot.expireQuestion() closes the answers to
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
         vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
 
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "ignored", reason: "TIMER_EXPIRED" });
     });
     it("should do nothing when no question was opened", () => {
-        expect(() => pilot.expireQuestion()).not.toThrow();
+        expect(() => pilot.expireQuestion(OPEN_QUESTION)).not.toThrow();
         expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-011/CA-21 - DefaultGamePilot.expireQuestion(open) says whether the timer that is over was the one of the question open now", () => {
+    it("should answer true for the question the timer was started for, which is open now", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+
+        expect(pilot.expireQuestion(OPEN_QUESTION)).toBe(true);
+    });
+    it.each([
+        ["the game deleted, whose game is gone", { game_id: OTHER_GAME_ID, question_index: 2 }],
+        ["another question of the game", { game_id: GAME_ID, question_index: 3 }],
+        ["the first question of another game, as a game started after the abandon opens it", { game_id: OTHER_GAME_ID, question_index: 0 }]
+    ])("should answer false for the timer of %s, and keep taking the answers to the question open now", (_label, open) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+
+        expect(pilot.expireQuestion(open)).toBe(false);
+
+        expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "recorded", participant_order: 2 });
     });
 });
 
@@ -888,7 +930,7 @@ describe("US-011/CA-19 and CA-21 - DefaultGamePilot.revealChoices() starts the a
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.000Z");
         vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
         pilot.recordAnswer("sub-B", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         openQuestionAnsweredAt("2026-11-29T10:01:00.000Z", "2026-11-29T10:01:02.500Z");
         const recording = pilot.recordAnswer("sub-B", "A");
@@ -1004,7 +1046,7 @@ describe("US-011/CA-17 and CA-21 - DefaultGamePilot.announceAllAnswered() once t
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
         connectBuzzers("sub-A", "sub-B");
         pilot.recordAnswer("sub-A", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
         connectBuzzers("sub-A");
         const afterTimerEnd = pilot.announceAllAnswered();
 
@@ -1139,7 +1181,7 @@ describe("US-011/CA-23 and decision #133 - DefaultGamePilot.correctQuestion() on
         connectBuzzers("sub-A", "sub-B");
         scoresBefore(0, 0);
         pilot.recordAnswer("sub-A", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         expect(pilot.correctQuestion()).toMatchObject({ kind: "corrected", participants_count: 2 });
         expect(games.closeQuestion).toHaveBeenCalledOnce();
@@ -1167,7 +1209,7 @@ describe("US-011/CA-24 - DefaultGamePilot.correctQuestion() credits no point for
         connectBuzzers("sub-A", "sub-B");
         scoresBefore(0, 0);
         pilot.recordAnswer("sub-A", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         pilot.correctQuestion();
 
@@ -1186,7 +1228,7 @@ describe("US-011/CA-34 and decision #135 - DefaultGamePilot.correctQuestion() sa
         scoresBefore(5, 12, 7, 0);
         pilot.recordAnswer("sub-B", "A");
         connectBuzzers("sub-A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         const correction = pilot.correctQuestion();
 
@@ -1309,7 +1351,7 @@ describe("US-011/CA-26 and decision #136 - DefaultGamePilot.correctQuestion() ra
         pilot.recordAnswer("sub-A", "A");
         pilot.recordAnswer("sub-B", "C");
         pilot.recordAnswer("sub-C", "A");
-        pilot.expireQuestion();
+        pilot.expireQuestion(OPEN_QUESTION);
 
         expect(corrected().ranking).toEqual([
             { rank: 1, participant_name: "Alice", cumulative_score: 30, total_time_ms: 15000 },
@@ -1417,5 +1459,48 @@ describe("US-011/CA-30 and CA-31 - DefaultGamePilot.moveToNextQuestion() leaves 
         vi.mocked(games.transition).mockImplementation(() => { throw new Error("disk full"); });
 
         expect(() => pilot.moveToNextQuestion()).toThrow("disk full");
+    });
+});
+
+describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the MCQ question open in the game that is deleted", () => {
+    it("should ignore an answer to the question once its game is forgotten, as if the choices had never been revealed", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+
+        pilot.forgetGame(GAME_ID);
+
+        expectAnswerRefusedForState(GAME_ID);
+    });
+});
+
+describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets nothing when the game deleted is not the active game", () => {
+    it("should keep the question open in the active game when another game, a game that is over for instance, is deleted", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+
+        pilot.forgetGame(OTHER_GAME_ID);
+
+        expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "recorded", participant_order: 2 });
+    });
+    it("should keep the question when there is no active game to compare with the game deleted", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        pilot.forgetGame(GAME_ID);
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+
+        expect(pilot.recordAnswer("sub-B", "A")).toMatchObject({ kind: "recorded" });
+    });
+});
+
+describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the SPEED question open in the game that is deleted", () => {
+    it("should ignore a buzz on the question once its game is forgotten, as if this hub had never opened it", () => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+
+        pilot.forgetGame(GAME_ID);
+
+        expectBuzzIgnored("INVALID_STATE", GAME_ID);
     });
 });

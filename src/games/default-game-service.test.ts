@@ -14,6 +14,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
+import { GameMemory } from "./game-memory.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -23,15 +24,17 @@ let uuidGenerator: UuidGenerator;
 let gameRepository: GameRepository;
 let quizExistenceChecker: QuizExistenceChecker;
 let connectedBuzzers: ConnectedBuzzers;
+let gameMemory: GameMemory;
 let service: DefaultGameService;
 
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
-    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn() };
+    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), delete: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
-    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers);
+    gameMemory = { forgetGame: vi.fn() };
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory);
 });
 
 function create(participants: string[], quizId = QUIZ_ID) {
@@ -290,5 +293,42 @@ describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is
         expect(() => service.startGame(GAME_ID)).toThrow(`Cannot transition from ${status} to OPEN.`);
         expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
         expect(gameRepository.start).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-47 - DefaultGameService.deleteGame(id) deletes the game", () => {
+    it("should ask the repository to delete the game of the id and answer nothing", () => {
+        vi.mocked(gameRepository.delete).mockReturnValue(true);
+
+        expect(service.deleteGame(GAME_ID)).toBeUndefined();
+        expect(gameRepository.delete).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+    });
+});
+
+describe("US-010/CA-49 - DefaultGameService.deleteGame(id) refuses a game that does not exist", () => {
+    it("should throw NotFoundError when the repository deleted no game", () => {
+        vi.mocked(gameRepository.delete).mockReturnValue(false);
+
+        expect(() => service.deleteGame(GAME_ID)).toThrow(NotFoundError);
+    });
+});
+
+describe("US-010/CA-50 - DefaultGameService.deleteGame(id) judges the form of the id", () => {
+    it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, forget nothing and delete nothing", (id) => {
+        expect(() => service.deleteGame(id)).toThrow(InvalidUuidError);
+        expect(gameMemory.forgetGame).not.toHaveBeenCalled();
+        expect(gameRepository.delete).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-47 - DefaultGameService.deleteGame(id) has the hub forget the game before it is deleted", () => {
+    it("should forget the game of the id, then delete it: the memory reads the active game in the database, which the deletion removes", () => {
+        const steps: string[] = [];
+        vi.mocked(gameMemory.forgetGame).mockImplementation((id) => { steps.push(`forget ${id}`); });
+        vi.mocked(gameRepository.delete).mockImplementation((id) => { steps.push(`delete ${id}`); return true; });
+
+        service.deleteGame(GAME_ID);
+
+        expect(steps).toEqual([`forget ${GAME_ID}`, `delete ${GAME_ID}`]);
     });
 });

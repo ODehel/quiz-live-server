@@ -44,7 +44,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
         gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(memoryDatabase),
-            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry))
+            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry), { forgetGame: () => { } })
     };
     const hubConfiguration: QuizServerConfiguration = {
         clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, port: 0,
@@ -211,19 +211,25 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
     });
     it.each([
         ["GET", "/api/v1/games", "POST"], ["PUT", "/api/v1/games", "POST"], ["PATCH", "/api/v1/games", "POST"], ["DELETE", "/api/v1/games", "POST"],
-        ["POST", `/api/v1/games/${GAME_ID}`, "GET"], ["PUT", `/api/v1/games/${GAME_ID}`, "GET"], ["PATCH", `/api/v1/games/${GAME_ID}`, "GET"], ["DELETE", `/api/v1/games/${GAME_ID}`, "GET"]
-    ] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on %s, with the only method served on it for now in Allow (%s)", async (method, url, allow) => {
+        ["POST", `/api/v1/games/${GAME_ID}`, "GET, DELETE"], ["PUT", `/api/v1/games/${GAME_ID}`, "GET, DELETE"], ["PATCH", `/api/v1/games/${GAME_ID}`, "GET, DELETE"]
+    ] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on %s, with the methods served on it for now in Allow (%s)", async (method, url, allow) => {
         const response = await server.inject({ method, url, headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
         expect(response.headers["allow"]).toBe(allow);
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
     });
-    it.each(["HEAD", "OPTIONS"] as const)("answers 405 with Allow GET, without HEAD or OPTIONS in it, to an administrator's %s on a game by id", async (method) => {
+    it.each(["HEAD", "OPTIONS"] as const)("answers 405 with Allow GET, DELETE, without HEAD or OPTIONS in it, to an administrator's %s on a game by id", async (method) => {
         const response = await server.inject({ method, url: `/api/v1/games/${GAME_ID}`, headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("GET");
+        expect(response.headers["allow"]).toBe("GET, DELETE");
+    });
+    it.each(["POST", "PUT", "PATCH"] as const)("answers 405 with Allow GET, DELETE to an administrator's %s on the game resource with a trailing slash", async (method) => {
+        const response = await server.inject({ method, url: "/api/v1/games/", headers: { authorization: "Bearer admin" } });
+
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("GET, DELETE");
     });
     it("answers 401 to a PUT on a game by id without a valid token, before the 405", async () => {
         const response = await server.inject({ method: "PUT", url: `/api/v1/games/${GAME_ID}`, headers: { authorization: `Bearer ${INVALID_TOKEN}` } });
@@ -301,10 +307,11 @@ describe("US-010/CA-53 and CA-54 - Reading a game is protected, before the id is
     });
 });
 
-describe("US-010/CA-57 - A failure of the database is answered with the standard 500 when a game is read or started, on the assembled server", () => {
+describe("US-010/CA-57 - A failure of the database is answered with the standard 500 when a game is read, started or deleted, on the assembled server", () => {
     it.each([
         ["read", getGame],
-        ["started", (id: string) => startGame(id)]
+        ["started", (id: string) => startGame(id)],
+        ["deleted", (id: string) => deleteGame(id)]
     ])("answers the standard body, without the technical message, to a game %s", async (_label, ask) => {
         memoryDatabase.prepare("DROP TABLE T_GAME_PARTICIPANT_GPA").run();
         memoryDatabase.prepare("DROP TABLE T_GAME_GAM").run();
@@ -316,10 +323,11 @@ describe("US-010/CA-57 - A failure of the database is answered with the standard
     });
 });
 
-describe("US-010/CA-55 - The reading and the start of a game are counted by the rate limit, on the assembled server", () => {
+describe("US-010/CA-55 - The reading, the start and the deletion of a game are counted by the rate limit, on the assembled server", () => {
     it.each([
         ["reading", getGame],
-        ["start", (id: string) => startGame(id)]
+        ["start", (id: string) => startGame(id)],
+        ["deletion", (id: string) => deleteGame(id)]
     ])("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the %s that passes the limit", async (_label, ask) => {
         await server.stop();
         server = buildServer(3);
@@ -464,5 +472,99 @@ describe("US-010/CA-53, CA-54, CA-56 and CA-60 - The start of a game is protecte
         const response = await server.inject({ method: "POST", url: `/api/v1/games/${GAME_ID}/start`, headers: ADMIN, payload: "" });
 
         expect(response.statusCode).toBe(200);
+    });
+});
+
+function deleteGame(id: string, headers: Record<string, string> = { authorization: "Bearer admin" }) {
+    return server.inject({ method: "DELETE", url: `/api/v1/games/${id}`, headers });
+}
+
+describe("US-010/CA-47 and CA-48 - A game is deleted with its participants, on the assembled server", () => {
+    it("answers 204 with no body, then no game and no participant is left and the game is not found", async () => {
+        await createGame(["Alice", "Bob"]);
+
+        const response = await deleteGame(GAME_ID);
+
+        expect(response.statusCode).toBe(204);
+        expect(response.body).toBe("");
+        expect(countOf("T_GAME_GAM")).toBe(0);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
+        expect((await getGame(GAME_ID)).statusCode).toBe(404);
+    });
+});
+
+describe("US-010/CA-49 and CA-50 - A delete of a game that does not exist or of an id that is not well formed is refused, on the assembled server", () => {
+    it("answers 404 NOT_FOUND to a well formed id that is not the id of a game, and keeps the game that exists", async () => {
+        await createGame(["Alice"]);
+
+        const response = await deleteGame(OTHER_GAME_ID);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested game was not found." });
+        expect(countOf("T_GAME_GAM")).toBe(1);
+    });
+    it.each(["pas-un-uuid", "019d9a00-0000-7000-8000-00000000000", "%20", ""])("answers 400 INVALID_UUID to the id %j and keeps the game that exists", async (id) => {
+        await createGame(["Alice"]);
+
+        const response = await deleteGame(id);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+        expect(countOf("T_GAME_GAM")).toBe(1);
+    });
+});
+
+describe("US-010/CA-47 - A game is deleted whatever its status, on the assembled server", () => {
+    it.each(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "COMPLETED", "IN_ERROR"])("answers 204 to the deletion of a game %s and leaves no game", async (status) => {
+        await createGame(["Alice", "Bob"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?").run(status);
+
+        const response = await deleteGame(GAME_ID);
+
+        expect(response.statusCode).toBe(204);
+        expect(countOf("T_GAME_GAM")).toBe(0);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
+    });
+    it("lets a game be created again once the active game is deleted, and keeps the other games", async () => {
+        await createGame(["Alice"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED'").run();
+        nextGameId = OTHER_GAME_ID;
+        await createGame(["Bob"]);
+
+        await deleteGame(OTHER_GAME_ID);
+        nextGameId = "019d9a00-0000-7000-8000-000000000003";
+        const created = await createGame(["Carol"]);
+
+        expect(created.statusCode).toBe(201);
+        expect(memoryDatabase.prepare("SELECT GAM_ID FROM T_GAME_GAM ORDER BY GAM_ID").pluck().all()).toEqual([GAME_ID, "019d9a00-0000-7000-8000-000000000003"]);
+    });
+});
+
+describe("US-010/CA-51 - The body and the content type of a delete are ignored, on the assembled server", () => {
+    it.each([
+        ["a JSON body that holds fields", "application/json", '{"status":"COMPLETED","participants":["Zoé"]}'],
+        ["a JSON body that is not JSON", "application/json", "{bad"],
+        ["a text body", "text/xml", "<game/>"]
+    ])("answers 204 to a deletion with %s and deletes the game", async (_label, contentType, payload) => {
+        await createGame(["Alice"]);
+
+        const response = await server.inject({ method: "DELETE", url: `/api/v1/games/${GAME_ID}`, headers: { authorization: "Bearer admin", "content-type": contentType }, payload });
+
+        expect(response.statusCode).toBe(204);
+        expect(countOf("T_GAME_GAM")).toBe(0);
+    });
+});
+
+describe("US-010/CA-53 and CA-54 - Deleting a game is protected, before the id is judged, on the assembled server", () => {
+    it("answers 401 without a valid token and 403 to a token that is not an administrator's, even for an id that is not well formed, and deletes nothing", async () => {
+        await createGame(["Alice"]);
+
+        const withoutToken = await deleteGame(GAME_ID, {});
+        const invalid = await deleteGame("pas-un-uuid", { authorization: `Bearer ${INVALID_TOKEN}` });
+        const player = await deleteGame("pas-un-uuid", { authorization: "Bearer player" });
+
+        expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
+        expect(player.json()).toEqual({ status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." });
+        expect(countOf("T_GAME_GAM")).toBe(1);
     });
 });

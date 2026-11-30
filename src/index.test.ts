@@ -1877,6 +1877,22 @@ describe('hub games (US-010, US-011)', () => {
         expect([unknown.status, await unknown.json()]).toEqual([404, { status: 404, error: 'NOT_FOUND', message: 'The requested game was not found.' }])
     }, TEST_TIMEOUT_MS)
 
+    it('US-010/CA-47 and CA-49 deletes the game of the hub, answers 404 to a game that is gone, and lets a new game be created', async () => {
+        const request = await startSeededHubAsAdmin()
+        const quiz = await createQuizOf(request)
+        const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
+
+        const deleted = await request('DELETE', '/api/v1/games/' + created.id)
+        const deletedAgain = await request('DELETE', '/api/v1/games/' + created.id)
+        const read = await request('GET', '/api/v1/games/' + created.id)
+        const recreated = await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Charlie'] })
+
+        expect([deleted.status, await deleted.text()]).toEqual([204, ''])
+        expect([deletedAgain.status, await deletedAgain.json()]).toEqual([404, { status: 404, error: 'NOT_FOUND', message: 'The requested game was not found.' }])
+        expect(read.status).toBe(404)
+        expect(recreated.status).toBe(201)
+    }, TEST_TIMEOUT_MS)
+
     // A client connected as the hub's WebSocket route sees it: the authentication is the first message, the answer says it is registered.
     async function connectAs(port: number, credentials: { username: string, password: string }): Promise<WebSocket> {
         const token = await loginAs(port, credentials)

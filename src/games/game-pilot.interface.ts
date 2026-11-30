@@ -25,12 +25,12 @@ interface QuestionChoices {
 
 export type TitleAnnouncement =
     | { kind: "announced", question: QuestionTitle }
-    | { kind: "opened", question: QuestionOpen }
+    | { kind: "opened", question: QuestionOpen, open: OpenQuestion }
     | { kind: "no_more_questions" }
     | { kind: "invalid_state" };
 
 export type ChoicesRevelation =
-    | { kind: "revealed", question: QuestionChoices }
+    | { kind: "revealed", question: QuestionChoices, open: OpenQuestion }
     | { kind: "invalid_state" };
 
 export type AnswerIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "INVALID_VALUE" | "TIMER_EXPIRED" | "DUPLICATE_ANSWER";
@@ -91,7 +91,7 @@ export type SpeedAnswerValidation =
 // The question is open again for every buzzer but the invalidated ones (invalidated_subs, the latest being invalidated_sub), with remaining_ms on its timer;
 // it is closed instead when no player is available or no time is left.
 export type SpeedAnswerInvalidation =
-    | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number }
+    | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number, open: OpenQuestion }
     | { kind: "closed", invalidated_sub: string, question: ClosedSpeedQuestion }
     | { kind: "invalid_state" };
 
@@ -132,6 +132,12 @@ export type NextQuestionMove =
     | { kind: "completed", ranking: RankedParticipant[] }
     | { kind: "invalid_state" };
 
+// The question a timer is started for: its game and its index. The end of that timer concerns this question only, whatever is open when it ends.
+export interface OpenQuestion {
+    game_id: string;
+    question_index: number;
+}
+
 export interface GamePilot {
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
@@ -143,10 +149,12 @@ export interface GamePilot {
     validateAnswer(): SpeedAnswerValidation;
     // The admin invalidates the answer of the buzzer that holds the SPEED question: it is out of the question, which is open again with the time that was left.
     invalidateAnswer(): SpeedAnswerInvalidation;
-    // The timer of the SPEED question open now is over and nobody has buzzed: closes it, no point given.
-    closeExpiredSpeedQuestion(): SpeedQuestionClosing;
+    // The timer of the SPEED question open now is over and nobody has buzzed: closes it, no point given. A timer that is not the one of the question open now
+    // closes nothing (invalid_state).
+    closeExpiredSpeedQuestion(open: OpenQuestion): SpeedQuestionClosing;
     // The timer of the question open now is over: no answer is recorded for it any more, and the status of the game does not change.
-    expireQuestion(): void;
+    // True when the timer is the one of the question open now.
+    expireQuestion(open: OpenQuestion): boolean;
     // True, once per question, when every player required by the question open now has answered it before its timer is over; false at any other time.
     announceAllAnswered(): boolean;
     // Closes the question open now: scores it, saves the result of every participant and moves the game to QUESTION_CLOSED.

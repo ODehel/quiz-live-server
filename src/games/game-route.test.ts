@@ -32,7 +32,7 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn() };
+    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn(), deleteGame: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
@@ -248,7 +248,8 @@ describe("US-010/CA-19 - GET /api/v1/games/:id answers the game", () => {
 
 describe.each([
     ["GET /api/v1/games/:id", "CA-20 and CA-21", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)],
-    ["POST /api/v1/games/:id/start", "CA-63 and CA-64", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)]
+    ["POST /api/v1/games/:id/start", "CA-63 and CA-64", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)],
+    ["DELETE /api/v1/games/:id", "CA-49 and CA-50", () => deleteGame(CREATED.id), () => vi.mocked(gameService.deleteGame)]
 ])("US-010/%s - %s - answers the refusals of the service with their code", (_route, _criteria, ask, serviceCall) => {
     it.each([
         ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
@@ -310,5 +311,34 @@ describe("US-010/CA-62 - POST /api/v1/games/:id/start answers 422 INVALID_TRANSI
 
         expect(response.statusCode).toBe(422);
         expect(response.json()).toEqual({ status: 422, error: "INVALID_TRANSITION", message: "Cannot transition from OPEN to OPEN." });
+    });
+});
+
+function deleteGame(id: string, init: { headers?: Record<string, string>, payload?: string } = {}): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "DELETE", url: `/api/v1/games/${id}`, ...init });
+}
+
+describe("US-010/CA-47 - DELETE /api/v1/games/:id answers 204 once the game is deleted", () => {
+    it("should answer 204 with no body, the service asked to delete the game of the id of the path", async () => {
+        const response = await deleteGame(CREATED.id);
+
+        expect(response.statusCode).toBe(204);
+        expect(response.body).toBe("");
+        expect(gameService.deleteGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
+
+describe("US-010/CA-51 - DELETE /api/v1/games/:id ignores its body and its content type", () => {
+    it.each([
+        ["a JSON body that is not JSON", { headers: { "content-type": "application/json" }, payload: "{bad" }],
+        ["an empty body announced as JSON", { headers: { "content-type": "application/json" }, payload: "" }],
+        ["a text body", { headers: { "content-type": "text/plain" }, payload: "bye" }],
+        ["an XML body", { headers: { "content-type": "text/xml" }, payload: "<game/>" }],
+        ["a form body", { headers: { "content-type": "application/x-www-form-urlencoded" }, payload: "id=1" }]
+    ])("should delete the game and answer 204 with %s, and read nothing of it", async (_label, init) => {
+        const response = await deleteGame(CREATED.id, init);
+
+        expect(response.statusCode).toBe(204);
+        expect(gameService.deleteGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
     });
 });

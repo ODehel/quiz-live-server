@@ -1,7 +1,8 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { GameMemory } from "./game-memory.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -10,12 +11,20 @@ import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { speedResultOf } from "./speed-result";
 import { Buzz, SpeedQuestion } from "./speed-question";
 
-export class DefaultGamePilot implements GamePilot {
+export class DefaultGamePilot implements GamePilot, GameMemory {
     private question: QuestionAnswers | undefined;
     private speed: SpeedQuestion | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator) {
+    }
+
+    // The memory is the one of the active game, read from the database: the caller deletes the game after this.
+    forgetGame(gameId: string): void {
+        if (this.games.getActive()?.id === gameId) {
+            this.question = undefined;
+            this.speed = undefined;
+        }
     }
 
     announceTitle(): TitleAnnouncement {
@@ -32,7 +41,7 @@ export class DefaultGamePilot implements GamePilot {
             this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
             this.question = undefined;
             this.speed = new SpeedQuestion(now, time_limit * 1000);
-            return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: now.toISOString(), time_limit } };
+            return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: now.toISOString(), time_limit }, open: openQuestionOf(game) };
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
         return { kind: "announced", question: { question_index: game.current_question_index, question_type: "MCQ", title, time_limit } };
@@ -49,7 +58,7 @@ export class DefaultGamePilot implements GamePilot {
         this.games.transition(game.id, "QUESTION_OPEN", startedAt);
         this.question = new QuestionAnswers(now);
         this.speed = undefined;
-        return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit } };
+        return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit }, open: openQuestionOf(game) };
     }
 
     recordAnswer(sub: string, value: unknown): AnswerRecording {
@@ -111,19 +120,24 @@ export class DefaultGamePilot implements GamePilot {
         }
         this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
         speed.reopen(buzz, now);
-        return { kind: "reopened", invalidated_sub: buzz.sub, invalidated_subs: invalidated.map(({ sub }) => sub), remaining_ms: remainingMs };
+        return { kind: "reopened", invalidated_sub: buzz.sub, invalidated_subs: invalidated.map(({ sub }) => sub), remaining_ms: remainingMs, open: openQuestionOf(game) };
     }
 
-    closeExpiredSpeedQuestion(): SpeedQuestionClosing {
-        const game = this.games.getActive();
-        if (game?.status !== "QUESTION_OPEN" || this.speed === undefined) {
+    closeExpiredSpeedQuestion(open: OpenQuestion): SpeedQuestionClosing {
+        const game = this.gameOpenAt(open);
+        if (game === undefined || this.speed === undefined) {
             return { kind: "invalid_state" };
         }
         return { kind: "closed", question: this.closeSpeedQuestion(game, this.speed.invalidatedBuzzes(), undefined) };
     }
 
-    expireQuestion(): void {
-        this.question?.expire();
+    expireQuestion(open: OpenQuestion): boolean {
+        const question = this.question;
+        if (question === undefined || this.gameOpenAt(open) === undefined) {
+            return false;
+        }
+        question.expire();
+        return true;
     }
 
     announceAllAnswered(): boolean {
@@ -213,11 +227,23 @@ export class DefaultGamePilot implements GamePilot {
         return participant === undefined ? { kind: "refused", ignored: ignored("UNKNOWN_PARTICIPANT", game, null) } : { kind: "seated", game, participant, memory };
     }
 
+    // The active game when it is the game of the question a timer was started for, at that question and QUESTION_OPEN; undefined for a timer that is late: its game
+    // was deleted, or the game moved to another question.
+    private gameOpenAt(open: OpenQuestion): ActiveGame | undefined {
+        const game = this.activeGameIn("QUESTION_OPEN");
+        return game?.id === open.game_id && game.current_question_index === open.question_index ? game : undefined;
+    }
+
     // The active game when it is in the given status; undefined when there is none or it is in another one.
     private activeGameIn(status: GameStatus): ActiveGame | undefined {
         const game = this.games.getActive();
         return game?.status === status ? game : undefined;
     }
+}
+
+// The question open in the game now, as the timer that is started for it names it.
+function openQuestionOf(game: ActiveGame): OpenQuestion {
+    return { game_id: game.id, question_index: game.current_question_index };
 }
 
 // What a participant of the game gets for the question: what it answered, or nothing, the points that earns and its place in the total of the game.

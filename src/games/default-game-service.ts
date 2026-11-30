@@ -5,6 +5,7 @@ import { UuidValidator } from "../common/uuid-validator.interface";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { CreateGameInput } from "./create-game-input.interface";
+import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
@@ -21,7 +22,7 @@ const MAX_NAME_LENGTH = 50;
 
 export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
-        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers) {
+        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers, private gameMemory: GameMemory) {
     }
 
     createGame(input: CreateGameInput): Game {
@@ -68,6 +69,14 @@ export class DefaultGameService implements GameService {
             ...game, status: "OPEN", last_updated_at: startedAt,
             participants: game.participants.map(participant => ({ ...participant, buzzer_username: buzzerOf(participant)?.username ?? null }))
         };
+    }
+
+    deleteGame(id: string): void {
+        this.rejectMalformedId(id);
+        this.gameMemory.forgetGame(id);
+        if (!this.gameRepository.delete(id)) {
+            throw new NotFoundError();
+        }
     }
 
     private getStoredGame(id: string): Game {
