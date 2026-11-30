@@ -13,12 +13,12 @@ export interface BuzzerParticipant {
     name: string;
 }
 
-// What a participant is credited with for a question; answer is null for a participant who gave none.
+// What a participant is credited with for a question; answer is null for a participant who gave none, SPEED_WIN for the winner of a SPEED question.
 export interface QuestionResult {
     id: string;
     question_id: string;
     participant_order: number;
-    answer: AnswerValue | null;
+    answer: AnswerValue | "SPEED_WIN" | null;
     time_ms: number;
     points_earned: number;
     cumulative_score: number;
