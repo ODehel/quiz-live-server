@@ -1758,18 +1758,26 @@ function requestAs(port: number, token: string): HubRequest {
     })
 }
 
-// Ten questions of a new theme, created by the real API: the least a quiz is made of (US-008 CA-5). SPEED unless the type is given.
-async function createTenQuestions(request: HubRequest, type: 'MCQ' | 'SPEED' = 'SPEED', timeLimit = 30): Promise<string[]> {
+type QuestionType = 'MCQ' | 'SPEED'
+
+// Questions of a new theme, created by the real API, one for each type given, in that order: the title ends with the number of the question, the correct answer is Paris
+// (the first proposition of a MCQ).
+async function createQuestions(request: HubRequest, types: QuestionType[], timeLimit: number): Promise<string[]> {
     const theme = await (await request('POST', '/api/v1/themes', { name: 'Géographie' })).json() as { id: string }
     const ids: string[] = []
-    for (let number = 1; number <= 10; number++) {
+    for (const [index, type] of types.entries()) {
         const choices = type === 'MCQ' ? { choices: ['Paris', 'Lyon', 'Nice', 'Lille'] } : {}
         const created = await request('POST', '/api/v1/questions', {
-            type, theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: timeLimit, points: 10, ...choices
+            type, theme_id: theme.id, title: 'Quelle est la capitale numéro ' + (index + 1), correct_answer: 'Paris', level: 1, time_limit: timeLimit, points: 10, ...choices
         })
         ids.push((await created.json() as { id: string }).id)
     }
     return ids
+}
+
+// Ten questions of a new theme: the least a quiz is made of (US-008 CA-5). SPEED unless the type is given.
+async function createTenQuestions(request: HubRequest, type: QuestionType = 'SPEED', timeLimit = 30): Promise<string[]> {
+    return await createQuestions(request, Array<QuestionType>(10).fill(type), timeLimit)
 }
 
 // US-008/CA-1 to CA-9, CA-45 and CA-47 on the real process: index.ts wires the quiz route to the real service and repositories of the hub
@@ -1813,11 +1821,11 @@ describe('hub quizzes (US-008)', () => {
 describe('hub games (US-010, US-011)', () => {
     const ADMIN = { username: 'admin', password: 'an-admin-password-1' }
 
-    async function startSeededHub(): Promise<number> {
+    async function startSeededHub(overrides: Record<string, string | undefined> = {}): Promise<number> {
         const databasePath = join(workDirectory, 'hub.db')
         seedAccounts(databasePath)
         const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
+        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath, ...overrides })
         await waitUntilListening(hub, port)
         return port
     }
@@ -1832,9 +1840,12 @@ describe('hub games (US-010, US-011)', () => {
         return requestAs(port, await loginAs(port, ADMIN))
     }
 
-    async function createQuizOf(request: HubRequest, type: 'MCQ' | 'SPEED' = 'SPEED', timeLimit = 30): Promise<{ id: string }> {
-        const questionIds = await createTenQuestions(request, type, timeLimit)
+    async function createQuizOfQuestions(request: HubRequest, questionIds: string[]): Promise<{ id: string }> {
         return await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }
+    }
+
+    async function createQuizOf(request: HubRequest, type: QuestionType = 'SPEED', timeLimit = 30): Promise<{ id: string }> {
+        return await createQuizOfQuestions(request, await createTenQuestions(request, type, timeLimit))
     }
 
     it('US-010/CA-1, CA-6 and CA-7 creates a game for a quiz of the hub, then refuses a second game and a game for an unknown quiz', async () => {
@@ -1943,7 +1954,7 @@ describe('hub games (US-010, US-011)', () => {
     // The hub handles the messages of a socket in order: once its game_state_sync is back, everything it sent before to that socket is in the inbox.
     async function drain(inbox: Inbox): Promise<object[]> {
         inbox.socket.send(JSON.stringify({ type: 'request_game_state' }))
-        await vi.waitFor(() => expect(inbox.messages.some(message => message.type === 'game_state_sync')).toBe(true))
+        await vi.waitFor(() => expect(inbox.messages.some(message => message.type === 'game_state_sync')).toBe(true), { timeout: 10_000 })
         return inbox.messages.splice(0).filter(message => message.type !== 'game_state_sync')
     }
 
@@ -2017,7 +2028,7 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
-    async function createGameOfQuiz(request: HubRequest, participants: string[], timeLimit: number, type: 'MCQ' | 'SPEED'): Promise<{ id: string }> {
+    async function createGameOfQuiz(request: HubRequest, participants: string[], timeLimit: number, type: QuestionType): Promise<{ id: string }> {
         const quiz = await createQuizOf(request, type, timeLimit)
         return await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants })).json() as { id: string }
     }
@@ -2078,7 +2089,7 @@ describe('hub games (US-010, US-011)', () => {
 
     // Alice and Bob have the buzzers 1 and 2 and the game is started; a third buzzer, without participant, connects after the start, then the admin.
     // sendFrom answers what each of admin, Alice, Bob and the third buzzer received. The sender is drained first: once its game_state_sync is back, the hub has handled its message, so every other client is drained after it.
-    async function seatAliceAndBob(timeLimit: number, participants = ['Alice', 'Bob'], type: 'MCQ' | 'SPEED' = 'MCQ') {
+    async function seatAliceAndBob(timeLimit: number, participants = ['Alice', 'Bob'], type: QuestionType = 'MCQ') {
         const port = await startSeededHub()
         const request = requestAs(port, await loginAs(port, ADMIN))
         const created = await createGameOfQuiz(request, participants, timeLimit, type)
@@ -2609,4 +2620,191 @@ describe('hub games (US-010, US-011)', () => {
             table.sockets.forEach(socket => socket.close())
         }
     }, TEST_TIMEOUT_MS)
+
+    // US-008, US-010, US-011, US-012 and the decisions #116 to #122 on the real process: a whole game, from the REST calls that create it to the game_completed that ends it.
+    // Four participants play the ten questions of a quiz that mixes four MCQ and six SPEED, all of a time limit of 5 s. Alice and Charlie play; Bob and Dana have a buzzer and never
+    // answer nor buzz: the only way two participants share a rank, because the time of a MCQ answer or of a SPEED win is the one of the clock (decisions #119, #136). Bob and Dana
+    // are required players of every MCQ, so each MCQ is corrected after its timer_end. Their buzzers connect between Alice's and Charlie's (3, 1, 4, 2), to prove the assignment by order of connection.
+    // The game ends by its tenth question, not by a PUT (decision #121 left aside, see decision #156).
+    describe('a whole game on the assembled hub', () => {
+        const WHOLE_GAME_TIMEOUT_MS = 90_000
+        const PLAYERS = ['Alice', 'Bob', 'Charlie', 'Dana']
+        const BUZZER_NUMBERS = [3, 1, 4, 2]
+        const SILENT_PLAYERS = ['Bob', 'Dana']
+        const TIME_LIMIT_MS = 5000
+        type Scores = Partial<Record<string, number>>
+        type Verdict = 'validate' | 'invalidate'
+        // The cumulative scores of Alice and Charlie once the question is corrected, written by hand: the oracle of the rules of points.
+        type Turn = { type: 'MCQ', answers: Record<string, string>, scores: Scores } | { type: 'SPEED', buzzes: Array<[string, Verdict]>, scores: Scores }
+        const TURNS: Turn[] = [
+            { type: 'MCQ', answers: { Alice: 'A', Charlie: 'B' }, scores: { Alice: 10, Charlie: 0 } },
+            { type: 'SPEED', buzzes: [['Charlie', 'invalidate'], ['Alice', 'validate']], scores: { Alice: 20, Charlie: 0 } },
+            { type: 'MCQ', answers: { Alice: 'A', Charlie: 'A' }, scores: { Alice: 30, Charlie: 10 } },
+            { type: 'SPEED', buzzes: [['Charlie', 'validate']], scores: { Alice: 30, Charlie: 20 } },
+            { type: 'SPEED', buzzes: [['Alice', 'validate']], scores: { Alice: 40, Charlie: 20 } },
+            { type: 'MCQ', answers: { Alice: 'A', Charlie: 'C' }, scores: { Alice: 50, Charlie: 20 } },
+            { type: 'SPEED', buzzes: [['Charlie', 'validate']], scores: { Alice: 50, Charlie: 30 } },
+            { type: 'SPEED', buzzes: [['Alice', 'invalidate'], ['Charlie', 'validate']], scores: { Alice: 50, Charlie: 40 } },
+            { type: 'MCQ', answers: { Alice: 'D', Charlie: 'B' }, scores: { Alice: 50, Charlie: 40 } },
+            { type: 'SPEED', buzzes: [['Alice', 'validate']], scores: { Alice: 60, Charlie: 40 } }
+        ]
+        const buzzerNameOf = (name: string) => 'quiz_buzzer_' + String(BUZZER_NUMBERS[PLAYERS.indexOf(name)]).padStart(2, '0')
+        const orderOf = (name: string) => PLAYERS.indexOf(name) + 1
+        const scoreOf = (scores: Scores, name: string) => scores[name] ?? 0
+        // Indexing a list that the test built: a hole is a mistake of the test, not a case.
+        const defined = <T>(value: T | undefined): T => {
+            if (value === undefined) throw new Error('The test expected a value here.')
+            return value
+        }
+
+        // The ranking of the game, whatever the question: Alice before Charlie (a higher score), both before Bob and Dana (they answered, so a shorter time than a MCQ without answer),
+        // Bob and Dana with the same score and the same time, the same rank, in the order of the participants. The time of a player who answered is the clock's.
+        const RANKED_PLAYERS: ReadonlyArray<readonly [string, number]> = [['Alice', 1], ['Charlie', 2], ['Bob', 3], ['Dana', 3]]
+        const rankingOf = (scores: Scores, mcqPlayed: number) => RANKED_PLAYERS.map(([name, rank]) => ({
+            rank, participant_name: name, cumulative_score: scoreOf(scores, name), total_time_ms: SILENT_PLAYERS.includes(name) ? TIME_LIMIT_MS * mcqPlayed : expect.any(Number) as unknown
+        }))
+
+        interface Hall { port: number, request: HubRequest, gameId: string, started: Response, admin: Inbox, players: Inbox[], everyone: Inbox[], received: object[][] }
+
+        async function seatHall(): Promise<Hall> {
+            const port = await startSeededHub({ MAX_REQUESTS_PER_MINUTE: '1000', NODE_NO_WARNINGS: '1' })
+            const request = requestAs(port, await loginAs(port, ADMIN))
+            const quiz = await createQuizOfQuestions(request, await createQuestions(request, TURNS.map(turn => turn.type), 5))
+            const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: PLAYERS })).json() as { id: string }
+            const players: Inbox[] = []
+            for (const number of BUZZER_NUMBERS) players.push(listenTo(await connectBuzzer(port, 'quiz_buzzer_' + String(number).padStart(2, '0'), number)))
+            const started = await request('POST', '/api/v1/games/' + created.id + '/start')
+            const admin = listenTo(await connectAs(port, ADMIN))
+            const everyone = [admin, ...players]
+            return { port, request, gameId: created.id, started, admin, players, everyone, received: everyone.map((): object[] => []) }
+        }
+
+        // The message of a client, then what every client of the hall has received since the last message, kept in hall.received. The sender is drained first: once its game_state_sync is back, the hub has handled its message.
+        async function send(hall: Hall, sender: Inbox, message: object): Promise<void> {
+            sender.socket.send(JSON.stringify(message))
+            const senderMessages = await drain(sender)
+            const messages = await Promise.all(hall.everyone.map(async inbox => inbox === sender ? senderMessages : await drain(inbox)))
+            hall.received.forEach((received, index) => received.push(...defined(messages[index])))
+        }
+
+        async function awaitTimerEnd(hall: Hall): Promise<void> {
+            await vi.waitFor(() => expect(hall.everyone.map(inbox => inbox.messages.some(message => message.type === 'timer_end'))).toEqual(hall.everyone.map(() => true)), { timeout: 10_000 })
+            const messages = await Promise.all(hall.everyone.map(drain))
+            hall.received.forEach((received, index) => received.push(...defined(messages[index])))
+        }
+
+        const takeReceived = (hall: Hall): object[][] => hall.received.map(list => list.splice(0))
+        const playerOf = (hall: Hall, name: string): Inbox => defined(hall.players[orderOf(name) - 1])
+
+        async function playMcq(hall: Hall, answers: Record<string, string>): Promise<void> {
+            await send(hall, hall.admin, { type: 'trigger_title' })
+            await send(hall, hall.admin, { type: 'trigger_choices' })
+            for (const name of PLAYERS.filter(player => player in answers)) await send(hall, playerOf(hall, name), { type: 'answer', value: answers[name] })
+            await awaitTimerEnd(hall)
+            await send(hall, hall.admin, { type: 'trigger_correction' })
+        }
+
+        async function playSpeed(hall: Hall, buzzes: Array<[string, Verdict]>): Promise<void> {
+            await send(hall, hall.admin, { type: 'trigger_title' })
+            for (const [name, verdict] of buzzes) {
+                await send(hall, playerOf(hall, name), { type: 'buzz' })
+                await send(hall, hall.admin, { type: verdict === 'validate' ? 'validate_answer' : 'invalidate_answer' })
+            }
+        }
+
+        const titleOf = (index: number) => 'Quelle est la capitale numéro ' + (index + 1)
+
+        // What the admin, then the buzzers of Alice, Bob, Charlie and Dana receive of a MCQ turn, from its title to its results.
+        function mcqReception(index: number, answers: Record<string, string>, scores: Scores, previous: Scores, mcqPlayed: number): object[][] {
+            const gained = (name: string) => scoreOf(scores, name) - scoreOf(previous, name)
+            const opening = [{ ...FIRST_QUESTION_TITLE, question_index: index, title: titleOf(index), time_limit: 5 }, { ...FIRST_QUESTION_CHOICES, question_index: index }]
+            const answered = PLAYERS.filter(name => name in answers)
+            const line = (name: string) => ({
+                participant_order: orderOf(name), participant_name: name, answer: answers[name] ?? null, time_ms: name in answers ? expect.any(Number) as unknown : TIME_LIMIT_MS,
+                correct: gained(name) > 0, points_earned: gained(name), cumulative_score: scoreOf(scores, name)
+            })
+            const admin = [
+                ...opening,
+                ...answered.map(name => ({ type: 'player_answered', participant_order: orderOf(name), participant_name: name, answer: answers[name], time_ms: expect.any(Number) as unknown })),
+                TIMER_END, summaryOf(PLAYERS.map(line), rankingOf(scores, mcqPlayed))
+            ]
+            const buzzers = PLAYERS.map(name => [
+                ...opening, ...(name in answers ? [ANSWER_RECEIVED] : []), TIMER_END, resultOf(answers[name] ?? null, gained(name), scoreOf(scores, name))
+            ])
+            return [admin, ...buzzers]
+        }
+
+        // What a viewer receives when a buzzer buzzes and the admin judges it: the buzzer is accepted, the others are told it is locked; invalidated, the buzzer is told so and the others that the buzzers are open again.
+        function buzzEvents(viewer: string | null, buzzer: string, verdict: Verdict): object[] {
+            const locked = viewer === buzzer ? BUZZ_ACCEPTED : { type: 'buzz_locked', buzzer_username: buzzerNameOf(buzzer), participant_order: orderOf(buzzer), participant_name: buzzer }
+            if (verdict === 'validate') return [locked]
+            return [locked, viewer === buzzer ? { type: 'buzz_invalidated' } : { type: 'buzz_unlocked', remaining_seconds: expect.any(Number) as unknown }]
+        }
+
+        // What the admin, then the buzzers of Alice, Bob, Charlie and Dana receive of a SPEED turn: the question opens, the buzzes and their judgements, the results of the validated answer.
+        function speedReception(index: number, buzzes: Array<[string, Verdict]>, scores: Scores, previous: Scores, mcqPlayed: number): object[][] {
+            const gained = (name: string) => scoreOf(scores, name) - scoreOf(previous, name)
+            const opening = { ...SPEED_QUESTION_OPEN, question_index: index, title: titleOf(index) }
+            const winner = defined(buzzes.at(-1))[0]
+            const entry = (name: string, status: string) => ({
+                participant_order: orderOf(name), participant_name: name, status, time_ms: status === 'winner' ? expect.any(Number) as unknown : TIME_LIMIT_MS, points_earned: gained(name), cumulative_score: scoreOf(scores, name)
+            })
+            const summary = {
+                type: 'question_result_summary', ranking: rankingOf(scores, mcqPlayed),
+                winner: { participant_order: orderOf(winner), participant_name: winner, time_ms: expect.any(Number) as unknown, points_earned: gained(winner), cumulative_score: scoreOf(scores, winner) },
+                buzzers: buzzes.map(([name, verdict]) => entry(name, verdict === 'validate' ? 'winner' : 'invalidated'))
+            }
+            const admin = [opening, ...buzzes.flatMap(([name, verdict]) => buzzEvents(null, name, verdict)), summary]
+            const buzzers = PLAYERS.map(name => [
+                opening, ...buzzes.flatMap(([buzzer, verdict]) => buzzEvents(name, buzzer, verdict)),
+                { type: 'question_result', correct_answer: 'Paris', correct: name === winner, points_earned: gained(name), cumulative_score: scoreOf(scores, name) }
+            ])
+            return [admin, ...buzzers]
+        }
+
+        it('US-008/CA-1, US-010/CA-1, CA-59 and CA-68, US-011/CA-31 and US-012/CA-33 plays the ten questions of a game, four MCQ and six SPEED, with four buzzers assigned in the order of their connection, and ends it with game_completed: the final ranking to the admin and to every buzzer, COMPLETED, the scores saved', async () => {
+            const hall = await seatHall()
+            try {
+                expect([hall.started.status, (await hall.started.json() as { status: string, participants: object[] })]).toEqual([200, expect.objectContaining({
+                    status: 'OPEN',
+                    participants: PLAYERS.map(name => ({ order: orderOf(name), name, buzzer_username: buzzerNameOf(name) }))
+                })])
+
+                let mcqPlayed = 0
+                const winnerTimes: number[] = []   // the time of each SPEED winner, as the admin was told (US-012 CA-27, #145)
+                for (const [index, turn] of TURNS.entries()) {
+                    const previous = index === 0 ? {} : defined(TURNS[index - 1]).scores
+                    if (index > 0) await send(hall, hall.admin, { type: 'trigger_next_question' })
+                    if (turn.type === 'MCQ') await playMcq(hall, turn.answers)
+                    else await playSpeed(hall, turn.buzzes)
+                    mcqPlayed += turn.type === 'MCQ' ? 1 : 0
+                    const expected = turn.type === 'MCQ' ? mcqReception(index, turn.answers, turn.scores, previous, mcqPlayed) : speedReception(index, turn.buzzes, turn.scores, previous, mcqPlayed)
+                    const received = takeReceived(hall)
+                    expect(received, 'question ' + (index + 1)).toEqual(expected)
+                    if (turn.type === 'SPEED') winnerTimes.push((defined(received[0]).at(-1) as { winner: { time_ms: number } }).winner.time_ms)
+                    expect(storedGame(hall.gameId), 'question ' + (index + 1)).toEqual({ index, status: 'QUESTION_CLOSED' })
+                }
+
+                await send(hall, hall.admin, { type: 'trigger_next_question' })
+                const gameCompleted = { type: 'game_completed', ranking: rankingOf(defined(TURNS.at(-1)).scores, mcqPlayed) }
+                const completed = takeReceived(hall)
+                expect(completed).toEqual(hall.everyone.map(() => [gameCompleted]))
+                expect(await statusOf(hall.request, hall.gameId)).toBe('COMPLETED')
+                expect(storedGame(hall.gameId)).toEqual({ index: 9, status: 'COMPLETED' })
+                const saved = savedAnswers() as Array<{ participant_order: number, answer: string | null, time_ms: number, points_earned: number }>
+                expect(saved).toHaveLength(PLAYERS.length * mcqPlayed + (TURNS.length - mcqPlayed))
+                expect(PLAYERS.map(name => saved.filter(row => row.participant_order === orderOf(name)).reduce((sum, row) => sum + row.points_earned, 0))).toEqual([60, 0, 40, 0])
+                expect(PLAYERS.map(name => saved.filter(row => row.participant_order === orderOf(name)).reduce((sum, row) => sum + (row.answer === null ? row.time_ms : 0), 0))).toEqual([0, 20_000, 0, 20_000])
+                expect(saved.filter(row => row.answer === 'SPEED_WIN')).toHaveLength(6)
+                // US-012 CA-27: the row of a SPEED winner keeps the time that the admin was told, within the time limit; US-011 CA-26 and #119: the total time of the final ranking is the sum of the saved times.
+                const winnerRows = saved.filter(row => row.answer === 'SPEED_WIN').map(row => row.time_ms)
+                expect(winnerRows.every(time => time > 0 && time <= TIME_LIMIT_MS)).toBe(true)
+                expect([...winnerRows].sort((first, second) => first - second)).toEqual([...winnerTimes].sort((first, second) => first - second))
+                const finalRanking = (defined(completed[0])[0] as { ranking: Array<{ participant_name: string, total_time_ms: number }> }).ranking
+                expect(finalRanking.map(entry => entry.total_time_ms)).toEqual(finalRanking.map(entry => saved.filter(row => row.participant_order === orderOf(entry.participant_name)).reduce((sum, row) => sum + row.time_ms, 0)))
+            } finally {
+                hall.everyone.forEach(inbox => inbox.socket.close())
+            }
+        }, WHOLE_GAME_TIMEOUT_MS)
+    })
 })

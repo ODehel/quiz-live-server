@@ -49,8 +49,9 @@ Tranchées avec Olivier le 2026-11-28, toutes sur la recommandation de l'agent. 
 | #143 à #150 (2026-11-29, après le jalon cadré) | SPEED : chrono entièrement suspendu en `QUESTION_BUZZED`, CA-11 retiré (#143) ; joueur disponible = assigné, connecté, non invalidé (#144) ; temps du buzze hors suspensions (#145) ; premier message traité par le hub, sans compensation (#146) ; `trigger_correction` refusé pour une SPEED (#147) ; `participant_order` et `participant_name` dans `buzz_locked` (#148) ; `time_ms` d'un invalidé = `time_limit * 1000`, hors cumul (#149) ; constats reportés (#150) | US-012 CA-1, 10 à 14, 16, 22, 25, 27, 32, 35, 41 (nouveau), machine à états, chrono, exemples ; US-011 CA-28 ; VISION.md (§ Latence) |
 | #152 à #155 (2026-11-30, tranche 13) | SPEED : `remaining_seconds` de `buzz_unlocked` arrondi au supérieur (#152) ; `buzzers[]` du résumé dans l'ordre des buzzes (#153) ; CA-29 comme le MCQ, écriture atomique sans retry (#154) ; choix de la tranche : CA-10 s'aligne sur le code (écriture puis `timer_end`), mémoire des joueurs sans réponse retirée (#155) | US-012 CA-10, 14, 24, 29, 30, 32, note du résumé |
 | #120 | Nouveau message `game_completed` avec le classement final, aux buzzers et à Angular ; US-013 repoussée | US-011 CA-31, format, flux ; US-012 CA-33 |
-| #121 | Minimum de 10 questions par quiz conservé ; le smoke crée 10 questions MCQ et SPEED et termine tôt par `PUT OPEN → COMPLETED` (US-010 CA-25) | aucun CA modifié |
+| #121 | Minimum de 10 questions par quiz conservé ; le smoke crée 10 questions MCQ et SPEED et termine tôt par `PUT OPEN → COMPLETED` (US-010 CA-25) | aucun CA modifié ; la fin anticipée par `PUT` est remplacée par la fin naturelle de la partie, #156 |
 | #122 | Plafond de connexions : 10 buzzers, l'admin n'y compte pas | US-009 CA-12, CA-16, code `4005` |
+| #156 (2026-11-30, tranche 15) | Dérogation à #121 : la partie jouée va jusqu'à sa dixième question et `game_completed`, sans `PUT` (repoussé) | aucun CA modifié |
 
 ## 3. Tranches ordonnées
 
@@ -72,10 +73,11 @@ Une ligne par tranche, une PR chacune. « Smoke » : `oui` = un bloc PowerShell 
 | 12 | `feat(games): open a SPEED question and lock on the first buzz` | feat | US-012 CA-1 à 8, 10, 12, 14 à 19, 41 (CA-11 retiré, #143) | non | 11 |
 | 13 | `feat(games): validate or invalidate a SPEED answer and resume the clock` | feat | US-012 CA-13, 20 à 28, 31 à 34 ; règle de #119 | non | 12 |
 | 14 | `fix(websocket): count only buzzers against the connection cap` | fix | US-009 CA-12, CA-16, code `4005` (#122) | non | 6 (indépendante du reste) |
-| 15 | `test(games): play a whole game on the assembled hub` | test | parcours complet : 10 questions MCQ et SPEED, fin anticipée par `PUT OPEN → COMPLETED` (#121), `game_completed` ; script smoke PowerShell | oui | 2 à 14 |
+| 15 | `test(games): play a whole game on the assembled hub` | test | parcours complet : 10 questions MCQ et SPEED jouées jusqu'à `game_completed`, fin naturelle sans `PUT` (dérogation à #121 : #156, test du hub assemblé livré) ; le smoke joue la partie par WebSocket jusqu'à `game_completed` (fin naturelle, #156) | oui | 2 à 14 |
 
 Remarques :
 - La tranche 14 doit précéder tout jeu à dix buzzers physiques (`DEBTS.md`, dette B reformulée).
 - La tranche 6 ne change aucun comportement : seule la sortie du registre de la fermeture de `wsRoute` et l'ajout de `connectedAt`.
 - Une exception levée par le pilotage de l'admin ferme aujourd'hui sa socket en `1011` (`ws-route.ts`, `handleMessage`) : la tranche 7 l'a inscrit (`DEBTS.md`, #129) ; condition de réouverture : la tranche 3, premier pilotage qui peut lever.
+- La tranche 15 ne passe pas par `PUT OPEN → COMPLETED` (#121) : `PUT` n'existe pas ; la partie se termine à sa dixième question (#156). Le smoke ne peut donc pas se limiter à REST : il joue la partie par WebSocket jusqu'à `game_completed`.
 - Les nouveaux dossiers `quizzes/` et `games/` se nomment dans `.dependency-cruiser.cjs` (décision #103) : ce nom est un geste de conception, à faire dans la tranche qui crée le dossier.

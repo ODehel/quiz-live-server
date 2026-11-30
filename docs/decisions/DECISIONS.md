@@ -2806,3 +2806,20 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `DEBTS.md` : sept dettes soldées (une SPEED buzzée sans sortie ; joueurs sans réponse non enregistrés en mémoire, retiré du CDC ; buzze, invalidés et temps restant non gardés ; `timer_end` après l'écriture, CDC aligné ; aucun résultat après l'expiration ; `correct_answer` d'un résultat SPEED ; suspension du chrono non prouvée sur le hub réel, prouvée par `index.test.ts`) ; deux nouvelles (temps limite lu deux fois ; clôture sans gagnant sans journal) ; « Surplus du relevé SPEED », « mémoire SPEED », « `GAME_BUZZ_IGNORED` », « hub redémarré », « retry et `IN_ERROR` », « buzzer qui manque le résultat » et « journal des transitions » réécrites ou étendues.
 - Condition de réouverture : un client qui lit `buzz_unlocked`, le résumé ou `ALREADY_INVALIDATED` ; une sauvegarde qui échoue en jeu réel (#154) ; la tranche 15 (parcours complet sur le hub assemblé).
 - À challenger : (a) CA-10 : `timer_end` part après l'écriture (déjà #151) ; (b) le temps limite du chrono est celui de l'ouverture, celui des invalidés affichés celui de la question relue : un `PUT` pendant la partie les sépare ; (c) `buzz_unlocked` part aussi aux buzzers sans participant ; (d) le « scores sauvegardés » du journal ne part pas à une clôture sans gagnant ; (e) une clôture par invalidation lit l'horloge deux fois (la date du message, puis celle de l'écriture).
+
+---
+
+## #156 — test(games): play a whole game on the assembled hub — la partie jouée se termine par sa dixième question, pas par un `PUT`
+
+*Tranche 15 du jalon : dérogation à #121 (point sur la fin anticipée). US-008 CA-1, US-010 CA-59 et CA-68, US-011 CA-31, US-012 CA-33. #1 à #155 ne sont pas modifiées.*
+
+**Contexte.** #121 prévoyait que le smoke crée dix questions, en joue deux, puis termine la partie par `PUT` `OPEN → COMPLETED` (US-010 CA-25). Or `PUT` et `PATCH` des parties sont repoussés après le jalon (CA-22 à 46, `DEBTS.md`, section `jalon`) : la route n'existe pas. La tranche 11 émet `game_completed` après la dixième question.
+
+**Décision.** Sur choix d'Olivier (2026-11-30). Le parcours de la tranche 15 joue la partie **jusqu'à sa dixième question** : `trigger_next_question` après la dernière correction passe la partie en `COMPLETED` et diffuse `game_completed` (US-011 CA-31, US-012 CA-33, #120). Aucun `PUT`. Aucun CA ne change ; #121 garde le reste (minimum de 10 questions, quiz mêlant MCQ et SPEED).
+
+- **Écartées** : implémenter `PUT` pour la seule fin anticipée (tranche de production, hors d'un `test`, et CA-22 à 46 entiers) ; un parcours de deux questions (le quiz en exige dix, #121).
+
+**Conséquences.** Le test de `src/index.test.ts` (« a whole game on the assembled hub ») joue quatre MCQ et six SPEED sur le processus réel, en une trentaine de secondes : chaque MCQ attend son `timer_end` parce que deux participants, Bob et Dana, ont un buzzer et ne répondent jamais. Ce choix est le seul moyen d'un ex æquo sans horloge simulée : le temps d'une réponse MCQ ou d'une victoire SPEED est celui de l'horloge (#119), seul le temps d'une absence est fixe (`time_limit * 1000`, #135). Ils partagent donc le rang 3, rangés par `participant_order` (#136).
+- Non prouvé par ce parcours : le saut de rang (1, 1, 3), parce qu'un joueur absent à toutes les questions MCQ est le dernier possible, donc aucun rang ne le suit (prouvé par `ranking.test.ts`) ; `all_answered`, qu'aucune question ne produit tant que des joueurs requis se taisent (prouvé par le test du `trigger_correction` de ce fichier, US-011 CA-17).
+- Condition de réouverture : `PUT` des parties livré (fin anticipée à rejouer) ; une horloge injectable dans le hub assemblé (ex æquo sans attente).
+- À challenger : (a) une trentaine de secondes dans `index.test.ts`, déjà long ; (b) le saut de rang n'est prouvé qu'en unité ; (c) le smoke doit jouer la partie par WebSocket : en REST seul il ne peut pas la finir.
