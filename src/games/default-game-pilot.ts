@@ -41,7 +41,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
             this.question = undefined;
             this.speed = new SpeedQuestion(now, time_limit * 1000);
-            return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: now.toISOString(), time_limit } };
+            return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: now.toISOString(), time_limit }, open: openQuestionOf(game) };
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
         return { kind: "announced", question: { question_index: game.current_question_index, question_type: "MCQ", title, time_limit } };
@@ -58,7 +58,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         this.games.transition(game.id, "QUESTION_OPEN", startedAt);
         this.question = new QuestionAnswers(now);
         this.speed = undefined;
-        return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit } };
+        return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit }, open: openQuestionOf(game) };
     }
 
     recordAnswer(sub: string, value: unknown): AnswerRecording {
@@ -120,7 +120,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
         speed.reopen(buzz, now);
-        return { kind: "reopened", invalidated_sub: buzz.sub, invalidated_subs: invalidated.map(({ sub }) => sub), remaining_ms: remainingMs };
+        return { kind: "reopened", invalidated_sub: buzz.sub, invalidated_subs: invalidated.map(({ sub }) => sub), remaining_ms: remainingMs, open: openQuestionOf(game) };
     }
 
     closeExpiredSpeedQuestion(open: OpenQuestion): SpeedQuestionClosing {
@@ -239,6 +239,11 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const game = this.games.getActive();
         return game?.status === status ? game : undefined;
     }
+}
+
+// The question open in the game now, as the timer that is started for it names it.
+function openQuestionOf(game: ActiveGame): OpenQuestion {
+    return { game_id: game.id, question_index: game.current_question_index };
 }
 
 // What a participant of the game gets for the question: what it answered, or nothing, the points that earns and its place in the total of the game.

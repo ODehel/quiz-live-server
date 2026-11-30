@@ -25,12 +25,12 @@ interface QuestionChoices {
 
 export type TitleAnnouncement =
     | { kind: "announced", question: QuestionTitle }
-    | { kind: "opened", question: QuestionOpen }
+    | { kind: "opened", question: QuestionOpen, open: OpenQuestion }
     | { kind: "no_more_questions" }
     | { kind: "invalid_state" };
 
 export type ChoicesRevelation =
-    | { kind: "revealed", question: QuestionChoices }
+    | { kind: "revealed", question: QuestionChoices, open: OpenQuestion }
     | { kind: "invalid_state" };
 
 export type AnswerIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "INVALID_VALUE" | "TIMER_EXPIRED" | "DUPLICATE_ANSWER";
@@ -91,7 +91,7 @@ export type SpeedAnswerValidation =
 // The question is open again for every buzzer but the invalidated ones (invalidated_subs, the latest being invalidated_sub), with remaining_ms on its timer;
 // it is closed instead when no player is available or no time is left.
 export type SpeedAnswerInvalidation =
-    | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number }
+    | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number, open: OpenQuestion }
     | { kind: "closed", invalidated_sub: string, question: ClosedSpeedQuestion }
     | { kind: "invalid_state" };
 
