@@ -73,11 +73,11 @@ Une ligne par tranche, une PR chacune. « Smoke » : `oui` = un bloc PowerShell 
 | 12 | `feat(games): open a SPEED question and lock on the first buzz` | feat | US-012 CA-1 à 8, 10, 12, 14 à 19, 41 (CA-11 retiré, #143) | non | 11 |
 | 13 | `feat(games): validate or invalidate a SPEED answer and resume the clock` | feat | US-012 CA-13, 20 à 28, 31 à 34 ; règle de #119 | non | 12 |
 | 14 | `fix(websocket): count only buzzers against the connection cap` | fix | US-009 CA-12, CA-16, code `4005` (#122) | non | 6 (indépendante du reste) |
-| 15 | `test(games): play a whole game on the assembled hub` | test | parcours complet : 10 questions MCQ et SPEED jouées jusqu'à `game_completed`, fin naturelle sans `PUT` (dérogation à #121 : #156, test du hub assemblé livré) ; script smoke PowerShell | oui | 2 à 14 |
+| 15 | `test(games): play a whole game on the assembled hub` | test | parcours complet : 10 questions MCQ et SPEED jouées jusqu'à `game_completed`, fin naturelle sans `PUT` (dérogation à #121 : #156, test du hub assemblé livré) ; le smoke joue la partie par WebSocket jusqu'à `game_completed` (fin naturelle, #156) | oui | 2 à 14 |
 
 Remarques :
 - La tranche 14 doit précéder tout jeu à dix buzzers physiques (`DEBTS.md`, dette B reformulée).
 - La tranche 6 ne change aucun comportement : seule la sortie du registre de la fermeture de `wsRoute` et l'ajout de `connectedAt`.
 - Une exception levée par le pilotage de l'admin ferme aujourd'hui sa socket en `1011` (`ws-route.ts`, `handleMessage`) : la tranche 7 l'a inscrit (`DEBTS.md`, #129) ; condition de réouverture : la tranche 3, premier pilotage qui peut lever.
-- La tranche 15 ne passe pas par `PUT OPEN → COMPLETED` (#121) : `PUT` n'existe pas ; la partie se termine à sa dixième question (#156). Un smoke en REST seul crée la partie sans pouvoir la jouer : le parcours complet est prouvé par `src/index.test.ts` (WebSocket).
+- La tranche 15 ne passe pas par `PUT OPEN → COMPLETED` (#121) : `PUT` n'existe pas ; la partie se termine à sa dixième question (#156). Le smoke ne peut donc pas se limiter à REST : il joue la partie par WebSocket jusqu'à `game_completed`.
 - Les nouveaux dossiers `quizzes/` et `games/` se nomment dans `.dependency-cruiser.cjs` (décision #103) : ce nom est un geste de conception, à faire dans la tranche qui crée le dossier.
