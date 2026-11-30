@@ -1136,6 +1136,18 @@ describe("WebSocket", () => {
         replaced.client.close();
         replacing.client.close();
     });
+    it("accepts the admin when the buzzers have reached the cap", async () => {
+        mockWsRouteConfiguration.maxConnections = 2;
+        acceptAnyToken({ "token-A": UserRole.PLAYER, "token-B": UserRole.PLAYER, "token-C": UserRole.ADMIN });
+        const first = await connectAuthenticated(port, "token-A");
+        const second = await connectAuthenticated(port, "token-B");
+        const admin = await connectAuthenticated(port, "token-C");
+        expect(admin.answer).toMatchObject({ type: "auth_success", username: "user of token-C", role: "admin" });
+        expect(mockWsEventReporter.serverFull).not.toHaveBeenCalled();
+        first.client.close();
+        second.client.close();
+        admin.client.close();
+    });
     it("reports the username of the disconnected player to the admin", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
         const { client: admin } = await connectAuthenticated(port, "token-A");
