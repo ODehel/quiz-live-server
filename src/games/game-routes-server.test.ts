@@ -211,19 +211,19 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
     });
     it.each([
         ["GET", "/api/v1/games", "POST"], ["PUT", "/api/v1/games", "POST"], ["PATCH", "/api/v1/games", "POST"], ["DELETE", "/api/v1/games", "POST"],
-        ["POST", `/api/v1/games/${GAME_ID}`, "GET"], ["PUT", `/api/v1/games/${GAME_ID}`, "GET"], ["PATCH", `/api/v1/games/${GAME_ID}`, "GET"], ["DELETE", `/api/v1/games/${GAME_ID}`, "GET"]
-    ] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on %s, with the only method served on it for now in Allow (%s)", async (method, url, allow) => {
+        ["POST", `/api/v1/games/${GAME_ID}`, "GET, DELETE"], ["PUT", `/api/v1/games/${GAME_ID}`, "GET, DELETE"], ["PATCH", `/api/v1/games/${GAME_ID}`, "GET, DELETE"]
+    ] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on %s, with the methods served on it for now in Allow (%s)", async (method, url, allow) => {
         const response = await server.inject({ method, url, headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
         expect(response.headers["allow"]).toBe(allow);
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
     });
-    it.each(["HEAD", "OPTIONS"] as const)("answers 405 with Allow GET, without HEAD or OPTIONS in it, to an administrator's %s on a game by id", async (method) => {
+    it.each(["HEAD", "OPTIONS"] as const)("answers 405 with Allow GET, DELETE, without HEAD or OPTIONS in it, to an administrator's %s on a game by id", async (method) => {
         const response = await server.inject({ method, url: `/api/v1/games/${GAME_ID}`, headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("GET");
+        expect(response.headers["allow"]).toBe("GET, DELETE");
     });
     it("answers 401 to a PUT on a game by id without a valid token, before the 405", async () => {
         const response = await server.inject({ method: "PUT", url: `/api/v1/games/${GAME_ID}`, headers: { authorization: `Bearer ${INVALID_TOKEN}` } });
@@ -464,5 +464,23 @@ describe("US-010/CA-53, CA-54, CA-56 and CA-60 - The start of a game is protecte
         const response = await server.inject({ method: "POST", url: `/api/v1/games/${GAME_ID}/start`, headers: ADMIN, payload: "" });
 
         expect(response.statusCode).toBe(200);
+    });
+});
+
+function deleteGame(id: string, headers: Record<string, string> = { authorization: "Bearer admin" }) {
+    return server.inject({ method: "DELETE", url: `/api/v1/games/${id}`, headers });
+}
+
+describe("US-010/CA-47 and CA-48 - A game is deleted with its participants, on the assembled server", () => {
+    it("answers 204 with no body, then no game and no participant is left and the game is not found", async () => {
+        await createGame(["Alice", "Bob"]);
+
+        const response = await deleteGame(GAME_ID);
+
+        expect(response.statusCode).toBe(204);
+        expect(response.body).toBe("");
+        expect(countOf("T_GAME_GAM")).toBe(0);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
+        expect((await getGame(GAME_ID)).statusCode).toBe(404);
     });
 });
