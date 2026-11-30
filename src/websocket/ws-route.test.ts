@@ -1257,17 +1257,6 @@ describe("WebSocket", () => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
         expect(gamePilot.recordAnswer).not.toHaveBeenCalled();
     });
-    it.each([
-        [UserRole.ADMIN, "validate_answer"],
-        [UserRole.ADMIN, "invalidate_answer"]
-    ])("accepts without effect and without warning the message of the right role: role %s sends %s", async (role, type) => {
-        const received = await sendAsAuthenticated(role, JSON.stringify({ type, anything: "else" }));
-        expect(received).toEqual(["game_state_sync"]);
-        expect(mockWsEventReporter.messageIgnored).not.toHaveBeenCalled();
-        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
-        expect(gamePilot.announceTitle).not.toHaveBeenCalled();
-        expect(gamePilot.revealChoices).not.toHaveBeenCalled();
-    });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
@@ -1710,6 +1699,55 @@ describe("WebSocket", () => {
         await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
+    it("US-012/CA-27 reports the scores saved, the winner's row alone, when the pilot validates the answer", async () => {
+        await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
+
+        expect(gamePilot.validateAnswer).toHaveBeenCalledOnce();
+        expect(mockWsEventReporter.scoresSaved).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, question_index: 2, participants_count: 1 });
+    });
+    it("US-012/CA-31 sends each buzzer connected of a participant its own question_result, with the correct answer as text and no player answer, and nothing to a buzzer gone or to a participant with none", async () => {
+        const { buzzerMessages } = await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
+
+        expect(buzzerMessages).toEqual([
+            [{ type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, GAME_STATE_SYNC],
+            [{ type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 20, cumulative_score: 55 }, GAME_STATE_SYNC]
+        ]);
+    });
+    it("US-012/CA-32 sends the admin alone the question_result_summary: the winner without its status, the buzzers in the order of the buzzes and the ranking, without the correct answer", async () => {
+        const { adminMessages } = await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
+
+        expect(adminMessages).toEqual([{
+            type: "question_result_summary",
+            winner: { participant_order: 3, participant_name: "Charlie", time_ms: 4100, points_earned: 20, cumulative_score: 55 },
+            buzzers: [
+                { participant_order: 1, participant_name: "Alice", status: "invalidated", time_ms: 15000, points_earned: 0, cumulative_score: 45 },
+                { participant_order: 3, participant_name: "Charlie", status: "winner", time_ms: 4100, points_earned: 20, cumulative_score: 55 }
+            ],
+            ranking: SPEED_WON_BY_CHARLIE.ranking
+        }, GAME_STATE_SYNC]);
+    });
+    it("US-012/CA-21 sends an INVALID_STATE error to the admin alone, and reports no scores, when the pilot refuses the validation", async () => {
+        const outcome = await validateWithTwoBuzzers({ kind: "invalid_state" });
+
+        expectRefusedToTheAdminAlone(outcome);
+        expect(mockWsEventReporter.scoresSaved).not.toHaveBeenCalled();
+    });
+    it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error, but no scores, when the pilot throws on validate_answer", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.validateAnswer).mockImplementation(() => { throw new Error("the scores cannot be saved"); });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        admin.send(JSON.stringify({ type: "validate_answer" }));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+        expect(mockWsEventReporter.scoresSaved).not.toHaveBeenCalled();
+    });
+    async function validateWithTwoBuzzers(validation: ReturnType<GamePilot["validateAnswer"]>) {
+        vi.mocked(gamePilot.validateAnswer).mockReturnValue(validation);
+        return await sendWithTwoBuzzers("admin", { type: "validate_answer" });
+    }
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await sendWithTwoBuzzers("admin", { type: "trigger_title" });
@@ -1854,6 +1892,24 @@ const IGNORED_BUZZ = { kind: "ignored" as const, reason: "UNKNOWN_PARTICIPANT" a
 const BUZZ_ACCEPTED_MESSAGE = { type: "buzz_accepted" };
 const BUZZ_LOCKED_MESSAGE = { type: "buzz_locked", buzzer_username: "user of token-B", participant_order: 3, participant_name: "Charlie" };
 const SPEED_CLOSED_WITHOUT_WINNER = { game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique", winner: null, buzzers: [], results: [], ranking: [] };
+const SPEED_WON_BY_CHARLIE = {
+    game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique",
+    winner: { participant_order: 3, participant_name: "Charlie", status: "winner" as const, time_ms: 4100, points_earned: 20, cumulative_score: 55 },
+    buzzers: [
+        { participant_order: 1, participant_name: "Alice", status: "invalidated" as const, time_ms: 15000, points_earned: 0, cumulative_score: 45 },
+        { participant_order: 3, participant_name: "Charlie", status: "winner" as const, time_ms: 4100, points_earned: 20, cumulative_score: 55 }
+    ],
+    results: [
+        { buzzer_sub: "token-B", correct: false, points_earned: 0, cumulative_score: 45 },
+        { buzzer_sub: "token-C", correct: true, points_earned: 20, cumulative_score: 55 },
+        { buzzer_sub: "token-Z", correct: false, points_earned: 0, cumulative_score: 25 },
+        { buzzer_sub: null, correct: false, points_earned: 0, cumulative_score: 0 }
+    ],
+    ranking: [
+        { rank: 1, participant_name: "Charlie", cumulative_score: 55, total_time_ms: 14100 },
+        { rank: 2, participant_name: "Alice", cumulative_score: 45, total_time_ms: 20000 }
+    ]
+};
 const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const INVALID_STATE_MESSAGE = { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." };
