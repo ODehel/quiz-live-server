@@ -47,7 +47,7 @@ export type AnswerRecording =
     | { kind: "recorded", participant_order: number, participant_name: string, answer: AnswerValue, time_ms: number }
     | IgnoredMessage<AnswerIgnoredReason>;
 
-export type BuzzIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT";
+export type BuzzIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "ALREADY_INVALIDATED";
 
 // time_ms is the time of the timer that had run when the buzzer buzzed.
 export type BuzzOutcome =

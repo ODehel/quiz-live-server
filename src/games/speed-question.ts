@@ -22,6 +22,10 @@ export class SpeedQuestion {
         return this.lockedBuzz;
     }
 
+    hasInvalidated(sub: string): boolean {
+        return this.invalidated.some(buzz => buzz.sub === sub);
+    }
+
     // The buzzers invalidated, the first invalidated first.
     invalidatedBuzzes(): readonly Buzz[] {
         return this.invalidated;

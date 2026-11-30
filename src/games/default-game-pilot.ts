@@ -78,6 +78,9 @@ export class DefaultGamePilot implements GamePilot {
             return seat.ignored;
         }
         const { game, participant, memory: speed } = seat;
+        if (speed.hasInvalidated(sub)) {
+            return ignored("ALREADY_INVALIDATED", game, participant.order);
+        }
         const now = this.clock.now();
         this.games.transition(game.id, "QUESTION_BUZZED", now.toISOString());
         const { time_ms } = speed.lock(sub, participant, now);
@@ -231,10 +234,10 @@ function standingOf(score: ParticipantScore): Standing {
 }
 
 // A message that is not taken, whatever the reason.
-function ignored<Reason extends AnswerIgnoredReason>(reason: Reason, game: ActiveGame | undefined, participantOrder: number | null): IgnoredMessage<Reason> {
+function ignored<Reason extends string>(reason: Reason, game: ActiveGame | undefined, participantOrder: number | null): IgnoredMessage<Reason> {
     return { kind: "ignored", reason, game_id: game?.id ?? null, participant_order: participantOrder };
 }
 
 type Seat<Memory> =
     | { kind: "seated", game: ActiveGame, participant: BuzzerParticipant, memory: Memory }
-    | { kind: "refused", ignored: IgnoredMessage<BuzzIgnoredReason> };
+    | { kind: "refused", ignored: IgnoredMessage<Extract<BuzzIgnoredReason, AnswerIgnoredReason>> };
