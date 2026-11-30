@@ -327,3 +327,19 @@ describe("US-010/CA-47 - DELETE /api/v1/games/:id answers 204 once the game is d
         expect(gameService.deleteGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
     });
 });
+
+describe("US-010/CA-51 - DELETE /api/v1/games/:id ignores its body and its content type", () => {
+    it.each([
+        ["a JSON body that is not JSON", { headers: { "content-type": "application/json" }, payload: "{bad" }],
+        ["an empty body announced as JSON", { headers: { "content-type": "application/json" }, payload: "" }],
+        ["a text body", { headers: { "content-type": "text/plain" }, payload: "bye" }],
+        ["an XML body", { headers: { "content-type": "text/xml" }, payload: "<game/>" }],
+        ["a form body", { headers: { "content-type": "application/x-www-form-urlencoded" }, payload: "id=1" }],
+        ["a body with a content type that is empty", { headers: { "content-type": "" }, payload: "bye" }]
+    ])("should delete the game and answer 204 with %s, and read nothing of it", async (_label, init) => {
+        const response = await deleteGame(CREATED.id, init);
+
+        expect(response.statusCode).toBe(204);
+        expect(gameService.deleteGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
