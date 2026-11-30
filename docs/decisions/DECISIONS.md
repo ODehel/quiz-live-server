@@ -2828,7 +2828,7 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 
 ## #157 — feat(games): delete a game
 
-*Hors jalon, juste après la tranche 15 (#156) : US-010 CA-47 à 51, `DELETE /api/v1/games/:id`, et le chrono d'une question rattaché à sa partie (dette #132, #140). #1 à #156 ne sont pas modifiées.*
+*Jalon « première partie jouable », juste après la tranche 15 (#156) : US-010 CA-47 à 51 (rangés « dans le code » par `JALON-premiere-partie-jouable.md`), `DELETE /api/v1/games/:id`, et le chrono d'une question rattaché à sa partie (dette #132, #140). #1 à #156 ne sont pas modifiées.*
 
 **Contexte.** `DELETE` était repoussé après le jalon (`DEBTS.md`, section `jalon`). Angular s'en sert pour annuler un lobby et abandonner une partie en cours. La suppression rendait atteignable le défaut de la dette « le chrono d'une question n'est pas rattaché à la partie » : une partie abandonnée en pleine question, une nouvelle partie démarrée, sa première question ouverte avant le terme de l'ancien chrono, et l'ancien `timer_end` expirait la question de la nouvelle partie (`expireQuestion()` ne regardait que la mémoire du pilote) ; de même, une clôture SPEED en retard fermait la SPEED de la nouvelle partie. Le CDC (US-010, § « Nettoyage des ressources en mémoire ») prévoit un callback `onGameDeleted()` qui arrête les timers avant la suppression SQL. Aucun trou de CDC observable en partie jouée, hors les points ci-dessous, n'a été rencontré.
 
