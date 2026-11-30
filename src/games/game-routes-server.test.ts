@@ -301,10 +301,11 @@ describe("US-010/CA-53 and CA-54 - Reading a game is protected, before the id is
     });
 });
 
-describe("US-010/CA-57 - A failure of the database is answered with the standard 500 when a game is read or started, on the assembled server", () => {
+describe("US-010/CA-57 - A failure of the database is answered with the standard 500 when a game is read, started or deleted, on the assembled server", () => {
     it.each([
         ["read", getGame],
-        ["started", (id: string) => startGame(id)]
+        ["started", (id: string) => startGame(id)],
+        ["deleted", (id: string) => deleteGame(id)]
     ])("answers the standard body, without the technical message, to a game %s", async (_label, ask) => {
         memoryDatabase.prepare("DROP TABLE T_GAME_PARTICIPANT_GPA").run();
         memoryDatabase.prepare("DROP TABLE T_GAME_GAM").run();
@@ -316,10 +317,11 @@ describe("US-010/CA-57 - A failure of the database is answered with the standard
     });
 });
 
-describe("US-010/CA-55 - The reading and the start of a game are counted by the rate limit, on the assembled server", () => {
+describe("US-010/CA-55 - The reading, the start and the deletion of a game are counted by the rate limit, on the assembled server", () => {
     it.each([
         ["reading", getGame],
-        ["start", (id: string) => startGame(id)]
+        ["start", (id: string) => startGame(id)],
+        ["deletion", (id: string) => deleteGame(id)]
     ])("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the %s that passes the limit", async (_label, ask) => {
         await server.stop();
         server = buildServer(3);
@@ -502,6 +504,61 @@ describe("US-010/CA-49 and CA-50 - A delete of a game that does not exist or of 
 
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+        expect(countOf("T_GAME_GAM")).toBe(1);
+    });
+});
+
+describe("US-010/CA-47 - A game is deleted whatever its status, on the assembled server", () => {
+    it.each(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "COMPLETED", "IN_ERROR"])("answers 204 to the deletion of a game %s and leaves no game", async (status) => {
+        await createGame(["Alice", "Bob"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?").run(status);
+
+        const response = await deleteGame(GAME_ID);
+
+        expect(response.statusCode).toBe(204);
+        expect(countOf("T_GAME_GAM")).toBe(0);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
+    });
+    it("lets a game be created again once the active game is deleted, and keeps the other games", async () => {
+        await createGame(["Alice"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED'").run();
+        nextGameId = OTHER_GAME_ID;
+        await createGame(["Bob"]);
+
+        await deleteGame(OTHER_GAME_ID);
+        nextGameId = "019d9a00-0000-7000-8000-000000000003";
+        const created = await createGame(["Carol"]);
+
+        expect(created.statusCode).toBe(201);
+        expect(memoryDatabase.prepare("SELECT GAM_ID FROM T_GAME_GAM ORDER BY GAM_ID").pluck().all()).toEqual([GAME_ID, "019d9a00-0000-7000-8000-000000000003"]);
+    });
+});
+
+describe("US-010/CA-51 - The body and the content type of a delete are ignored, on the assembled server", () => {
+    it.each([
+        ["a JSON body that holds fields", "application/json", '{"status":"COMPLETED","participants":["Zoé"]}'],
+        ["a JSON body that is not JSON", "application/json", "{bad"],
+        ["a text body", "text/xml", "<game/>"]
+    ])("answers 204 to a deletion with %s and deletes the game", async (_label, contentType, payload) => {
+        await createGame(["Alice"]);
+
+        const response = await server.inject({ method: "DELETE", url: `/api/v1/games/${GAME_ID}`, headers: { authorization: "Bearer admin", "content-type": contentType }, payload });
+
+        expect(response.statusCode).toBe(204);
+        expect(countOf("T_GAME_GAM")).toBe(0);
+    });
+});
+
+describe("US-010/CA-53 and CA-54 - Deleting a game is protected, before the id is judged, on the assembled server", () => {
+    it("answers 401 without a valid token and 403 to a token that is not an administrator's, even for an id that is not well formed, and deletes nothing", async () => {
+        await createGame(["Alice"]);
+
+        const withoutToken = await deleteGame(GAME_ID, {});
+        const invalid = await deleteGame("pas-un-uuid", { authorization: `Bearer ${INVALID_TOKEN}` });
+        const player = await deleteGame("pas-un-uuid", { authorization: "Bearer player" });
+
+        expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
+        expect(player.json()).toEqual({ status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." });
         expect(countOf("T_GAME_GAM")).toBe(1);
     });
 });
