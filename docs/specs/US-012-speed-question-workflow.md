@@ -168,7 +168,7 @@ IN_ERROR ← depuis tout état en cas d'erreur SQLite après 3 tentatives
 {
   startedAt: "2026-03-17T14:30:00.000Z",   // horodatage du trigger_title
   currentBuzzer: { sub, username, timeMsAtBuzz },  // null si QUESTION_OPEN ; timeMsAtBuzz = temps de chrono écoulé, hors suspensions
-  invalidated: Set<sub>,                    // buzzers invalidés sur cette question
+  invalidated: Buzz[],                      // buzzes invalidés sur cette question, dans l'ordre
   remainingMs: number                       // temps restant mémorisé au buzze, repris à l'invalidation
 }
 ```
@@ -513,7 +513,7 @@ Le chrono est suspendu (clearInterval + clearTimeout) dès le buzze. La valeur `
 
 ### Joueurs disponibles après invalidation
 
-Un joueur est considéré "disponible" s'il est un participant dont le buzzer est assigné (US-010 CA-65), connecté au moment de l'invalidation et non invalidé sur cette question (CA-22, décision #144). Un participant déconnecté ou sans buzzer (US-010 CA-66) ne retient pas la question : quand le dernier joueur connecté est invalidé, elle est close aussitôt, même si un participant déconnecté n'a pas été invalidé. Un participant qui se reconnecte après la clôture ne rouvre rien. Il n'y a pas de limite au nombre de cycles buzze/invalidation, hormis le nombre de joueurs et le temps imparti. La liste des joueurs invalidés est maintenue dans un `Set<sub>` en mémoire, réinitialisé à chaque nouvelle question.
+Un joueur est considéré "disponible" s'il est un participant dont le buzzer est assigné (US-010 CA-65), connecté au moment de l'invalidation et non invalidé sur cette question (CA-22, décision #144). Un participant déconnecté ou sans buzzer (US-010 CA-66) ne retient pas la question : quand le dernier joueur connecté est invalidé, elle est close aussitôt, même si un participant déconnecté n'a pas été invalidé. Un participant qui se reconnecte après la clôture ne rouvre rien. Il n'y a pas de limite au nombre de cycles buzze/invalidation, hormis le nombre de joueurs et le temps imparti. La liste des joueurs invalidés est maintenue en mémoire sous forme de liste de buzzes (le `sub`, le participant et le temps, dans l'ordre des invalidations), réinitialisé à chaque nouvelle question.
 
 ### Cohérence MCQ / SPEED dans `T_GAME_ANSWER_GAA`
 
