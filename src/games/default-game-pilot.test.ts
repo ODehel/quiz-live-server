@@ -578,6 +578,18 @@ describe("US-012/CA-10, CA-31 and CA-32 - DefaultGamePilot.closeExpiredSpeedQues
     });
 });
 
+describe("US-012/CA-19 - DefaultGamePilot.buzz() of a buzzer already invalidated on the question", () => {
+    it("should ignore the buzz, with ALREADY_INVALIDATED, the game and the participant, and write nothing", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        pilot.invalidateAnswer();
+        reopenedAt("10:00:06.000");
+
+        expect(pilot.buzz("sub-C")).toEqual({ kind: "ignored", reason: "ALREADY_INVALIDATED", game_id: GAME_ID, participant_order: 3 });
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-012/CA-8 - DefaultGamePilot.announceTitle() when the quiz has no question left", () => {
     it("should say there is no more question, read no question and write nothing, when the quiz has none at the current index of the game", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
