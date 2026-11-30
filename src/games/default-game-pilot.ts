@@ -131,8 +131,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "closed", question: this.closeSpeedQuestion(game, this.speed.invalidatedBuzzes(), undefined) };
     }
 
-    expireQuestion(_open: OpenQuestion): boolean {
-        this.question?.expire();
+    expireQuestion(open: OpenQuestion): boolean {
+        const question = this.question;
+        if (question === undefined || this.gameOpenAt(open) === undefined) {
+            return false;
+        }
+        question.expire();
         return true;
     }
 
@@ -221,6 +225,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         const participant = this.games.participantOfBuzzer(game.id, sub);
         return participant === undefined ? { kind: "refused", ignored: ignored("UNKNOWN_PARTICIPANT", game, null) } : { kind: "seated", game, participant, memory };
+    }
+
+    // The active game when it is the game of the question a timer was started for, at that question and QUESTION_OPEN; undefined for a timer that is late: its game
+    // was deleted, or the game moved to another question.
+    private gameOpenAt(open: OpenQuestion): ActiveGame | undefined {
+        const game = this.activeGameIn("QUESTION_OPEN");
+        return game?.id === open.game_id && game.current_question_index === open.question_index ? game : undefined;
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.
