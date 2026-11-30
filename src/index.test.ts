@@ -1758,18 +1758,26 @@ function requestAs(port: number, token: string): HubRequest {
     })
 }
 
-// Ten questions of a new theme, created by the real API: the least a quiz is made of (US-008 CA-5). SPEED unless the type is given.
-async function createTenQuestions(request: HubRequest, type: 'MCQ' | 'SPEED' = 'SPEED', timeLimit = 30): Promise<string[]> {
+type QuestionType = 'MCQ' | 'SPEED'
+
+// Questions of a new theme, created by the real API, one for each type given, in that order: the title ends with the number of the question, the correct answer is Paris
+// (the first proposition of a MCQ).
+async function createQuestions(request: HubRequest, types: QuestionType[], timeLimit: number): Promise<string[]> {
     const theme = await (await request('POST', '/api/v1/themes', { name: 'Géographie' })).json() as { id: string }
     const ids: string[] = []
-    for (let number = 1; number <= 10; number++) {
+    for (const [index, type] of types.entries()) {
         const choices = type === 'MCQ' ? { choices: ['Paris', 'Lyon', 'Nice', 'Lille'] } : {}
         const created = await request('POST', '/api/v1/questions', {
-            type, theme_id: theme.id, title: 'Quelle est la capitale numéro ' + number, correct_answer: 'Paris', level: 1, time_limit: timeLimit, points: 10, ...choices
+            type, theme_id: theme.id, title: 'Quelle est la capitale numéro ' + (index + 1), correct_answer: 'Paris', level: 1, time_limit: timeLimit, points: 10, ...choices
         })
         ids.push((await created.json() as { id: string }).id)
     }
     return ids
+}
+
+// Ten questions of a new theme: the least a quiz is made of (US-008 CA-5). SPEED unless the type is given.
+async function createTenQuestions(request: HubRequest, type: QuestionType = 'SPEED', timeLimit = 30): Promise<string[]> {
+    return await createQuestions(request, Array<QuestionType>(10).fill(type), timeLimit)
 }
 
 // US-008/CA-1 to CA-9, CA-45 and CA-47 on the real process: index.ts wires the quiz route to the real service and repositories of the hub
@@ -1813,11 +1821,11 @@ describe('hub quizzes (US-008)', () => {
 describe('hub games (US-010, US-011)', () => {
     const ADMIN = { username: 'admin', password: 'an-admin-password-1' }
 
-    async function startSeededHub(): Promise<number> {
+    async function startSeededHub(overrides: Record<string, string | undefined> = {}): Promise<number> {
         const databasePath = join(workDirectory, 'hub.db')
         seedAccounts(databasePath)
         const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
+        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath, ...overrides })
         await waitUntilListening(hub, port)
         return port
     }
@@ -1832,9 +1840,12 @@ describe('hub games (US-010, US-011)', () => {
         return requestAs(port, await loginAs(port, ADMIN))
     }
 
-    async function createQuizOf(request: HubRequest, type: 'MCQ' | 'SPEED' = 'SPEED', timeLimit = 30): Promise<{ id: string }> {
-        const questionIds = await createTenQuestions(request, type, timeLimit)
+    async function createQuizOfQuestions(request: HubRequest, questionIds: string[]): Promise<{ id: string }> {
         return await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }
+    }
+
+    async function createQuizOf(request: HubRequest, type: QuestionType = 'SPEED', timeLimit = 30): Promise<{ id: string }> {
+        return await createQuizOfQuestions(request, await createTenQuestions(request, type, timeLimit))
     }
 
     it('US-010/CA-1, CA-6 and CA-7 creates a game for a quiz of the hub, then refuses a second game and a game for an unknown quiz', async () => {
@@ -2017,7 +2028,7 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
-    async function createGameOfQuiz(request: HubRequest, participants: string[], timeLimit: number, type: 'MCQ' | 'SPEED'): Promise<{ id: string }> {
+    async function createGameOfQuiz(request: HubRequest, participants: string[], timeLimit: number, type: QuestionType): Promise<{ id: string }> {
         const quiz = await createQuizOf(request, type, timeLimit)
         return await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants })).json() as { id: string }
     }
@@ -2078,7 +2089,7 @@ describe('hub games (US-010, US-011)', () => {
 
     // Alice and Bob have the buzzers 1 and 2 and the game is started; a third buzzer, without participant, connects after the start, then the admin.
     // sendFrom answers what each of admin, Alice, Bob and the third buzzer received. The sender is drained first: once its game_state_sync is back, the hub has handled its message, so every other client is drained after it.
-    async function seatAliceAndBob(timeLimit: number, participants = ['Alice', 'Bob'], type: 'MCQ' | 'SPEED' = 'MCQ') {
+    async function seatAliceAndBob(timeLimit: number, participants = ['Alice', 'Bob'], type: QuestionType = 'MCQ') {
         const port = await startSeededHub()
         const request = requestAs(port, await loginAs(port, ADMIN))
         const created = await createGameOfQuiz(request, participants, timeLimit, type)
