@@ -92,9 +92,11 @@ function createServer(): QuizServer {
         themeService: new DefaultThemeService(clock, new Uuidv7Generator(), themeRepository),
         uuidValidator: new UuidFormatValidator()
     };
+    // One pilot for the whole hub: the WebSocket route drives it, and the deletion of a game has it forget the question.
+    const gamePilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers, new Uuidv7Generator());
     const wsRouteConfiguration: WsRouteConfiguration = {
         registry,
-        gamePilot: new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers, new Uuidv7Generator()),
+        gamePilot,
         tokenValidator: new JwtValidator(jwtSettings.secret),
         scheduler: new SystemScheduler(),
         subjectExtractor: new JwtSubjectExtractor(),
@@ -116,7 +118,7 @@ function createServer(): QuizServer {
     };
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
-        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), new UuidFormatValidator(), connectedBuzzers)
+        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), new UuidFormatValidator(), connectedBuzzers, gamePilot)
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration);
 }
