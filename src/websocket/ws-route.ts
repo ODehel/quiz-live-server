@@ -78,8 +78,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // answer and no connection to close: what the pilot throws is reported, and nothing is sent (the game stays QUESTION_OPEN).
         const closeSpeedQuestion = () => {
             try {
-                if (config.gamePilot.closeExpiredSpeedQuestion().kind === "closed") {
-                    sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+                const closing = config.gamePilot.closeExpiredSpeedQuestion();
+                if (closing.kind === "closed") {
+                    const admin = registry.admin()?.ws;
+                    sendToBuzzersAnd(admin, { type: "timer_end" });
+                    sendSpeedResults(closing.question, admin);
                 }
             } catch {
                 config.wsEventReporter.internalError(request.ip);
