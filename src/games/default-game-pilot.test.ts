@@ -247,36 +247,53 @@ describe("US-012/CA-18 - DefaultGamePilot.buzz() of a buzzer that is no particip
     });
 });
 
-describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion() closes a SPEED question whose timer is over", () => {
+describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion(open) closes a SPEED question whose timer is over", () => {
     it("should close a SPEED question that nobody buzzed on, saving no row and writing QUESTION_CLOSED with the date of the expiry", () => {
         speedStandingsBefore({ score: 0, total_time_ms: 0 });
         aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:15.000Z"));
 
-        expect(pilot.closeExpiredSpeedQuestion()).toMatchObject({ kind: "closed" });
+        expect(pilot.closeExpiredSpeedQuestion(OPEN_QUESTION)).toMatchObject({ kind: "closed" });
         expect(games.closeQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, [], "2026-11-29T10:00:15.000Z");
         expect(games.transition).not.toHaveBeenCalled();
     });
 });
 
-describe("US-012/CA-10 and CA-12 - DefaultGamePilot.closeExpiredSpeedQuestion() of a question that is not open to the buzzes", () => {
+describe("US-012/CA-10 and CA-12 - DefaultGamePilot.closeExpiredSpeedQuestion(open) of a question that is not open to the buzzes", () => {
     it.each<GameStatus>(["OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should not close a game whose status is %s, and write nothing", (status) => {
         aSpeedQuestionOpenAt();
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
 
-        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(pilot.closeExpiredSpeedQuestion(OPEN_QUESTION)).toEqual({ kind: "invalid_state" });
         expect(games.transition).not.toHaveBeenCalled();
     });
     it("should not close anything without any active game", () => {
         vi.mocked(games.getActive).mockReturnValue(undefined);
 
-        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(pilot.closeExpiredSpeedQuestion(OPEN_QUESTION)).toEqual({ kind: "invalid_state" });
         expect(games.transition).not.toHaveBeenCalled();
     });
     it("should not close the QUESTION_OPEN game of an MCQ, as the timer of a SPEED question that came before it would ask", () => {
         revealAnMcqAfterTheSpeedQuestion();
 
-        expect(pilot.closeExpiredSpeedQuestion()).toEqual({ kind: "invalid_state" });
+        expect(pilot.closeExpiredSpeedQuestion(OPEN_QUESTION)).toEqual({ kind: "invalid_state" });
         expect(games.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion(open) ignores the end of a timer that is not the one of the question open now", () => {
+    it.each([
+        ["the game deleted, whose game is gone", { game_id: OTHER_GAME_ID, question_index: 2 }],
+        ["another question of the game", { game_id: GAME_ID, question_index: 1 }],
+        ["the first question of another game, as a game started after the abandon opens it", { game_id: OTHER_GAME_ID, question_index: 0 }]
+    ])("should not close the SPEED question open now for the timer of %s, write nothing, and keep it open to the buzzes", (_label, open) => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        aSpeedQuestionOpenAt();
+
+        expect(pilot.closeExpiredSpeedQuestion(open)).toEqual({ kind: "invalid_state" });
+
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+        expect(games.transition).not.toHaveBeenCalled();
+        expect(pilot.buzz("sub-C")).toMatchObject({ kind: "locked", participant_order: 3 });
     });
 });
 
@@ -558,12 +575,12 @@ describe("US-012/CA-25, CA-31 and CA-32 - DefaultGamePilot.invalidateAnswer() gi
     });
 });
 
-describe("US-012/CA-10, CA-31 and CA-32 - DefaultGamePilot.closeExpiredSpeedQuestion() gives the result of the question it closes", () => {
+describe("US-012/CA-10, CA-31 and CA-32 - DefaultGamePilot.closeExpiredSpeedQuestion(open) gives the result of the question it closes", () => {
     it("should give no winner and no buzzer, 0 point for all and the scores as they were, when nobody buzzed", () => {
         speedStandingsBefore({ score: 45, total_time_ms: 20000 }, { score: 25, total_time_ms: 12400 });
         aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:15.000Z"));
 
-        expect(pilot.closeExpiredSpeedQuestion()).toEqual({
+        expect(pilot.closeExpiredSpeedQuestion(OPEN_QUESTION)).toEqual({
             kind: "closed",
             question: {
                 game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique", winner: null, buzzers: [],
@@ -584,7 +601,7 @@ describe("US-012/CA-10, CA-31 and CA-32 - DefaultGamePilot.closeExpiredSpeedQues
         pilot.invalidateAnswer();
         reopenedAt("10:00:15.000");
 
-        const closing = pilot.closeExpiredSpeedQuestion();
+        const closing = pilot.closeExpiredSpeedQuestion(OPEN_QUESTION);
 
         expect(closing).toMatchObject({ kind: "closed", question: { winner: null, buzzers: [{ participant_order: 1, status: "invalidated", time_ms: 15000 }] } });
     });
