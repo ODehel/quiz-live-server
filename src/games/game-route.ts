@@ -57,6 +57,12 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
         instance.post('/api/v1/games/:id/start', answerOfGame(id => options.gameService.startGame(id)));
     });
 
+    app.delete('/api/v1/games/:id', async (request, reply) => {
+        const { id } = request.params as { id: string };
+        options.gameService.deleteGame(id);
+        reply.status(204).send();
+    });
+
     app.post('/api/v1/games', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         const refusal = findBodyRefusal(request.body, 'Game', BODY_FIELDS);
         if (refusal !== undefined) {
