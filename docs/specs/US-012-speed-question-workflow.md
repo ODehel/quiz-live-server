@@ -41,7 +41,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-9 | Le serveur envoie un tick de resynchronisation `timer_tick` toutes les 5 secondes en état `QUESTION_OPEN` | Format : `{ "type": "timer_tick", "remaining_seconds": N }` |
-| CA-10 | À expiration du chrono en état `QUESTION_OPEN` (aucun buzze en cours), le serveur envoie automatiquement `timer_end` à tous les buzzers et à Angular, puis clôt la question comme en CA-25 (`QUESTION_CLOSED`, CA-1 ; résultats : CA-31, CA-32) | Aucun point n'est attribué — tous les participants sont enregistrés en mémoire avec `answer: null`, `time_ms: time_limit * 1000`, `points_earned: 0` |
+| CA-10 | À expiration du chrono en état `QUESTION_OPEN` (aucun buzze en cours), le serveur clôt la question comme en CA-25 : il écrit `QUESTION_CLOSED` (CA-1), puis envoie `timer_end` à tous les buzzers et à Angular, puis les résultats (CA-31, CA-32) (décision #155) | Aucun point n'est attribué et aucune ligne n'est écrite (CA-28) : le résultat de chaque participant est calculé depuis ses scores, sans enregistrement en mémoire des joueurs sans réponse, que rien ne lit. Si l'écriture échoue, rien n'est envoyé et la question reste `QUESTION_OPEN` (décision #150, point 6) |
 | CA-11 | **Retiré** (décision #143) — le numéro est conservé. Le chrono est entièrement suspendu en `QUESTION_BUZZED` (CA-12) : il n'y expire jamais, aucun `timer_end` n'y part | Voir CA-12 et CA-25 (temps restant nul) |
 | CA-12 | Les `timer_tick` s'arrêtent dès la réception d'un buzze (transition vers `QUESTION_BUZZED`) | Le chrono est entièrement suspendu pendant l'état `QUESTION_BUZZED` : aucune expiration n'y est possible ; le temps restant est mémorisé |
 | CA-13 | Les `timer_tick` reprennent après invalidation (retour en `QUESTION_OPEN`) avec le temps restant au moment du buzze | Le temps consommé pendant `QUESTION_BUZZED` n'est pas décompté. Un temps restant nul à l'invalidation ne rouvre pas la question : elle est close aussitôt (CA-25) |
@@ -50,7 +50,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-14 | Un buzzer envoie `buzz` en état `QUESTION_OPEN` | Le serveur enregistre le buzze en mémoire (participant, timestamp serveur, temps de chrono écoulé), passe en `QUESTION_BUZZED`, suspend le chrono. Le temps de chrono écoulé est `time_limit * 1000` moins le temps restant, **hors suspensions** (décision #145). Le premier buzze est le premier message traité par le hub, sans compensation de latence ; des messages simultanés se départagent par l'ordre de traitement de la boucle d'événements (décision #146) |
+| CA-14 | Un buzzer envoie `buzz` en état `QUESTION_OPEN` | Le serveur enregistre le buzze en mémoire (participant, temps de chrono écoulé), passe en `QUESTION_BUZZED`, suspend le chrono. Le temps de chrono écoulé est `time_limit * 1000` moins le temps restant, **hors suspensions** (décision #145). Le premier buzze est le premier message traité par le hub, sans compensation de latence ; des messages simultanés se départagent par l'ordre de traitement de la boucle d'événements (décision #146) |
 | CA-15 | Le serveur envoie `buzz_accepted` au buzzer qui a buzzé | Format : `{ "type": "buzz_accepted" }` |
 | CA-16 | Le serveur envoie `buzz_locked` à tous les autres buzzers et à Angular | Format : `{ "type": "buzz_locked", "buzzer_username": "quiz_buzzer_03", "participant_order": 3, "participant_name": "Charlie" }` — le participant qui a buzzé s'ajoute au `buzzer_username` (décision #148) |
 | CA-17 | Buzze reçu alors que l'état n'est pas `QUESTION_OPEN` | Serveur ignore silencieusement, log `WARN` |
@@ -70,7 +70,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-22 | Le maître du jeu envoie `invalidate_answer` depuis Angular en état `QUESTION_BUZZED` et il reste des joueurs disponibles. Un joueur est **disponible** s'il est un participant dont le buzzer est assigné (US-010 CA-65), connecté au moment de l'invalidation et non invalidé sur cette question (décision #144) | Le joueur buzzeur est marqué en mémoire comme invalidé (`answer: null`, `time_ms: time_limit * 1000`, `points_earned: 0` ; cette valeur n'est qu'affichée dans `question_result_summary` et n'entre dans aucun cumul : rien n'est persisté, CA-27, CA-28, décisions #119, #137, #149), le serveur renvoie en `QUESTION_OPEN`, reprend le chrono, renvoie les `timer_tick` |
 | CA-23 | Le serveur envoie `buzz_invalidated` au buzzer invalidé | Format : `{ "type": "buzz_invalidated" }` — le buzzer affiche un écran d'élimination pour cette question |
-| CA-24 | Le serveur envoie `buzz_unlocked` à tous les buzzers non invalidés et à Angular | Format : `{ "type": "buzz_unlocked", "remaining_seconds": N }` — les buzzers non invalidés peuvent à nouveau buzzer |
+| CA-24 | Le serveur envoie `buzz_unlocked` à tous les buzzers non invalidés et à Angular | Format : `{ "type": "buzz_unlocked", "remaining_seconds": N }` — les buzzers non invalidés peuvent à nouveau buzzer. `N` est le temps restant arrondi **au supérieur** à la seconde : 10 900 ms donnent 11 (décision #152) |
 | CA-25 | Le maître du jeu envoie `invalidate_answer` et il ne reste plus aucun joueur disponible (CA-22 : le dernier joueur connecté et non invalidé vient d'être invalidé ; un participant déconnecté ou sans buzzer ne retient pas la question), ou le temps restant est nul (CA-13) | Équivaut à une expiration : le serveur calcule les scores (0 point pour tous), persiste, diffuse les résultats, passe en `QUESTION_CLOSED` aussitôt, sans repasser en `QUESTION_OPEN` (décisions #143, #144) |
 | CA-26 | `invalidate_answer` reçu alors que l'état n'est pas `QUESTION_BUZZED` | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 
@@ -80,15 +80,15 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-27 | À la validation de la réponse, seul le gagnant est persisté dans `T_GAME_ANSWER_GAA` | Une ligne insérée : réponse `"SPEED_WIN"`, temps de réponse en ms (le temps de chrono écoulé au buzze du gagnant, hors suspensions, CA-14, décision #145), points gagnés (= `points` de la question, sans bonus de rapidité, [VISION.md — Points et classement](../shared/VISION.md#-points-et-classement), décision #119), score cumulé mis à jour |
 | CA-28 | En cas d'expiration ou de dernier joueur invalidé, aucune ligne n'est insérée dans `T_GAME_ANSWER_GAA` | Aucun point attribué, scores cumulés inchangés |
-| CA-29 | En cas d'erreur SQLite lors de la sauvegarde, le serveur effectue jusqu'à 3 tentatives avec délai exponentiel | Comportement identique à l'US-011 (CA-35) |
-| CA-30 | Après 3 tentatives échouées, la partie passe en `IN_ERROR`, le serveur envoie `error` à Angular avec code `INTERNAL_ERROR` | Log `ERROR` avec détail technique |
+| CA-29 | En cas d'erreur SQLite lors de la sauvegarde, le serveur effectue jusqu'à 3 tentatives avec délai exponentiel | **Repoussé avec US-011 CA-35** (décision #154) : comme le MCQ, une seule écriture atomique (la ligne du gagnant et `QUESTION_CLOSED`, ou rien) ; une erreur SQLite ferme la socket de l'admin en `1011` (US-009 CA-24), l'état ne change pas et le message peut être rejoué. Aucun retry |
+| CA-30 | Après 3 tentatives échouées, la partie passe en `IN_ERROR`, le serveur envoie `error` à Angular avec code `INTERNAL_ERROR` | Log `ERROR` avec détail technique. **Repoussé avec US-011 CA-36** (décision #154) |
 
 ### Résultats diffusés à la fin de la question
 
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-31 | Le serveur envoie `question_result` individuellement à chaque buzzer | Gagnant : `correct_answer`, `correct: true`, points gagnés, score cumulé — Invalidés : `correct_answer`, `correct: false`, `points_earned: 0`, score cumulé inchangé — Non buzzés : `correct_answer`, `correct: false`, `points_earned: 0`, score cumulé inchangé |
-| CA-32 | Le serveur envoie `question_result_summary` à Angular | Contient : le gagnant (ou `null`), le détail de tous les joueurs ayant buzzé (nom, temps de réponse, statut validé/invalidé, points gagnés, score cumulé), le classement mis à jour. Le `time_ms` d'un invalidé vaut `time_limit * 1000` (CA-22, décision #149) ; celui du gagnant est son temps de chrono (CA-14). Seul celui du gagnant, persisté, entre dans le temps cumulé (#119, #137) |
+| CA-32 | Le serveur envoie `question_result_summary` à Angular | Contient : le gagnant (ou `null`), le détail de tous les joueurs ayant buzzé, **dans l'ordre des buzzes** (décision #153 ; nom, temps de réponse, statut `winner` ou `invalidated`, points gagnés, score cumulé), le classement mis à jour. Le `time_ms` d'un invalidé vaut `time_limit * 1000` (CA-22, décision #149) ; celui du gagnant est son temps de chrono (CA-14). Seul celui du gagnant, persisté, entre dans le temps cumulé (#119, #137) |
 
 ### Passage à la question suivante — `trigger_next_question`
 
@@ -394,7 +394,7 @@ Invalidé ou non buzzé :
 }
 ```
 
-> **Note :** `buzzers` ne contient que les joueurs ayant effectivement buzzé. Les joueurs n'ayant pas buzzé n'apparaissent pas dans ce tableau (ils apparaissent uniquement dans `ranking`).
+> **Note :** `buzzers` ne contient que les joueurs ayant effectivement buzzé. Les joueurs n'ayant pas buzzé n'apparaissent pas dans ce tableau (ils apparaissent uniquement dans `ranking`). `buzzers` est rangé dans l'ordre des buzzes (décision #153) : les joueurs invalidés dans l'ordre où ils l'ont été, puis le gagnant, qui est le dernier à avoir buzzé ; `ranking` est rangé par place.
 >
 > **`time_ms` (décisions #145, #149).** Celui du gagnant est son temps de chrono écoulé au buzze, hors suspensions (CA-14) ; il est persisté (CA-27) et compte dans `total_time_ms`. Celui d'un invalidé vaut `time_limit * 1000` (CA-22, 15000 pour la `time_limit` de 15 s de l'exemple) : c'est une valeur d'affichage, elle n'est persistée nulle part et n'entre dans aucun cumul (le temps SPEED d'un non-gagnant vaut 0 au cumul, #119, #137).
 
