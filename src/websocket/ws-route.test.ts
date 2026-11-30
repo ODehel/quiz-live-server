@@ -1284,15 +1284,35 @@ describe("WebSocket", () => {
 
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 15_000]);
     });
-    it("US-012/CA-10 asks the pilot to close the question, then sends timer_end to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
+    it("US-012/CA-10 asks the pilot to close the question, then sends timer_end, then the results, to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
-        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_CLOSED_WITHOUT_WINNER });
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_EXPIRED });
 
         const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_title", 15_000);
 
         expect(gamePilot.closeExpiredSpeedQuestion).toHaveBeenCalledOnce();
-        expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
-        expect(buzzerMessages).toEqual([[QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC], [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]]);
+        expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, SPEED_EXPIRED_SUMMARY_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([
+            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, GAME_STATE_SYNC],
+            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 25 }, GAME_STATE_SYNC]
+        ]);
+    });
+    it("US-012/CA-10 sends timer_end and the results to the buzzers alone when the admin has left before the timer of the SPEED question expires", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_EXPIRED });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const reception = receiveUntil(buzzer, "question_result");
+        admin.send(JSON.stringify({ type: "trigger_title" }));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(15_000));
+        admin.close();
+        await vi.waitFor(() => expect(registry.admin()).toBeUndefined());
+
+        vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
+
+        await expect(reception).resolves.toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }]);
+        buzzer.close();
     });
     it("US-012/CA-10 sends no timer_end when the pilot does not close the question the timer expired for", async () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
@@ -1982,6 +2002,12 @@ const SPEED_WON_BY_CHARLIE = {
 const REOPENED_WITHOUT_CHARLIE = { kind: "reopened" as const, invalidated_sub: "token-C", invalidated_subs: ["token-C"], remaining_ms: 10_900 };
 const BUZZ_INVALIDATED_MESSAGE = { type: "buzz_invalidated" };
 const BUZZ_UNLOCKED_MESSAGE = { type: "buzz_unlocked", remaining_seconds: 11 };
+const SPEED_EXPIRED = {
+    ...SPEED_CLOSED_WITHOUT_WINNER,
+    results: [{ buzzer_sub: "token-B", correct: false, points_earned: 0, cumulative_score: 45 }, { buzzer_sub: "token-C", correct: false, points_earned: 0, cumulative_score: 25 }],
+    ranking: [{ rank: 1, participant_name: "Alice", cumulative_score: 45, total_time_ms: 20000 }, { rank: 2, participant_name: "Bob", cumulative_score: 25, total_time_ms: 12400 }]
+};
+const SPEED_EXPIRED_SUMMARY_MESSAGE = { type: "question_result_summary", winner: null, buzzers: [], ranking: SPEED_EXPIRED.ranking };
 const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const INVALID_STATE_MESSAGE = { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." };
