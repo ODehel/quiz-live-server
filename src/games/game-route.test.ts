@@ -312,3 +312,17 @@ describe("US-010/CA-62 - POST /api/v1/games/:id/start answers 422 INVALID_TRANSI
         expect(response.json()).toEqual({ status: 422, error: "INVALID_TRANSITION", message: "Cannot transition from OPEN to OPEN." });
     });
 });
+
+function deleteGame(id: string, init: { headers?: Record<string, string>, payload?: string } = {}): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "DELETE", url: `/api/v1/games/${id}`, ...init });
+}
+
+describe("US-010/CA-47 - DELETE /api/v1/games/:id answers 204 once the game is deleted", () => {
+    it("should answer 204 with no body, the service asked to delete the game of the id of the path", async () => {
+        const response = await deleteGame(CREATED.id);
+
+        expect(response.statusCode).toBe(204);
+        expect(response.body).toBe("");
+        expect(gameService.deleteGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
