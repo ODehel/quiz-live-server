@@ -1144,9 +1144,7 @@ describe("WebSocket", () => {
         const admin = await connectAuthenticated(port, "token-C");
         expect(admin.answer).toMatchObject({ type: "auth_success", username: "user of token-C", role: "admin" });
         expect(mockWsEventReporter.serverFull).not.toHaveBeenCalled();
-        first.client.close();
-        second.client.close();
-        admin.client.close();
+        closeAll(first.client, second.client, admin.client);
     });
     it("does not count a connected admin against the cap of the buzzers, and refuses the buzzer beyond it", async () => {
         mockWsRouteConfiguration.maxConnections = 2;
@@ -1154,17 +1152,9 @@ describe("WebSocket", () => {
         const admin = await connectAuthenticated(port, "token-A");
         const first = await connectAuthenticated(port, "token-B");
         const second = await connectAuthenticated(port, "token-C");
-        const refused = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
-            const third = new WebSocket(`ws://localhost:${port}/ws`);
-            third.once('open', () => third.send(JSON.stringify({ type: "auth", token: "token-D" })));
-            third.once('message', () => reject(new Error("expected close, but received a message")));
-            third.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
-            third.once('error', reject);
-        });
+        const refused = await connectRefused(port, "token-D");
         expect(refused).toEqual({ code: 4005, reason: "Server is full." });
-        admin.client.close();
-        first.client.close();
-        second.client.close();
+        closeAll(admin.client, first.client, second.client);
     });
     it("reports the username of the disconnected player to the admin", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
@@ -2093,6 +2083,21 @@ function connectAuthenticated(port: number, token: string): Promise<{ client: We
         client.once('close', (code) => reject(new Error(`closed with code ${code} before any answer`)));
         client.once('error', reject);
     });
+}
+
+// Resolves with the close code and reason the hub gives to the authentication of the token, rejects if the hub answers it.
+function connectRefused(port: number, token: string): Promise<{ code: number, reason: string }> {
+    return new Promise((resolve, reject) => {
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
+        client.once('message', () => reject(new Error("expected close, but received a message")));
+        client.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+        client.once('error', reject);
+    });
+}
+
+function closeAll(...clients: WebSocket[]): void {
+    clients.forEach(client => client.close());
 }
 
 // Sends the raw text, then a request_game_state, and resolves with the types received up to the game_state_sync.

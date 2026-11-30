@@ -1906,7 +1906,8 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
-    // US-009/CA-12 and CA-16 (decision #122) on the real process: the ten accounts of buzzers of the seed fill the cap of ten, and the admin, the eleventh connection, is still accepted.
+    // US-009/CA-12 and CA-16 (decision #122) on the real process: the ten accounts of buzzers of the seed fill the cap of ten,
+    // and the admin, the eleventh connection, is still accepted.
     it('US-009/CA-12 and CA-16 accepts the admin when ten buzzers are connected', async () => {
         const port = await startSeededHub()
         const buzzers: WebSocket[] = []
