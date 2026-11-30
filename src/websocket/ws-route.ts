@@ -8,7 +8,7 @@ import { UserRole } from "../users/user-role";
 import { Participant } from "../authentication/participant.interface";
 import { classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_STATE, NO_MORE_QUESTIONS } from "../common/error-codes";
-import { CorrectedQuestion } from "../games/game-pilot.interface";
+import { ClosedSpeedQuestion, CorrectedQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
@@ -63,11 +63,17 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const connectedBuzzers = registry.players().map(e => ({ username: e.username }));
             socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
         };
-        // A broadcast goes to every buzzer connected, but the one whose subject is given, and to the admin given, which is none when no admin is connected.
-        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSub?: string) => {
+        // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
+        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]) => {
             const text = JSON.stringify(message);
-            registry.players().filter(player => player.sub !== exceptSub).forEach(player => player.ws.send(text));
+            registry.players().filter(player => !exceptSubs?.includes(player.sub)).forEach(player => player.ws.send(text));
             admin?.send(text);
+        };
+        // The buzzer with that subject is sent the message when it is connected; nothing is sent, and nothing is replayed later, when it is not or when no buzzer is assigned.
+        const sendToBuzzerOf = (sub: string | null, message: object) => {
+            if (sub !== null) {
+                registry.get(sub)?.ws.send(JSON.stringify(message));
+            }
         };
         // The question is closed to the answers before anyone is told, in the same turn of the event loop as the answers it races with.
         const announceTimerEnd = () => {
@@ -78,8 +84,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // answer and no connection to close: what the pilot throws is reported, and nothing is sent (the game stays QUESTION_OPEN).
         const closeSpeedQuestion = () => {
             try {
-                if (config.gamePilot.closeExpiredSpeedQuestion().kind === "closed") {
-                    sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+                const closing = config.gamePilot.closeExpiredSpeedQuestion();
+                if (closing.kind === "closed") {
+                    const admin = registry.admin()?.ws;
+                    sendToBuzzersAnd(admin, { type: "timer_end" });
+                    sendSpeedResults(closing.question, admin);
                 }
             } catch {
                 config.wsEventReporter.internalError(request.ip);
@@ -139,15 +148,53 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
+        // The SPEED question is closed: each buzzer connected of a participant is sent the result of that participant, with the correct answer as the question stores it
+        // and no answer of the player, and the admin given is sent the summary, which has no correct answer; nothing is replayed to a buzzer that is not connected.
+        const sendSpeedResults = (question: ClosedSpeedQuestion, admin: WebSocket | undefined) => {
+            question.results.forEach(result => sendToBuzzerOf(result.buzzer_sub, {
+                type: "question_result", correct_answer: question.correct_answer, correct: result.correct, points_earned: result.points_earned, cumulative_score: result.cumulative_score
+            }));
+            const { winner } = question;
+            admin?.send(JSON.stringify({
+                type: "question_result_summary",
+                winner: winner === null ? null : {
+                    participant_order: winner.participant_order, participant_name: winner.participant_name, time_ms: winner.time_ms, points_earned: winner.points_earned,
+                    cumulative_score: winner.cumulative_score
+                },
+                buzzers: question.buzzers, ranking: question.ranking
+            }));
+        };
+        // The answer of the buzzer that holds the question is validated: the scores saved are reported and the results go out. The admin is refused when no buzzer holds the question.
+        const validateAnswer = () => {
+            const validation = config.gamePilot.validateAnswer();
+            if (validation.kind === "validated") {
+                config.wsEventReporter.scoresSaved({ game_id: validation.question.game_id, question_index: validation.question.question_index, participants_count: 1 });
+                sendSpeedResults(validation.question, socket);
+            } else {
+                refuseControl();
+            }
+        };
+        // The answer of the buzzer that holds the question is invalidated: that buzzer is told, then either the question closes and the results go out, with no
+        // buzz_unlocked, or it is put back in play: its timer runs again with the time left and every buzzer not invalidated, and the admin, are told they may buzz.
+        const invalidateAnswer = () => {
+            const invalidation = config.gamePilot.invalidateAnswer();
+            if (invalidation.kind === "invalid_state") {
+                refuseControl();
+                return;
+            }
+            registry.get(invalidation.invalidated_sub)?.ws.send(JSON.stringify({ type: "buzz_invalidated" }));
+            if (invalidation.kind === "closed") {
+                sendSpeedResults(invalidation.question, socket);
+                return;
+            }
+            questionTimer = config.scheduler.schedule(closeSpeedQuestion, invalidation.remaining_ms);
+            sendToBuzzersAnd(socket, { type: "buzz_unlocked", remaining_seconds: Math.ceil(invalidation.remaining_ms / 1000) }, invalidation.invalidated_subs);
+        };
         const sendResults = (correction: CorrectedQuestion) => {
-            correction.results.forEach(result => {
-                if (result.buzzer_sub !== null) {
-                    registry.get(result.buzzer_sub)?.ws.send(JSON.stringify({
-                        type: "question_result", correct_answer: correction.correct_answer, player_answer: result.answer, correct: result.correct,
-                        points_earned: result.points_earned, cumulative_score: result.cumulative_score
-                    }));
-                }
-            });
+            correction.results.forEach(result => sendToBuzzerOf(result.buzzer_sub, {
+                type: "question_result", correct_answer: correction.correct_answer, player_answer: result.answer, correct: result.correct,
+                points_earned: result.points_earned, cumulative_score: result.cumulative_score
+            }));
             socket.send(JSON.stringify({
                 type: "question_result_summary", correct_answer: correction.correct_answer,
                 results: correction.results.map(result => ({
@@ -171,7 +218,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify({ type: "buzz_accepted" }));
                 sendToBuzzersAnd(registry.admin()?.ws, {
                     type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
-                }, sub);
+                }, [sub]);
             } else {
                 config.wsEventReporter.buzzIgnored({ reason: buzz.reason, game_id: buzz.game_id, participant_order: buzz.participant_order, sub });
             }
@@ -208,6 +255,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["trigger_choices", revealChoices],
             ["trigger_correction", correctQuestion],
             ["trigger_next_question", moveToNextQuestion],
+            ["validate_answer", validateAnswer],
+            ["invalidate_answer", invalidateAnswer],
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);

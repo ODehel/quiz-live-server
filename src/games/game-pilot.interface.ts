@@ -47,15 +47,56 @@ export type AnswerRecording =
     | { kind: "recorded", participant_order: number, participant_name: string, answer: AnswerValue, time_ms: number }
     | IgnoredMessage<AnswerIgnoredReason>;
 
-export type BuzzIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT";
+export type BuzzIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "ALREADY_INVALIDATED";
 
 // time_ms is the time of the timer that had run when the buzzer buzzed.
 export type BuzzOutcome =
     | { kind: "locked", game_id: string, question_index: number, participant_order: number, participant_name: string, time_ms: number }
     | IgnoredMessage<BuzzIgnoredReason>;
 
+// What a buzzer that buzzed on a SPEED question got: its time is the one of its timer for the winner, the time limit for an invalidated buzzer (decision #149).
+interface SpeedBuzzer {
+    participant_order: number;
+    participant_name: string;
+    status: "winner" | "invalidated";
+    time_ms: number;
+    points_earned: number;
+    cumulative_score: number;
+}
+
+// What a participant of the game got for a SPEED question; buzzer_sub is the buzzer assigned to it, null when there is none.
+interface SpeedParticipantResult {
+    buzzer_sub: string | null;
+    correct: boolean;
+    points_earned: number;
+    cumulative_score: number;
+}
+
+// A SPEED question that was closed: correct_answer is the text the question stores, winner is null when nobody won, buzzers has every buzzer that buzzed in the order
+// of the buzzes, results every participant by order and ranking every participant by place.
+export interface ClosedSpeedQuestion {
+    game_id: string;
+    question_index: number;
+    correct_answer: string;
+    winner: SpeedBuzzer | null;
+    buzzers: SpeedBuzzer[];
+    results: SpeedParticipantResult[];
+    ranking: RankedParticipant[];
+}
+
+export type SpeedAnswerValidation =
+    | { kind: "validated", question: ClosedSpeedQuestion }
+    | { kind: "invalid_state" };
+
+// The question is open again for every buzzer but the invalidated ones (invalidated_subs, the latest being invalidated_sub), with remaining_ms on its timer;
+// it is closed instead when no player is available or no time is left.
+export type SpeedAnswerInvalidation =
+    | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number }
+    | { kind: "closed", invalidated_sub: string, question: ClosedSpeedQuestion }
+    | { kind: "invalid_state" };
+
 export type SpeedQuestionClosing =
-    | { kind: "closed" }
+    | { kind: "closed", question: ClosedSpeedQuestion }
     | { kind: "invalid_state" };
 
 // What a participant of the game got for the question that was corrected; buzzer_sub is the buzzer assigned to it, null when there is none.
@@ -98,6 +139,10 @@ export interface GamePilot {
     recordAnswer(sub: string, value: unknown): AnswerRecording;
     // The buzz of the buzzer with that subject to the SPEED question open now: the first one locks the question on its participant.
     buzz(sub: string): BuzzOutcome;
+    // The admin validates the answer of the buzzer that holds the SPEED question: it wins the points, the only row saved, and the question is closed.
+    validateAnswer(): SpeedAnswerValidation;
+    // The admin invalidates the answer of the buzzer that holds the SPEED question: it is out of the question, which is open again with the time that was left.
+    invalidateAnswer(): SpeedAnswerInvalidation;
     // The timer of the SPEED question open now is over and nobody has buzzed: closes it, no point given.
     closeExpiredSpeedQuestion(): SpeedQuestionClosing;
     // The timer of the question open now is over: no answer is recorded for it any more, and the status of the game does not change.

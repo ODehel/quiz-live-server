@@ -2733,3 +2733,76 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - Aucun CDC modifié : le périmètre de la session est le code ; les encadrés d'US-012 pour les points 3 à 7 restent à écrire (`docs(specs)`).
 - Condition de réouverture : la tranche 13 (invalidation, reprise du chrono, résultats, CA-19, enregistrement en mémoire) ; un client qui lit `question_open`, `buzz_locked` ou les événements de journal ; une écriture de clôture qui échoue en jeu réel.
 - À challenger : (a) `timer_end` après l'écriture, contre la lettre de CA-10 ; (b) CA-10 et CA-14 : l'enregistrement en mémoire n'est pas codé, faute de lecteur : faut-il le retirer du CDC, ou le coder avec la tranche 13 ? ; (c) une SPEED buzzée est une impasse tant que la tranche 13 n'est pas livrée (ne pas jouer de SPEED avant) ; (d) CA-8 codé alors que #131 l'avait écarté comme inatteignable ; (e) `buzz_locked` part aussi aux buzzers sans participant ; (f) le chrono annulé au buzz n'est observable que par le test de la route : sur le hub réel la garde du pilote rend l'expiration tardive inoffensive ; (g) le libellé de `NO_MORE_QUESTIONS` ; (h) le refus de `trigger_correction` repose sur la mémoire du pilote, non sur le type lu à chaque message (#147, #150).
+
+---
+
+## #152 — feat(games): validate or invalidate a SPEED answer and resume the clock — `remaining_seconds` de `buzz_unlocked` arrondi au supérieur
+
+*Tranche 13 du jalon : US-012 CA-24, § Format. #1 à #151 ne sont pas modifiées.*
+
+**Contexte.** CA-24 écrit `{ "type": "buzz_unlocked", "remaining_seconds": N }`. Le chrono du hub compte en millisecondes (10 900 ms restants à la reprise) et aucun CA, aucune décision ne dit comment passer aux secondes (dette « Surplus du relevé SPEED »). Le buzzer et Angular affichent cette valeur : un client qui ne peut pas la recalculer depuis `started_at` (le chrono a été suspendu) la lit telle quelle.
+
+**Décision.** Sur choix d'Olivier (2026-11-30), recommandation de l'agent. `remaining_seconds` est le temps restant arrondi **au supérieur** à la seconde : 10 900 ms donnent 11, 10 000 ms donnent 10, 1 ms donne 1. `timer_tick` (CA-9, hors jalon) n'est pas décidé par cette entrée.
+
+- **Écartées** : l'arrondi à l'inférieur (10 900 ms donnent 10 : le client afficherait 0 pendant la dernière seconde restante) ; l'arrondi au plus proche (le client pourrait afficher 0 alors qu'il reste 499 ms) ; une valeur fractionnaire (le format `N` du CDC et l'exemple `8` sont entiers).
+
+**Conséquences.** `ws-route.ts` écrit `Math.ceil(remaining_ms / 1000)` ; le chrono relancé garde les millisecondes exactes. CDC : CA-24 reformulé.
+- Condition de réouverture : un client qui affiche une seconde de trop ; `timer_tick` (CA-9) à écrire avec la même règle ou une autre.
+- À challenger : (a) un client qui décompte depuis la valeur reçue affiche jusqu'à une seconde de plus que le temps réel ; (b) `timer_tick` pourrait arrondir autrement, sans décision.
+
+---
+
+## #153 — feat(games): validate or invalidate a SPEED answer and resume the clock — `buzzers[]` du résumé dans l'ordre des buzzes
+
+*Tranche 13 du jalon : US-012 CA-32, § Format (note sur `buzzers`). #1 à #152 ne sont pas modifiées.*
+
+**Contexte.** CA-32 et l'exemple de `question_result_summary` listent « tous les joueurs ayant buzzé » sans dire dans quel ordre. L'exemple (Alice invalidée, puis Charlie gagnant) est compatible avec l'ordre des participants comme avec celui des buzzes ; le `results` du MCQ est rangé par `participant_order` (US-011 CA-26).
+
+**Décision.** Sur choix d'Olivier (2026-11-30), recommandation de l'agent. `buzzers` est rangé dans l'**ordre des buzzes** (chronologique) : les joueurs invalidés dans l'ordre où ils ont été invalidés, puis le gagnant, qui est toujours le dernier à avoir buzzé. Le `ranking` reste rangé par place (#136).
+
+- **Écartées** : l'ordre de `participant_order` (cohérent avec le MCQ, mais le maître perd l'ordre dans lequel les joueurs ont buzzé).
+
+**Conséquences.** `speedResultOf` (`speed-result.ts`) construit `buzzers` depuis les buzzes gardés en mémoire. CDC : note sous l'exemple et CA-32.
+- Condition de réouverture : un client qui veut l'ordre des participants.
+- À challenger : (a) deux listes d'ordre différent dans le même message (`buzzers` chronologique, `ranking` par place) ; (b) un joueur ne buzze qu'une fois par question (CA-19), donc l'ordre est sans ambiguïté.
+
+---
+
+## #154 — feat(games): validate or invalidate a SPEED answer and resume the clock — CA-29 comme le MCQ : écriture atomique, pas de retry
+
+*Tranche 13 du jalon : US-012 CA-29, CA-30. #1 à #153 ne sont pas modifiées.*
+
+**Contexte.** CA-29 dit « comportement identique à l'US-011 (CA-35) » : jusqu'à 3 tentatives avec délai exponentiel. Or le MCQ n'a pas de retry : US-011 CA-35 et CA-36 sont repoussés (JALON, `DEBTS.md`, US-011 encadrés) ; une erreur SQLite pendant la correction annule l'écriture et ferme la socket de l'admin en `1011` (#140). Le brief de la tranche 13 supposait un retry à réutiliser.
+
+**Décision.** Sur choix d'Olivier (2026-11-30), recommandation de l'agent. La sauvegarde SPEED fait comme celle du MCQ : une seule écriture atomique (`closeQuestion`, la ligne du gagnant et `QUESTION_CLOSED` ensemble, ou rien), une erreur SQLite ferme la socket de l'admin en `1011`, l'état de la partie ne change pas et le message peut être rejoué. Aucun retry, aucun `IN_ERROR`, aucun `INTERNAL_ERROR` envoyé : CA-29 et CA-30 restent repoussés avec US-011 CA-35 et CA-36.
+
+- **Écartées** : un retry x3 pour la SPEED seule (deux comportements de sauvegarde dans le même hub, et le retry du MCQ n'existe pas à réutiliser).
+
+**Conséquences.** CDC : CA-29 et CA-30 précisés. `DEBTS.md` : l'entrée jalon « US-012 : `timer_tick` (CA-9), retry et `IN_ERROR` (CA-29, 30) » précise que la SPEED suit le MCQ.
+- Condition de réouverture : celle d'US-011 CA-35 et CA-36 (une sauvegarde qui échoue en jeu réel).
+- À challenger : (a) une erreur SQLite en pleine SPEED ferme la socket du maître ; (b) le retry, quand il viendra, devra couvrir le MCQ et la SPEED d'un coup.
+
+---
+
+## #155 — feat(games): validate or invalidate a SPEED answer and resume the clock
+
+*Tranche 13 du jalon : US-012 CA-10 (ordre et résultats), CA-12, CA-13, CA-14, CA-19 et CA-20 à CA-28, CA-31, CA-32 ; CA-9, CA-29 et CA-30 hors cible. Applique #119, #131, #137, #143 à #151 ; #1 à #154 ne sont pas modifiées.*
+
+**Contexte.** `validate_answer` et `invalidate_answer` étaient acceptés sans effet : une SPEED buzzée était une impasse (#151). Le CDC tranche ce qui s'observe (#143 à #150, #152 à #154). Il laissait trois points au code : à qui sert la mémoire du buzze et des joueurs sans réponse (CA-10, CA-14), l'ordre de `timer_end` et de l'écriture à l'expiration (CA-10 contre #150, point 6), la raison de journal d'un buzz d'invalidé (CA-19).
+
+**Décision.** Constats de l'agent CODE, sauf #152 à #154 (Olivier, 2026-11-30).
+1. **La mémoire de la question SPEED est une classe, `SpeedQuestion`.** Elle garde le temps que le chrono a couru avant sa dernière reprise, la date de cette reprise, le buzz qui tient la question et les buzzeurs invalidés dans l'ordre. Le temps d'un buzz est ce temps couru, suspensions exclues (#145) ; le temps restant est `time_limit * 1000` moins lui. Chaque ouverture crée une mémoire neuve : les invalidés d'une question ne passent pas à la suivante.
+2. **Joueur disponible (#144) : `requiredParticipants` du MCQ, moins les invalidés.** Sans joueur disponible, ou avec un temps restant nul ou négatif, `invalidate_answer` clôt la question (CA-25) sans la rouvrir. Un temps restant d'une milliseconde rouvre.
+3. **Une écriture par pas.** La validation écrit la seule ligne du gagnant (`SPEED_WIN`, temps de chrono, points de la question relue, #140) avec `QUESTION_CLOSED`, par `closeQuestion` ; une clôture sans gagnant (dernier joueur invalidé, temps nul, expiration) passe par le même `closeQuestion` avec zéro ligne (CA-28) : l'expiration n'écrit plus par `transition`. La reprise écrit `QUESTION_OPEN` par `transition`. La mémoire n'est modifiée qu'après l'écriture : une erreur laisse le message rejouable (#154).
+4. **Envois.** `buzz_invalidated` part au buzzeur invalidé s'il est connecté, y compris le dernier (#150, point 2), avant les résultats. `buzz_unlocked` part, quand la question est rouverte seulement, à tous les buzzers connectés non invalidés (assignés ou non, #131) et à l'admin dont le message est traité ; le chrono est relancé avec les millisecondes restantes. Résultats : `question_result` à chaque buzzer connecté d'un participant (`correct_answer` = texte stocké, sans `player_answer`, #150 point 3), `question_result_summary` à l'admin (gagnant sans `status`, `buzzers` avec `status` `winner` ou `invalidated`, comme l'exemple ; `time_ms` d'un invalidé = `time_limit * 1000` de la question relue, #149 ; classement de #119 et #136). À l'expiration : écriture, puis `timer_end`, puis les résultats ; chaque destinataire reçoit donc `timer_end` avant ses résultats.
+5. **CA-19.** Le buzz d'un joueur invalidé est ignoré avec la raison `ALREADY_INVALIDATED` (identifiant, comme #138), après les contrôles d'état et de participant ; il porte l'ordre du participant.
+6. **Le journal des scores sauvegardés n'est écrit qu'à la validation** (une ligne) : une clôture sans ligne n'écrit pas « scores sauvegardés ».
+7. **Le CDC s'aligne sur le code.** CA-10 : le hub écrit `QUESTION_CLOSED`, puis envoie `timer_end` (#151, à challenger (a)) ; l'enregistrement en mémoire des joueurs sans réponse (`answer: null`, `time_ms: time_limit * 1000`) est retiré, rien ne le lit : le résultat est calculé depuis les scores (CA-28, CA-31, CA-32). CA-14 : le « timestamp serveur » du buzze est retiré pour la même raison, le temps de chrono est gardé.
+8. **Hub redémarré en `QUESTION_BUZZED`** : la mémoire est vide, `validate_answer` et `invalidate_answer` reçoivent `INVALID_STATE` (#150, point 7) ; de même quand la base dit `QUESTION_BUZZED` et que la mémoire ne connaît aucun buzz qui tienne la question.
+
+- **Écartées** : coder l'enregistrement en mémoire des joueurs sans réponse (mutants survivants, aucun lecteur) ; garder l'ensemble des invalidés par `sub` seul sans l'ordre ni le nom (le résumé les lit) ; un second chemin d'écriture pour la clôture sur expiration (`transition`) ; le temps mural du buzz (#145).
+
+**Conséquences.**
+- `DEBTS.md` : sept dettes soldées (une SPEED buzzée sans sortie ; joueurs sans réponse non enregistrés en mémoire, retiré du CDC ; buzze, invalidés et temps restant non gardés ; `timer_end` après l'écriture, CDC aligné ; aucun résultat après l'expiration ; `correct_answer` d'un résultat SPEED ; suspension du chrono non prouvée sur le hub réel, prouvée par `index.test.ts`) ; deux nouvelles (temps limite lu deux fois ; clôture sans gagnant sans journal) ; « Surplus du relevé SPEED », « mémoire SPEED », « `GAME_BUZZ_IGNORED` », « hub redémarré », « retry et `IN_ERROR` », « buzzer qui manque le résultat » et « journal des transitions » réécrites ou étendues.
+- Condition de réouverture : un client qui lit `buzz_unlocked`, le résumé ou `ALREADY_INVALIDATED` ; une sauvegarde qui échoue en jeu réel (#154) ; la tranche 15 (parcours complet sur le hub assemblé).
+- À challenger : (a) CA-10 : `timer_end` part après l'écriture (déjà #151) ; (b) le temps limite du chrono est celui de l'ouverture, celui des invalidés affichés celui de la question relue : un `PUT` pendant la partie les sépare ; (c) `buzz_unlocked` part aussi aux buzzers sans participant ; (d) le « scores sauvegardés » du journal ne part pas à une clôture sans gagnant ; (e) une clôture par invalidation lit l'horloge deux fois (la date du message, puis celle de l'écriture).

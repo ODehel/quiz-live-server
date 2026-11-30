@@ -154,7 +154,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn(), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn() };
+        gamePilot = { announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn(), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
             gamePilot,
@@ -1257,17 +1257,6 @@ describe("WebSocket", () => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
         expect(gamePilot.recordAnswer).not.toHaveBeenCalled();
     });
-    it.each([
-        [UserRole.ADMIN, "validate_answer"],
-        [UserRole.ADMIN, "invalidate_answer"]
-    ])("accepts without effect and without warning the message of the right role: role %s sends %s", async (role, type) => {
-        const received = await sendAsAuthenticated(role, JSON.stringify({ type, anything: "else" }));
-        expect(received).toEqual(["game_state_sync"]);
-        expect(mockWsEventReporter.messageIgnored).not.toHaveBeenCalled();
-        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
-        expect(gamePilot.announceTitle).not.toHaveBeenCalled();
-        expect(gamePilot.revealChoices).not.toHaveBeenCalled();
-    });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
@@ -1295,15 +1284,26 @@ describe("WebSocket", () => {
 
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 15_000]);
     });
-    it("US-012/CA-10 asks the pilot to close the question, then sends timer_end to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
+    it("US-012/CA-10 asks the pilot to close the question, then sends timer_end, then the results, to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
-        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed" });
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_EXPIRED });
 
         const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_title", 15_000);
 
         expect(gamePilot.closeExpiredSpeedQuestion).toHaveBeenCalledOnce();
-        expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
-        expect(buzzerMessages).toEqual([[QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC], [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]]);
+        expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, SPEED_EXPIRED_SUMMARY_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([
+            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, GAME_STATE_SYNC],
+            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 25 }, GAME_STATE_SYNC]
+        ]);
+    });
+    it("US-012/CA-10 sends timer_end and the results to the buzzers alone when the admin has left before the timer of the SPEED question expires", async () => {
+        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_EXPIRED });
+
+        const received = await expireTimerAfterTheAdminLeft("trigger_title", 15_000, "question_result");
+
+        expect(received).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }]);
     });
     it("US-012/CA-10 sends no timer_end when the pilot does not close the question the timer expired for", async () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN });
@@ -1710,6 +1710,133 @@ describe("WebSocket", () => {
         await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
+    it("US-012/CA-27 reports the scores saved, the winner's row alone, when the pilot validates the answer", async () => {
+        await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
+
+        expect(gamePilot.validateAnswer).toHaveBeenCalledOnce();
+        expect(mockWsEventReporter.scoresSaved).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, question_index: 2, participants_count: 1 });
+    });
+    it("US-012/CA-31 sends each buzzer connected of a participant its own question_result, with the correct answer as text and no player answer, and nothing to a buzzer gone or to a participant with none", async () => {
+        const { buzzerMessages } = await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
+
+        expect(buzzerMessages).toEqual([
+            [{ type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, GAME_STATE_SYNC],
+            [{ type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 20, cumulative_score: 55 }, GAME_STATE_SYNC]
+        ]);
+    });
+    it("US-012/CA-32 sends the admin alone the question_result_summary: the winner without its status, the buzzers in the order of the buzzes and the ranking, without the correct answer", async () => {
+        const { adminMessages } = await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
+
+        expect(adminMessages).toEqual([{
+            type: "question_result_summary",
+            winner: { participant_order: 3, participant_name: "Charlie", time_ms: 4100, points_earned: 20, cumulative_score: 55 },
+            buzzers: [
+                { participant_order: 1, participant_name: "Alice", status: "invalidated", time_ms: 15000, points_earned: 0, cumulative_score: 45 },
+                { participant_order: 3, participant_name: "Charlie", status: "winner", time_ms: 4100, points_earned: 20, cumulative_score: 55 }
+            ],
+            ranking: SPEED_WON_BY_CHARLIE.ranking
+        }, GAME_STATE_SYNC]);
+    });
+    it("US-012/CA-21 sends an INVALID_STATE error to the admin alone, and reports no scores, when the pilot refuses the validation", async () => {
+        const outcome = await validateWithTwoBuzzers({ kind: "invalid_state" });
+
+        expectRefusedToTheAdminAlone(outcome);
+        expect(mockWsEventReporter.scoresSaved).not.toHaveBeenCalled();
+    });
+    it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error, but no scores, when the pilot throws on validate_answer", async () => {
+        vi.mocked(gamePilot.validateAnswer).mockImplementation(() => { throw new Error("the scores cannot be saved"); });
+
+        await expectAdminClosedOnInternalError("validate_answer");
+
+        expect(mockWsEventReporter.scoresSaved).not.toHaveBeenCalled();
+    });
+    // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
+    async function expectAdminClosedOnInternalError(type: string) {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        admin.send(JSON.stringify({ type }));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+    }
+    async function validateWithTwoBuzzers(validation: ReturnType<GamePilot["validateAnswer"]>) {
+        vi.mocked(gamePilot.validateAnswer).mockReturnValue(validation);
+        return await sendWithTwoBuzzers("admin", { type: "validate_answer" });
+    }
+    it("US-012/CA-23 sends buzz_invalidated to the buzzer invalidated alone, when the pilot puts the question back in play", async () => {
+        const { buzzerMessages } = await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE);
+
+        expect(buzzerMessages[1]).toEqual([BUZZ_INVALIDATED_MESSAGE, GAME_STATE_SYNC]);
+        expect(gamePilot.invalidateAnswer).toHaveBeenCalledOnce();
+    });
+    it("US-012/CA-24 sends buzz_unlocked, with the time left rounded up to the second, to the admin and to every buzzer that is not invalidated, but not to the invalidated ones", async () => {
+        const { adminMessages, buzzerMessages } = await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE);
+
+        expect(adminMessages).toEqual([BUZZ_UNLOCKED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages[0]).toEqual([BUZZ_UNLOCKED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages[1]).not.toContainEqual(BUZZ_UNLOCKED_MESSAGE);
+    });
+    it.each([[10_900, 11], [10_001, 11], [10_000, 10], [1, 1]])("US-012/CA-24 rounds %i ms left up to %i seconds in buzz_unlocked (decision #152)", async (remainingMs, seconds) => {
+        const { adminMessages } = await invalidateWithTwoBuzzers({ ...REOPENED_WITHOUT_CHARLIE, remaining_ms: remainingMs });
+
+        expect(adminMessages[0]).toEqual({ type: "buzz_unlocked", remaining_seconds: seconds });
+    });
+    it("US-012/CA-13 starts the timer again with the time left, in milliseconds, when the pilot puts the question back in play", async () => {
+        await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE);
+
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 10_900]);
+    });
+    it("US-012/CA-13 closes the question when the timer started again expires, as it does for the first timer, and tells everyone the timer is over", async () => {
+        vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(REOPENED_WITHOUT_CHARLIE);
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_CLOSED_WITHOUT_WINNER });
+
+        const { buzzerMessages } = await expireTimerWithTwoBuzzers("invalidate_answer", 10_900);
+
+        expect(gamePilot.closeExpiredSpeedQuestion).toHaveBeenCalledOnce();
+        expect(buzzerMessages[0]).toContainEqual(TIMER_END_MESSAGE);
+    });
+    it("US-012/CA-25 sends buzz_invalidated to the last buzzer invalidated, then its result to every buzzer and the summary to the admin, but no buzz_unlocked, when the pilot closes the question", async () => {
+        const outcome = await invalidateWithTwoBuzzers({ kind: "closed", invalidated_sub: "token-C", question: SPEED_WON_BY_CHARLIE });
+
+        expect(outcome.buzzerMessages).toEqual([
+            [{ type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, GAME_STATE_SYNC],
+            [BUZZ_INVALIDATED_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 20, cumulative_score: 55 }, GAME_STATE_SYNC]
+        ]);
+        expect(outcome.adminMessages).toEqual([expect.objectContaining({ type: "question_result_summary" }), GAME_STATE_SYNC]);
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
+    });
+    it("US-012/CA-25 tells no winner as null in the summary, and reports no scores saved, when the pilot closes the question without a winner", async () => {
+        const outcome = await invalidateWithTwoBuzzers({ kind: "closed", invalidated_sub: "token-C", question: SPEED_CLOSED_WITHOUT_WINNER });
+
+        expect(outcome.adminMessages[0]).toEqual({ type: "question_result_summary", winner: null, buzzers: [], ranking: [] });
+        expect(mockWsEventReporter.scoresSaved).not.toHaveBeenCalled();
+    });
+    it.each<[string, ReturnType<GamePilot["invalidateAnswer"]>]>([
+        ["puts the question back in play", { ...REOPENED_WITHOUT_CHARLIE, invalidated_sub: "token-Z", invalidated_subs: ["token-Z"] }],
+        ["closes the question", { kind: "closed", invalidated_sub: "token-Z", question: SPEED_WON_BY_CHARLIE }]
+    ])("US-012/CA-23 sends buzz_invalidated to nobody, and keeps every connection open, when the buzzer invalidated is gone and the pilot %s", async (_description, invalidation) => {
+        const { buzzerMessages } = await invalidateWithTwoBuzzers(invalidation);
+
+        expect(buzzerMessages.flat()).not.toContainEqual(BUZZ_INVALIDATED_MESSAGE);
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("US-012/CA-26 sends an INVALID_STATE error to the admin alone, and starts no timer, when the pilot refuses the invalidation", async () => {
+        const outcome = await invalidateWithTwoBuzzers({ kind: "invalid_state" });
+
+        expectRefusedToTheAdminAlone(outcome);
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
+    });
+    it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on invalidate_answer", async () => {
+        vi.mocked(gamePilot.invalidateAnswer).mockImplementation(() => { throw new Error("the game cannot be written"); });
+
+        await expectAdminClosedOnInternalError("invalidate_answer");
+    });
+    async function invalidateWithTwoBuzzers(invalidation: ReturnType<GamePilot["invalidateAnswer"]>) {
+        vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(invalidation);
+        return await sendWithTwoBuzzers("admin", { type: "invalidate_answer" });
+    }
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await sendWithTwoBuzzers("admin", { type: "trigger_title" });
@@ -1730,6 +1857,24 @@ describe("WebSocket", () => {
 
         [admin, ...buzzers].forEach(client => client.close());
         return { adminMessages, buzzerMessages };
+    }
+    // A buzzer and the admin are connected; the admin sends the trigger, which starts a timer of the given delay, and leaves; the timer expires; resolves with what
+    // the buzzer received up to a message of the given type.
+    async function expireTimerAfterTheAdminLeft(trigger: string, delayMs: number, untilType: string) {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const reception = receiveUntil(buzzer, untilType);
+        admin.send(JSON.stringify({ type: trigger }));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(delayMs));
+        const expire = vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0];
+        admin.close();
+        await vi.waitFor(() => expect(registry.admin()).toBeUndefined());
+        expire?.();
+
+        const received = await reception;
+        buzzer.close();
+        return received;
     }
     async function triggerChoicesWithTwoBuzzers(revelation: ReturnType<GamePilot["revealChoices"]>) {
         vi.mocked(gamePilot.revealChoices).mockReturnValue(revelation);
@@ -1853,6 +1998,34 @@ const LOCKED_ON_CHARLIE = { kind: "locked" as const, game_id: GAME_ID, question_
 const IGNORED_BUZZ = { kind: "ignored" as const, reason: "UNKNOWN_PARTICIPANT" as const, game_id: GAME_ID, participant_order: null };
 const BUZZ_ACCEPTED_MESSAGE = { type: "buzz_accepted" };
 const BUZZ_LOCKED_MESSAGE = { type: "buzz_locked", buzzer_username: "user of token-B", participant_order: 3, participant_name: "Charlie" };
+const SPEED_CLOSED_WITHOUT_WINNER = { game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique", winner: null, buzzers: [], results: [], ranking: [] };
+const SPEED_WON_BY_CHARLIE = {
+    game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique",
+    winner: { participant_order: 3, participant_name: "Charlie", status: "winner" as const, time_ms: 4100, points_earned: 20, cumulative_score: 55 },
+    buzzers: [
+        { participant_order: 1, participant_name: "Alice", status: "invalidated" as const, time_ms: 15000, points_earned: 0, cumulative_score: 45 },
+        { participant_order: 3, participant_name: "Charlie", status: "winner" as const, time_ms: 4100, points_earned: 20, cumulative_score: 55 }
+    ],
+    results: [
+        { buzzer_sub: "token-B", correct: false, points_earned: 0, cumulative_score: 45 },
+        { buzzer_sub: "token-C", correct: true, points_earned: 20, cumulative_score: 55 },
+        { buzzer_sub: "token-Z", correct: false, points_earned: 0, cumulative_score: 25 },
+        { buzzer_sub: null, correct: false, points_earned: 0, cumulative_score: 0 }
+    ],
+    ranking: [
+        { rank: 1, participant_name: "Charlie", cumulative_score: 55, total_time_ms: 14100 },
+        { rank: 2, participant_name: "Alice", cumulative_score: 45, total_time_ms: 20000 }
+    ]
+};
+const REOPENED_WITHOUT_CHARLIE = { kind: "reopened" as const, invalidated_sub: "token-C", invalidated_subs: ["token-C"], remaining_ms: 10_900 };
+const BUZZ_INVALIDATED_MESSAGE = { type: "buzz_invalidated" };
+const BUZZ_UNLOCKED_MESSAGE = { type: "buzz_unlocked", remaining_seconds: 11 };
+const SPEED_EXPIRED = {
+    ...SPEED_CLOSED_WITHOUT_WINNER,
+    results: [{ buzzer_sub: "token-B", correct: false, points_earned: 0, cumulative_score: 45 }, { buzzer_sub: "token-C", correct: false, points_earned: 0, cumulative_score: 25 }],
+    ranking: [{ rank: 1, participant_name: "Alice", cumulative_score: 45, total_time_ms: 21000 }, { rank: 2, participant_name: "Bob", cumulative_score: 25, total_time_ms: 12500 }]
+};
+const SPEED_EXPIRED_SUMMARY_MESSAGE = { type: "question_result_summary", winner: null, buzzers: [], ranking: SPEED_EXPIRED.ranking };
 const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const INVALID_STATE_MESSAGE = { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." };

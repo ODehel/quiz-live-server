@@ -1,16 +1,18 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, NextQuestionMove, ParticipantOutcome, QuestionCorrection, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
 import { rankParticipants, Standing } from "./ranking";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
+import { speedResultOf } from "./speed-result";
+import { Buzz, SpeedQuestion } from "./speed-question";
 
 export class DefaultGamePilot implements GamePilot {
     private question: QuestionAnswers | undefined;
-    private speedStartedAt: Date | undefined;
+    private speed: SpeedQuestion | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator) {
@@ -29,7 +31,7 @@ export class DefaultGamePilot implements GamePilot {
             const now = this.clock.now();
             this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
             this.question = undefined;
-            this.speedStartedAt = now;
+            this.speed = new SpeedQuestion(now, time_limit * 1000);
             return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: now.toISOString(), time_limit } };
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
@@ -46,7 +48,7 @@ export class DefaultGamePilot implements GamePilot {
         const startedAt = now.toISOString();
         this.games.transition(game.id, "QUESTION_OPEN", startedAt);
         this.question = new QuestionAnswers(now);
-        this.speedStartedAt = undefined;
+        this.speed = undefined;
         return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit } };
     }
 
@@ -71,26 +73,53 @@ export class DefaultGamePilot implements GamePilot {
     }
 
     buzz(sub: string): BuzzOutcome {
-        const seat = this.seatInOpenQuestion(sub, this.speedStartedAt);
+        const seat = this.seatInOpenQuestion(sub, this.speed);
         if (seat.kind === "refused") {
             return seat.ignored;
         }
-        const { game, participant, memory: startedAt } = seat;
+        const { game, participant, memory: speed } = seat;
+        if (speed.hasInvalidated(sub)) {
+            return ignored("ALREADY_INVALIDATED", game, participant.order);
+        }
         const now = this.clock.now();
         this.games.transition(game.id, "QUESTION_BUZZED", now.toISOString());
-        return {
-            kind: "locked", game_id: game.id, question_index: game.current_question_index, participant_order: participant.order, participant_name: participant.name,
-            time_ms: now.getTime() - startedAt.getTime()
-        };
+        const { time_ms } = speed.lock(sub, participant, now);
+        return { kind: "locked", game_id: game.id, question_index: game.current_question_index, participant_order: participant.order, participant_name: participant.name, time_ms };
+    }
+
+    validateAnswer(): SpeedAnswerValidation {
+        const locked = this.lockedSpeedQuestion();
+        if (locked === undefined) {
+            return { kind: "invalid_state" };
+        }
+        const { game, speed, buzz } = locked;
+        return { kind: "validated", question: this.closeSpeedQuestion(game, speed.invalidatedBuzzes(), buzz) };
+    }
+
+    invalidateAnswer(): SpeedAnswerInvalidation {
+        const locked = this.lockedSpeedQuestion();
+        if (locked === undefined) {
+            return { kind: "invalid_state" };
+        }
+        const { game, speed, buzz } = locked;
+        const now = this.clock.now();
+        const invalidated = [...speed.invalidatedBuzzes(), buzz];
+        const remainingMs = speed.remainingMsAt(buzz);
+        const playerAvailable = this.requiredParticipants(game.id).some(order => invalidated.every(({ participant_order }) => participant_order !== order));
+        if (!playerAvailable || remainingMs <= 0) {
+            return { kind: "closed", invalidated_sub: buzz.sub, question: this.closeSpeedQuestion(game, invalidated, undefined) };
+        }
+        this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
+        speed.reopen(buzz, now);
+        return { kind: "reopened", invalidated_sub: buzz.sub, invalidated_subs: invalidated.map(({ sub }) => sub), remaining_ms: remainingMs };
     }
 
     closeExpiredSpeedQuestion(): SpeedQuestionClosing {
         const game = this.games.getActive();
-        if (game?.status !== "QUESTION_OPEN" || this.speedStartedAt === undefined) {
+        if (game?.status !== "QUESTION_OPEN" || this.speed === undefined) {
             return { kind: "invalid_state" };
         }
-        this.games.transition(game.id, "QUESTION_CLOSED", this.clock.now().toISOString());
-        return { kind: "closed" };
+        return { kind: "closed", question: this.closeSpeedQuestion(game, this.speed.invalidatedBuzzes(), undefined) };
     }
 
     expireQuestion(): void {
@@ -143,8 +172,25 @@ export class DefaultGamePilot implements GamePilot {
         return { kind: "completed", ranking };
     }
 
+    // The active game when it is QUESTION_BUZZED, with the SPEED question this hub knows and the buzz that holds it; undefined when the game is in another status or
+    // when this hub knows no buzz that holds a SPEED question (the game is read from the database, the buzz from memory).
+    private lockedSpeedQuestion(): { game: ActiveGame, speed: SpeedQuestion, buzz: Buzz } | undefined {
+        const game = this.activeGameIn("QUESTION_BUZZED");
+        const buzz = this.speed?.lockedOn();
+        return game === undefined || this.speed === undefined || buzz === undefined ? undefined : { game, speed: this.speed, buzz };
+    }
+
+    // The SPEED question is closed: what its buzzers got is saved, the winner's row if there is one, and the game moves to QUESTION_CLOSED, both or neither.
+    private closeSpeedQuestion(game: ActiveGame, invalidated: readonly Buzz[], winner: Buzz | undefined): ClosedSpeedQuestion {
+        const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const closed = speedResultOf(game.id, game.current_question_index, this.games.participantScores(game.id), question, invalidated, winner);
+        const saved = closed.winner === null ? [] : [this.resultOf({ ...closed.winner, answer: "SPEED_WIN" }, question.id)];
+        this.games.closeQuestion(game.id, saved, this.clock.now().toISOString());
+        return closed;
+    }
+
     // What is saved for a participant of the game, under the question and with an id of its own.
-    private resultOf(outcome: ParticipantOutcome, questionId: string): QuestionResult {
+    private resultOf(outcome: Omit<QuestionResult, "id" | "question_id">, questionId: string): QuestionResult {
         return {
             id: this.uuids.generate(), question_id: questionId, participant_order: outcome.participant_order, answer: outcome.answer,
             time_ms: outcome.time_ms, points_earned: outcome.points_earned, cumulative_score: outcome.cumulative_score
@@ -194,10 +240,13 @@ function standingOf(score: ParticipantScore): Standing {
 }
 
 // A message that is not taken, whatever the reason.
-function ignored<Reason extends AnswerIgnoredReason>(reason: Reason, game: ActiveGame | undefined, participantOrder: number | null): IgnoredMessage<Reason> {
+function ignored<Reason extends string>(reason: Reason, game: ActiveGame | undefined, participantOrder: number | null): IgnoredMessage<Reason> {
     return { kind: "ignored", reason, game_id: game?.id ?? null, participant_order: participantOrder };
 }
 
+// The reasons a buzz and an answer are both refused for when the sender has no seat in the game.
+type SeatRefusal = Extract<BuzzIgnoredReason, AnswerIgnoredReason>;
+
 type Seat<Memory> =
     | { kind: "seated", game: ActiveGame, participant: BuzzerParticipant, memory: Memory }
-    | { kind: "refused", ignored: IgnoredMessage<BuzzIgnoredReason> };
+    | { kind: "refused", ignored: IgnoredMessage<SeatRefusal> };
