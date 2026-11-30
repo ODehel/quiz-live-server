@@ -31,6 +31,11 @@ const THEME_ID = "019d6cdd-0000-7000-8000-0000000000a1";
 const ADMIN = { authorization: "Bearer admin" };
 const ROLES: Record<string, UserRole> = { admin: UserRole.ADMIN, alice: UserRole.PLAYER, bob: UserRole.PLAYER };
 
+// The tokens are the names of the three clients: any other token is a buzzer's.
+function roleOf(token: string): UserRole {
+    return ROLES[token] ?? UserRole.PLAYER;
+}
+
 interface Timer {
     callback: () => void;
     delayMs: number;
@@ -89,7 +94,7 @@ function insertQuiz(id: string, questions: { type: "MCQ" | "SPEED", timeLimit: n
             id: questionId, type, theme_id: THEME_ID, title: `Question ${id.slice(-3)} number ${position}`, choices: type === "MCQ" ? ["Paris", "Lyon", "Marseille", "Toulouse"] : [],
             correct_answer: type === "MCQ" ? "Paris" : "Pacifique", level: 1, time_limit: timeLimit, points: 10, image_path: null, audio_path: null,
             created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null
-        } as Parameters<typeof questionRepository.insert>[0]);
+        });
         return questionId;
     });
     new SqliteQuizRepository(database).insert({ id, name: `Quiz ${id.slice(-3)}`, question_ids: ids, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
@@ -111,7 +116,7 @@ function buildServer(): QuizServer {
     const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids);
     const adminProtection = {
         tokenValidator: { validateToken: (token: string) => token in ROLES, inspectToken: () => ({ valid: true, reason: "valid" }) },
-        tokenDecoder: { decode: (token: string) => ({ role: ROLES[token] }) },
+        tokenDecoder: { decode: (token: string) => ({ role: roleOf(token) }) },
         middleware: authenticationMiddleware
     };
     const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "authenticated", "disconnected",
@@ -119,7 +124,7 @@ function buildServer(): QuizServer {
     return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
         adminProtection as unknown as ThemeRouteConfiguration, {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
-            participantResolver: { resolve: async (sub: string) => ({ id: sub, username: sub, role: ROLES[sub] }) }, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
+            participantResolver: { resolve: (sub: string) => Promise.resolve({ id: sub, username: sub, role: roleOf(sub) }) }, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
             clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: 10
         }, adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
             ...adminProtection,
