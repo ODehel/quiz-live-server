@@ -9,6 +9,7 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
+const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 
 const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
@@ -1417,5 +1418,16 @@ describe("US-011/CA-30 and CA-31 - DefaultGamePilot.moveToNextQuestion() leaves 
         vi.mocked(games.transition).mockImplementation(() => { throw new Error("disk full"); });
 
         expect(() => pilot.moveToNextQuestion()).toThrow("disk full");
+    });
+});
+
+describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the MCQ question open in the game that is deleted", () => {
+    it("should ignore an answer to the question once its game is forgotten, as if the choices had never been revealed", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+
+        pilot.forgetGame(GAME_ID);
+
+        expectAnswerRefusedForState(GAME_ID);
     });
 });
