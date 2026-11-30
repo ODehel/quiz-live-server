@@ -14,6 +14,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
+import { GameMemory } from "./game-memory.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -23,6 +24,7 @@ let uuidGenerator: UuidGenerator;
 let gameRepository: GameRepository;
 let quizExistenceChecker: QuizExistenceChecker;
 let connectedBuzzers: ConnectedBuzzers;
+let gameMemory: GameMemory;
 let service: DefaultGameService;
 
 beforeEach(() => {
@@ -31,7 +33,8 @@ beforeEach(() => {
     gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), delete: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
-    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers);
+    gameMemory = { forgetGame: vi.fn() };
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory);
 });
 
 function create(participants: string[], quizId = QUIZ_ID) {
@@ -290,5 +293,14 @@ describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is
         expect(() => service.startGame(GAME_ID)).toThrow(`Cannot transition from ${status} to OPEN.`);
         expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
         expect(gameRepository.start).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-47 - DefaultGameService.deleteGame(id) deletes the game", () => {
+    it("should ask the repository to delete the game of the id and answer nothing", () => {
+        vi.mocked(gameRepository.delete).mockReturnValue(true);
+
+        expect(service.deleteGame(GAME_ID)).toBeUndefined();
+        expect(gameRepository.delete).toHaveBeenCalledExactlyOnceWith(GAME_ID);
     });
 });
