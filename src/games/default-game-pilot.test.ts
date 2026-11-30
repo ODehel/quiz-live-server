@@ -443,10 +443,9 @@ function speedStandingsBefore(...standings: Array<{ score: number, total_time_ms
     })));
 }
 
-// Alice buzzed at 2.3 s and was invalidated at 10:00:10; Charlie buzzed at 10:00:11.8, 4.1 s of timer, the 7.7 s of judgement left out; Charlie is on the buzz, the game is
-// QUESTION_BUZZED, the SPEED question is worth 30 points now and the admin validates at 10:00:20.
-function charlieHoldsTheQuestionAfterAlice(): void {
-    connectSpeedPlayers("sub-A", "sub-B", "sub-C");
+// Alice buzzed at 2.3 s and was invalidated at 10:00:10; Charlie buzzed at 10:00:11.8, 4.1 s of timer, the 7.7 s of judgement left out; Charlie is on the buzz and the game is
+// QUESTION_BUZZED. Alice, Bob and Charlie had 45, 25 and 35 points, and 20000, 12400 and 10000 ms.
+function charlieBuzzesAfterAliceWasInvalidated(): void {
     aBuzzAt("sub-A", "10:00:02.300");
     speedStandingsBefore({ score: 45, total_time_ms: 20000 }, { score: 25, total_time_ms: 12400 }, { score: 35, total_time_ms: 10000 });
     vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:10.000Z"));
@@ -454,6 +453,12 @@ function charlieHoldsTheQuestionAfterAlice(): void {
     reopenedAt("10:00:11.800");
     pilot.buzz("sub-C");
     vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
+}
+
+// The SPEED question is worth 30 points now and the admin validates at 10:00:20.
+function charlieHoldsTheQuestionAfterAlice(): void {
+    connectSpeedPlayers("sub-A", "sub-B", "sub-C");
+    charlieBuzzesAfterAliceWasInvalidated();
     vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ type: "SPEED", choices: [], correct_answer: "Pacifique", time_limit: 15, points: 30 }));
     vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:20.000Z"));
     vi.mocked(games.transition).mockClear();
@@ -525,13 +530,7 @@ describe("US-012/CA-31 and CA-32 - DefaultGamePilot.validateAnswer() gives the r
 describe("US-012/CA-25, CA-31 and CA-32 - DefaultGamePilot.invalidateAnswer() gives the result of the question it closes", () => {
     it("should give no winner, every invalidated buzzer in the order of the buzzes with the time limit as time, 0 point for all and the scores as they were", () => {
         connectSpeedPlayers("sub-A", "sub-C");
-        aBuzzAt("sub-A", "10:00:02.300");
-        speedStandingsBefore({ score: 45, total_time_ms: 20000 }, { score: 25, total_time_ms: 12400 }, { score: 35, total_time_ms: 10000 });
-        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:10.000Z"));
-        pilot.invalidateAnswer();
-        reopenedAt("10:00:11.800");
-        pilot.buzz("sub-C");
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
+        charlieBuzzesAfterAliceWasInvalidated();
 
         expect(pilot.invalidateAnswer()).toEqual({
             kind: "closed", invalidated_sub: "sub-C",
@@ -670,9 +669,7 @@ describe("US-012/CA-21 - DefaultGamePilot.validateAnswer() of a game that is not
 
 function expectValidationRefusedWithoutReadOrWrite(): void {
     expect(pilot.validateAnswer()).toEqual({ kind: "invalid_state" });
-    expect(quizQuestions.questionAt).not.toHaveBeenCalled();
-    expect(games.participantScores).not.toHaveBeenCalled();
-    expect(games.closeQuestion).not.toHaveBeenCalled();
+    expectNothingReadNorSaved();
 }
 
 describe("US-012 and decision #150 - DefaultGamePilot leaves the SPEED question as it was when it cannot save", () => {
@@ -1055,6 +1052,11 @@ describe("US-011/CA-28 - DefaultGamePilot.correctQuestion() refuses a game whose
 
 function expectCorrectionRefusedWithoutReadOrWrite(): void {
     expect(pilot.correctQuestion()).toEqual({ kind: "invalid_state" });
+    expectNothingReadNorSaved();
+}
+
+// No question was read, no score was read and no result was saved.
+function expectNothingReadNorSaved(): void {
     expect(quizQuestions.questionAt).not.toHaveBeenCalled();
     expect(games.participantScores).not.toHaveBeenCalled();
     expect(games.closeQuestion).not.toHaveBeenCalled();
