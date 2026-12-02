@@ -75,7 +75,7 @@ export class QuizServer {
             await this.configuration.rateLimitMiddleware(api);
             api.register(tokenRoute, this.tokenRouteConfiguration);
             this.registerResourceRoutes(api);
-            api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.themeRouteConfiguration.tokenValidator, tokenDecoder: this.themeRouteConfiguration.tokenDecoder, publicUrls: ['/api/v1/token'] });
+            api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.themeRouteConfiguration.tokenValidator, tokenDecoder: this.themeRouteConfiguration.tokenDecoder, publicUrls: ['/api/v1/token', '/api/v1/health'] });
         });
     }
 
