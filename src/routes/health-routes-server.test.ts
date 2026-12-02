@@ -127,3 +127,28 @@ describe("US-020/CA-6 and CA-7 - the body and the Content-Type of the request ar
         expect(response.headers["allow"]).toBe("GET");
     });
 });
+
+// Not said by the CDC, reported as it is (US-020, constats reportés): the URL of the resource is matched as Fastify matches it.
+describe("US-020 - the URL of the health check", () => {
+    it("ignores a query string", async () => {
+        const response = await server.inject({ method: "GET", url: "/api/v1/health?foo=bar" });
+        expect(response.statusCode).toBe(200);
+    });
+    it.each([
+        ["with a final slash", "/api/v1/health/"],
+        ["with another case", "/api/v1/Health"]
+    ])("answers the standard 404 to a GET %s, and to a POST", async (_case, url) => {
+        const get = await server.inject({ method: "GET", url });
+        const post = await server.inject({ method: "POST", url });
+        expect([get.statusCode, post.statusCode]).toEqual([404, 404]);
+        expect(get.json<unknown>()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested resource was not found." });
+        expect(post.headers["allow"]).toBeUndefined();
+    });
+});
+
+describe("US-020/CA-3 - an uptime halfway between two integers", () => {
+    it.each([[0.5, 1], [41.5, 42]])("rounds %s seconds up to %s", async (uptime, expected) => {
+        uptimeSeconds = uptime;
+        expect((await getHealth()).json<{ uptime_seconds: number }>().uptime_seconds).toBe(expected);
+    });
+});
