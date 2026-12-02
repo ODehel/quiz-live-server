@@ -516,3 +516,19 @@ describe("US-010/CA-15 and CA-16 - SqliteGameRepository.count() counts the games
         expect(repository.count()).toBe(2);
     });
 });
+
+describe("US-010/CA-17 and CA-18 - SqliteGameRepository.getAll(page, limit) lists the games, the most recent first", () => {
+    it("should answer an empty list when no game is stored", () => {
+        expect(repository.getAll(1, 20)).toEqual([]);
+    });
+    it("should list each game with its six fields and its participants by order, from the latest creation date to the oldest", () => {
+        insertGame(GAME_ID, "2026-11-28T09:00:00.000Z", "COMPLETED", ["Alice"]);
+        insertGame(OTHER_GAME_ID, "2026-11-28T11:00:00.000Z", "PENDING", ["Zoé", "Bob"]);
+        database.prepare("UPDATE T_GAME_GAM SET GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run("2026-11-28T09:30:00.000Z", GAME_ID);
+
+        expect(repository.getAll(1, 20)).toEqual([
+            { id: OTHER_GAME_ID, quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T11:00:00.000Z", last_updated_at: null, participants: [{ order: 1, name: "Zoé" }, { order: 2, name: "Bob" }] },
+            { id: GAME_ID, quiz_id: QUIZ_ID, status: "COMPLETED", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: "2026-11-28T09:30:00.000Z", participants: [{ order: 1, name: "Alice" }] }
+        ]);
+    });
+});
