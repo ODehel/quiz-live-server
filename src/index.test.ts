@@ -1786,7 +1786,7 @@ async function createTenQuestions(request: HubRequest, type: QuestionType = 'SPE
 // The rules on the body, the Content-Type and the 405 are proved on the assembled server by health-routes-server.test.ts.
 describe('hub health (US-020)', () => {
     const REPOSITORY_ROOT = resolve(__dirname, '..')
-    const PACKAGE_VERSION: string = JSON.parse(readFileSync(join(REPOSITORY_ROOT, 'package.json'), 'utf8')).version
+    const PACKAGE_VERSION = (JSON.parse(readFileSync(join(REPOSITORY_ROOT, 'package.json'), 'utf8')) as { version: string }).version
 
     async function startHealthHub(): Promise<{ hub: Hub, url: string }> {
         const port = await freePort()

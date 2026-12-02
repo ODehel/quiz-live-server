@@ -11,7 +11,8 @@ export function readPackageVersion(packageJsonPath: string, logger: { warn(messa
 
 function versionFieldOf(packageJsonPath: string): unknown {
     try {
-        return JSON.parse(readFileSync(packageJsonPath, "utf8")).version
+        const content = JSON.parse(readFileSync(packageJsonPath, "utf8")) as { version?: unknown } | null
+        return content?.version
     } catch {
         return undefined
     }

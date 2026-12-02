@@ -48,12 +48,12 @@ function getHealth() {
 describe("US-020/CA-5 - the timestamp is the one of the response", () => {
     it("is the instant of the clock, in ISO 8601 UTC with milliseconds", async () => {
         const response = await getHealth();
-        expect(response.json().timestamp).toBe("2026-11-28T10:00:00.123Z");
+        expect(response.json<{ timestamp: string }>().timestamp).toBe("2026-11-28T10:00:00.123Z");
     });
     it("follows the clock from one response to the next", async () => {
         await getHealth();
         now = "2026-11-28T10:00:05.007Z";
-        expect((await getHealth()).json().timestamp).toBe("2026-11-28T10:00:05.007Z");
+        expect((await getHealth()).json<{ timestamp: string }>().timestamp).toBe("2026-11-28T10:00:05.007Z");
     });
 });
 
@@ -65,12 +65,12 @@ describe("US-020/CA-3 - uptime_seconds is the uptime of the process rounded to t
         [0.2, 0]
     ])("answers %s seconds of uptime as %s", async (uptime, expected) => {
         uptimeSeconds = uptime;
-        expect((await getHealth()).json().uptime_seconds).toBe(expected);
+        expect((await getHealth()).json<{ uptime_seconds: number }>().uptime_seconds).toBe(expected);
     });
     it("follows the uptime from one response to the next", async () => {
         await getHealth();
         uptimeSeconds = 100;
-        expect((await getHealth()).json().uptime_seconds).toBe(100);
+        expect((await getHealth()).json<{ uptime_seconds: number }>().uptime_seconds).toBe(100);
     });
 });
 
@@ -119,7 +119,7 @@ describe("US-020/CA-6 and CA-7 - the body and the Content-Type of the request ar
     it.each(IGNORED_CONTENT_TYPES)("answers 200 to a GET with %s", async (_case, contentType, payload) => {
         const response = await server.inject({ method: "GET", url: "/api/v1/health", headers: { "content-type": contentType }, payload: payload || undefined });
         expect(response.statusCode).toBe(200);
-        expect(response.json().status).toBe("ok");
+        expect(response.json<{ status: string }>().status).toBe("ok");
     });
     it("answers 200 to a GET with a body and no Content-Type", async () => {
         const response = await server.inject({ method: "GET", url: "/api/v1/health", payload: "zz" });
