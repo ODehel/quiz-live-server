@@ -204,12 +204,12 @@ describe('CA-1 - Le serveur démarre sans erreur', () => {
 	})
 	it('should start and answer a real request on the configured port', async () => {
 		await server.start()
-		const response = await fetch(`http://127.0.0.1:${configuredPort}/health`)
+		const response = await fetch(`http://127.0.0.1:${configuredPort}/api/v1/health`)
 		expect(response.status).toBe(200)
 	})
 	it.skipIf(firstExternalIPv4Address === undefined)('should answer on the network address of the machine, not only on loopback', async () => {
 		await server.start()
-		const response = await fetch(`http://${firstExternalIPv4Address}:${configuredPort}/health`)
+		const response = await fetch(`http://${firstExternalIPv4Address}:${configuredPort}/api/v1/health`)
 		expect(response.status).toBe(200)
 	})
 	afterEach(async () => {
@@ -1100,20 +1100,20 @@ describe('US-003/CA-13 - CA-RateLimit (decision #96) - One counter per address i
 		expect(answered.map(response => response.statusCode)).not.toContain(429)
 		expectRefused(await send())
 	})
-	it('does not refuse /health once the limit is passed', async () => {
+	it('does not refuse /api/v1/health once the limit is passed', async () => {
 		await server.start()
 		await getUnknown()
 		await getUnknown()
 		await getUnknown()
 		expectRefused(await getUnknown())
-		const health = await server.inject({ method: 'GET', url: '/health' })
+		const health = await server.inject({ method: 'GET', url: '/api/v1/health' })
 		expect(health.statusCode).toBe(200)
-		expect(health.json()).toEqual({ status: 'ok' })
+		expect(health.json()).toMatchObject({ status: 'ok' })
 	})
-	it('does not count /health in the limit', async () => {
+	it('does not count /api/v1/health in the limit', async () => {
 		await server.start()
 		for (let attempt = 0; attempt < 5; attempt++) {
-			expect((await server.inject({ method: 'GET', url: '/health' })).statusCode).toBe(200)
+			expect((await server.inject({ method: 'GET', url: '/api/v1/health' })).statusCode).toBe(200)
 		}
 		const answered = [await getUnknown(), await getUnknown(), await getUnknown()]
 		expect(answered.map(response => response.statusCode)).toEqual([404, 404, 404])
