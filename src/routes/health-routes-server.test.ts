@@ -81,3 +81,22 @@ describe("US-020/CA-1, CA-2 and CA-4 - the answer without a token", () => {
         expect(response.json()).toEqual({ status: "ok", uptime_seconds: 42, version: "2.3.4", timestamp: "2026-11-28T10:00:00.123Z" });
     });
 });
+
+describe("US-020/CA-8 - a method other than GET is refused, without a token", () => {
+    it.each(["POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow: GET to %s", async (method) => {
+        const response = await server.inject({ method, url: "/api/v1/health" });
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("GET");
+        expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
+    });
+    it("answers 405 with Allow: GET to HEAD, which is not supported", async () => {
+        const response = await server.inject({ method: "HEAD", url: "/api/v1/health" });
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("GET");
+    });
+    it("answers 405 whatever the token sent, without asking the token validator", async () => {
+        const response = await server.inject({ method: "DELETE", url: "/api/v1/health", headers: { authorization: "Bearer anything" } });
+        expect(response.statusCode).toBe(405);
+        expect(tokenValidator.validateToken).not.toHaveBeenCalled();
+    });
+});
