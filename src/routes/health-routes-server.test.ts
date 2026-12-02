@@ -21,7 +21,7 @@ function buildServer(): QuizServer {
     const tokenDecoder: TokenDecoder = { decode: vi.fn() };
     const protection = { tokenValidator, tokenDecoder, middleware: async () => { } };
     const configuration: QuizServerConfiguration = {
-        clock: { now: () => new Date(now) }, uptime: { seconds: () => uptimeSeconds }, network: { networkInterfaces: () => ({}) }, port: 0,
+        clock: { now: () => new Date(now) }, uptime: { seconds: () => uptimeSeconds }, version: "2.3.4", network: { networkInterfaces: () => ({}) }, port: 0,
         rateLimitMiddleware: async () => { }
     };
     return new QuizServer(configuration, {} as TokenRouteConfiguration, protection as unknown as ThemeRouteConfiguration, {} as WsRouteConfiguration,
@@ -71,5 +71,13 @@ describe("US-020/CA-3 - uptime_seconds is the uptime of the process rounded to t
         await getHealth();
         uptimeSeconds = 100;
         expect((await getHealth()).json().uptime_seconds).toBe(100);
+    });
+});
+
+describe("US-020/CA-1, CA-2 and CA-4 - the answer without a token", () => {
+    it("is 200 with status ok, the uptime, the version of the configuration and the timestamp, and nothing else", async () => {
+        const response = await getHealth();
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ status: "ok", uptime_seconds: 42, version: "2.3.4", timestamp: "2026-11-28T10:00:00.123Z" });
     });
 });
