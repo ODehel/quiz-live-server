@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken'
 import { connect, createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { request as httpRequest } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
@@ -1711,8 +1712,7 @@ describe('hub themes by id: the form of the id is judged, not its version (decis
 // here we prove that index.ts wires the limit of the environment of the hub to the unknown route (3 when MAX_REQUESTS_PER_MINUTE is 3, 100 when it
 // is absent). Each test sends requests to the unknown URL only, on a fresh hub, with no token (an unknown URL needs none), so that the refusal can
 // only come from the counter of the unknown route.
-// Out of scope: /health, /ws, the known routes, a fixed or sliding window, trustProxy, and whether the plugins share one counter (decision #96
-// points 2 and 3, not coded yet: see DEBTS.md); no test here depends on it.
+// Out of scope: /ws, the known routes, a fixed or sliding window and trustProxy (decisions #96 and #97, proved on the assembled server by server.test.ts); no test here depends on them.
 describe('hub unknown route rate limit (MAX_REQUESTS_PER_MINUTE)', () => {
     const UNKNOWN_URL = '/nope'
 
@@ -1779,6 +1779,59 @@ async function createQuestions(request: HubRequest, types: QuestionType[], timeL
 async function createTenQuestions(request: HubRequest, type: QuestionType = 'SPEED', timeLimit = 30): Promise<string[]> {
     return await createQuestions(request, Array<QuestionType>(10).fill(type), timeLimit)
 }
+
+// US-020 on the real process, started in a folder that is not the root of the repository (startHub runs it from a temporary directory):
+// the version comes from the package.json file beside src/, found from the module and not from the working directory, and is read without a WARN.
+// The rules on the body, the Content-Type and the 405 are proved on the assembled server by health-routes-server.test.ts.
+describe('hub health (US-020)', () => {
+    const REPOSITORY_ROOT = resolve(__dirname, '..')
+    const PACKAGE_VERSION = (JSON.parse(readFileSync(join(REPOSITORY_ROOT, 'package.json'), 'utf8')) as { version: string }).version
+
+    async function startHealthHub(): Promise<{ hub: Hub, url: string }> {
+        const port = await freePort()
+        const hub = startHub(String(port))
+        await waitUntilListening(hub, port)
+        return { hub, url: 'http://127.0.0.1:' + port + '/api/v1/health' }
+    }
+
+    it('US-020/CA-1 to CA-5 answers 200 without a token with the version of package.json, not unknown, when the hub runs from another folder', async () => {
+        expect(workDirectory).not.toBe(REPOSITORY_ROOT)
+        const { hub, url } = await startHealthHub()
+
+        const before = Date.now()
+        const response = await fetch(url)
+        const body = await response.json() as Record<string, unknown>
+        const after = Date.now()
+
+        expect(response.status).toBe(200)
+        expect(Object.keys(body).sort()).toEqual(['status', 'timestamp', 'uptime_seconds', 'version'])
+        expect(body.status).toBe('ok')
+        expect(body.version).toBe(PACKAGE_VERSION)
+        expect(body.version).not.toBe('unknown')
+        expect(Number.isInteger(body.uptime_seconds)).toBe(true)
+        expect(body.uptime_seconds).toBeGreaterThanOrEqual(0)
+        expect(body.uptime_seconds).toBeLessThan(WAIT_MS / 1000)
+        expect(body.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+        expect(Date.parse(body.timestamp as string)).toBeGreaterThanOrEqual(before - 1000)
+        expect(Date.parse(body.timestamp as string)).toBeLessThanOrEqual(after + 1000)
+        expect(hub.console()).not.toContain('Unable to read the version')
+    }, TEST_TIMEOUT_MS)
+
+    it('US-020/CA-6 and CA-7 answers 200 to a GET sent over a socket with an invalid JSON body, and 405 with Allow GET to a POST', async () => {
+        const { url } = await startHealthHub()
+
+        const get = await new Promise<number | undefined>((done, fail) => {
+            const request = httpRequest(url, { method: 'GET', headers: { 'Content-Type': 'application/json', 'Content-Length': '4' } }, response => { response.resume(); done(response.statusCode) })
+            request.once('error', fail)
+            request.end('{bad')
+        })
+        const post = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{bad' })
+
+        expect(get).toBe(200)
+        expect(post.status).toBe(405)
+        expect(post.headers.get('allow')).toBe('GET')
+    }, TEST_TIMEOUT_MS)
+})
 
 // US-008/CA-1 to CA-9, CA-45 and CA-47 on the real process: index.ts wires the quiz route to the real service and repositories of the hub
 // (the same database as the questions) and to the limit of requests of a minute. The rules are proved by the tests of src/quizzes/; here

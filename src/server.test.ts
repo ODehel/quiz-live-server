@@ -67,6 +67,8 @@ const mockNetwork: Network = {
 const mockQuizServerConfiguration: QuizServerConfiguration = {
 	clock: mockClock,
 	network: mockNetwork,
+	uptime: { seconds: () => 0 },
+	version: 'test',
 	port: 0, // le système choisit un port libre à chaque start() : un port fixe (3000) entre en collision avec les autres fichiers de la suite, lancés en parallèle (le hub de index.test.ts écoute sur 3000)
 	rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 1000 }) }
 }
@@ -204,12 +206,12 @@ describe('CA-1 - Le serveur démarre sans erreur', () => {
 	})
 	it('should start and answer a real request on the configured port', async () => {
 		await server.start()
-		const response = await fetch(`http://127.0.0.1:${configuredPort}/health`)
+		const response = await fetch(`http://127.0.0.1:${configuredPort}/api/v1/health`)
 		expect(response.status).toBe(200)
 	})
 	it.skipIf(firstExternalIPv4Address === undefined)('should answer on the network address of the machine, not only on loopback', async () => {
 		await server.start()
-		const response = await fetch(`http://${firstExternalIPv4Address}:${configuredPort}/health`)
+		const response = await fetch(`http://${firstExternalIPv4Address}:${configuredPort}/api/v1/health`)
 		expect(response.status).toBe(200)
 	})
 	afterEach(async () => {
@@ -1100,24 +1102,33 @@ describe('US-003/CA-13 - CA-RateLimit (decision #96) - One counter per address i
 		expect(answered.map(response => response.statusCode)).not.toContain(429)
 		expectRefused(await send())
 	})
-	it('does not refuse /health once the limit is passed', async () => {
+	it('does not refuse /api/v1/health once the limit is passed', async () => {
 		await server.start()
 		await getUnknown()
 		await getUnknown()
 		await getUnknown()
 		expectRefused(await getUnknown())
-		const health = await server.inject({ method: 'GET', url: '/health' })
+		const health = await server.inject({ method: 'GET', url: '/api/v1/health' })
 		expect(health.statusCode).toBe(200)
-		expect(health.json()).toEqual({ status: 'ok' })
+		expect(health.json()).toMatchObject({ status: 'ok' })
 	})
-	it('does not count /health in the limit', async () => {
+	it('does not count /api/v1/health in the limit', async () => {
 		await server.start()
 		for (let attempt = 0; attempt < 5; attempt++) {
-			expect((await server.inject({ method: 'GET', url: '/health' })).statusCode).toBe(200)
+			expect((await server.inject({ method: 'GET', url: '/api/v1/health' })).statusCode).toBe(200)
 		}
 		const answered = [await getUnknown(), await getUnknown(), await getUnknown()]
 		expect(answered.map(response => response.statusCode)).toEqual([404, 404, 404])
 		expectRefused(await getUnknown())
+	})
+	it.each([
+		['the 405 of a method other than GET on /api/v1/health', 'POST', '/api/v1/health', 405],
+		['the 404 of /health, which is no longer served', 'GET', '/health', 404]
+	] as const)('counts %s in the limit (decision #160)', async (_case, method, url, status) => {
+		await server.start()
+		const answered = [await server.inject({ method, url }), await server.inject({ method, url }), await server.inject({ method, url })]
+		expect(answered.map(response => response.statusCode)).toEqual([status, status, status])
+		expectRefused(await server.inject({ method, url }))
 	})
 	it('does not refuse /ws once the limit is passed', async () => {
 		await server.start()
@@ -1321,12 +1332,15 @@ describe('US-005/CA-53 - US-004/CA-35 - US-003/CA-16 (decisions #31 to #33) - An
 		expect(response.statusCode).toBe(405)
 		expect(response.headers['allow']).toBe('GET, PUT, DELETE')
 	})
-	it.each([
-		['/health'],
-		['/ws']
-	])('keeps answering 404 NOT_FOUND to an unsupported method on %s, which is outside the API resources', async (url) => {
+	it('keeps answering 404 NOT_FOUND to an unsupported method on /ws, which is outside the API resources', async () => {
 		await server.start()
-		const response = await server.inject({ method: 'POST', url })
+		const response = await server.inject({ method: 'POST', url: '/ws' })
+		expect(response.statusCode).toBe(404)
+		expect(response.json()).toEqual(unknownRouteBody)
+	})
+	it.each(['GET', 'POST'] as const)('answers 404 NOT_FOUND to %s /health, the former URL of the health check (decision #160)', async (method) => {
+		await server.start()
+		const response = await server.inject({ method, url: '/health' })
 		expect(response.statusCode).toBe(404)
 		expect(response.json()).toEqual(unknownRouteBody)
 	})

@@ -45,7 +45,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
             new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
     };
     const configuration: QuizServerConfiguration = {
-        clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, port: 0,
+        clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: 'test', port: 0,
         rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) }
     };
     return new QuizServer(configuration, {} as TokenRouteConfiguration, protection as unknown as ThemeRouteConfiguration, {} as WsRouteConfiguration,

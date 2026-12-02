@@ -67,15 +67,15 @@ export class QuizServer {
             }
         });
         this.app.register(fastifyWebsocket);
-        this.app.register(healthRoute);
+        this.app.register(healthRoute, { clock: this.configuration.clock, uptime: this.configuration.uptime, version: this.configuration.version });
         this.app.register(wsRoute, this.wsRouteConfiguration);
-        // /health et /ws sont enregistrés avant le compteur : ils n'en héritent pas (#96 (a), laissé ouvert).
+        // /api/v1/health et /ws sont enregistrés avant le compteur : ils n'en héritent pas (#160 pour la santé, #96 (a) reste ouvert pour /ws).
         // Le compteur est posé avant tout autre plugin de l'API : son hook `onRequest` passe avant l'authentification, le rôle, le 405 et le 404.
         this.app.register(async (api) => {
             await this.configuration.rateLimitMiddleware(api);
             api.register(tokenRoute, this.tokenRouteConfiguration);
             this.registerResourceRoutes(api);
-            api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.themeRouteConfiguration.tokenValidator, tokenDecoder: this.themeRouteConfiguration.tokenDecoder, publicUrls: ['/api/v1/token'] });
+            api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.themeRouteConfiguration.tokenValidator, tokenDecoder: this.themeRouteConfiguration.tokenDecoder, publicUrls: ['/api/v1/token', '/api/v1/health'] });
         });
     }
 
