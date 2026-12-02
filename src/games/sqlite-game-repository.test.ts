@@ -532,3 +532,32 @@ describe("US-010/CA-17 and CA-18 - SqliteGameRepository.getAll(page, limit) list
         ]);
     });
 });
+
+describe("US-010/CA-18a - SqliteGameRepository.getAll(page, limit) cuts the list into pages", () => {
+    const IDS = [1, 2, 3, 4, 5].map(rank => `019d9a00-0000-7000-8000-00000000010${rank}`);
+
+    beforeEach(() => {
+        // Created in the order of the ids: the list reads them from the last to the first.
+        IDS.forEach((id, index) => insertGame(id, `2026-11-28T1${index}:00:00.000Z`));
+    });
+
+    it.each([
+        [1, 2, [IDS[4], IDS[3]]],
+        [2, 2, [IDS[2], IDS[1]]],
+        [3, 2, [IDS[0]]],
+        [1, 5, [IDS[4], IDS[3], IDS[2], IDS[1], IDS[0]]],
+        [4, 2, []]
+    ])("should answer the games of page %i with a limit of %i", (page, limit, expected) => {
+        expect(repository.getAll(page, limit).map(game => game.id)).toEqual(expected);
+    });
+});
+
+describe("US-010/CA-17 - SqliteGameRepository.getAll(page, limit) orders the games created at the same instant", () => {
+    it("should list the games of the same creation date by id, from the greatest to the smallest, and keep that order from one page to the next", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z");
+        insertGame(OTHER_GAME_ID, "2026-11-28T10:00:00.000Z");
+
+        expect(repository.getAll(1, 1).map(game => game.id)).toEqual([OTHER_GAME_ID]);
+        expect(repository.getAll(2, 1).map(game => game.id)).toEqual([GAME_ID]);
+    });
+});
