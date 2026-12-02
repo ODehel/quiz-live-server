@@ -263,7 +263,7 @@ describe("US-010/CA-15 to CA-18 - The games are listed, on the assembled server"
             data: [second.json(), { ...first.json<object>(), status: "COMPLETED", last_updated_at: "2026-11-28T11:30:00.000Z" }],
             page: 1, limit: 20, total: 2, total_pages: 1
         });
-        expect(Object.keys(response.json<{ data: object[] }>().data[0]).sort()).toEqual(["created_at", "id", "last_updated_at", "participants", "quiz_id", "status"]);
+        expect(response.json<{ data: object[] }>().data.map(game => Object.keys(game).sort())).toEqual(Array(2).fill(["created_at", "id", "last_updated_at", "participants", "quiz_id", "status"]));
     });
     it("answers the page and the limit asked for, with the total of the games and of the pages", async () => {
         await createGame(["Alice"]);
