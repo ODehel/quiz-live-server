@@ -82,6 +82,7 @@ describe("WebSocket", () => {
         mockQuizServerConfiguration = {
             clock: mockClock,
             network: mockNetwork,
+            uptime: { seconds: () => 0 },
             port: port,
             rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 1000 }); }
         }

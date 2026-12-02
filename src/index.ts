@@ -4,6 +4,7 @@ import { JwtGenerator } from "./authentication/jwt-generator";
 import { BcryptHasher } from "./infrastructure/bcrypt-hasher";
 import { SystemClock } from "./infrastructure/system-clock";
 import { OsNetwork } from "./infrastructure/os-network";
+import { ProcessUptime } from "./infrastructure/process-uptime";
 import { SqliteUserRepository } from "./users/sqlite-user-repository";
 import { QuizServerConfiguration } from "./quiz-server-configuration.interface";
 import { QuizServer } from "./quiz-server";
@@ -73,6 +74,7 @@ function createServer(): QuizServer {
     const quizServerConfiguration: QuizServerConfiguration = {
         clock: clock,
         network: new OsNetwork(),
+        uptime: new ProcessUptime(),
         port: port,
         rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) }
     };

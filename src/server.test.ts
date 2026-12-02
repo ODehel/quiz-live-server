@@ -67,6 +67,7 @@ const mockNetwork: Network = {
 const mockQuizServerConfiguration: QuizServerConfiguration = {
 	clock: mockClock,
 	network: mockNetwork,
+	uptime: { seconds: () => 0 },
 	port: 0, // le système choisit un port libre à chaque start() : un port fixe (3000) entre en collision avec les autres fichiers de la suite, lancés en parallèle (le hub de index.test.ts écoute sur 3000)
 	rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 1000 }) }
 }

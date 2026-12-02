@@ -13,7 +13,7 @@ describe("The assembled hub", () => {
         vi.spyOn(console, "log").mockImplementation(() => { });
         const routeConfiguration = { middleware: async () => { } };
         server = new QuizServer(
-            { clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, port: 0, rateLimitMiddleware: async () => { } },
+            { clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, port: 0, rateLimitMiddleware: async () => { } },
             {} as TokenRouteConfiguration,
             routeConfiguration as unknown as ThemeRouteConfiguration,
             {} as WsRouteConfiguration,
