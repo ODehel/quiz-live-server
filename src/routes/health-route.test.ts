@@ -24,4 +24,9 @@ describe("US-020 - an unexpected error of the health check", () => {
         expect(response.json()).toEqual(STANDARD_BODY);
         expect(response.body).not.toContain(TECHNICAL_MESSAGE);
     });
+    it("logs the error with its technical message at error level", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/health" });
+        const logs = logLines.map(line => JSON.parse(line) as { level: number, err?: { message?: string } });
+        expect(logs.some(line => line.level === 50 && line.err?.message === TECHNICAL_MESSAGE)).toBe(true);
+    });
 });
