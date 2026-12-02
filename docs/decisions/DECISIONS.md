@@ -2889,3 +2889,27 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `DEBTS.md` : « `GameRow` et `ParticipantRow` redéclarent le schéma » ne cite plus la liste comme condition de réouverture (la liste partage la lecture de `getById`) ; une dette nouvelle, les participants lus une partie à la fois.
 - Le CDC d'US-010 livre CA-15 à 18c, l'ordre à égalité et `Allow: GET, POST` ; le jalon passe CA-15 à 18c dans le code.
 - À challenger : (a) l'ordre `id` décroissant à égalité de `created_at`, que le CDC ne dit pas ; (b) la liste montre aussi les parties `COMPLETED` et `IN_ERROR` (CA-15 : « toutes ») ; (c) une requête de participants par partie de la page ; (d) le test du hub réel écrit un statut en base pour passer CA-7.
+
+---
+
+## #160 — feat(health): report the server health without a token
+
+*Jalon : supervision (US-020, CA-1 à CA-8). #1 à #159 ne sont pas modifiées ; #38 et #96 sont précisées pour la santé.*
+
+**Contexte.** Le hub servait `GET /health` : `{ status: "ok" }`, hors `/api/v1`, hors compteur, hors catalogue des routes. US-020 et `VISION.md` écrivent `/api/v1/health` avec `uptime_seconds`, `version` et `timestamp`, et un `405` pour toute autre méthode (`DEBTS.md`).
+
+**Décision.** Points 1 à 3 : choix d'Olivier ; point 5 : choix d'Olivier, **qui dépasse CA-1 à CA-8** (un point de vigilance du CDC, sans CA) ; points 4, 6 et 7 : choix de Claude, à challenger.
+1. **Déplacement.** La route est `GET /api/v1/health`, sans token, `200` : `status`, `uptime_seconds`, `version`, `timestamp`. `uptime_seconds` est `Math.round(process.uptime())` ; `timestamp` est l'instant de l'horloge injectée, en ISO 8601 UTC avec millisecondes.
+2. **Compteur (#96) : constat reporté d'office.** La route reste enregistrée avant le plugin du compteur (`quiz-server.ts`) : `GET /api/v1/health` ne compte pas et n'est jamais refusée en `429`. Le `405` d'une méthode autre que `GET` passe par le gestionnaire de route inconnue du plugin `api`, donc **dans** le compteur : il compte, et le `429` passe avant lui. Le code ne change pas ; le CDC (US-020, `SECURITE-TRANSVERSALE.md`) l'écrit tel quel. Le paragraphe « Non décidé » de l'annexe ne garde que `/ws`.
+3. **`/health` : constat reporté d'office.** L'ancienne URL n'existe plus : le `404` standard, compté dans le compteur (#35, #96), pour `GET` et `POST` (`HEAD` suit la même règle).
+4. **Version.** Lue une fois à la composition (`index.ts`) depuis le `package.json` voisin de `src/`, trouvé depuis l'emplacement du module et non depuis le répertoire courant (le hub lancé d'un autre dossier répond la bonne version, prouvé sur le processus réel). Fichier absent, malformé, ou sans `version` de type chaîne : `"unknown"` et un `WARN` ; le CDC ne dit que « absent ou malformé », le reste est le choix de Claude.
+5. **`500` standard (choix d'Olivier, hors CA-1 à 8).** Une erreur du handler répond le corps standard à trois champs (#34), sans détail technique, et est journalisée au niveau `error`. Avant, Fastify répondait son corps natif avec le message de l'erreur.
+6. **Constats reportés d'office (CDC muet).** Chaîne de requête ignorée ; barre finale ou autre casse : `404` ; demi-seconde exacte d'uptime arrondie au supérieur. Écrits dans US-020 (« Constats reportés »).
+7. **Preuve.** CA-1 à CA-8 sur le serveur assemblé (`routes/health-routes-server.test.ts`) ; le `500` sur le plugin seul (`routes/health-route.test.ts`) ; la version, le dossier de lancement, un `GET` à corps JSON invalide par une vraie socket sur le processus réel (`index.test.ts`) ; aucun smoke test.
+
+- **Écartées** : garder `/health` en plus (deux URL à tenir, contre « déplace la route ») ; passer la santé dans le compteur (un monitoring serait refusé en `429` par la charge des autres routes) ; lire la version à chaque requête ou depuis le répertoire courant (contre US-020 et le hub lancé d'ailleurs) ; une vérification des dépendances (shallow check, YAGNI, US-020).
+
+**Conséquences.**
+- `QuizServerConfiguration` gagne `uptime` et `version` ; `Uptime` (`common/`), `ProcessUptime` et `readPackageVersion` (`infrastructure/`) ; aucun dossier de plus.
+- `DEBTS.md` : les dettes « le test de CA-1 est couplé à `/health` » et « `GET /api/v1/health` absent » sont soldées ; « `405` » et « Rate limit » sont mises à jour (la santé est tranchée, `/ws` reste ouvert) ; deux dettes courtes sont ajoutées.
+- À challenger : (a) la santé hors compteur et son `405` dedans, constat et non choix ; (b) le `500` livré au-delà de CA-1 à 8 sur demande d'Olivier ; (c) `"unknown"` aussi pour un JSON valide sans `version` chaîne ; (d) le texte du `WARN` et son logger `pino()` séparé ; (e) le chemin `src/../package.json`, lié à `tsx src/index.ts` ; (f) l'arrondi à mi-chemin et l'URL à barre finale, que le CDC ne dit pas.

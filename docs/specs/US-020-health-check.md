@@ -2,6 +2,8 @@
 
 # US-020 — Health check
 
+> **Livré** (`feat(health): report the server health without a token`, décision #160). CA-1 à CA-8 sont dans le code ; CA-9 est tenu par la CI. Voir « Constats reportés » en bas de page. **Aucun CA n'est ajouté, retiré ni renuméroté.**
+
 ## 📋 Contexte projet
 
 Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et de ses quatre applications.
@@ -99,14 +101,11 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 
 ### Lecture de la version au démarrage
 
-La version est lue depuis `package.json` **une seule fois au démarrage du serveur** et mise en cache en mémoire. Elle n'est pas relue à chaque requête (performance + KISS).
+La version est lue depuis `package.json` **une seule fois au démarrage du serveur** et gardée en mémoire. Elle n'est pas relue à chaque requête (performance + KISS).
 
-```javascript
-// src/config.js — chargé au démarrage
-import { readFileSync } from 'node:fs';
-const { version } = JSON.parse(readFileSync('./package.json', 'utf8'));
-export { version };
-```
+Le fichier est cherché **depuis l'emplacement du module** (`src/index.ts` lit `../package.json`), jamais depuis le répertoire courant : le hub lancé depuis un autre dossier que la racine du dépôt répond la version de `package.json`, pas `"unknown"`. La lecture est faite à la composition (`index.ts`), puis la chaîne est passée à la route : l'exemple `readFileSync('./package.json')` d'une ancienne structure n'est plus la consigne.
+
+Un `package.json` absent, illisible ou malformé, ou dont le champ `version` n'est pas une chaîne, donne `"unknown"` et un `WARN` dans les logs (`Unable to read the version from <chemin>: the health check reports "unknown".`) ; le serveur ne plante pas.
 
 ### Format de la réponse
 
@@ -128,9 +127,17 @@ Voir [Conventions techniques — Versioning API](../shared/CONVENTIONS-TECHNIQUE
 ```
 src/
   routes/
-    health.js              ← nouveau — handler GET /api/v1/health
-  routes/__tests__/
-    health.test.js         ← nouveau
+    health-route.ts                          ← GET /api/v1/health et son gestionnaire d'erreur
+    health-route-configuration.interface.ts  ← horloge, uptime, version
+    health-route.test.ts                     ← le 500 (plugin seul)
+    health-routes-server.test.ts             ← CA-1 à 8 sur le serveur assemblé
+  common/
+    uptime.interface.ts                      ← abstraction de process.uptime()
+  infrastructure/
+    process-uptime.ts                        ← (+ test)
+    read-package-version.ts                  ← (+ test) lecture de la version et repli
+  index.ts                                   ← compose l'uptime et la version
+  index.test.ts                              ← le hub réel, lancé d'un autre dossier
 ```
 
 ---
@@ -183,7 +190,21 @@ La version est lue au démarrage et mise en cache. Si `package.json` est absent 
 
 ### Sécurité des erreurs 500
 
-En cas d'erreur inattendue dans ce handler (improbable mais défensif), la réponse ne doit exposer aucun détail technique. Le format standard `{ "status": 500, "error": "INTERNAL_SERVER_ERROR", "message": "..." }` s'applique.
+En cas d'erreur inattendue dans ce handler (improbable mais défensif), la réponse n'expose aucun détail technique : `{ "status": 500, "error": "INTERNAL_SERVER_ERROR", "message": "An unexpected error occurred. Please try again later." }` (décision #34), et l'erreur est journalisée au niveau `error`. **Livré sur choix d'Olivier (2026-12-02), au-delà de CA-1 à CA-8 : ce point de vigilance n'a pas de CA** (décision #160). Le plugin de la route porte son propre gestionnaire d'erreur ; il ne touche aucune autre route.
+
+---
+
+## 📌 Constats reportés (décision #160)
+
+> Constats reportés d'office : l'endpoint est lu par un monitoring, hors partie jouée ; ni le maître du jeu ni un buzzer ne l'appellent. Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté.**
+
+- **Compteur commun de requêtes (#96).** `GET /api/v1/health` est enregistré avant le plugin du compteur : il **ne compte pas** et n'est **jamais refusé en `429`**, même quand l'adresse a dépassé la limite. Le `405` d'une méthode autre que `GET` passe en revanche par le gestionnaire de route inconnue du plugin `api` : il **compte** dans le compteur commun, et le `429` passe avant lui.
+- **`/health` n'existe plus.** La route est déplacée vers `/api/v1/health` : `GET /health` et `POST /health` répondent le `404 NOT_FOUND` standard, compté dans le compteur commun. `HEAD /health` suit la même règle.
+- **URL de la ressource.** Elle est jugée comme Fastify la juge : la chaîne de requête est ignorée (`GET /api/v1/health?foo=bar` : `200`) ; une barre finale (`/api/v1/health/`) ou une autre casse (`/api/v1/Health`) ne désigne pas la ressource : `404 NOT_FOUND` standard pour `GET` comme pour `POST`, sans `Allow`.
+- **Arrondi à mi-chemin.** `uptime_seconds` est `Math.round(process.uptime())` : une demi-seconde exacte arrondit au supérieur (`0.5` donne `1`, `41.5` donne `42`).
+- **`package.json` valide sans `version` de type chaîne** (`{}`, tableau, `version` numérique ou `null`) : même repli que le fichier absent ou malformé, `"unknown"` et le `WARN`. Le CDC ne parle que d'un fichier absent ou malformé.
+- **Le `WARN` du repli** part par une instance `pino()` du hub, distincte du logger de Fastify (comme le rapporteur WebSocket) ; son texte est celui donné plus haut.
+- **`HEAD`** : `405`, `Allow: GET`, sans corps (décision #32).
 
 ---
 
@@ -192,3 +213,4 @@ En cas d'erreur inattendue dans ce handler (improbable mais défensif), la répo
 | Version | Date | Description |
 |---|---|---|
 | 1.0 | 2026-03-27 | Version initiale |
+| 1.1 | 2026-12-02 | Livré (décision #160) : constats reportés, structure de fichiers réalignée sur le code, lecture de la version depuis le module, `500` standard |

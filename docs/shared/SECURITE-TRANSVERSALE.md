@@ -64,7 +64,9 @@ Cette annexe centralise les **critères d'acceptation (CA) de sécurité transve
 | La fenêtre d'une minute est **fixe**, ouverte à la première requête comptée de l'adresse (décision #97) | Le compteur de l'adresse repart de zéro une minute après cette première requête, pas à la minute de l'horloge ; elle n'est pas glissante, et un client peut donc envoyer jusqu'à deux fois la limite autour d'un changement de fenêtre (écart assumé) |
 | Une requête **refusée** en `429` compte mais **ne prolonge pas** la fenêtre (décision #97) | Le client retrouve l'accès une minute après le début de la fenêtre, quel que soit le nombre de refus : `Retry-After: 60` est toujours suffisant |
 
-**Non décidé** (décision #96, `DEBTS.md`) : `GET /health` (US-020) et `/ws` (US-009, qui fixe sa propre limite de 15 tentatives par minute, CA-26) sont-ils dans ou hors du compteur commun. Tant que ce n'est pas décidé, aucun texte ne dit que l'une de ces deux routes y compte ou non. La fenêtre et l'adresse comptée sont décidées (décision #97).
+**La santé (décision #160)** : `GET /api/v1/health` (US-020, publique) est **hors du compteur commun** : elle n'y compte pas et n'est jamais refusée en `429`. Une méthode autre que `GET` sur la même URL répond `405` par le gestionnaire de route inconnue de l'API : elle **compte** dans le compteur, et le `429` passe avant elle. `/health`, ancienne URL, n'existe plus : `404`, compté.
+
+**Non décidé** (décision #96, `DEBTS.md`) : `/ws` (US-009, qui fixe sa propre limite de 15 tentatives par minute, CA-26) est-il dans ou hors du compteur commun. Tant que ce n'est pas décidé, aucun texte ne dit que cette route y compte ou non. La fenêtre et l'adresse comptée sont décidées (décision #97).
 
 Le plafond de 100 est la valeur par défaut de la variable `MAX_REQUESTS_PER_MINUTE` ([tableau des variables d'environnement](CONVENTIONS-TECHNIQUES.md#-variables-denvironnement), décision #39), absente. Définie, elle doit être un entier de 1 à 2147483647 écrit en chiffres seulement ; sinon le hub refuse de démarrer, sans jamais retomber sur 100 ([US-003](../specs/US-003-authentication-token.md), CA-21, décision #94).
 
@@ -106,7 +108,7 @@ Content-Type: application/json
 | Token valide, rôle `admin` | `405 METHOD_NOT_ALLOWED` avec header `Allow` |
 | Token valide, rôle `buzzer`, méthode qui n'est pas une méthode d'écriture (`GET`, `HEAD`, `OPTIONS`, etc.) | `405 METHOD_NOT_ALLOWED` avec header `Allow` |
 
-Une route **publique** (`/api/v1/token`, US-003 CA-16) n'a ni `401` ni `403` : elle répond `405` directement. Le rate limiting (`429`) s'applique à toutes les routes, y compris sur une méthode non supportée.
+Une route **publique** (`/api/v1/token`, US-003 CA-16 ; `/api/v1/health`, US-020 CA-8) n'a ni `401` ni `403` : elle répond `405` directement. Le rate limiting (`429`) s'applique à toutes les routes, y compris sur une méthode non supportée.
 
 **Le corps n'est jamais jugé sur une méthode non supportée** (décision #92, qui étend la décision #90 à toutes les routes protégées) — l'ordre des contrôles d'une méthode non supportée est : authentification (`401`), rôle (`403`), puis `405` avec `Allow` (le `429` passe avant ces trois contrôles, décision #96). Le corps de la requête (JSON invalide, vide, `Content-Type` non conforme ou `charset` autre qu'`utf-8`, ou valide sans effet) n'est jamais jugé : il ne produit ni `400` ni `415`, et ne change ni le `401`, ni le `403`, ni le `405`. Un `400 INVALID_JSON` ou un `415` ne se rend que sur une méthode supportée par la ressource.
 

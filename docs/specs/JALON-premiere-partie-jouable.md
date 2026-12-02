@@ -31,7 +31,7 @@ Les US du jalon sont livrées dans l'ordre numérique (008, 010, 011, 012), par 
 | US-015 heartbeat | Repoussée | | CA-1 à 13 | Un buzzer fantôme (mort que le hub croit connecté) reste un joueur requis : il empêche `all_answered` et la correction (US-011 CA-17, CA-23, décision #133) ; le maître passe par `timer_end`. Un buzzer déconnecté, détecté, ne bloque pas. |
 | US-016, 017, 018 médias, jingles, sons | Repoussées | | Tous | `image_path` et `audio_path` valent `null` (US-005 CA-18). |
 | US-019 reprise | Repoussée | | CA-1 à 26 | Après un crash la partie reste active et bloque `POST /games` (CA-7) : sortie par `DELETE` (US-010 CA-47, livré, décision #157). |
-| US-020 health | Dans le code | | | `/health` existe (`routes/health-route.ts`). |
+| US-020 health | **Faite** | CA-1 à 8 | | `GET /api/v1/health` sans token (décision #160) : `uptime_seconds`, `version`, `timestamp`, `405` ; `/health` n'existe plus. |
 | US-021 refresh | Repoussée | | CA-1 à 22 | Le hub ne coupe pas la session à l'expiration (aucun timer). Pour une partie de plus d'une heure : `JWT_EXPIRATION` plus grand (décisions #40 et #42). |
 | US-022 logging | Repoussée | | Tous | `PinoWsEventReporter` loggue déjà les événements WebSocket. |
 
