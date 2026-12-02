@@ -1,5 +1,7 @@
 import { Clock } from "../common/clock.interface";
 import { NotFoundError } from "../common/not-found-error";
+import { paginate } from "../common/paginate";
+import { Pagination } from "../common/pagination.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { ActiveGameExistsError } from "./active-game-exists-error";
@@ -77,6 +79,10 @@ export class DefaultGameService implements GameService {
         if (!this.gameRepository.delete(id)) {
             throw new NotFoundError();
         }
+    }
+
+    getAll(page: number, limit: number): Pagination<Game> {
+        return paginate(this.gameRepository, page, limit);
     }
 
     private getStoredGame(id: string): Game {
