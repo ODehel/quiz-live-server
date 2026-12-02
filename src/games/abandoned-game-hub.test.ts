@@ -121,7 +121,7 @@ function buildServer(): QuizServer {
     };
     const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "authenticated", "disconnected",
         "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
-    return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
+    return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: 'test', port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
         adminProtection as unknown as ThemeRouteConfiguration, {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
             participantResolver: { resolve: (sub: string) => Promise.resolve({ id: sub, username: sub, role: roleOf(sub) }) }, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },

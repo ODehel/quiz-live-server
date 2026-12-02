@@ -7,6 +7,7 @@ export interface QuizServerConfiguration {
     clock : Clock
     network : Network
     uptime : Uptime
+    version : string
     port : number
     rateLimitMiddleware : (app: FastifyInstance) => Promise<void>
 }

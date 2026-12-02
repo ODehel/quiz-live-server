@@ -5,6 +5,8 @@ import { BcryptHasher } from "./infrastructure/bcrypt-hasher";
 import { SystemClock } from "./infrastructure/system-clock";
 import { OsNetwork } from "./infrastructure/os-network";
 import { ProcessUptime } from "./infrastructure/process-uptime";
+import { readPackageVersion } from "./infrastructure/read-package-version";
+import { resolve } from 'node:path';
 import { SqliteUserRepository } from "./users/sqlite-user-repository";
 import { QuizServerConfiguration } from "./quiz-server-configuration.interface";
 import { QuizServer } from "./quiz-server";
@@ -75,6 +77,7 @@ function createServer(): QuizServer {
         clock: clock,
         network: new OsNetwork(),
         uptime: new ProcessUptime(),
+        version: readPackageVersion(resolve(__dirname, '..', 'package.json'), pino()),
         port: port,
         rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) }
     };

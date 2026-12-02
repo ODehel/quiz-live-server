@@ -6,6 +6,7 @@ export default function healthRoute(app: FastifyInstance, configuration: HealthR
         return {
             status: 'ok',
             uptime_seconds: Math.round(configuration.uptime.seconds()),
+            version: configuration.version,
             timestamp: configuration.clock.now().toISOString()
         }
     });
