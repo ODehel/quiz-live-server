@@ -38,6 +38,12 @@ function insertRowWithStatus(id: string, status: string): void {
         .run(id, QUIZ_ID, status, "2026-11-28T09:00:00.000Z");
 }
 
+// A game written with the creation date and the participants it is given, whatever its status, without going through the repository under test.
+function insertGame(id: string, createdAt: string, status = "COMPLETED", participantNames: string[] = []): void {
+    database.prepare("INSERT INTO T_GAME_GAM (GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT) VALUES (?, ?, ?, ?)").run(id, QUIZ_ID, status, createdAt);
+    participantNames.forEach((name, index) => database.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)").run(id, name, index + 1));
+}
+
 function countOf(table: string): unknown {
     return database.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get();
 }
@@ -496,5 +502,17 @@ describe("US-010/CA-47 and CA-49 - SqliteGameRepository.delete(id) removes the g
         expect(database.prepare("SELECT GAM_ID FROM T_GAME_GAM").pluck().all()).toEqual([OTHER_GAME_ID]);
         expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(1);
         expect(countOf("T_GAME_ANSWER_GAA")).toBe(1);
+    });
+});
+
+describe("US-010/CA-15 and CA-16 - SqliteGameRepository.count() counts the games", () => {
+    it("should answer 0 when no game is stored", () => {
+        expect(repository.count()).toBe(0);
+    });
+    it.each([...ACTIVE_STATUSES, ...FINAL_STATUSES])("should count a game whose status is %s", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status);
+        insertGame(OTHER_GAME_ID, "2026-11-28T11:00:00.000Z", "COMPLETED");
+
+        expect(repository.count()).toBe(2);
     });
 });
