@@ -81,7 +81,7 @@ describe("US-020/CA-1, CA-2 and CA-4 - the answer without a token", () => {
 describe("US-020/CA-8 - a method other than GET is refused, without a token", () => {
     it.each(["POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow: GET to %s", async (method) => {
         const response = await server.inject({ method, url: "/api/v1/health" });
-        expect({ status: response.statusCode, allow: response.headers["allow"], body: response.json() }).toEqual({
+        expect({ status: response.statusCode, allow: response.headers["allow"], body: response.json<unknown>() }).toEqual({
             status: 405, allow: "GET", body: { status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` }
         });
     });
