@@ -7,4 +7,6 @@ export interface GameRepository {
     start(id: string, startedAt: string, assignments: BuzzerAssignment[]): void;
     // Removes the game, whatever its status, with its participants and its answers; false when no game has that id.
     delete(id: string): boolean;
+    // Every game stored, whatever its status.
+    count(): number;
 }
