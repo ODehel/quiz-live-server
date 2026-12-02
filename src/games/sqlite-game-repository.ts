@@ -4,6 +4,7 @@ import { GamePilotRepository, ActiveGame, BuzzerParticipant, ParticipantScore, Q
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
+import { pageOffset } from "../common/page-offset";
 
 // An active game is one that is neither COMPLETED nor IN_ERROR (decision #117).
 const IS_ACTIVE = "GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')";
@@ -54,8 +55,9 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return row === undefined ? undefined : this.toGame(row);
     }
 
-    getAll(_page: number, _limit: number): Game[] {
-        const rows = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM ORDER BY GAM_CREATED_AT DESC").all() as GameRow[];
+    getAll(page: number, limit: number): Game[] {
+        const rows = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM ORDER BY GAM_CREATED_AT DESC LIMIT ? OFFSET ?")
+            .all(limit, pageOffset(page, limit)) as GameRow[];
         return rows.map(row => this.toGame(row));
     }
 
