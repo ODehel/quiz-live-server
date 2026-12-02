@@ -29,7 +29,10 @@ describe("readPackageVersion", () => {
     it.each([
         ["malformed JSON", "{bad"],
         ["an empty file", ""],
-        ["JSON null", "null"]
+        ["JSON null", "null"],
+        ["a JSON object without a version field", "{}"],
+        ["a JSON array", "[]"],
+        ["a JSON object whose version is not a string", JSON.stringify({ version: 42 })]
     ])("answers unknown and warns, without throwing, when the package.json file is %s", (_case, content) => {
         writeFileSync(packageJsonPath, content);
         expect(readPackageVersion(packageJsonPath, logger)).toBe("unknown");
