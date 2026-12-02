@@ -100,3 +100,34 @@ describe("US-020/CA-8 - a method other than GET is refused, without a token", ()
         expect(tokenValidator.validateToken).not.toHaveBeenCalled();
     });
 });
+
+// What Fastify does with the body and the Content-Type of a GET, probed on this hub: nothing, whatever they hold (CA-6, CA-7).
+const IGNORED_CONTENT_TYPES = [
+    ["application/json with a valid body", "application/json", JSON.stringify({ foo: "bar" })],
+    ["application/json with an invalid body", "application/json", "{bad"],
+    ["application/json with an empty body", "application/json", ""],
+    ["application/json with a charset the body is not written in", "application/json; charset=latin1", "{bad"],
+    ["text/plain", "text/plain", "hello"],
+    ["application/xml", "application/xml", "<a/>"],
+    ["application/x-www-form-urlencoded", "application/x-www-form-urlencoded", "a=b"],
+    ["multipart/form-data without a boundary", "multipart/form-data", "a=b"],
+    ["an unknown media type", "foo/bar", "zz"],
+    ["a value that is no media type", "not a type", "zz"]
+] as const;
+
+describe("US-020/CA-6 and CA-7 - the body and the Content-Type of the request are ignored", () => {
+    it.each(IGNORED_CONTENT_TYPES)("answers 200 to a GET with %s", async (_case, contentType, payload) => {
+        const response = await server.inject({ method: "GET", url: "/api/v1/health", headers: { "content-type": contentType }, payload: payload || undefined });
+        expect(response.statusCode).toBe(200);
+        expect(response.json().status).toBe("ok");
+    });
+    it("answers 200 to a GET with a body and no Content-Type", async () => {
+        const response = await server.inject({ method: "GET", url: "/api/v1/health", payload: "zz" });
+        expect(response.statusCode).toBe(200);
+    });
+    it.each(IGNORED_CONTENT_TYPES)("answers 405, not a refusal of the body, to a POST with %s", async (_case, contentType, payload) => {
+        const response = await server.inject({ method: "POST", url: "/api/v1/health", headers: { "content-type": contentType }, payload: payload || undefined });
+        expect(response.statusCode).toBe(405);
+        expect(response.headers["allow"]).toBe("GET");
+    });
+});
