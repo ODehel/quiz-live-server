@@ -67,7 +67,7 @@ export class QuizServer {
             }
         });
         this.app.register(fastifyWebsocket);
-        this.app.register(healthRoute);
+        this.app.register(healthRoute, { clock: this.configuration.clock });
         this.app.register(wsRoute, this.wsRouteConfiguration);
         // /api/v1/health et /ws sont enregistrés avant le compteur : ils n'en héritent pas (#160 pour la santé, #96 (a) reste ouvert pour /ws).
         // Le compteur est posé avant tout autre plugin de l'API : son hook `onRequest` passe avant l'authentification, le rôle, le 405 et le 404.
