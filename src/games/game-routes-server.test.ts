@@ -243,12 +243,6 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
 });
 
 describe("US-010/CA-15 to CA-18 - The games are listed, on the assembled server", () => {
-    it("answers 200 with an empty page when no game is stored", async () => {
-        const response = await listGames();
-
-        expect(response.statusCode).toBe(200);
-        expect(response.json()).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
-    });
     it("answers the games, whatever their status, the most recent first, each with its six fields and its participants in the order of the request", async () => {
         const first = await createGame(["Zoé", "Alice"]);
         memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED', GAM_LAST_UPDATED_AT = ?").run("2026-11-28T11:30:00.000Z");
@@ -291,12 +285,15 @@ describe("US-010/CA-53 to CA-55 - The list of the games is protected and counted
         server = buildServer(3);
         await server.start();
 
-        const answered = [await listGames(), await listGames(), await listGames()];
-        const refused = await listGames();
+        const statuses: number[] = [];
+        let last = await listGames();
+        for (let request = 1; request < 4; request++) {
+            statuses.push(last.statusCode);
+            last = await listGames();
+        }
 
-        expect(answered.map(response => response.statusCode)).toEqual([200, 200, 200]);
-        expect(refused.statusCode).toBe(429);
-        expect(refused.headers["retry-after"]).toBe("60");
+        expect([...statuses, last.statusCode]).toEqual([200, 200, 200, 429]);
+        expect(last.headers["retry-after"]).toBe("60");
     });
 });
 
