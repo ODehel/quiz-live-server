@@ -1712,8 +1712,7 @@ describe('hub themes by id: the form of the id is judged, not its version (decis
 // here we prove that index.ts wires the limit of the environment of the hub to the unknown route (3 when MAX_REQUESTS_PER_MINUTE is 3, 100 when it
 // is absent). Each test sends requests to the unknown URL only, on a fresh hub, with no token (an unknown URL needs none), so that the refusal can
 // only come from the counter of the unknown route.
-// Out of scope: /health, /ws, the known routes, a fixed or sliding window, trustProxy, and whether the plugins share one counter (decision #96
-// points 2 and 3, not coded yet: see DEBTS.md); no test here depends on it.
+// Out of scope: /ws, the known routes, a fixed or sliding window and trustProxy (decisions #96 and #97, proved on the assembled server by server.test.ts); no test here depends on them.
 describe('hub unknown route rate limit (MAX_REQUESTS_PER_MINUTE)', () => {
     const UNKNOWN_URL = '/nope'
 
