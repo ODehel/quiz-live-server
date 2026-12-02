@@ -3,6 +3,7 @@ import { ACTIVE_GAME_EXISTS, INVALID_TRANSITION, INVALID_UUID, NOT_FOUND, QUIZ_N
 import { BodyField, findBodyRefusal } from "../common/find-body-refusal";
 import { NotFoundError } from "../common/not-found-error";
 import { sendErrorBody } from "../common/send-error-body";
+import { sendPage } from "../common/send-page";
 import { Refusal, sendRefusal } from "../common/send-refusal";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { ActiveGameExistsError } from "./active-game-exists-error";
@@ -51,6 +52,10 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
     await options.middleware(app, { tokenValidator: options.tokenValidator, tokenDecoder: options.tokenDecoder });
 
     app.removeContentTypeParser('text/plain');
+
+    app.get('/api/v1/games', async (request, reply) => {
+        sendPage(request.query as { page?: string, limit?: string }, reply, options.gameService, (error, failed) => sendRefusal(failed, error, REFUSALS));
+    });
 
     app.get('/api/v1/games/:id', answerOfGame(id => options.gameService.getGameById(id)));
 
