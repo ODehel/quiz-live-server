@@ -51,14 +51,12 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
 
     getById(id: string): Game | undefined {
         const row = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM WHERE GAM_ID = ?").get(id) as GameRow | undefined;
-        if (row === undefined) {
-            return undefined;
-        }
-        const participants = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").all(id) as ParticipantRow[];
-        return {
-            id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
-            participants: participants.map(participant => ({ order: participant.GPA_ORDER, name: participant.GPA_NAME }))
-        };
+        return row === undefined ? undefined : this.toGame(row);
+    }
+
+    getAll(_page: number, _limit: number): Game[] {
+        const rows = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM ORDER BY GAM_CREATED_AT DESC").all() as GameRow[];
+        return rows.map(row => this.toGame(row));
     }
 
     start(id: string, startedAt: string, assignments: BuzzerAssignment[]): void {
@@ -110,6 +108,14 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
                 result.points_earned, result.cumulative_score, closedAt));
             this.transition(gameId, "QUESTION_CLOSED", closedAt);
         })();
+    }
+
+    private toGame(row: GameRow): Game {
+        const participants = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").all(row.GAM_ID) as ParticipantRow[];
+        return {
+            id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
+            participants: participants.map(participant => ({ order: participant.GPA_ORDER, name: participant.GPA_NAME }))
+        };
     }
 
     private hasActiveGame(): boolean {
