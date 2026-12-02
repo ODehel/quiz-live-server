@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // US-020: the health check on the whole hub, asked as a monitoring system would, without a token.
 let now: string;
+let uptimeSeconds: number;
 let server: QuizServer;
 let tokenValidator: TokenValidator;
 
@@ -20,7 +21,7 @@ function buildServer(): QuizServer {
     const tokenDecoder: TokenDecoder = { decode: vi.fn() };
     const protection = { tokenValidator, tokenDecoder, middleware: async () => { } };
     const configuration: QuizServerConfiguration = {
-        clock: { now: () => new Date(now) }, network: { networkInterfaces: () => ({}) }, port: 0,
+        clock: { now: () => new Date(now) }, uptime: { seconds: () => uptimeSeconds }, network: { networkInterfaces: () => ({}) }, port: 0,
         rateLimitMiddleware: async () => { }
     };
     return new QuizServer(configuration, {} as TokenRouteConfiguration, protection as unknown as ThemeRouteConfiguration, {} as WsRouteConfiguration,
@@ -29,6 +30,7 @@ function buildServer(): QuizServer {
 
 beforeEach(async () => {
     now = "2026-11-28T10:00:00.123Z";
+    uptimeSeconds = 42;
     vi.spyOn(console, "log").mockImplementation(() => { });
     server = buildServer();
     await server.start();
@@ -52,5 +54,22 @@ describe("US-020/CA-5 - the timestamp is the one of the response", () => {
         await getHealth();
         now = "2026-11-28T10:00:05.007Z";
         expect((await getHealth()).json().timestamp).toBe("2026-11-28T10:00:05.007Z");
+    });
+});
+
+describe("US-020/CA-3 - uptime_seconds is the uptime of the process rounded to the nearest integer", () => {
+    it.each([
+        [42, 42],
+        [41.4, 41],
+        [41.6, 42],
+        [0.2, 0]
+    ])("answers %s seconds of uptime as %s", async (uptime, expected) => {
+        uptimeSeconds = uptime;
+        expect((await getHealth()).json().uptime_seconds).toBe(expected);
+    });
+    it("follows the uptime from one response to the next", async () => {
+        await getHealth();
+        uptimeSeconds = 100;
+        expect((await getHealth()).json().uptime_seconds).toBe(100);
     });
 });
