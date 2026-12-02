@@ -38,6 +38,12 @@ function insertRowWithStatus(id: string, status: string): void {
         .run(id, QUIZ_ID, status, "2026-11-28T09:00:00.000Z");
 }
 
+// A game written with the creation date and the participants it is given, whatever its status, without going through the repository under test.
+function insertGame(id: string, createdAt: string, status = "COMPLETED", participantNames: string[] = []): void {
+    database.prepare("INSERT INTO T_GAME_GAM (GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT) VALUES (?, ?, ?, ?)").run(id, QUIZ_ID, status, createdAt);
+    participantNames.forEach((name, index) => database.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)").run(id, name, index + 1));
+}
+
 function countOf(table: string): unknown {
     return database.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get();
 }
@@ -496,5 +502,62 @@ describe("US-010/CA-47 and CA-49 - SqliteGameRepository.delete(id) removes the g
         expect(database.prepare("SELECT GAM_ID FROM T_GAME_GAM").pluck().all()).toEqual([OTHER_GAME_ID]);
         expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(1);
         expect(countOf("T_GAME_ANSWER_GAA")).toBe(1);
+    });
+});
+
+describe("US-010/CA-15 and CA-16 - SqliteGameRepository.count() counts the games", () => {
+    it("should answer 0 when no game is stored", () => {
+        expect(repository.count()).toBe(0);
+    });
+    it.each([...ACTIVE_STATUSES, ...FINAL_STATUSES])("should count a game whose status is %s", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status);
+        insertGame(OTHER_GAME_ID, "2026-11-28T11:00:00.000Z", "COMPLETED");
+
+        expect(repository.count()).toBe(2);
+    });
+});
+
+describe("US-010/CA-17 and CA-18 - SqliteGameRepository.getAll(page, limit) lists the games, the most recent first", () => {
+    it("should answer an empty list when no game is stored", () => {
+        expect(repository.getAll(1, 20)).toEqual([]);
+    });
+    it("should list each game with its six fields and its participants by order, from the latest creation date to the oldest", () => {
+        insertGame(GAME_ID, "2026-11-28T09:00:00.000Z", "COMPLETED", ["Alice"]);
+        insertGame(OTHER_GAME_ID, "2026-11-28T11:00:00.000Z", "PENDING", ["Zoé", "Bob"]);
+        database.prepare("UPDATE T_GAME_GAM SET GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run("2026-11-28T09:30:00.000Z", GAME_ID);
+
+        expect(repository.getAll(1, 20)).toEqual([
+            { id: OTHER_GAME_ID, quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T11:00:00.000Z", last_updated_at: null, participants: [{ order: 1, name: "Zoé" }, { order: 2, name: "Bob" }] },
+            { id: GAME_ID, quiz_id: QUIZ_ID, status: "COMPLETED", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: "2026-11-28T09:30:00.000Z", participants: [{ order: 1, name: "Alice" }] }
+        ]);
+    });
+});
+
+describe("US-010/CA-18a - SqliteGameRepository.getAll(page, limit) cuts the list into pages", () => {
+    const IDS = [1, 2, 3, 4, 5].map(rank => `019d9a00-0000-7000-8000-00000000010${rank}`);
+
+    beforeEach(() => {
+        // Created in the order of the ids: the list reads them from the last to the first.
+        IDS.forEach((id, index) => insertGame(id, `2026-11-28T1${index}:00:00.000Z`));
+    });
+
+    it.each([
+        [1, 2, [IDS[4], IDS[3]]],
+        [2, 2, [IDS[2], IDS[1]]],
+        [3, 2, [IDS[0]]],
+        [1, 5, [IDS[4], IDS[3], IDS[2], IDS[1], IDS[0]]],
+        [4, 2, []]
+    ])("should answer the games of page %i with a limit of %i", (page, limit, expected) => {
+        expect(repository.getAll(page, limit).map(game => game.id)).toEqual(expected);
+    });
+});
+
+describe("US-010/CA-17 - SqliteGameRepository.getAll(page, limit) orders the games created at the same instant", () => {
+    it("should list the games of the same creation date by id, from the greatest to the smallest, and keep that order from one page to the next", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z");
+        insertGame(OTHER_GAME_ID, "2026-11-28T10:00:00.000Z");
+
+        expect(repository.getAll(1, 1).map(game => game.id)).toEqual([OTHER_GAME_ID]);
+        expect(repository.getAll(2, 1).map(game => game.id)).toEqual([GAME_ID]);
     });
 });

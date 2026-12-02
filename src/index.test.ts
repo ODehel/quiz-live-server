@@ -1893,6 +1893,43 @@ describe('hub games (US-010, US-011)', () => {
         expect(recreated.status).toBe(201)
     }, TEST_TIMEOUT_MS)
 
+    it('US-010/CA-15 to CA-18c lists the games of the hub, the most recent first, by pages, and answers 200 with an empty page when there is none', async () => {
+        const port = await startSeededHub()
+        const request = requestAs(port, await loginAs(port, ADMIN))
+        const quiz = await createQuizOf(request)
+        const empty = await request('GET', '/api/v1/games')
+        const older = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
+        // One active game at a time (CA-7): the first game is finished, as a later session will leave it, to let a second one be created.
+        const database = new Database(join(workDirectory, 'hub.db'))
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(older.id)
+        database.close()
+        const newer = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Zoé'] })).json() as { id: string }
+
+        const all = await request('GET', '/api/v1/games')
+        const secondPage = await request('GET', '/api/v1/games?page=2&limit=1')
+        const tooMany = await request('GET', '/api/v1/games?limit=101')
+        const pageZero = await request('GET', '/api/v1/games?page=0')
+
+        expect([empty.status, await empty.json()]).toEqual([200, { data: [], page: 1, limit: 20, total: 0, total_pages: 0 }])
+        expect([all.status, await all.json()]).toEqual([200, {
+            data: [expect.objectContaining({ id: newer.id, status: 'PENDING' }), expect.objectContaining({ id: older.id, status: 'COMPLETED' })] as unknown[], page: 1, limit: 20, total: 2, total_pages: 1
+        }])
+        expect([secondPage.status, await secondPage.json()]).toEqual([200, { data: [expect.objectContaining({ id: older.id })] as unknown[], page: 2, limit: 1, total: 2, total_pages: 2 }])
+        expect([tooMany.status, (await tooMany.json() as { error: string }).error]).toEqual([400, 'INVALID_PAGINATION'])
+        expect([pageZero.status, (await pageZero.json() as { error: string }).error]).toEqual([400, 'INVALID_PAGINATION'])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-010/CA-53 and CA-56 answers 401 to the list without a token, and 405 with Allow: GET, POST to a PUT on the games', async () => {
+        const port = await startSeededHub()
+        const request = requestAs(port, await loginAs(port, ADMIN))
+
+        const withoutToken = await fetch('http://127.0.0.1:' + port + '/api/v1/games')
+        const put = await request('PUT', '/api/v1/games')
+
+        expect([withoutToken.status, (await withoutToken.json() as { error: string }).error]).toEqual([401, 'UNAUTHORIZED'])
+        expect([put.status, put.headers.get('Allow')]).toEqual([405, 'GET, POST'])
+    }, TEST_TIMEOUT_MS)
+
     // A client connected as the hub's WebSocket route sees it: the authentication is the first message, the answer says it is registered.
     async function connectAs(port: number, credentials: { username: string, password: string }): Promise<WebSocket> {
         const token = await loginAs(port, credentials)

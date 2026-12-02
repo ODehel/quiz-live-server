@@ -182,7 +182,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         const mockGameRouteConfiguration: GameRouteConfiguration = {
-            gameService: { createGame: vi.fn(), getGameById: vi.fn(), startGame: vi.fn(), deleteGame: vi.fn() },
+            gameService: { createGame: vi.fn(), getGameById: vi.fn(), startGame: vi.fn(), deleteGame: vi.fn(), getAll: vi.fn() },
             tokenValidator: mockTokenValidator,
             tokenDecoder: mockTokenDecoder,
             middleware: mockMiddleware

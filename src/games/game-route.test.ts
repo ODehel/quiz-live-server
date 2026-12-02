@@ -32,7 +32,7 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn(), deleteGame: vi.fn() };
+    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn(), deleteGame: vi.fn(), getAll: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
@@ -93,7 +93,8 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
     it.each([
         ["POST", () => postGame(VALID_PAYLOAD), () => vi.mocked(gameService.createGame)],
         ["GET", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)],
-        ["start", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)]
+        ["start", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)],
+        ["list", () => app.inject({ method: "GET", url: "/api/v1/games" }), () => vi.mocked(gameService.getAll)]
     ])("should answer the standard body to a %s, without the technical message, and log the technical message at error level", async (_method, ask, serviceCall) => {
         serviceCall().mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
 
@@ -341,4 +342,46 @@ describe("US-010/CA-51 - DELETE /api/v1/games/:id ignores its body and its conte
         expect(response.statusCode).toBe(204);
         expect(gameService.deleteGame).toHaveBeenCalledExactlyOnceWith(CREATED.id);
     });
+});
+
+describe("US-010/CA-15 and CA-18a - List the games", () => {
+    const PAGE = { data: [CREATED], page: 1, limit: 20, total: 1, total_pages: 1 };
+
+    beforeEach(() => {
+        vi.mocked(gameService.getAll).mockReturnValue(PAGE);
+    });
+
+    it("should answer 200 with the page the service returns", async () => {
+        const response = await app.inject({ method: "GET", url: "/api/v1/games" });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(PAGE);
+    });
+    it("should ask the service for the first page of 20 games when the request gives neither page nor limit", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/games" });
+
+        expect(gameService.getAll).toHaveBeenCalledExactlyOnceWith(1, 20);
+    });
+    it("should hand the page and the limit of the query to the service", async () => {
+        await app.inject({ method: "GET", url: "/api/v1/games?page=2&limit=5" });
+
+        expect(gameService.getAll).toHaveBeenCalledExactlyOnceWith(2, 5);
+    });
+    it("should accept the greatest limit, 100", async () => {
+        const response = await app.inject({ method: "GET", url: "/api/v1/games?limit=100" });
+
+        expect(response.statusCode).toBe(200);
+        expect(gameService.getAll).toHaveBeenCalledExactlyOnceWith(1, 100);
+    });
+});
+
+describe("US-010/CA-18b and CA-18c - The pagination of the list of games is checked before the service is called", () => {
+    it.each(["limit=101", "limit=0", "limit=-3", "limit=A", "limit=1.5", "limit=", "page=0", "page=-1", "page=A", "page=1.5", "page="])(
+        "should answer 400 INVALID_PAGINATION to ?%s without calling the service", async (query) => {
+            const response = await app.inject({ method: "GET", url: `/api/v1/games?${query}` });
+
+            expect(response.statusCode).toBe(400);
+            expect(response.json()).toEqual({ status: 400, error: "INVALID_PAGINATION", message: "Invalid pagination parameters." });
+            expect(gameService.getAll).not.toHaveBeenCalled();
+        });
 });

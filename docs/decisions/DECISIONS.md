@@ -2865,3 +2865,27 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `DEBTS.md` : la dette « trois formats » est réduite à ce qui reste (champs de CA-14, émission de CA-61).
 - Condition de réouverture : US-019, ou l'émission de CA-61 au démarrage.
 - À challenger : l'ordre exposé est celui du registre, donc de la première connexion, ce que le CDC ne précise pas pour `connected_buzzers`.
+
+---
+
+## #159 — feat(games): list the games
+
+*Jalon Angular : écran des parties, US-010 CA-15 à 18c (liste paginée), CA-53 à 56 pour cette méthode. #1 à #158 ne sont pas modifiées.*
+
+**Contexte.** `GET /api/v1/games` répondait `405`, `Allow: POST` (#127) : la liste était repoussée (`JALON-premiere-partie-jouable.md`). Le CDC la décrit entièrement (CA-15 à 18c) ; le dépôt des parties n'avait ni liste ni comptage.
+
+**Décision.** Accord d'Olivier sur les points 1 à 4 ; points 5 à 7 : choix de Claude, à challenger.
+1. **Contenu.** Chaque partie de `data` porte les six champs de CA-1 et CA-18, comme `GET /api/v1/games/:id` ; ni `buzzer_username` (CA-68 le réserve à `POST /start`) ni `GAM_CURRENT_QUESTION_INDEX`.
+2. **Tri (CA-17).** `created_at` décroissant. **À égalité de `created_at`, le CDC est muet** : constat reporté d'office, le code départage par `id` décroissant, comme `sqlite-quiz-repository.ts`. Écrit tel quel au CDC (US-010, « Lecture de la liste — constats reportés »).
+3. **Aucune partie.** `200`, `data: []`, `total: 0`, `total_pages: 0` (CA-16). Toutes les parties comptent, quel que soit le statut.
+4. **`Allow`.** `/api/v1/games` répond `GET, POST` (le catalogue des routes le déduit des routes enregistrées, #33).
+5. **Route, service, dépôt.** `GET /api/v1/games` passe par `sendPage` (`common/`, pagination des quiz et des questions : défaut `page=1`, `limit=20`, `limit` ≤ 100, `INVALID_PAGINATION`) vers `GameService.getAll(page, limit)`, qui est `paginate(gameRepository, page, limit)` ; `GameRepository` gagne `getAll(page, limit)` et `count()`. Le service n'ajoute aucune règle : l'enveloppe vient de `paginate`.
+6. **Lecture d'une ligne partagée.** `getById` et `getAll` passent par une même méthode privée `toGame(row)` (la règle « participants triés par `order` » ne vit qu'à un endroit). Les participants se lisent une partie à la fois (dette `DEBTS.md`).
+7. **Preuve sur le processus réel.** Un test de `index.test.ts` (liste vide, deux parties, ordre, page 2, `400`) et un second (`401`, `405` avec `Allow: GET, POST`). La première partie y est terminée par une écriture directe en base (`COMPLETED`), CA-7 n'autorisant qu'une partie active à la fois et la suppression retirant la partie de la liste ; aucun smoke test.
+
+- **Écartées** : `buzzer_username` ou l'index de la question dans la liste (hors CDC) ; une requête groupée des participants (non mesurée plus rapide) ; un filtre par statut ou par quiz (hors périmètre, aucun CA) ; ne lister que les parties actives (CA-15 dit « toutes »).
+
+**Conséquences.**
+- `DEBTS.md` : « `GameRow` et `ParticipantRow` redéclarent le schéma » ne cite plus la liste comme condition de réouverture (la liste partage la lecture de `getById`) ; une dette nouvelle, les participants lus une partie à la fois.
+- Le CDC d'US-010 livre CA-15 à 18c, l'ordre à égalité et `Allow: GET, POST` ; le jalon passe CA-15 à 18c dans le code.
+- À challenger : (a) l'ordre `id` décroissant à égalité de `created_at`, que le CDC ne dit pas ; (b) la liste montre aussi les parties `COMPLETED` et `IN_ERROR` (CA-15 : « toutes ») ; (c) une requête de participants par partie de la page ; (d) le test du hub réel écrit un statut en base pour passer CA-7.

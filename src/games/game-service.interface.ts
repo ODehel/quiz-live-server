@@ -1,3 +1,4 @@
+import { Pagination } from "../common/pagination.interface";
 import { CreateGameInput } from "./create-game-input.interface";
 import { Game } from "./game.interface";
 import { StartedGame } from "./started-game.interface";
@@ -7,4 +8,5 @@ export interface GameService {
     getGameById(id: string): Game;
     startGame(id: string): StartedGame;
     deleteGame(id: string): void;
+    getAll(page: number, limit: number): Pagination<Game>;
 }

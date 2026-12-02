@@ -30,7 +30,7 @@ let service: DefaultGameService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
-    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), delete: vi.fn() };
+    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), delete: vi.fn(), getAll: vi.fn(), count: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
     gameMemory = { forgetGame: vi.fn() };
@@ -330,5 +330,23 @@ describe("US-010/CA-47 - DefaultGameService.deleteGame(id) has the hub forget th
         service.deleteGame(GAME_ID);
 
         expect(steps).toEqual([`forget ${GAME_ID}`, `delete ${GAME_ID}`]);
+    });
+});
+
+describe("US-010/CA-15 and CA-16 - DefaultGameService.getAll(page, limit)", () => {
+    const GAME: Game = { id: GAME_ID, quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null, participants: [{ order: 1, name: "Alice" }] };
+
+    it("should answer the page of games the repository gives, with the page, the limit, the total and the number of pages", () => {
+        vi.mocked(gameRepository.getAll).mockReturnValue([GAME]);
+        vi.mocked(gameRepository.count).mockReturnValue(41);
+
+        expect(service.getAll(2, 20)).toEqual({ data: [GAME], page: 2, limit: 20, total: 41, total_pages: 3 });
+        expect(gameRepository.getAll).toHaveBeenCalledExactlyOnceWith(2, 20);
+    });
+    it("should answer no page at all when no game is stored", () => {
+        vi.mocked(gameRepository.getAll).mockReturnValue([]);
+        vi.mocked(gameRepository.count).mockReturnValue(0);
+
+        expect(service.getAll(1, 20)).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
     });
 });

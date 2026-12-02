@@ -87,6 +87,10 @@ function startGame(id: string, headers: Record<string, string> = { authorization
     return server.inject({ method: "POST", url: `/api/v1/games/${id}/start`, headers });
 }
 
+function listGames(query = "", headers: Record<string, string> = { authorization: "Bearer admin" }) {
+    return server.inject({ method: "GET", url: `/api/v1/games${query}`, headers });
+}
+
 function getGame(id: string) {
     return server.inject({ method: "GET", url: `/api/v1/games/${id}`, headers: ADMIN });
 }
@@ -210,9 +214,9 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
         expect(countOf("T_GAME_GAM")).toBe(0);
     });
     it.each([
-        ["GET", "/api/v1/games", "POST"], ["PUT", "/api/v1/games", "POST"], ["PATCH", "/api/v1/games", "POST"], ["DELETE", "/api/v1/games", "POST"],
+        ["PUT", "/api/v1/games", "GET, POST"], ["PATCH", "/api/v1/games", "GET, POST"], ["DELETE", "/api/v1/games", "GET, POST"],
         ["POST", `/api/v1/games/${GAME_ID}`, "GET, DELETE"], ["PUT", `/api/v1/games/${GAME_ID}`, "GET, DELETE"], ["PATCH", `/api/v1/games/${GAME_ID}`, "GET, DELETE"]
-    ] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on %s, with the methods served on it for now in Allow (%s)", async (method, url, allow) => {
+    ] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on %s, with the methods served on it in Allow (%s)", async (method, url, allow) => {
         const response = await server.inject({ method, url, headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
@@ -235,6 +239,61 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
         const response = await server.inject({ method: "PUT", url: `/api/v1/games/${GAME_ID}`, headers: { authorization: `Bearer ${INVALID_TOKEN}` } });
 
         expect(response.statusCode).toBe(401);
+    });
+});
+
+describe("US-010/CA-15 to CA-18 - The games are listed, on the assembled server", () => {
+    it("answers the games, whatever their status, the most recent first, each with its six fields and its participants in the order of the request", async () => {
+        const first = await createGame(["Zoé", "Alice"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED', GAM_LAST_UPDATED_AT = ?").run("2026-11-28T11:30:00.000Z");
+        now = "2026-11-28T12:00:00Z";
+        nextGameId = OTHER_GAME_ID;
+        const second = await createGame(["Bob"]);
+
+        const response = await listGames();
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+            data: [second.json(), { ...first.json<object>(), status: "COMPLETED", last_updated_at: "2026-11-28T11:30:00.000Z" }],
+            page: 1, limit: 20, total: 2, total_pages: 1
+        });
+        expect(response.json<{ data: object[] }>().data.map(game => Object.keys(game).sort())).toEqual(Array(2).fill(["created_at", "id", "last_updated_at", "participants", "quiz_id", "status"]));
+    });
+    it("answers the page and the limit asked for, with the total of the games and of the pages", async () => {
+        await createGame(["Alice"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED'").run();
+        now = "2026-11-28T12:00:00Z";
+        nextGameId = OTHER_GAME_ID;
+        await createGame(["Bob"]);
+
+        const response = await listGames("?page=2&limit=1");
+
+        expect(response.json()).toMatchObject({ data: [{ id: GAME_ID }], page: 2, limit: 1, total: 2, total_pages: 2 });
+    });
+});
+
+describe("US-010/CA-53 to CA-55 - The list of the games is protected and counted by the rate limit, on the assembled server", () => {
+    it("answers 401 without a valid token and 403 to a token that is not an administrator's", async () => {
+        const withoutToken = await listGames("", {});
+        const invalid = await listGames("", { authorization: `Bearer ${INVALID_TOKEN}` });
+        const player = await listGames("", { authorization: "Bearer player" });
+
+        expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
+    });
+    it("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the list that passes the limit", async () => {
+        await server.stop();
+        server = buildServer(3);
+        await server.start();
+
+        const statuses: number[] = [];
+        let last = await listGames();
+        for (let request = 1; request < 4; request++) {
+            statuses.push(last.statusCode);
+            last = await listGames();
+        }
+
+        expect([...statuses, last.statusCode]).toEqual([200, 200, 200, 429]);
+        expect(last.headers["retry-after"]).toBe("60");
     });
 });
 

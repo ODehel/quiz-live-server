@@ -4,6 +4,7 @@ import { GamePilotRepository, ActiveGame, BuzzerParticipant, ParticipantScore, Q
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
+import { pageOffset } from "../common/page-offset";
 
 // An active game is one that is neither COMPLETED nor IN_ERROR (decision #117).
 const IS_ACTIVE = "GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')";
@@ -51,14 +52,13 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
 
     getById(id: string): Game | undefined {
         const row = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM WHERE GAM_ID = ?").get(id) as GameRow | undefined;
-        if (row === undefined) {
-            return undefined;
-        }
-        const participants = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").all(id) as ParticipantRow[];
-        return {
-            id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
-            participants: participants.map(participant => ({ order: participant.GPA_ORDER, name: participant.GPA_NAME }))
-        };
+        return row === undefined ? undefined : this.toGame(row);
+    }
+
+    getAll(page: number, limit: number): Game[] {
+        const rows = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM ORDER BY GAM_CREATED_AT DESC, GAM_ID DESC LIMIT ? OFFSET ?")
+            .all(limit, pageOffset(page, limit)) as GameRow[];
+        return rows.map(row => this.toGame(row));
     }
 
     start(id: string, startedAt: string, assignments: BuzzerAssignment[]): void {
@@ -71,6 +71,10 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
 
     delete(id: string): boolean {
         return this.db.prepare("DELETE FROM T_GAME_GAM WHERE GAM_ID = ?").run(id).changes > 0;
+    }
+
+    count(): number {
+        return this.db.prepare("SELECT COUNT(GAM_ID) FROM T_GAME_GAM").pluck().get() as number;
     }
 
     getActive(): ActiveGame | undefined {
@@ -106,6 +110,14 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
                 result.points_earned, result.cumulative_score, closedAt));
             this.transition(gameId, "QUESTION_CLOSED", closedAt);
         })();
+    }
+
+    private toGame(row: GameRow): Game {
+        const participants = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").all(row.GAM_ID) as ParticipantRow[];
+        return {
+            id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
+            participants: participants.map(participant => ({ order: participant.GPA_ORDER, name: participant.GPA_NAME }))
+        };
     }
 
     private hasActiveGame(): boolean {
