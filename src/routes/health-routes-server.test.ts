@@ -1,14 +1,11 @@
 import { QuizServer } from "../quiz-server";
 import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
-import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
-import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
-import { WsRouteConfiguration } from "../websocket/ws-route-configuration.interface";
-import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
-import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
-import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The six route configurations that QuizServer takes after its own: the health check needs none of them, the handler of the unknown routes reads the token validator of the second.
+type RouteConfigurations = ConstructorParameters<typeof QuizServer> extends [unknown, ...infer Rest] ? Rest : never;
 
 // US-020: the health check on the whole hub, asked as a monitoring system would, without a token.
 let now: string;
@@ -24,8 +21,7 @@ function buildServer(): QuizServer {
         clock: { now: () => new Date(now) }, uptime: { seconds: () => uptimeSeconds }, version: "2.3.4", network: { networkInterfaces: () => ({}) }, port: 0,
         rateLimitMiddleware: async () => { }
     };
-    return new QuizServer(configuration, {} as TokenRouteConfiguration, protection as unknown as ThemeRouteConfiguration, {} as WsRouteConfiguration,
-        protection as unknown as QuestionRouteConfiguration, protection as unknown as QuizRouteConfiguration, protection as unknown as GameRouteConfiguration);
+    return new QuizServer(configuration, ...([{}, protection, {}, protection, protection, protection] as unknown as RouteConfigurations));
 }
 
 beforeEach(async () => {
@@ -85,9 +81,9 @@ describe("US-020/CA-1, CA-2 and CA-4 - the answer without a token", () => {
 describe("US-020/CA-8 - a method other than GET is refused, without a token", () => {
     it.each(["POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow: GET to %s", async (method) => {
         const response = await server.inject({ method, url: "/api/v1/health" });
-        expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("GET");
-        expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
+        expect({ status: response.statusCode, allow: response.headers["allow"], body: response.json() }).toEqual({
+            status: 405, allow: "GET", body: { status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` }
+        });
     });
     it("answers 405 with Allow: GET to HEAD, which is not supported", async () => {
         const response = await server.inject({ method: "HEAD", url: "/api/v1/health" });

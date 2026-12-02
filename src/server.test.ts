@@ -1121,19 +1121,14 @@ describe('US-003/CA-13 - CA-RateLimit (decision #96) - One counter per address i
 		expect(answered.map(response => response.statusCode)).toEqual([404, 404, 404])
 		expectRefused(await getUnknown())
 	})
-	it('counts the 405 of a method other than GET on /api/v1/health in the limit (decision #160)', async () => {
+	it.each([
+		['the 405 of a method other than GET on /api/v1/health', 'POST', '/api/v1/health', 405],
+		['the 404 of /health, which is no longer served', 'GET', '/health', 404]
+	] as const)('counts %s in the limit (decision #160)', async (_case, method, url, status) => {
 		await server.start()
-		const methodNotAllowed = () => server.inject({ method: 'POST', url: '/api/v1/health' })
-		const answered = [await methodNotAllowed(), await methodNotAllowed(), await methodNotAllowed()]
-		expect(answered.map(response => response.statusCode)).toEqual([405, 405, 405])
-		expectRefused(await methodNotAllowed())
-	})
-	it('counts the 404 of /health, which is no longer served, in the limit (decision #160)', async () => {
-		await server.start()
-		const formerUrl = () => server.inject({ method: 'GET', url: '/health' })
-		const answered = [await formerUrl(), await formerUrl(), await formerUrl()]
-		expect(answered.map(response => response.statusCode)).toEqual([404, 404, 404])
-		expectRefused(await formerUrl())
+		const answered = [await server.inject({ method, url }), await server.inject({ method, url }), await server.inject({ method, url })]
+		expect(answered.map(response => response.statusCode)).toEqual([status, status, status])
+		expectRefused(await server.inject({ method, url }))
 	})
 	it('does not refuse /ws once the limit is passed', async () => {
 		await server.start()
