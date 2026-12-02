@@ -1,0 +1,56 @@
+import { QuizServer } from "../quiz-server";
+import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
+import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
+import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
+import { WsRouteConfiguration } from "../websocket/ws-route-configuration.interface";
+import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
+import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
+import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
+import { TokenValidator } from "../authentication/token-validator.interface";
+import { TokenDecoder } from "../authentication/token-decoder.interface";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// US-020: the health check on the whole hub, asked as a monitoring system would, without a token.
+let now: string;
+let server: QuizServer;
+let tokenValidator: TokenValidator;
+
+function buildServer(): QuizServer {
+    tokenValidator = { validateToken: vi.fn(() => false), inspectToken: vi.fn() };
+    const tokenDecoder: TokenDecoder = { decode: vi.fn() };
+    const protection = { tokenValidator, tokenDecoder, middleware: async () => { } };
+    const configuration: QuizServerConfiguration = {
+        clock: { now: () => new Date(now) }, network: { networkInterfaces: () => ({}) }, port: 0,
+        rateLimitMiddleware: async () => { }
+    };
+    return new QuizServer(configuration, {} as TokenRouteConfiguration, protection as unknown as ThemeRouteConfiguration, {} as WsRouteConfiguration,
+        protection as unknown as QuestionRouteConfiguration, protection as unknown as QuizRouteConfiguration, protection as unknown as GameRouteConfiguration);
+}
+
+beforeEach(async () => {
+    now = "2026-11-28T10:00:00.123Z";
+    vi.spyOn(console, "log").mockImplementation(() => { });
+    server = buildServer();
+    await server.start();
+});
+
+afterEach(async () => {
+    vi.restoreAllMocks();
+    await server.stop();
+});
+
+function getHealth() {
+    return server.inject({ method: "GET", url: "/api/v1/health" });
+}
+
+describe("US-020/CA-5 - the timestamp is the one of the response", () => {
+    it("is the instant of the clock, in ISO 8601 UTC with milliseconds", async () => {
+        const response = await getHealth();
+        expect(response.json().timestamp).toBe("2026-11-28T10:00:00.123Z");
+    });
+    it("follows the clock from one response to the next", async () => {
+        await getHealth();
+        now = "2026-11-28T10:00:05.007Z";
+        expect((await getHealth()).json().timestamp).toBe("2026-11-28T10:00:05.007Z");
+    });
+});
