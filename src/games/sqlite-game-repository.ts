@@ -56,7 +56,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     getAll(page: number, limit: number): Game[] {
-        const rows = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM ORDER BY GAM_CREATED_AT DESC LIMIT ? OFFSET ?")
+        const rows = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM ORDER BY GAM_CREATED_AT DESC, GAM_ID DESC LIMIT ? OFFSET ?")
             .all(limit, pageOffset(page, limit)) as GameRow[];
         return rows.map(row => this.toGame(row));
     }
