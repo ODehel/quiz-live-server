@@ -12,8 +12,9 @@
         // Run with tsx by `npm run seed`; it pulls in src/users/seed-users.ts and its imports.
         "src/seed.ts!"
     ],
-    // What production is made of: the hub and its scripts. Without it knip also looks at src/test-support and docs/specs/scripts, which only tests and shell scripts run.
-    "project": ["src/**/*.ts!", "scripts/**/*.mjs!"],
+    // What production is made of: the hub and its scripts. Without it knip also looks at docs/specs/scripts, which only shell scripts run, and src/test-support, which only tests use
+    // (the `.mjs` helpers by the extension, the `.ts` ones by the exclusion).
+    "project": ["src/**/*.ts!", "!src/test-support/**", "scripts/**/*.mjs!"],
     // `npm start` and `npm run seed` run `tsx`, a devDependency that production mode does not list.
     "ignoreBinaries": ["tsx"],
     // AdmissionPolicy is dormant: only its test uses it until US-009 wires it into src/websocket/ws-route.ts or deletes it (DEBTS.md). Remove this line then.

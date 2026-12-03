@@ -1,30 +1,14 @@
-import { createServer } from "node:net";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WebSocket } from "ws";
-import authenticationMiddleware from "../authentication/authentication-middleware";
-import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
 import { UserRepositoryParticipantResolver } from "../authentication/user-repository-participant-resolver";
-import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
-import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
+import { buildHub, connectClient, freePort, stopHub, HubClient, HubMessage } from "../test-support/assembled-hub";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
-import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
-import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { SqliteUserRepository } from "../users/sqlite-user-repository";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
-import { rawDataToString } from "../websocket/raw-data-to-string";
-import { WsConnectionPolicy } from "../websocket/ws-connection-policy";
-import { WsEventReporter } from "../websocket/ws-event-reporter.interface";
-import { ConnectionRegistryConnectedBuzzers } from "./connection-registry-connected-buzzers";
-import { DefaultGamePilot } from "./default-game-pilot";
-import { DefaultGameService } from "./default-game-service";
-import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-checker";
-import { RepositoryQuizQuestions } from "./repository-quiz-questions";
-import { SqliteGameRepository } from "./sqlite-game-repository";
 import { UserRepositoryBuzzerUsernames } from "./user-repository-buzzer-usernames";
 
 // US-019/CA-11 to CA-14 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
@@ -41,32 +25,14 @@ const USERS = [
     { id: "carl", username: "quiz_buzzer_03", role: UserRole.PLAYER }
 ];
 
-interface Message {
-    type: string;
-    [key: string]: unknown;
-}
-
-interface Client {
-    socket: WebSocket;
-    inbox: Message[];
-}
+type Message = HubMessage;
+type Client = HubClient;
 
 let database: Database.Database;
 let server: QuizServer;
 let clients: Client[];
 let port: number;
 let nowMs: number;
-
-function freePort(): Promise<number> {
-    return new Promise((resolve, reject) => {
-        const probe = createServer();
-        probe.once("error", reject);
-        probe.listen(0, () => {
-            const { port: free } = probe.address() as { port: number };
-            probe.close(() => resolve(free));
-        });
-    });
-}
 
 function insertQuiz(id: string, type: "MCQ" | "SPEED", timeLimit: number): void {
     const questionIds = [0, 1].map(position => `${id.slice(0, -2)}${position + 10}`);
@@ -80,29 +46,13 @@ function insertQuiz(id: string, type: "MCQ" | "SPEED", timeLimit: number): void 
 
 function buildServer(): QuizServer {
     const clock = { now: () => new Date(nowMs) };
-    const registry = new ConnectionRegistry(clock);
-    const uuids = { generate: () => `019d9a00-0000-7000-8000-${String(Math.floor(Math.random() * 1e12)).padStart(12, "0")}` };
     const userRepository = new SqliteUserRepository(database);
-    const gameRepository = new SqliteGameRepository(database);
-    const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
-    const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids, new UserRepositoryBuzzerUsernames(userRepository));
-    const known = (token: string) => USERS.some(user => user.id === token);
-    const adminProtection = {
-        tokenValidator: { validateToken: known, inspectToken: () => ({ valid: true, reason: "valid" }) },
-        tokenDecoder: { decode: (token: string) => ({ role: USERS.find(user => user.id === token)?.role ?? UserRole.PLAYER }) },
-        middleware: authenticationMiddleware
-    };
-    const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "authenticated", "disconnected",
-        "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
-    return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
-        adminProtection as unknown as ThemeRouteConfiguration, {
-            registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler: { schedule: () => ({ cancel: () => { } }) }, subjectExtractor: { extract: token => token },
-            participantResolver: new UserRepositoryParticipantResolver(userRepository), expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
-            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: 10
-        }, adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
-            ...adminProtection,
-            gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot)
-        });
+    return buildHub({
+        database, port, clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) },
+        uuids: { generate: () => `019d9a00-0000-7000-8000-${String(Math.floor(Math.random() * 1e12)).padStart(12, "0")}` },
+        roles: Object.fromEntries(USERS.map(user => [user.id, user.role])), participantResolver: new UserRepositoryParticipantResolver(userRepository),
+        buzzerUsernames: new UserRepositoryBuzzerUsernames(userRepository)
+    });
 }
 
 beforeEach(async () => {
@@ -123,23 +73,11 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-    clients.forEach(client => client.socket.close());
-    await server.stop();
-    database.close();
+    await stopHub(clients, server, database);
     vi.restoreAllMocks();
 });
 
-function connect(token: string): Promise<Client> {
-    return new Promise((resolve, reject) => {
-        const socket = new WebSocket(`ws://localhost:${port}/ws`);
-        const client: Client = { socket, inbox: [] };
-        clients.push(client);
-        socket.on("message", data => client.inbox.push(JSON.parse(rawDataToString(data)) as Message));
-        socket.once("open", () => socket.send(JSON.stringify({ type: "auth", token })));
-        socket.once("message", () => resolve(client));
-        socket.once("error", reject);
-    });
-}
+const connect = (token: string): Promise<Client> => connectClient(port, clients, token);
 
 // The first message of that type that the client receives after the mark (a number of messages).
 function receive(client: Client, type: string, mark: number): Promise<Message> {
