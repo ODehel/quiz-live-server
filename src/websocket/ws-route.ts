@@ -10,6 +10,7 @@ import { classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_STATE, NO_MORE_QUESTIONS } from "../common/error-codes";
 import { ClosedSpeedQuestion, CorrectedQuestion, OpenQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
+import { ConnectionSession } from "./connection-session";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_INVALID_TOKEN = { code: 4001, reason: "Invalid token." } as const;
@@ -50,10 +51,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             socket.close(WS_CLOSE_RATE_LIMITED.code, WS_CLOSE_RATE_LIMITED.reason);
             return;
         }
-        let authenticated = false;
-        let subject: string | undefined;
-        let username: string | undefined;
-        let role: UserRole | undefined;
+        const session = new ConnectionSession();
         config.wsEventReporter.connected(request.ip);
         const schedulerCallback = () => {
             config.wsEventReporter.authenticationTimeout(request.ip);
@@ -208,7 +206,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }));
         };
         // A buzzer is registered, so its subject is known, before any message of its role is accepted.
-        const buzzerSubject = () => subject as string;
+        const buzzerSubject = () => session.subject as string;
         // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
         const recordBuzz = () => {
             const sub = buzzerSubject();
@@ -220,7 +218,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 });
                 socket.send(JSON.stringify({ type: "buzz_accepted" }));
                 sendToBuzzersAnd(registry.admin()?.ws, {
-                    type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
+                    type: "buzz_locked", buzzer_username: session.username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
                 }, [sub]);
             } else {
                 config.wsEventReporter.buzzIgnored({ reason: buzz.reason, game_id: buzz.game_id, participant_order: buzz.participant_order, sub });
@@ -264,7 +262,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["buzz", recordBuzz]
         ]);
         const routeMessage = (data: RawData) => {
-            const verdict = classifyIncomingMessage(rawDataToString(data), role);
+            const verdict = classifyIncomingMessage(rawDataToString(data), session.role);
             if (verdict.kind === "ignored") {
                 config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
             } else if (verdict.kind === "request_game_state") {
@@ -290,8 +288,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             if (existing !== undefined) {
                 existing.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
             }
-            username = participant.username;
-            role = participant.role;
+            session.username = participant.username;
+            session.role = participant.role;
             registry.register(sub, socket, participant);
             return true;
         };
@@ -327,13 +325,13 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 rejectInvalidToken();
                 return;
             }
-            subject = config.subjectExtractor.extract(token);
-            const participant = await config.participantResolver.resolve(subject);
+            session.subject = config.subjectExtractor.extract(token);
+            const participant = await config.participantResolver.resolve(session.subject);
             if (participant === null) {
                 rejectInvalidToken();
                 return;
             }
-            if (!register(subject, participant)) {
+            if (!register(session.subject, participant)) {
                 config.wsEventReporter.serverFull(request.ip);
                 socket.close(WS_CLOSE_SERVER_FULL.code, WS_CLOSE_SERVER_FULL.reason);
                 return;
@@ -343,11 +341,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         const handleMessage = async (data: RawData) => {
             try {
-                if (authenticated) {
+                if (session.authenticated) {
                     routeMessage(data);
                     return;
                 }
-                authenticated = true;
+                session.authenticated = true;
                 handle.cancel();
                 await authenticate(data);
             } catch {
@@ -357,15 +355,15 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         socket.on('message', (data) => { void handleMessage(data); });
         socket.on('close', () => {
-            if (subject !== undefined) {
-                const leaving = registry.get(subject);
+            if (session.subject !== undefined) {
+                const leaving = registry.get(session.subject);
                 if (leaving?.ws !== socket) {
                     return;
                 }
-                registry.delete(subject);
+                registry.delete(session.subject);
                 // The admin left in the registry is told that a buzzer left; when the admin itself leaves, there is no other one (a second admin replaces the first).
                 const admin = registry.admin();
-                admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username }));
+                admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username: session.username }));
                 const buzzersConnected = registry.players().length;
                 config.wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: config.maxConnections });
                 // The handler of an event has no caller to catch what the pilot throws: the failure is reported, the connections stay up.
