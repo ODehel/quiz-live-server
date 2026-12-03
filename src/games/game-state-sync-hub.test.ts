@@ -358,3 +358,25 @@ describe("US-019/CA-15 and US-009/CA-29 - The answer to request_game_state holds
         expect(state).toEqual({ type: "game_state_sync", connected_buzzers: ["quiz_buzzer_01"] });
     });
 });
+
+describe("US-019/CA-10 and the double sync - The answer to request_game_state, on the assembled hub", () => {
+    it("holds the buzzers connected only when there is no game", async () => {
+        await connect("alice");
+        const admin = await connect("admin");
+
+        const state = await requestGameState(admin);
+
+        expect(state).toEqual({ type: "game_state_sync", connected_buzzers: ["quiz_buzzer_01"] });
+    });
+
+    it("is the same, and changes nothing, when the request is sent twice in a row", async () => {
+        const { admin } = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(admin);
+
+        const first = await requestGameState(admin);
+        const second = await requestGameState(admin);
+
+        expect(second).toEqual(first);
+        expect(first).toMatchObject({ status: "QUESTION_OPEN", remaining_seconds: 15 });
+    });
+});
