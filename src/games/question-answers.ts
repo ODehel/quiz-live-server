@@ -22,7 +22,7 @@ export class QuestionAnswers {
     private expired = false;
     private completionAnnounced = false;
 
-    constructor(private readonly startedAt: Date) {
+    constructor(readonly startedAt: Date) {
     }
 
     // The timer of the question is over: nothing is recorded for it any more.

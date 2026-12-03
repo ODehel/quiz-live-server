@@ -13,7 +13,7 @@ export class SpeedQuestion {
     private lockedBuzz: Buzz | undefined;
     private readonly invalidated: Buzz[] = [];
 
-    constructor(startedAt: Date, private readonly timeLimitMs: number) {
+    constructor(readonly startedAt: Date, readonly timeLimitMs: number) {
         this.runningSince = startedAt;
     }
 
@@ -35,6 +35,12 @@ export class SpeedQuestion {
     lock(sub: string, participant: { order: number, name: string }, now: Date): Buzz {
         this.lockedBuzz = { sub, participant_order: participant.order, participant_name: participant.name, time_ms: this.ranBeforeMs + now.getTime() - this.runningSince.getTime() };
         return this.lockedBuzz;
+    }
+
+    // What is left of the time limit at the date, the suspensions not counted: the timer is stopped while a buzz holds the question.
+    remainingMs(now: Date): number {
+        const ranMs = this.lockedBuzz?.time_ms ?? this.ranBeforeMs + now.getTime() - this.runningSince.getTime();
+        return this.timeLimitMs - ranMs;
     }
 
     // What is left of the time limit when the timer stopped on the buzz.

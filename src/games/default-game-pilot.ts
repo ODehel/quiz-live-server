@@ -1,8 +1,9 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
+import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -16,7 +17,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     private speed: SpeedQuestion | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
-        private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator) {
+        private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator, private readonly buzzerUsernames: BuzzerUsernames) {
     }
 
     // The memory is the one of the active game, read from the database: the caller deletes the game after this.
@@ -25,6 +26,36 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             this.question = undefined;
             this.speed = undefined;
         }
+    }
+
+    async gameState(): Promise<GameState | undefined> {
+        const game = this.games.getActive();
+        if (game === undefined || game.status === "PENDING") {
+            return undefined;
+        }
+        const scores = this.games.participantScores(game.id);
+        const timing = this.timingOfOpenQuestion(game);
+        return {
+            game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
+            participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
+                order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
+            }))),
+            ...timing
+        };
+    }
+
+    // What the hub remembers of the question that is open; nothing when no question is open, or when the hub did not open it (it was restarted since).
+    private timingOfOpenQuestion(game: ActiveGame): Pick<GameState, "started_at" | "time_limit" | "remaining_seconds"> {
+        if (game.status !== "QUESTION_OPEN" && game.status !== "QUESTION_BUZZED") {
+            return {};
+        }
+        if (this.speed !== undefined) {
+            return { started_at: this.speed.startedAt.toISOString(), time_limit: this.speed.timeLimitMs / 1000, remaining_seconds: Math.ceil(this.speed.remainingMs(this.clock.now()) / 1000) };
+        }
+        if (this.question === undefined) {
+            return {};
+        }
+        return { started_at: this.question.startedAt.toISOString(), time_limit: this.quizQuestions.questionAt(game.quiz_id, game.current_question_index).time_limit };
     }
 
     announceTitle(): TitleAnnouncement {

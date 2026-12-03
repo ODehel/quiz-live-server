@@ -80,6 +80,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 > - **Hub redémarré** (constat reporté d'office) : `started_at` n'est pas persisté ; un sync `QUESTION_OPEN` ou `QUESTION_BUZZED` d'un hub redémarré omet `started_at`, `time_limit` et `remaining_seconds` (Angular les remet à `null`). Conséquence de la reprise après crash repoussée.
 > - **Pas de rejeu** : le sync ne porte ni titre, ni propositions, ni résultat manqué (§ « Pas de retransmission des événements manqués »).
 > - **Buzzer sans siège** : `game_resumed` avec `cumulative_score: 0` et le `status` réel (CA-19).
+> - **Réponse à `request_game_state` (décision #167)** : elle porte le sync complet pour toute partie en cours (`OPEN` à `QUESTION_CLOSED`), aux deux rôles. Sans partie en cours, et pour une partie `PENDING`, elle reste `{ type, connected_buzzers }`. `started_at` d'une SPEED remise en jeu après une invalidation reste la date d'ouverture de la question ; `remaining_seconds` suit le chrono (suspendu en `QUESTION_BUZZED`). Le sync d'un `QUESTION_BUZZED` ne dit pas quel buzzer tient la question (`DEBTS.md`).
 > - **Client Angular** : US-ANG-010 CA-17 (recalcul du temps restant) est à relire avec `remaining_seconds`.
 
 ---

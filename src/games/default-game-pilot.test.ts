@@ -5,6 +5,7 @@ import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interfa
 import { DefaultGamePilot } from "./default-game-pilot";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
+import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 
@@ -22,6 +23,7 @@ let games: GamePilotRepository;
 let quizQuestions: QuizQuestions;
 let connectedBuzzers: ConnectedBuzzers;
 let uuids: UuidGenerator;
+let buzzerUsernames: BuzzerUsernames;
 let pilot: DefaultGamePilot;
 
 function activeGame(overrides: Partial<ActiveGame> = {}): ActiveGame {
@@ -46,9 +48,10 @@ beforeEach(() => {
         questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
     };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
+    buzzerUsernames = { usernameOf: vi.fn() };
     let generated = 0;
     uuids = { generate: vi.fn(() => `019d9a00-0000-7000-8000-00000000010${++generated}`) };
-    pilot = new DefaultGamePilot(clock, games, quizQuestions, connectedBuzzers, uuids);
+    pilot = new DefaultGamePilot(clock, games, quizQuestions, connectedBuzzers, uuids, buzzerUsernames);
 });
 
 describe("US-011/CA-4 and CA-5 - DefaultGamePilot.announceTitle() announces the current question of the active game", () => {
@@ -1502,5 +1505,20 @@ describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the SPEED q
         pilot.forgetGame(GAME_ID);
 
         expectBuzzIgnored("INVALID_STATE", GAME_ID);
+    });
+});
+
+describe("US-019/CA-13 - DefaultGamePilot.gameState() reads the game and the time of its question in one step", () => {
+    it("should give the time left that the clock says when the state is read, not when the usernames come back", async () => {
+        aSpeedQuestionOpenAt();
+        vi.mocked(games.participantScores).mockReturnValue([{ order: 1, name: "Alice", buzzer_sub: "sub-1", score: 0, total_time_ms: 0 }]);
+        let giveUsername: (username: string) => void = () => { };
+        vi.mocked(buzzerUsernames.usernameOf).mockReturnValue(new Promise(resolve => { giveUsername = resolve; }));
+
+        const reading = pilot.gameState();
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:09.000Z"));
+        giveUsername("quiz_buzzer_01");
+
+        await expect(reading).resolves.toMatchObject({ status: "QUESTION_OPEN", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15, remaining_seconds: 11 });
     });
 });

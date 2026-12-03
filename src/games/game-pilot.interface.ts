@@ -1,3 +1,4 @@
+import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
 import { RankedParticipant } from "./ranking";
 
@@ -138,7 +139,31 @@ export interface OpenQuestion {
     question_index: number;
 }
 
+interface GameStateParticipant {
+    order: number;
+    name: string;
+    cumulative_score: number;
+    // The username of the buzzer assigned at the start, null when the participant has none.
+    buzzer_username: string | null;
+}
+
+// The game in progress now, as a client that lost track of it is told: undefined when there is none, and for a game that is PENDING (it has not started).
+export interface GameState {
+    game_id: string;
+    status: GameStatus;
+    question_index: number;
+    quiz_id: string;
+    participants: GameStateParticipant[];
+    // When the question open was started and how long it lasts, in seconds; absent unless a question is open.
+    started_at?: string;
+    time_limit?: number;
+    // For a SPEED question only: the seconds left on its timer, rounded up; the timer is suspended while a buzzer holds the question.
+    remaining_seconds?: number;
+}
+
 export interface GamePilot {
+    // The state of the game in progress now.
+    gameState(): Promise<GameState | undefined>;
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.

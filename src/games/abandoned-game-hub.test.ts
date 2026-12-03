@@ -1,29 +1,13 @@
-import { createServer } from "node:net";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WebSocket } from "ws";
-import authenticationMiddleware from "../authentication/authentication-middleware";
-import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
 import { Scheduler } from "../common/scheduler.interface";
-import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
-import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
-import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
-import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
+import { buildHub, connectClient, freePort, stopHub, HubClient } from "../test-support/assembled-hub";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
-import { rawDataToString } from "../websocket/raw-data-to-string";
-import { WsConnectionPolicy } from "../websocket/ws-connection-policy";
-import { WsEventReporter } from "../websocket/ws-event-reporter.interface";
-import { ConnectionRegistryConnectedBuzzers } from "./connection-registry-connected-buzzers";
-import { DefaultGamePilot } from "./default-game-pilot";
-import { DefaultGameService } from "./default-game-service";
-import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-checker";
-import { RepositoryQuizQuestions } from "./repository-quiz-questions";
-import { SqliteGameRepository } from "./sqlite-game-repository";
 
 // US-010/CA-47 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
 // The clock and the scheduler are the only simulated parts: a timer is a callback that the test lets expire when it chooses.
@@ -42,10 +26,7 @@ interface Timer {
     cancelled: boolean;
 }
 
-interface Client {
-    socket: WebSocket;
-    inbox: { type: string }[];
-}
+type Client = HubClient;
 
 let database: Database.Database;
 let server: QuizServer;
@@ -54,17 +35,6 @@ let clients: Client[];
 let port: number;
 let generated: number;
 let ticks: number;
-
-function freePort(): Promise<number> {
-    return new Promise((resolve, reject) => {
-        const probe = createServer();
-        probe.once("error", reject);
-        probe.listen(0, () => {
-            const { port: free } = probe.address() as { port: number };
-            probe.close(() => resolve(free));
-        });
-    });
-}
 
 // A timer that was scheduled and not cancelled, of that delay: the first one, or the one after the first when the test says so.
 function timerOf(delayMs: number): Timer {
@@ -111,25 +81,10 @@ function buildServer(): QuizServer {
             return { cancel: () => { timer.cancelled = true; } };
         }
     };
-    const gameRepository = new SqliteGameRepository(database);
-    const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
-    const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids);
-    const adminProtection = {
-        tokenValidator: { validateToken: (token: string) => token in ROLES, inspectToken: () => ({ valid: true, reason: "valid" }) },
-        tokenDecoder: { decode: (token: string) => ({ role: roleOf(token) }) },
-        middleware: authenticationMiddleware
-    };
-    const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "authenticated", "disconnected",
-        "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
-    return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: 'test', port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
-        adminProtection as unknown as ThemeRouteConfiguration, {
-            registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
-            participantResolver: { resolve: (sub: string) => Promise.resolve({ id: sub, username: sub, role: roleOf(sub) }) }, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
-            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: 10
-        }, adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
-            ...adminProtection,
-            gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot)
-        });
+    return buildHub({
+        database, port, registry, clock, scheduler, uuids, roles: ROLES, buzzerUsernames: { usernameOf: sub => Promise.resolve(sub) },
+        participantResolver: { resolve: (sub: string) => Promise.resolve({ id: sub, username: sub, role: roleOf(sub) }) }
+    });
 }
 
 beforeEach(async () => {
@@ -151,22 +106,12 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-    clients.forEach(client => client.socket.close());
-    await server.stop();
-    database.close();
+    await stopHub(clients, server, database);
     vi.restoreAllMocks();
 });
 
 function connect(token: string): Promise<Client> {
-    return new Promise((resolve, reject) => {
-        const socket = new WebSocket(`ws://localhost:${port}/ws`);
-        const client: Client = { socket, inbox: [] };
-        clients.push(client);
-        socket.on("message", data => client.inbox.push(JSON.parse(rawDataToString(data)) as { type: string }));
-        socket.once("open", () => socket.send(JSON.stringify({ type: "auth", token })));
-        socket.once("message", () => resolve(client));
-        socket.once("error", reject);
-    });
+    return connectClient(port, clients, token);
 }
 
 // Resolves with what the client received after the mark (a number of messages), up to the first message of that type.

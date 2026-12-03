@@ -3044,3 +3044,27 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 **Conséquences.**
 - Le jalon premier (`JALON-premiere-partie-jouable.md`) renvoie ses lignes US-015, US-019 et US-021 vers le nouveau jalon.
 - À challenger : (a) la tranche de refactor est facultative, à confirmer à la porte 1 de sa session ; (b) la reprise après crash repoussée laisse une partie active bloquante après un crash (sortie : `DELETE`, #157).
+
+---
+
+## #167 — feat(websocket): answer a game state request with the state of the active game
+
+*Tranche 3 de `JALON-partie-reelle-fiable.md` : US-019 CA-11 à CA-14, US-009 CA-29. #162 est mise en oeuvre ; #161 (partie terminée) et le sync à l'authentification restent aux tranches 6 et 4.*
+
+**Contexte.** La réponse à `request_game_state` était réduite à `connected_buzzers`. Le jalon la veut complète : statut, question, scores, `buzzer_username` par participant, temps de la question ouverte (#162). L'état se lit dans la base (statut, index, participants, scores, `GPA_BUZZER_SUB`) et dans la mémoire du pilote (`started_at` et chrono, jamais persistés). Le username d'un buzzer assigné ne se lit que dans la table des utilisateurs : le registre ne connaît que les buzzers connectés.
+
+**Décision.** Sur choix d'Olivier (2026-12-03), recommandation de l'agent, sauf les constats reportés d'office.
+1. **Forme.** `GamePilot.gameState()` rend l'état de la partie en cours, ou `undefined` ; la route y ajoute `connected_buzzers`. La lecture vit dans le pilote, qui tient déjà les deux mémoires ; les tranches 4 et 6 l'appellent telle quelle.
+2. **`PENDING`** : réponse réduite inchangée `{ type, connected_buzzers }` (le salon d'attente lit les buzzers ; CA-15 : pas de sync d'une partie `PENDING`). Sans partie en cours : même réponse réduite.
+3. **`started_at` d'une SPEED** : la date d'origine (`question_open`), gardée dans `SpeedQuestion` ; `remaining_seconds` porte le temps juste (arrondi au supérieur, #152), chrono suspendu en `QUESTION_BUZZED`, repris après une invalidation. Une MCQ porte `started_at` (date du `trigger_choices`) et `time_limit`, sans `remaining_seconds`.
+4. **`buzzer_username`** par un port étroit `BuzzerUsernames` (`sub` vers username) dans `games/`, adapté sur `UserRepository.retrieveById` et composé dans `index.ts` : un buzzer assigné et déconnecté garde son username ; `null` seulement pour un participant sans buzzer.
+5. **SPEED en `QUESTION_BUZZED`** : rien de plus dans le format (dette `DEBTS.md`).
+6. **Constats reportés d'office** : (C-a) sans partie en cours, réponse réduite (la partie terminée vient en tranche 6) ; (C-b) hub redémarré en `QUESTION_OPEN` ou `QUESTION_BUZZED` : `started_at`, `time_limit` et `remaining_seconds` omis (C12 de #162) ; (C-c) une question retirée du quiz pendant la partie lève `NotFoundError`, la socket se ferme en `1011` comme pour les autres chemins du pilote ; (C-d) `remaining_seconds` n'est pas borné à 0 ; (C-e) une clé sans valeur est omise, jamais `null` ; (C-f) le `time_limit` d'une MCQ est relu dans le quiz (même relecture que la dette sur la question relue) ; (C-g) pas de journal `GAME_STATE_SYNC_SENT` (CA-24 repoussé) ; (C-h) un `sub` assigné dont l'utilisateur n'existe plus (aucune route ne supprime un utilisateur) fait rejeter la lecture : `1011` ; (C-i, Q4) `request_game_state` est répondu de la même façon aux deux rôles (comportement conservé : aucun client buzzer connu ne l'envoie).
+
+- **Écartées** : un `started_at` remis à la date de reprise après une invalidation (un champ de date qui ment, #162) ; un `LEFT JOIN` sur la table des utilisateurs dans `participantScores` (le module des parties lirait la table d'une autre fonctionnalité) ; le registre seul (un buzzer déconnecté aurait `null`, faux au regard de CA-14) ; une classe de lecture séparée du pilote (elle devrait exposer ses deux mémoires) ; un sync complet pour `PENDING` (contredit CA-15).
+
+**Conséquences.**
+- La lecture est asynchrone : `UserRepository.retrieveById` rend une promesse (la décision parlait de `getById`, qui n'existe pas). La route attend l'état dans le `try` du traitement d'un message : un rejet ferme la socket en `1011`. La base, la mémoire du pilote et l'horloge sont lues avant le premier `await` (celui des usernames), donc d'un seul bloc : un `buzz` ou une correction qui arrive pendant l'attente n'altère pas l'état rendu (un test du pilote le prouve).
+- `src/test-support/assembled-hub.ts` partage le hub assemblé des tests de hub ; `knip.production.jsonc` écarte les `.ts` de `src/test-support` du projet de production (un cas de `knip-production.test.ts` le prouve).
+- US-019 CA-11 à CA-14 sont livrés ; CA-10, CA-12 à l'authentification et CA-15 restent aux tranches 4 et 6.
+- À challenger : (a) la lecture asynchrone dans le pilote alors que ses autres méthodes sont synchrones ; (b) `remaining_seconds` non borné ; (c) le sync d'une SPEED `QUESTION_BUZZED` sans le buzzer qui tient la question ; (d) l'exception de `knip.production.jsonc`.

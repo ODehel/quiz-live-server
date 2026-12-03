@@ -27,9 +27,10 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             socket.close(WS_CLOSE_RATE_LIMITED.code, WS_CLOSE_RATE_LIMITED.reason);
             return;
         }
-        const answerGameStateRequest = () => {
+        const answerGameStateRequest = async () => {
+            const state = await config.gamePilot.gameState();
             const connectedBuzzers = registry.players().map(player => player.username);
-            socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
+            socket.send(JSON.stringify({ type: "game_state_sync", ...state, connected_buzzers: connectedBuzzers }));
         };
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
         const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]) => {
@@ -231,12 +232,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);
-        const routeMessage = (data: RawData) => {
+        const routeMessage = async (data: RawData) => {
             const verdict = classifyIncomingMessage(rawDataToString(data), session.role);
             if (verdict.kind === "ignored") {
                 config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
             } else if (verdict.kind === "request_game_state") {
-                answerGameStateRequest();
+                await answerGameStateRequest();
             } else {
                 treatments.get(verdict.type)?.(verdict.value);
             }
@@ -244,7 +245,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const handleMessage = async (data: RawData) => {
             try {
                 if (session.authenticated) {
-                    routeMessage(data);
+                    await routeMessage(data);
                     return;
                 }
                 await session.authenticate(data);

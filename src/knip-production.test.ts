@@ -112,8 +112,13 @@ describe('the files the configuration declares', () => {
     });
 
     it('lets the files of src/test-support and docs/specs/scripts alone, which only tests and shell scripts run', () => {
-        const run = pass({ 'src/test-support/helper.mjs': 'export const help = 1\n', 'docs/specs/scripts/generate.mjs': 'export const generate = 1\n' });
+        const run = pass({ 'src/test-support/helper.mjs': 'export const help = 1\n', 'src/test-support/helper.ts': 'export const help = 1\n', 'docs/specs/scripts/generate.mjs': 'export const generate = 1\n' });
         expect([run.status, run.output]).toEqual([0, '']);
+    });
+
+    it('fails on a `.ts` helper of src/test-support once the exclusion of that folder is removed', () => {
+        const run = pass({ 'src/test-support/helper.ts': 'export const help = 1\n' }, { project: ['src/**/*.ts!', 'scripts/**/*.mjs!'] });
+        expect([run.status, run.output]).toEqual([1, expect.stringContaining('src/test-support/helper.ts')]);
     });
 
     it('fails on those files once the project is no longer explicit', () => {

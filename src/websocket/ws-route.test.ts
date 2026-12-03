@@ -156,7 +156,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn() };
+        gamePilot = { gameState: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
             gamePilot,
@@ -1356,6 +1356,27 @@ describe("WebSocket", () => {
         const outcome = triggerTitleWithTwoBuzzers({ kind: "invalid_state" });
 
         expectRefusedToTheAdminAlone(await outcome);
+    });
+    it("US-019/CA-14 sends the state of the pilot with the usernames of the buzzers connected to the buzzer that asks for it as well", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const state = { game_id: "g1", status: "OPEN" as const, question_index: 1, quiz_id: "q1", participants: [{ order: 1, name: "Alice", cumulative_score: 5, buzzer_username: "user of token-B" }] };
+        vi.mocked(gamePilot.gameState).mockResolvedValue(state);
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const gameState = waitForMessage(buzzer, "game_state_sync");
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
+        await expect(gameState).resolves.toEqual({ type: "game_state_sync", ...state, connected_buzzers: ["user of token-B"] });
+        buzzer.close();
+    });
+    it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on request_game_state", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.gameState).mockRejectedValue(new Error("the game cannot be read"));
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        admin.send(JSON.stringify({ type: "request_game_state" }));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });

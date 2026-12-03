@@ -1,0 +1,107 @@
+import { createServer } from "node:net";
+import Database from "better-sqlite3";
+import { vi } from "vitest";
+import { WebSocket } from "ws";
+import authenticationMiddleware from "../authentication/authentication-middleware";
+import { ParticipantResolver } from "../authentication/participant-resolver.interface";
+import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
+import { Clock } from "../common/clock.interface";
+import { Scheduler } from "../common/scheduler.interface";
+import { UuidGenerator } from "../common/uuid-generator.interface";
+import { BuzzerUsernames } from "../games/buzzer-usernames.interface";
+import { ConnectionRegistryConnectedBuzzers } from "../games/connection-registry-connected-buzzers";
+import { DefaultGamePilot } from "../games/default-game-pilot";
+import { DefaultGameService } from "../games/default-game-service";
+import { QuizRepositoryExistenceChecker } from "../games/quiz-repository-existence-checker";
+import { RepositoryQuizQuestions } from "../games/repository-quiz-questions";
+import { SqliteGameRepository } from "../games/sqlite-game-repository";
+import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
+import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
+import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
+import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
+import { QuizServer } from "../quiz-server";
+import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
+import { UserRole } from "../users/user-role";
+import { ConnectionRegistry } from "../websocket/connection-registry";
+import { rawDataToString } from "../websocket/raw-data-to-string";
+import { WsConnectionPolicy } from "../websocket/ws-connection-policy";
+import { WsEventReporter } from "../websocket/ws-event-reporter.interface";
+
+export interface HubMessage {
+    type: string;
+    [key: string]: unknown;
+}
+
+export interface HubClient {
+    socket: WebSocket;
+    inbox: HubMessage[];
+}
+
+export interface HubParts {
+    database: Database.Database;
+    port: number;
+    registry: ConnectionRegistry;
+    clock: Clock;
+    scheduler: Scheduler;
+    uuids: UuidGenerator;
+    // The roles of the tokens that the hub accepts; any token that holds a role of its own is a buzzer's.
+    roles: Record<string, UserRole>;
+    participantResolver: ParticipantResolver;
+    buzzerUsernames: BuzzerUsernames;
+}
+
+export function freePort(): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const probe = createServer();
+        probe.once("error", reject);
+        probe.listen(0, () => {
+            const { port: free } = probe.address() as { port: number };
+            probe.close(() => resolve(free));
+        });
+    });
+}
+
+// The real routes, the real service, the real pilot and the real repositories of the database; the clock, the scheduler and the users are the parts that are given.
+export function buildHub(parts: HubParts): QuizServer {
+    const { database, port, registry, clock, scheduler, uuids, roles } = parts;
+    const gameRepository = new SqliteGameRepository(database);
+    const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
+    const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids, parts.buzzerUsernames);
+    const adminProtection = {
+        tokenValidator: { validateToken: (token: string) => token in roles, inspectToken: () => ({ valid: true, reason: "valid" }) },
+        tokenDecoder: { decode: (token: string) => ({ role: roles[token] ?? UserRole.PLAYER }) },
+        middleware: authenticationMiddleware
+    };
+    const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "authenticated", "disconnected",
+        "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
+    return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
+        adminProtection as unknown as ThemeRouteConfiguration, {
+            registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
+            participantResolver: parts.participantResolver, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
+            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: 10
+        }, adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
+            ...adminProtection,
+            gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot)
+        });
+}
+
+// A client that authenticates with the token and keeps what it receives; it is added to the clients, which the test closes. It resolves on auth_success.
+export function connectClient(port: number, clients: HubClient[], token: string): Promise<HubClient> {
+    return new Promise((resolve, reject) => {
+        const socket = new WebSocket(`ws://localhost:${port}/ws`);
+        const client: HubClient = { socket, inbox: [] };
+        clients.push(client);
+        socket.on("message", data => client.inbox.push(JSON.parse(rawDataToString(data)) as HubMessage));
+        socket.once("open", () => socket.send(JSON.stringify({ type: "auth", token })));
+        socket.once("message", () => resolve(client));
+        socket.once("error", reject);
+    });
+}
+
+// The clients are closed, then the hub is stopped and its database closed.
+export async function stopHub(clients: HubClient[], server: QuizServer, database: Database.Database): Promise<void> {
+    clients.forEach(client => client.socket.close());
+    await server.stop();
+    database.close();
+}
