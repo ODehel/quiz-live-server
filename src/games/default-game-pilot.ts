@@ -44,8 +44,14 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // What the hub remembers of the question that is open; nothing when no question is open, or when the hub did not open it (it was restarted since).
-    private timingOfOpenQuestion(game: ActiveGame): Pick<GameState, "started_at" | "time_limit"> {
-        if (this.question === undefined || game.status !== "QUESTION_OPEN") {
+    private timingOfOpenQuestion(game: ActiveGame): Pick<GameState, "started_at" | "time_limit" | "remaining_seconds"> {
+        if (game.status !== "QUESTION_OPEN") {
+            return {};
+        }
+        if (this.speed !== undefined) {
+            return { started_at: this.speed.startedAt.toISOString(), time_limit: this.speed.timeLimitMs / 1000, remaining_seconds: Math.ceil(this.speed.remainingMs(this.clock.now()) / 1000) };
+        }
+        if (this.question === undefined) {
             return {};
         }
         return { started_at: this.question.startedAt.toISOString(), time_limit: this.quizQuestions.questionAt(game.quiz_id, game.current_question_index).time_limit };

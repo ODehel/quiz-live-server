@@ -157,6 +157,8 @@ export interface GameState {
     // When the question open was started and how long it lasts, in seconds; absent unless a question is open.
     started_at?: string;
     time_limit?: number;
+    // For a SPEED question only: the seconds left on its timer, rounded up; the timer is suspended while a buzzer holds the question.
+    remaining_seconds?: number;
 }
 
 export interface GamePilot {
