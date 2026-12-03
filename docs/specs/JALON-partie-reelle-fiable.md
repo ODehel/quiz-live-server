@@ -57,9 +57,9 @@ Une ligne par tranche, une PR chacune. « Smoke » : `oui` = un bloc PowerShell 
 | 1 | `docs(specs): frame the second milestone on the hub` | docs | ce document, #161 à #166 | non | (cette PR) |
 | 2 | `refactor(websocket): extract the session of a connection from the route` | refactor | aucun, comportement inchangé ; aucune couche ni dossier nouveau (#103) | non : tests existants inchangés | 1 |
 | 3 | `feat(websocket): answer a game state request with the state of the active game` | feat | US-019 CA-11 à 14 (réponse à `request_game_state`, #162) | non : prouvé sur le hub assemblé | 2 |
-| 4 | `feat(websocket): send the game state to the admin when it authenticates` | feat | US-019 CA-10 à 12 | oui : rechargement d'Angular réel en pleine partie, jamais observé | 3 |
+| 4 | `feat(websocket): send the game state to the admin when it authenticates` | feat | US-019 CA-10 à 12 | oui : rechargement d'Angular réel en pleine partie, jamais observé | 3 ; Angular 4b (code) |
 | 5 | `feat(websocket): tell a buzzer that the game is in progress when it authenticates` | feat | US-019 CA-16 à 20 (#163) | oui : buzzer réel coupé puis reconnecté, écran « Partie en cours » jamais vu | 3 |
-| 6 | `feat(websocket): send the state of a finished game to the admin` | feat | US-019 CA-15 (#161) ; `IN_ERROR` prouvé sur base préparée | non : prouvé sur le hub assemblé ; Angular le constate au smoke de la tranche 4 | 3 |
+| 6 | `feat(websocket): send the state of a finished game to the admin` | feat | US-019 CA-15 (#161) ; `IN_ERROR` prouvé sur base préparée | non : prouvé sur le hub assemblé ; Angular le constate au smoke de la tranche 4 | 3 ; Angular 4b (code) |
 | 7 | `feat(websocket): close a connection that stops answering pings` | feat | US-015 CA-1 à 12 (#164) | oui : attente réelle d'environ 2 minutes et pong d'un ESP32, aucun test ne les prouve | 2 |
 | 8 | `feat(websocket): warn a client before its token expires` | feat | US-021 CA-1 à 4, 19 (#165) | non : un hub réel lancé avec `JWT_EXPIRATION=301` prouve l'envoi en environ 1 s | 2 |
 | 9 | `feat(websocket): renew the token of a connection without closing it` | feat | US-021 CA-10, 11, 12, 14, 15 (#163, #165) | oui : Angular et firmware réels, jamais observés sur un vrai hub | 8 |
@@ -68,6 +68,7 @@ Une ligne par tranche, une PR chacune. « Smoke » : `oui` = un bloc PowerShell 
 Remarques :
 - Les tranches 3 à 6 partagent une lecture de l'état de la partie (pilote et dépôt) : la tranche 3 la crée.
 - La tranche 10 ne doit venir qu'après la tranche 9 prouvée sur clients réels : sans refresh qui marche, elle introduirait une coupure à une heure qui n'existe pas aujourd'hui.
+- Les tranches 4 (smoke) et 6 (constatation côté Angular) dépendent du **code** de la tranche Angular 4b fusionnée, `chore(game-state): reopen the final ranking from a full game_state_sync and ignore an active game` (décision Angular #191) : un sync `COMPLETED` y pose statut et classement, un sync actif non `PENDING` y est ignoré. Sa SPEC seule (Angular #121, fusionnée) ne suffit pas : son code reste à faire, après la tranche Angular 2. Avant elle, le smoke de la tranche 4 ne peut pas constater le rechargement d'Angular ni la tranche 6 le classement final. Le code du hub (tranches 3 à 6) n'en dépend pas et peut être fusionné avant.
 - La tranche 7 est indépendante des tranches 3 à 6.
 - La tranche 2 est un refactor préalable : `ws-route.ts` (380 lignes, une seule fermeture) recevrait heartbeat, jetons et sync, sous la garde de complexité 8. Elle peut être écartée à la porte 1 de la session si la route reste lisible.
 - Aucune tranche ne pose `IN_ERROR` : la tranche `feat(games)` des retry et de `IN_ERROR` est repoussée avec US-011 CA-35 et CA-36.
