@@ -609,7 +609,7 @@ La sauvegarde des scores en fin de question implique plusieurs écritures en bas
 
 ### Buzzers non connectés en cours de partie
 
-Un participant dont le buzzer n'est plus connecté (US-009) ou n'a pas de buzzer assigné (US-010 CA-66) n'est pas un joueur requis (CA-17) : il ne bloque pas le déclenchement de la correction, et s'il n'a pas répondu il est enregistré à la correction comme n'ayant pas répondu (CA-34 : `answer: null`, `time_ms: time_limit * 1000`, `points_earned: 0`). Une réponse déjà donnée avant la déconnexion reste acquise. Un buzzer qui se reconnecte (même `sub`, US-009 CA-13) redevient requis s'il n'a pas répondu. Un buzzer mort que le hub croit encore connecté (pas de heartbeat, US-015 repoussée) bloque `all_answered` et la correction jusqu'à `timer_end` (décision #133).
+Un participant dont le buzzer n'est plus connecté (US-009) ou n'a pas de buzzer assigné (US-010 CA-66) n'est pas un joueur requis (CA-17) : il ne bloque pas le déclenchement de la correction, et s'il n'a pas répondu il est enregistré à la correction comme n'ayant pas répondu (CA-34 : `answer: null`, `time_ms: time_limit * 1000`, `points_earned: 0`). Une réponse déjà donnée avant la déconnexion reste acquise. Un buzzer qui se reconnecte (même `sub`, US-009 CA-13) redevient requis s'il n'a pas répondu. Un buzzer mort que le hub croit encore connecté bloque `all_answered` et la correction jusqu'à `timer_end` (décision #133) ; le heartbeat d'US-015 (jalon « partie réelle fiable », décision #164) le retire du registre après environ 90 à 120 s, ce qui ne libère pas la question en cours mais réévalue `all_answered` (décision #134) pour les suivantes.
 
 ### Unicité de la partie active
 

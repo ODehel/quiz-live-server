@@ -51,6 +51,16 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-12 | Erreur serveur inattendue lors du heartbeat | Log `INTERNAL_ERROR` niveau `ERROR`, connexion fermée avec code `1011` |
 | CA-13 | Tests unitaires et d'intégration | Couverture ≥ 90%, timers injectables pour les tests |
 
+### Précisions du jalon « partie réelle fiable » (décision #164)
+
+> Aucun CA n'est supprimé ni renuméroté. Le jalon livre CA-1 à CA-12 ([JALON-partie-reelle-fiable.md](JALON-partie-reelle-fiable.md)) ; CA-13 est un critère de couverture (décision #54), il ne se livre pas par tranche.
+>
+> - **Valeurs** : 30 s, 3 pings, aucune variable d'environnement. Détection d'un buzzer mort : environ 90 à 120 s après son dernier pong (le troisième ping part à 90 s, son absence de pong se constate au tick suivant). Elle ne libère pas la question en cours (5 à 60 s) : le maître passe par `timer_end` (US-011, décision #133) ; elle libère les questions suivantes.
+> - **Fermeture (CA-7, CA-9, CA-10)** : `close(1000)` puis `terminate()` aussitôt. La bibliothèque `ws` attend sinon le handshake de fermeture d'un pair mort (30 s par défaut) avant d'émettre `close` : le retrait du registre, le recomptage et la réévaluation de `all_answered` (US-011, décision #134) seraient retardés d'autant. Le client reconnecte sur `1000` (Angular et firmware : aucun code de fermeture n'est terminal sauf `4004` côté Angular).
+> - **Timers (CA-3, CA-13)** : le `Scheduler` du hub est à usage unique ; le heartbeat est une chaîne de `schedule` (un timer par connexion, pas de `setInterval` ni de timer global). Le nettoyage des timers d'une connexion (heartbeat et jetons, US-021) a lieu dans le handler `close` **avant** son retour anticipé pour une socket remplacée (`4004`), quelle que soit la cause de fermeture.
+> - **CA-12** : le callback d'un timer est hors du `try/catch` de `handleMessage` ; une exception y est rapportée (`INTERNAL_ERROR`, `ERROR`) et ferme la connexion concernée en `1011`, elle ne fait jamais tomber le processus.
+> - **Constat reporté d'office** : un pong est lu sur l'événement `pong` de la socket ; un buzzer vivant mais trop lent à répondre (plus de 90 s) est fermé comme un mort. Seul un buzzer réel prouve qu'un ESP32 répond aux pings (smoke de la tranche).
+
 ---
 
 ## 🔄 Flux heartbeat
@@ -95,7 +105,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 }
 ```
 
-> ⚠️ Le `WEBSOCKET_DISCONNECTED` défini dans l'US-009 **n'est pas** loggé dans ce cas. `WEBSOCKET_HEARTBEAT_TIMEOUT` le remplace et constitue la trace suffisante de la déconnexion.
+> ⚠️ **Corrigé par la décision #164.** Le `WEBSOCKET_DISCONNECTED` de l'US-009 **est** loggé après `WEBSOCKET_HEARTBEAT_TIMEOUT` : les compteurs `buzzers_connected` / `admin_connected` de CA-10 n'existent que dans ce journal (le texte d'origine disait que `WEBSOCKET_HEARTBEAT_TIMEOUT` le remplaçait, ce qui rendait CA-10 inobservable).
 
 ---
 

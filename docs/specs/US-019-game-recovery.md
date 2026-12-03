@@ -20,6 +20,10 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 > 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
 
+> **Jalon « partie réelle fiable » ([JALON-partie-reelle-fiable.md](JALON-partie-reelle-fiable.md), décisions #161 à #166).** Aucun CA n'est supprimé ni renuméroté.
+> - **Repoussés** : CA-1 à CA-9 et CA-21 à CA-23 (reprise au démarrage après un crash : aucun code `GAME_RECOVER*` dans le hub ; réouverture : un redémarrage du hub en pleine partie réelle que le maître refuse d'abandonner par `DELETE`, décision #157) ; CA-24 et CA-25 (journaux, avec US-022) ; CA-26 est un critère de couverture (décision #54).
+> - **Livrés par le jalon** : CA-10 à CA-20, amendés ci-dessous (voir « Précisions du jalon »).
+
 ### Reprise au démarrage du serveur
 
 | # | Critère | Résultat attendu |
@@ -38,21 +42,21 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-10 | Angular se reconnecte (rôle `admin`) alors qu'aucune partie active n'existe (`OPEN`, `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`) | Aucun message de synchronisation envoyé |
+| CA-10 | Angular se reconnecte (rôle `admin`) alors qu'aucune partie active n'existe (`OPEN`, `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`) **et que la dernière partie n'est ni `COMPLETED` ni `IN_ERROR`** (aucune partie, ou aucune partie terminée à synchroniser : décision #161) | Aucun message de synchronisation envoyé |
 | CA-11 | Angular se reconnecte (rôle `admin`) alors qu'une partie est en statut `OPEN` | Le serveur envoie `game_state_sync` à Angular immédiatement après `auth_success` — sans `started_at` ni `time_limit` |
 | CA-12 | Angular se reconnecte alors qu'une partie est en statut `QUESTION_TITLE` ou `QUESTION_CLOSED` | Le serveur envoie `game_state_sync` à Angular sans `started_at` ni `time_limit` |
-| CA-13 | Angular se reconnecte alors qu'une partie est en statut `QUESTION_OPEN` ou `QUESTION_BUZZED` | Le serveur envoie `game_state_sync` à Angular avec `started_at` et `time_limit` pour permettre le recalcul du temps restant côté Angular |
-| CA-14 | Le message `game_state_sync` contient `game_id`, `status`, `question_index`, `quiz_id`, la liste des participants avec leur score cumulé et la liste `connected_buzzers` (usernames des buzzers actuellement connectés) | Données calculées à partir de `T_GAME_GAM`, `T_GAME_PARTICIPANT_GPA`, `T_GAME_ANSWER_GAA` et du registre WebSocket en mémoire |
-| CA-15 | Une partie en statut `IN_ERROR`, `PENDING` ou `COMPLETED` n'entraîne pas l'envoi d'un `game_state_sync` | Angular ne reçoit aucun message de synchronisation pour ces statuts |
+| CA-13 | Angular se reconnecte alors qu'une partie est en statut `QUESTION_OPEN` ou `QUESTION_BUZZED` | Le serveur envoie `game_state_sync` à Angular avec `started_at` et `time_limit` pour permettre le recalcul du temps restant côté Angular. **Question SPEED** : il porte aussi `remaining_seconds` (décision #162), le chrono d'une SPEED étant suspendu en `QUESTION_BUZZED` et repris après une invalidation (US-012, décision #143) : la formule `time_limit - (now - started_at)` ne vaut que pour une MCQ |
+| CA-14 | Le message `game_state_sync` contient `game_id`, `status`, `question_index`, `quiz_id`, la liste des participants avec leur score cumulé **et leur `buzzer_username`** (`null` pour un participant sans buzzer, décision #162) et la liste `connected_buzzers` (usernames des buzzers actuellement connectés) | Données calculées à partir de `T_GAME_GAM`, `T_GAME_PARTICIPANT_GPA`, `T_GAME_ANSWER_GAA` et du registre WebSocket en mémoire |
+| CA-15 | **Réécrit (décision #161).** Une partie `PENDING` n'entraîne pas l'envoi d'un `game_state_sync` (c'est une partie active, décision #117). Quand aucune partie active n'existe et que la dernière partie (`ORDER BY GAM_CREATED_AT DESC, GAM_ID DESC`) est `COMPLETED` ou `IN_ERROR`, Angular reçoit son `game_state_sync` complet, à l'authentification et sur `request_game_state` | Pour `COMPLETED`, le sync porte `ranking` (même forme, même tri et mêmes ex æquo que `game_completed`, décision #136). Aucun hub ne pose `IN_ERROR` dans le jalon : le sync sait le lire, rien de plus |
 
 ### Synchronisation d'un buzzer à la reconnexion
 
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-16 | Un buzzer se reconnecte (rôle `buzzer`) alors qu'aucune partie active n'existe | Aucun message de synchronisation envoyé |
-| CA-17 | Un buzzer se reconnecte alors qu'une partie est active (`OPEN`, `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`) | Le serveur envoie `game_resumed` au buzzer immédiatement après `auth_success` |
+| CA-17 | Un buzzer se reconnecte alors qu'une partie est active (`OPEN`, `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`) | Le serveur envoie `game_resumed` au buzzer immédiatement après `auth_success` (initial) : jamais après l'`auth_success` d'un `auth_refresh` (US-021 CA-11, décision #163). Un buzzer sans siège le reçoit aussi (décision #163) |
 | CA-18 | Le message `game_resumed` contient `question_index`, `cumulative_score` (score cumulé du buzzer concerné calculé depuis `T_GAME_ANSWER_GAA`) et `status` | Chaque buzzer ne reçoit que son propre score cumulé |
-| CA-19 | Un buzzer se reconnecte et n'a encore marqué aucun point (`T_GAME_ANSWER_GAA` vide pour ce participant) | `cumulative_score: 0` dans `game_resumed` |
+| CA-19 | Un buzzer se reconnecte et n'a encore marqué aucun point (`T_GAME_ANSWER_GAA` vide pour ce participant), ou n'a pas de participant dans la partie (buzzer sans siège, décision #163) | `cumulative_score: 0` dans `game_resumed` |
 | CA-20 | Une partie en statut `IN_ERROR`, `PENDING` ou `COMPLETED` n'entraîne pas l'envoi d'un `game_resumed` | Le buzzer ne reçoit aucun message de synchronisation pour ces statuts |
 
 ### Logging
@@ -65,6 +69,18 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-24 | Envoi de `game_state_sync` à Angular | Log `INFO GAME_STATE_SYNC_SENT` avec `game_id` et `status` |
 | CA-25 | Envoi de `game_resumed` à un buzzer | Log `INFO GAME_RESUMED_SENT` avec `game_id` et `username` |
 | CA-26 | Tests unitaires et d'intégration | Couverture ≥ 90% |
+
+### Précisions du jalon « partie réelle fiable » (décisions #161 à #163)
+
+> Les diagrammes ci-dessous et leurs images décrivent la reprise après crash et le sync d'origine ; ils ne sont pas réalignés par le jalon (dette `DEBTS.md`, section `spec`).
+>
+> - **Déclencheurs** : le sync part à l'authentification de l'admin et en réponse à `request_game_state` (US-009 CA-29, même contenu) ; à l'authentification d'un buzzer, `game_resumed`. Rien après un `auth_refresh` réussi (US-021 CA-11) : le sync répond à une connexion, pas à un renouvellement de session. À l'authentification d'Angular, le sync poussé et la réponse à son `request_game_state` font deux syncs identiques, inoffensifs (constat reporté d'office).
+> - **Partie terminée (CA-15, CA-20)** : seul l'admin reçoit le sync d'une partie `COMPLETED` ou `IN_ERROR`. Un buzzer ne reçoit rien pour `PENDING`, `COMPLETED` ni `IN_ERROR` (CA-20 inchangé) : pas de rejeu de `game_completed`.
+> - **Format** : à `participants[]` s'ajoute `buzzer_username` ; pour une SPEED en `QUESTION_OPEN` ou `QUESTION_BUZZED`, `remaining_seconds` (entier, arrondi au supérieur, décision #152) ; pour `COMPLETED`, `ranking` (`[{ rank, participant_name, cumulative_score, total_time_ms }]`). Exemple : `"participants": [{ "order": 1, "name": "Alice", "cumulative_score": 30, "buzzer_username": "quiz_buzzer_01" }, { "order": 2, "name": "Bob", "cumulative_score": 15, "buzzer_username": null }]`. US-010 CA-68 réserve `buzzer_username` aux réponses de routes REST : un sync n'en est pas une.
+> - **Hub redémarré** (constat reporté d'office) : `started_at` n'est pas persisté ; un sync `QUESTION_OPEN` ou `QUESTION_BUZZED` d'un hub redémarré omet `started_at`, `time_limit` et `remaining_seconds` (Angular les remet à `null`). Conséquence de la reprise après crash repoussée.
+> - **Pas de rejeu** : le sync ne porte ni titre, ni propositions, ni résultat manqué (§ « Pas de retransmission des événements manqués »).
+> - **Buzzer sans siège** : `game_resumed` avec `cumulative_score: 0` et le `status` réel (CA-19).
+> - **Client Angular** : US-ANG-010 CA-17 (recalcul du temps restant) est à relire avec `remaining_seconds`.
 
 ---
 

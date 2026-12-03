@@ -28,11 +28,11 @@ Les US du jalon sont livrées dans l'ordre numérique (008, 010, 011, 012), par 
 | US-012 SPEED | **Nécessaire, à découper** | CA-1 à 8, 10, 12 à 28, 31 à 39, 41 | CA-9 (`timer_tick`), 29 et 30 (retry et `IN_ERROR`) ; CA-11 retiré (#143) | Le chrono suspendu puis repris (CA-12, 13, 24) est nécessaire : `buzz_unlocked` porte `remaining_seconds`. |
 | US-013 résultats | Repoussée | | CA-1 à 16 | Le classement final passe par `game_completed` (décision #120). Seul CA-3 sert déjà, via VISION.md. |
 | US-014 classement à la demande | Repoussée | | CA-1 à 16 | Le calcul du classement est dans le résumé d'US-011 CA-26 ; seul le déclencheur `trigger_intermediate_ranking` est repoussé. |
-| US-015 heartbeat | Repoussée | | CA-1 à 13 | Un buzzer fantôme (mort que le hub croit connecté) reste un joueur requis : il empêche `all_answered` et la correction (US-011 CA-17, CA-23, décision #133) ; le maître passe par `timer_end`. Un buzzer déconnecté, détecté, ne bloque pas. |
+| US-015 heartbeat | Repoussée, **reprise par le jalon suivant** | | CA-1 à 13 | Un buzzer fantôme (mort que le hub croit connecté) reste un joueur requis : il empêche `all_answered` et la correction (US-011 CA-17, CA-23, décision #133) ; le maître passe par `timer_end`. Un buzzer déconnecté, détecté, ne bloque pas. Livré par `JALON-partie-reelle-fiable.md` (CA-1 à 12). |
 | US-016, 017, 018 médias, jingles, sons | Repoussées | | Tous | `image_path` et `audio_path` valent `null` (US-005 CA-18). |
-| US-019 reprise | Repoussée | | CA-1 à 26 | Après un crash la partie reste active et bloque `POST /games` (CA-7) : sortie par `DELETE` (US-010 CA-47, livré, décision #157). |
+| US-019 reprise | Repoussée, **sync repris par le jalon suivant** | | CA-1 à 26 | Après un crash la partie reste active et bloque `POST /games` (CA-7) : sortie par `DELETE` (US-010 CA-47, livré, décision #157). `JALON-partie-reelle-fiable.md` livre le sync (CA-10 à 20) ; la reprise après crash (CA-1 à 9, 21 à 23) reste repoussée. |
 | US-020 health | **Faite** | CA-1 à 8 | | `GET /api/v1/health` sans token (décision #160) : `uptime_seconds`, `version`, `timestamp`, `405` ; `/health` n'existe plus. |
-| US-021 refresh | Repoussée | | CA-1 à 22 | Le hub ne coupe pas la session à l'expiration (aucun timer). Pour une partie de plus d'une heure : `JWT_EXPIRATION` plus grand (décisions #40 et #42). |
+| US-021 refresh | Repoussée, **reprise par le jalon suivant** | | CA-1 à 22 | Le hub ne coupe pas la session à l'expiration du token (aucun timer). Pour une partie de plus d'une heure : `JWT_EXPIRATION` plus grand (décisions #40 et #42). Livré par `JALON-partie-reelle-fiable.md` (sauf CA-13, 16, 17). |
 | US-022 logging | Repoussée | | Tous | `PinoWsEventReporter` loggue déjà les événements WebSocket. |
 
 ## 2. Décisions du jalon
