@@ -72,7 +72,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-27 | Quand un buzzer s'authentifie avec succès, le serveur envoie un message `buzzer_connected` à l'admin | `{ "type": "buzzer_connected", "username": "quiz_buzzer_01" }` |
 | CA-28 | Quand un buzzer se déconnecte, le serveur envoie un message `buzzer_disconnected` à l'admin | `{ "type": "buzzer_disconnected", "username": "quiz_buzzer_01" }` |
-| CA-29 | L'admin peut envoyer `request_game_state` pour recevoir un `game_state_sync` à la demande (inclut `connected_buzzers`) | Permet le polling de l'état des buzzers connectés |
+| CA-29 | L'admin peut envoyer `request_game_state` pour recevoir un `game_state_sync` à la demande (inclut `connected_buzzers`) | Permet le polling de l'état des buzzers connectés. **Précision (jalon « partie réelle fiable », décision #167)** : le `game_state_sync` complet de US-019 CA-14 répond à toute partie en cours ; sans partie en cours et pour une partie `PENDING`, la réponse reste `{ type, connected_buzzers }` |
 
 ### Messages post-authentification
 
