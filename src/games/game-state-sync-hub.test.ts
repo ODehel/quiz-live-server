@@ -280,3 +280,20 @@ describe("US-019/CA-11 and CA-12 - The state of a game with no question open car
         [closed, open, titled].forEach(expectNoQuestionTime);
     });
 });
+
+async function openSpeedQuestion(admin: Client): Promise<void> {
+    nowMs = T0 + 1_000;
+    await send(admin, { type: "trigger_title" }, "question_open");
+}
+
+describe("US-019/CA-13 - The state of a game whose SPEED question is open carries the time that is left, on the assembled hub", () => {
+    it.each([[4_600, 11], [5_000, 10]])("holds started_at, time_limit and remaining_seconds, rounded up, when the question ran for %i ms (%i s left)", async (ranMs, left) => {
+        const { admin } = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(admin);
+        nowMs += ranMs;
+
+        const state = await requestGameState(admin);
+
+        expect(state).toMatchObject({ status: "QUESTION_OPEN", started_at: new Date(T0 + 1_000).toISOString(), time_limit: 15, remaining_seconds: left });
+    });
+});
