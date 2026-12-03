@@ -38,8 +38,17 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
             participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
                 order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
-            })))
+            }))),
+            ...this.timingOfOpenQuestion(game)
         };
+    }
+
+    // What the hub remembers of the question that is open; nothing when no question is open, or when the hub did not open it (it was restarted since).
+    private timingOfOpenQuestion(game: ActiveGame): Pick<GameState, "started_at" | "time_limit"> {
+        if (this.question === undefined || game.status !== "QUESTION_OPEN") {
+            return {};
+        }
+        return { started_at: this.question.startedAt.toISOString(), time_limit: this.quizQuestions.questionAt(game.quiz_id, game.current_question_index).time_limit };
     }
 
     announceTitle(): TitleAnnouncement {

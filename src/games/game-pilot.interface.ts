@@ -154,6 +154,9 @@ export interface GameState {
     question_index: number;
     quiz_id: string;
     participants: GameStateParticipant[];
+    // When the question open was started and how long it lasts, in seconds; absent unless a question is open.
+    started_at?: string;
+    time_limit?: number;
 }
 
 export interface GamePilot {
