@@ -34,12 +34,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return undefined;
         }
         const scores = this.games.participantScores(game.id);
+        const timing = this.timingOfOpenQuestion(game);
         return {
             game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
             participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
                 order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
             }))),
-            ...this.timingOfOpenQuestion(game)
+            ...timing
         };
     }
 
