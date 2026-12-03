@@ -1,5 +1,6 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
+import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
 import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
@@ -16,7 +17,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     private speed: SpeedQuestion | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
-        private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator) {
+        private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator, private readonly buzzerUsernames: BuzzerUsernames) {
     }
 
     // The memory is the one of the active game, read from the database: the caller deletes the game after this.
@@ -27,14 +28,17 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
     }
 
-    gameState(): GameState | undefined {
+    async gameState(): Promise<GameState | undefined> {
         const game = this.games.getActive();
         if (game === undefined) {
             return undefined;
         }
+        const scores = this.games.participantScores(game.id);
         return {
             game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
-            participants: this.games.participantScores(game.id).map(({ order, name, score }) => ({ order, name, cumulative_score: score }))
+            participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
+                order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
+            })))
         };
     }
 

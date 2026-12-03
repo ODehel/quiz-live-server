@@ -113,7 +113,7 @@ function buildServer(): QuizServer {
     };
     const gameRepository = new SqliteGameRepository(database);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
-    const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids);
+    const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids, { usernameOf: sub => Promise.resolve(sub) });
     const adminProtection = {
         tokenValidator: { validateToken: (token: string) => token in ROLES, inspectToken: () => ({ valid: true, reason: "valid" }) },
         tokenDecoder: { decode: (token: string) => ({ role: roleOf(token) }) },

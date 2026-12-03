@@ -44,6 +44,7 @@ import { SqliteGameRepository } from './games/sqlite-game-repository';
 import { QuizRepositoryExistenceChecker } from './games/quiz-repository-existence-checker';
 import { ConnectionRegistryConnectedBuzzers } from './games/connection-registry-connected-buzzers';
 import { DefaultGamePilot } from './games/default-game-pilot';
+import { UserRepositoryBuzzerUsernames } from './games/user-repository-buzzer-usernames';
 import { RepositoryQuizQuestions } from './games/repository-quiz-questions';
 import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
@@ -98,7 +99,7 @@ function createServer(): QuizServer {
         uuidValidator: new UuidFormatValidator()
     };
     // One pilot for the whole hub: the WebSocket route drives it, and the deletion of a game has it forget the question.
-    const gamePilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers, new Uuidv7Generator());
+    const gamePilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers, new Uuidv7Generator(), new UserRepositoryBuzzerUsernames(userRepository));
     const wsRouteConfiguration: WsRouteConfiguration = {
         registry,
         gamePilot,

@@ -25,6 +25,7 @@ import { DefaultGameService } from "./default-game-service";
 import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-checker";
 import { RepositoryQuizQuestions } from "./repository-quiz-questions";
 import { SqliteGameRepository } from "./sqlite-game-repository";
+import { UserRepositoryBuzzerUsernames } from "./user-repository-buzzer-usernames";
 
 // US-019/CA-11 to CA-14 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
 // The clock is the only simulated part, and it stands still until a test moves it; no timer ever ends.
@@ -84,7 +85,7 @@ function buildServer(): QuizServer {
     const userRepository = new SqliteUserRepository(database);
     const gameRepository = new SqliteGameRepository(database);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
-    const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids);
+    const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids, new UserRepositoryBuzzerUsernames(userRepository));
     const known = (token: string) => USERS.some(user => user.id === token);
     const adminProtection = {
         tokenValidator: { validateToken: known, inspectToken: () => ({ valid: true, reason: "valid" }) },
