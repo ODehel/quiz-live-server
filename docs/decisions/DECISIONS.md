@@ -2913,3 +2913,134 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `QuizServerConfiguration` gagne `uptime` et `version` ; `Uptime` (`common/`), `ProcessUptime` et `readPackageVersion` (`infrastructure/`) ; aucun dossier de plus.
 - `DEBTS.md` : les dettes « le test de CA-1 est couplé à `/health` » et « `GET /api/v1/health` absent » sont soldées ; « `405` » et « Rate limit » sont mises à jour (la santé est tranchée, `/ws` reste ouvert) ; deux dettes courtes sont ajoutées.
 - À challenger : (a) la santé hors compteur et son `405` dedans, constat et non choix ; (b) le `500` livré au-delà de CA-1 à 8 sur demande d'Olivier ; (c) `"unknown"` aussi pour un JSON valide sans `version` chaîne ; (d) le texte du `WARN` et son logger `pino()` séparé ; (e) le chemin `src/../package.json`, lié à `tsx src/index.ts` ; (f) l'arrondi à mi-chemin et l'URL à barre finale, que le CDC ne dit pas.
+
+---
+
+## #161 — docs(specs): frame the second milestone on the hub — le sync d'une partie terminée
+
+*Jalon « partie réelle fiable » (`JALON-partie-reelle-fiable.md`) : US-019 CA-10 et CA-15 ; US-011 CA-35 et CA-36, US-012 CA-29 et CA-30 restent repoussés (#154). #1 à #160 ne sont pas modifiées.*
+
+**Contexte.** US-019 CA-15 et CA-20 disent « aucun sync pour `IN_ERROR`, `PENDING`, `COMPLETED` ». Angular perd le classement final au rechargement de `/pilot/results` (sa dette « Un rechargement de `/pilot/results` ramène au dashboard ») et ne reçoit jamais `IN_ERROR` (sa dette « Le chemin par lequel `status()` devient `IN_ERROR` n'est pas spécifié »). Le hub ne lit aucune partie terminée (`getActive()` les exclut, #117) et n'émet jamais `IN_ERROR` : une erreur SQLite ferme la socket de l'émetteur en `1011`.
+
+**Décision.** Sur choix d'Olivier (2026-12-03), recommandation de l'agent.
+1. À l'authentification de l'admin et sur `request_game_state`, quand **aucune partie active n'existe** et que la dernière partie est `COMPLETED` ou `IN_ERROR`, le hub envoie un `game_state_sync` complet de cette partie.
+2. Pour `COMPLETED`, le sync porte `ranking` : même forme, même tri et mêmes ex æquo que celui de `game_completed` (#136), calculé sur les scores persistés.
+3. `PENDING` reste sans sync : une partie `PENDING` est active (#117), donc aucune partie terminée n'est synchronisée. US-019 CA-20 est inchangé : les buzzers ne reçoivent rien pour `PENDING`, `COMPLETED` ni `IN_ERROR`.
+4. Constat reporté d'office (C13) : « la dernière partie » est `ORDER BY GAM_CREATED_AT DESC, GAM_ID DESC LIMIT 1`, comme la liste (#159).
+5. **Aucun émetteur d'`IN_ERROR` dans le jalon.** Le sync sait lire ce statut, prouvé sur une base préparée. Retry x3 et `IN_ERROR` (US-011 CA-35 et CA-36, US-012 CA-29 et CA-30) restent repoussés ; les dettes d'Angular sur `IN_ERROR` restent ouvertes.
+
+- **Écartées** : sync par `request_game_state` seulement, sans envoi à l'authentification (un message poussé de moins, mais CA-11 et CA-12 s'en écartent) ; rouvrir US-013 (`GET /games/:id/results`, 16 CA, hors thème) ; CA-14 sans `ranking` (Angular ne peut pas départager les ex æquo, le temps cumulé manque) ; poser `IN_ERROR` à la première erreur SQLite, ou livrer le retry x3 (une décision ou une tranche de plus, sans besoin constaté).
+
+**Conséquences.**
+- US-019 CA-10 est amendé et CA-15 réécrit ; aucun CA n'est supprimé ni renuméroté.
+- Un admin qui rouvre Angular longtemps après la fin d'une partie reçoit ce sync tant qu'aucune nouvelle partie n'existe : Angular, qui navigue vers `/pilot/results` sur `COMPLETED` (US-ANG-010 CA-18), décide de ce qu'il en fait.
+- Condition de réouverture : une sauvegarde qui échoue en jeu réel (`IN_ERROR`) ; un client qui ne veut plus du sync d'une vieille partie.
+- À challenger : (a) pas de limite de durée sur le sync d'une partie terminée ; (b) `IN_ERROR` n'est atteint que par une écriture en base, donc aucun smoke ne le prouve ; (c) le tri de la dernière partie (C13), que le CDC ne dit pas.
+
+---
+
+## #162 — docs(specs): frame the second milestone on the hub — le contenu du sync
+
+*US-019 CA-13, CA-14, format de `game_state_sync` ; US-010 CA-61 et CA-68 ; `DEBTS.md`. #161 est prolongée.*
+
+**Contexte.** CA-13 donne `started_at` et `time_limit` pour recalculer le temps restant (`time_limit - (now - started_at)`). Pour une SPEED c'est faux : le chrono est suspendu pendant `QUESTION_BUZZED` et repris après une invalidation (#143), le hub le tient dans `SpeedQuestion` (`ranBeforeMs`, `runningSince`). `started_at` n'est pas persisté : il n'existe qu'en mémoire du pilote. L'association participant → buzzer n'est lisible que dans la réponse de `/start` (#118), et Angular s'en sert pour compter les joueurs assignés et connectés.
+
+**Décision.** Sur choix d'Olivier (2026-12-03), recommandation de l'agent, sauf les points 4 et 5 (constats reportés d'office).
+1. Le sync d'une SPEED en `QUESTION_OPEN` ou `QUESTION_BUZZED` porte, en plus de `started_at` et `time_limit` (gardés), `remaining_seconds`, calculé par le hub et arrondi au supérieur (#152). Une MCQ garde la formule de CA-13. US-ANG-010 CA-17 est à relire côté Angular.
+2. Chaque participant du sync porte `buzzer_username` : le username du buzzer assigné, `null` pour un participant sans buzzer (CA-66). Un sync n'est pas une réponse de route REST : la restriction de CA-68 (« les autres routes de parties ne portent pas ce champ ») ne le vise pas ; elle est précisée.
+3. **US-010 CA-61 reste repoussé** (émission d'un sync à `/start`) : Angular lit la réponse de `/start`, le firmware n'attend aucun message de démarrage.
+4. Constat reporté d'office (C12) : un hub redémarré en `QUESTION_OPEN` ou `QUESTION_BUZZED` n'a plus `started_at` en mémoire : le sync omet `started_at`, `time_limit` et `remaining_seconds` (Angular les remet à `null`, sa décision #40). C'est la conséquence de la reprise après crash repoussée.
+5. Constat reporté d'office (C14) : à l'authentification d'Angular, le sync poussé et la réponse à `request_game_state` qu'il envoie ensuite font deux syncs identiques ; inoffensif, gardé.
+
+- **Écartées** : CA-13 tel quel (un temps faux après un buzz ou une invalidation) ; un `started_at` falsifié pour que la formule colle (un champ de date qui ment) ; CA-14 strict sans `buzzer_username` (après un rechargement, le total de joueurs attendus serait faux) ; émettre un sync à l'admin seul, ou à tous, à `/start` (aucun client ne l'attend).
+
+**Conséquences.**
+- Les entrées de `DEBTS.md` sur l'association participant–buzzer, `player_answered` non rejoué et `game_state_sync` réduit sont mises à jour.
+- Condition de réouverture de CA-61 : un client qui doit être prévenu du démarrage sans l'avoir demandé.
+- À challenger : (a) `remaining_seconds` en plus de CA-13 plutôt qu'à sa place ; (b) `buzzer_username` demande de résoudre un `sub` en username, une lecture de plus ; (c) l'omission des champs après un redémarrage ; (d) le sync ne porte ni titre ni propositions de la question (aucun rejeu, US-019 § « Pas de retransmission »).
+
+---
+
+## #163 — docs(specs): frame the second milestone on the hub — `game_resumed` et le refresh
+
+*US-019 CA-17 à CA-20 ; US-021 CA-11. #161 et #162 sont prolongées.*
+
+**Contexte.** CA-17 envoie `game_resumed` à tout buzzer qui s'authentifie pendant une partie active, mais CA-18 et CA-19 supposent un participant (« le score cumulé du buzzer concerné »). Un buzzer sans siège (connecté après `/start`, ou au-delà du nombre de participants, constat A1 du firmware) n'a pas de participant : ses `answer` et `buzz` sont ignorés en `UNKNOWN_PARTICIPANT`. Le firmware ignore les champs de `game_resumed` (US-FW-010 CA-5) et affiche « Partie en cours ». Par ailleurs, US-021 CA-11 répond à `auth_refresh` par un `auth_success` « identique » : réutiliser le chemin de l'authentification initiale renverrait `buzzer_connected` à l'admin et, avec US-019, un sync ou un `game_resumed` qui remplacerait l'écran d'un buzzer en pleine question.
+
+**Décision.** Sur choix d'Olivier (2026-12-03), recommandation de l'agent.
+1. `game_resumed` est envoyé aussi à un buzzer sans siège, avec `cumulative_score: 0` (CA-19) et le `status` réel de la partie.
+2. Un buzzer ne reçoit rien pour une partie `PENDING`, `COMPLETED` ou `IN_ERROR` (CA-20 inchangé).
+3. Après un `auth_refresh` réussi, le client reçoit **`auth_success` seul** : ni `game_state_sync`, ni `game_resumed`, ni `buzzer_connected` à l'admin, ni journal d'authentification. Le sync répond à une connexion, pas à un renouvellement de session (US-019 dit « se reconnecte »).
+
+- **Écartées** : ne rien envoyer à un buzzer sans siège (il resterait sur « La partie va bientôt commencer », trompeur, firmware S2) ; `cumulative_score: null` (le CDC dit `0`, CA-19) ; rejouer le sync après un refresh (le buzzer perdrait sa question à l'écran).
+
+**Conséquences.**
+- Un buzzer qui s'authentifie entre `/start` et la première question reçoit `game_resumed` (partie `OPEN`, CA-17) : ce n'est pas une reconnexion, le CDC dit « partie active ».
+- Condition de réouverture : un buzzer sans siège à qui l'écran « Partie en cours » induit une erreur ; un client qui veut un état après un refresh.
+- À challenger : (a) le point 3 est un constat d'office (CDC en creux) ; (b) un score `0` pour un buzzer qui n'a pas de participant.
+
+---
+
+## #164 — docs(specs): frame the second milestone on the hub — le heartbeat
+
+*US-015 CA-1 à CA-13, § journaux ; US-011 CA-17 (renvoi « US-015 repoussée »). #133, #134 et #144 sont croisées.*
+
+**Contexte.** Un buzzer mort que le hub croit connecté reste un joueur requis (#133) et occupe un slot du plafond (#122). Aucun ping n'existe. Le `Scheduler` est à usage unique. À une fermeture `close(1000)` sur un pair mort, la bibliothèque `ws` attend le handshake de fermeture (délai de 30 s par défaut) avant d'émettre `close`, donc de retirer la connexion du registre. Le handler `close` fait un `return` anticipé pour une socket remplacée (`4004`). Un callback de timer est hors du `try/catch` de `handleMessage`. US-015 dit que `WEBSOCKET_DISCONNECTED` n'est pas journalisé après un heartbeat, alors que les compteurs de CA-10 n'existent que dans ce journal.
+
+**Décision.** Sur choix d'Olivier (2026-12-03), recommandation de l'agent, sauf les points 3 à 5 (constats reportés d'office).
+1. **Le CDC tel quel** : ping RFC 6455 toutes les 30 s après `auth_success`, fermeture après 3 pings sans pong, aucune variable d'environnement. Détection : environ 90 à 120 s après le dernier pong ; elle ne libère pas la question en cours (5 à 60 s), le maître passe par `timer_end` (#133), elle libère les suivantes.
+2. **Fermeture** : `close(1000)` puis `terminate()` immédiat ; la connexion est retirée du registre et les compteurs recomptés aussitôt (CA-9, CA-10), `all_answered` réévalué (#134).
+3. Le nettoyage des timers d'une connexion (heartbeat, jeton) précède le `return` anticipé du handler `close`, pour toute cause de fermeture, `4004` comprise (CA-3).
+4. Un callback de timer qui lève est rapporté par `internalError` et la connexion concernée est fermée en `1011` (CA-12) ; il ne fait jamais tomber le processus.
+5. Journaux : `WEBSOCKET_HEARTBEAT_TIMEOUT` (`WARN`), puis `WEBSOCKET_DISCONNECTED` (les compteurs de CA-10) ; la note d'US-015 est corrigée. Le répétiteur est une chaîne de `schedule` du `Scheduler` existant (le port n'est pas étendu).
+
+- **Écartées** : 10 s x 3 (écart au CDC, plus de pongs à tenir pour l'ESP32) ; une variable d'environnement pour l'intervalle (règle de #39) ; `close(1000)` seul (retrait du registre retardé de 30 s environ) ; ne pas journaliser `WEBSOCKET_DISCONNECTED` (CA-10 ne serait observable nulle part).
+
+**Conséquences.**
+- Angular (`websocket.service.ts`) et le firmware (`ReconnectionPolicy`) reconnectent sur `1000` : aucun changement côté client. Un fantôme qui revient (même `sub`) remplace l'ancienne socket en `4004` et garde son siège et son rang (#128).
+- Seul un buzzer réel prouve qu'un ESP32 répond aux pings (`DEBTS.md` du firmware) : smoke de la tranche.
+- Condition de réouverture : une détection trop lente en jeu réel (intervalle plus court, variable d'environnement).
+- À challenger : (a) `terminate()` après `close(1000)` : à vérifier sur `ws` à l'ouverture de la tranche ; (b) la détection ne sert pas la question en cours ; (c) les deux journaux ensemble, contre la note d'US-015.
+
+---
+
+## #165 — docs(specs): frame the second milestone on the hub — le jeton
+
+*US-021 CA-1 à CA-21 ; `error-codes.md` ; `DEBTS.md`. #40, #41 et #42 sont croisées (`JWT_EXPIRATION` : 3600 par défaut, aucune borne haute).*
+
+**Contexte.** Aucun timer de jeton n'existe : une session WebSocket ne s'arrête jamais. Avec `JWT_EXPIRATION <= 300`, chaque `auth_success` (initial ou après refresh) arme un délai de 0 pour `token_expiring_soon`, donc le client se rafraîchit en boucle. `setTimeout` borne son délai à 2^31-1 ms (environ 24,8 jours) : au-delà, il part aussitôt, et un hub lancé avec une `JWT_EXPIRATION` plus grande (contournement conseillé par `DEBTS.md`) fermerait chaque session en `4002` à l'authentification. Le hub ne lit jamais le `role` du jeton à l'authentification (il vient de la base).
+
+**Décision.** Sur choix d'Olivier (2026-12-03), recommandation de l'agent, sauf les points 3 à 6 (constats reportés d'office).
+1. Pour `JWT_EXPIRATION <= 300`, le CDC tel quel : `token_expiring_soon` part aussitôt (CA-1) ; noté au CDC « un refresh n'est utile que si `JWT_EXPIRATION > 300` ». Aucune nouvelle validation de la variable (#42 intacte).
+2. Le hub **borne le délai** de chaque timer de jeton au plafond de `setTimeout` (2^31-1 ms) et **revérifie `exp`** à l'échéance : un jeton valide n'est jamais coupé.
+3. `auth_refresh` d'un client non authentifié (CA-18) : le code ferme en `4001` (US-009 CA-11, première trame qui n'est pas `auth`) ; gardé, aucun client ne l'envoie.
+4. `auth_refresh` est ouvert aux deux rôles (comme `request_game_state`). Les erreurs de CA-12, CA-14 et CA-15 sont un message `error` puis la fermeture ; `TOKEN_MISMATCH`, `TOKEN_EXPIRED` et `TOKEN_INVALID` entrent dans `error-codes.ts`.
+5. Un `auth_refresh` mal formé (CA-16, CA-17) est ignoré comme tout message mal formé (`messageIgnored`, `WARN`).
+6. Le contrôle du `role` du jeton (CA-13) est repoussé : le hub ne lit jamais ce claim et le rôle d'un `sub` ne change pas sans modifier la base.
+
+- **Écartées** : refuser une `JWT_EXPIRATION` inférieure ou égale à 300 (contre #42) ; ne pas borner le délai (coupure immédiate des sessions) ; implémenter `INVALID_MESSAGE` pour le seul `auth_refresh` (aucun code de ce nom dans le hub, US-011 CA-43).
+
+**Conséquences.**
+- US-021 CA-13, CA-16 et CA-17 sont repoussés avec leur condition de réouverture (`DEBTS.md`). Le CDC est précisé aux CA-1, CA-11, CA-12 à CA-18.
+- La tranche de coupure (`token_expired`, `4002`) vient après la tranche `auth_refresh` prouvée sur clients réels : sans refresh qui marche, elle introduirait une coupure à une heure qui n'existe pas aujourd'hui.
+- Condition de réouverture : une route qui change le rôle d'un utilisateur (CA-13) ; un client qui envoie un `auth_refresh` mal formé ou `INVALID_MESSAGE` livré ailleurs (CA-16, CA-17).
+- À challenger : (a) la boucle de refresh pour `JWT_EXPIRATION <= 300` est assumée, pas empêchée ; (b) `expires_in: 300` littéral dans `token_expiring_soon`, même si moins de 300 s restent ; (c) CA-12 à CA-15 sont livrés sans client qui les provoque.
+
+---
+
+## #166 — docs(specs): frame the second milestone on the hub — l'ordre des tranches et les repoussés
+
+*`JALON-partie-reelle-fiable.md` ; `DEBTS.md`, section `jalon`. #161 à #165 sont prolongées.*
+
+**Contexte.** Le thème « partie réelle fiable » (US-019 reprise et sync, US-021, US-015) a été choisi par Olivier le 2026-12-03 ; le hub, l'application Angular et le firmware ont terminé leur premier jalon.
+
+**Décision.** Sur choix d'Olivier (2026-12-03), recommandation de l'agent.
+1. **Ordre des tranches** : un `refactor(websocket)` d'abord (extraire la session d'une connexion de la route, comportement inchangé, aucune couche ni dossier nouveau, #103), puis la reprise (sync sur `request_game_state`, sync de l'admin à l'authentification, `game_resumed`, sync d'une partie terminée), puis le heartbeat, puis le jeton (`token_expiring_soon`, `auth_refresh`, `token_expired` et `4002`). Smoke seulement pour : le sync de l'admin réel (rechargement d'Angular en pleine partie), `game_resumed` sur un buzzer réel, le heartbeat (attente d'environ 2 minutes et pong d'un ESP32), `auth_refresh` sur clients réels.
+2. **Repoussés** : US-019 CA-1 à 9 et 21 à 23 (reprise après crash), CA-24 et CA-25 (journaux, avec US-022) ; US-010 CA-61 ; US-021 CA-13, CA-16, CA-17 ; US-011 CA-35 et CA-36 et US-012 CA-29 et CA-30 (#154). **Couverture** (#54, aucune tranche) : US-015 CA-13, US-019 CA-26, US-021 CA-22. Chaque repoussé a sa condition de réouverture dans `DEBTS.md`.
+3. Aucun CA n'est supprimé ni renuméroté.
+
+- **Écartées** : ordre numérique (015, 019, 021 : le sync d'Angular est la douleur constatée, le jeton n'en est pas une aujourd'hui) ; commencer par la reprise après crash (décidé hors jalon) ; une tranche `IN_ERROR` (#161) ; un smoke pour chaque tranche (ce que les tests sur hub assemblé ou processus réel prouvent n'en demande pas).
+
+**Conséquences.**
+- Le jalon premier (`JALON-premiere-partie-jouable.md`) renvoie ses lignes US-015, US-019 et US-021 vers le nouveau jalon.
+- À challenger : (a) la tranche de refactor est facultative, à confirmer à la porte 1 de sa session ; (b) la reprise après crash repoussée laisse une partie active bloquante après un crash (sortie : `DELETE`, #157).

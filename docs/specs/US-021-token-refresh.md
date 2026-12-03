@@ -20,6 +20,10 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 > 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
 
+> **Jalon « partie réelle fiable » ([JALON-partie-reelle-fiable.md](JALON-partie-reelle-fiable.md), décisions #163 et #165).** Aucun CA n'est supprimé ni renuméroté.
+> - **Repoussés** : CA-13 (le `role` du jeton n'est jamais lu à l'authentification et ne change pas pour un même `sub` sans modifier la base ; réouverture : une route qui change le rôle d'un utilisateur), CA-16 et CA-17 (`INVALID_MESSAGE`, avec US-011 CA-43 ; un `auth_refresh` mal formé est ignoré comme tout message mal formé, `WARN` ; réouverture : un client qui en envoie un). CA-22 est un critère de couverture (décision #54).
+> - **Livrés** : CA-1 à CA-12, CA-14, CA-15, CA-18 (voir ci-dessous), CA-19 à CA-21.
+
 ### Avertissement d'expiration — `token_expiring_soon`
 
 | # | Critère | Résultat attendu |
@@ -61,6 +65,16 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-20 | Tout message WebSocket avec un JSON invalide est ignoré silencieusement | Log `WARN`, connexion maintenue |
 | CA-21 | Erreur serveur inattendue lors du traitement de `auth_refresh` | Log `ERROR INTERNAL_ERROR`, connexion fermée avec code `1011` |
 | CA-22 | Tests unitaires et d'intégration | Couverture ≥ 90%, timers injectables pour les tests |
+
+### Précisions du jalon « partie réelle fiable » (décisions #163 et #165)
+
+> - **Jeton court (CA-1)** : pour `JWT_EXPIRATION <= 300`, `token_expiring_soon` part aussitôt après chaque `auth_success`, initial ou après un refresh : le client se rafraîchit alors en boucle. Un refresh n'est utile que si `JWT_EXPIRATION > 300`. La variable n'est pas autrement validée (décision #42). `expires_in` vaut `300` même s'il reste moins.
+> - **Délais (CA-1, CA-5)** : le hub borne le délai de chaque timer au plafond de `setTimeout` (2^31-1 ms, environ 24,8 jours) et revérifie `exp` à l'échéance ; un jeton encore valide n'est jamais coupé (sans cela, une `JWT_EXPIRATION` plus grande, contournement conseillé pour une longue partie, fermerait chaque session en `4002` à l'authentification).
+> - **`auth_success` d'un refresh (CA-11)** : le client reçoit **seulement** `auth_success` (`expires_in` du nouveau jeton) : ni `game_state_sync`, ni `game_resumed` (US-019), ni `buzzer_connected` à l'admin, ni journal d'authentification ; `WEBSOCKET_TOKEN_REFRESHED` seul.
+> - **Messages de CA-12, CA-14, CA-15** : un message `error` puis la fermeture (`4001`, `4002`) ; `TOKEN_MISMATCH`, `TOKEN_EXPIRED` et `TOKEN_INVALID` entrent dans `src/common/error-codes.ts` avec la tranche. Aucun client ne les provoque (`auth_refresh` suit un login frais du même compte).
+> - **Rôles** : `auth_refresh` est accepté des deux rôles, comme `request_game_state`.
+> - **CA-18** : un `auth_refresh` en première trame est une première trame qui n'est pas `auth` : le code ferme en `4001` (US-009 CA-11), gardé ; « ignoré, `WARN` » n'est pas appliqué (constat reporté d'office, aucun client ne l'envoie).
+> - **Clients** : Angular et le firmware reconnectent après `4002` avec un login frais ; aucun n'a jamais reçu `token_expiring_soon` ni `auth_refresh` d'un vrai hub avant la tranche de renouvellement.
 
 ---
 

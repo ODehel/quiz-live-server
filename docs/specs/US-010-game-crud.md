@@ -101,14 +101,14 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-59 | Un `POST /api/v1/games/:id/start` sur une partie en statut `PENDING` passe le statut à `OPEN` | `200 OK` avec la partie mise à jour (`status: "OPEN"`) |
 | CA-60 | Le body est ignoré — aucun champ attendu | Body vide `{}` ou absent accepté |
-| CA-61 | L'endpoint déclenche le callback `onGameStatusChange("OPEN")` pour notifier la couche WebSocket | `game_state_sync` envoyé aux clients connectés |
+| CA-61 | L'endpoint déclenche le callback `onGameStatusChange("OPEN")` pour notifier la couche WebSocket | `game_state_sync` envoyé aux clients connectés. **Repoussé** (décision #162) : Angular lit la réponse de `/start` et le firmware n'attend aucun message de démarrage ; réouverture : un client qui doit être prévenu du démarrage sans l'avoir demandé |
 | CA-62 | Si la partie n'est pas en statut `PENDING`, les mêmes règles de transition s'appliquent (CA-25 à CA-29) | `422 INVALID_TRANSITION` si la transition est interdite |
 | CA-63 | ID inexistant | `404 NOT_FOUND` |
 | CA-64 | ID mal formé | `400 INVALID_UUID` |
 | CA-65 | Au démarrage de la partie, le serveur assigne les buzzers connectés aux participants par ordre de connexion (`connectedAt` croissant ; un buzzer qui s'est reconnecté sans interruption garde sa place et sa première `connectedAt`, US-009 § Registre des connexions, décision #128) | Le N-ième buzzer connecté est assigné au participant d'ordre N. La colonne `GPA_BUZZER_SUB` est mise à jour avec le `sub` (UUIDv7) du buzzer assigné |
 | CA-66 | Si moins de buzzers sont connectés que de participants, les participants restants n'ont pas de buzzer assigné | `GPA_BUZZER_SUB` reste `NULL` — ces participants sont traités comme non-connectés pendant la partie |
 | CA-67 | Si plus de buzzers sont connectés que de participants, les buzzers excédentaires ne sont pas assignés | Seuls les N premiers buzzers (par ordre de connexion) sont assignés, où N = nombre de participants |
-| CA-68 | La réponse de `POST /api/v1/games/:id/start` expose, pour chaque participant, le `buzzer_username` du buzzer assigné (décision #118) | `participants: [{ "order": 1, "name": "Alice", "buzzer_username": "quiz_buzzer_03" }, …]` ; `buzzer_username: null` pour un participant sans buzzer (CA-66). Les réponses des autres routes de parties ne portent pas ce champ |
+| CA-68 | La réponse de `POST /api/v1/games/:id/start` expose, pour chaque participant, le `buzzer_username` du buzzer assigné (décision #118) | `participants: [{ "order": 1, "name": "Alice", "buzzer_username": "quiz_buzzer_03" }, …]` ; `buzzer_username: null` pour un participant sans buzzer (CA-66). Les réponses des autres routes de parties ne portent pas ce champ. Un `game_state_sync` n'est pas une réponse de route REST : il porte `buzzer_username` par participant (US-019 CA-14, décision #162) |
 
 ### Suppression — `DELETE /api/v1/games/:id`
 
@@ -883,7 +883,7 @@ La contrainte `UNIQUE (GPA_GAME_ID, GPA_BUZZER_SUB)` empêche qu'un même buzzer
 
 #### Impact sur `game_state_sync`
 
-Le message `game_state_sync` envoyé après le démarrage (CA-61) inclut la liste `connected_buzzers` qui contient les **usernames** des buzzers actuellement connectés (issus du registre WebSocket), et non les noms des participants. Voir [US-019](US-019-game-recovery.md) pour le format complet.
+Le message `game_state_sync` envoyé après le démarrage (CA-61) inclut la liste `connected_buzzers` qui contient les **usernames** des buzzers actuellement connectés (issus du registre WebSocket), et non les noms des participants. Voir [US-019](US-019-game-recovery.md) pour le format complet. Le sync de la réponse à `request_game_state` et celui de l'authentification existent depuis le jalon « partie réelle fiable » ; l'émission à `/start` (CA-61) reste repoussée (décision #162).
 
 #### Impact sur la suppression et le remplacement de partie
 
