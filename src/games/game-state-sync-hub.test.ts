@@ -258,3 +258,25 @@ describe("US-019/CA-13 - The state of a game whose MCQ question is open carries 
         expect(state).not.toHaveProperty("remaining_seconds");
     });
 });
+
+function expectNoQuestionTime(state: Message): void {
+    expect(state).not.toHaveProperty("started_at");
+    expect(state).not.toHaveProperty("time_limit");
+    expect(state).not.toHaveProperty("remaining_seconds");
+}
+
+describe("US-019/CA-11 and CA-12 - The state of a game with no question open carries no time, on the assembled hub", () => {
+    it("holds neither started_at, time_limit nor remaining_seconds when the game is OPEN, QUESTION_CLOSED or QUESTION_TITLE, even after a question was open", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        expectNoQuestionTime(await requestGameState(hall.admin));
+        await correctQuestionOf(hall);
+        const closed = await requestGameState(hall.admin);
+        hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
+        const open = await requestGameState(hall.admin);
+        await send(hall.admin, { type: "trigger_title" }, "question_title");
+        const titled = await requestGameState(hall.admin);
+
+        expect([closed.status, open.status, titled.status]).toEqual(["QUESTION_CLOSED", "OPEN", "QUESTION_TITLE"]);
+        [closed, open, titled].forEach(expectNoQuestionTime);
+    });
+});
