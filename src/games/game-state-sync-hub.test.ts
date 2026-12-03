@@ -243,3 +243,18 @@ describe("US-019/CA-14 - Each participant of the state of a game carries the use
         ]);
     });
 });
+
+describe("US-019/CA-13 - The state of a game whose MCQ question is open carries when the choices were revealed and the time limit, on the assembled hub", () => {
+    it("holds started_at and time_limit, and no remaining_seconds", async () => {
+        const { admin } = await startGameOf(MCQ_QUIZ_ID);
+        await send(admin, { type: "trigger_title" }, "question_title");
+        nowMs = T0 + 5_000;
+        await send(admin, { type: "trigger_choices" }, "question_choices");
+        nowMs = T0 + 12_000;
+
+        const state = await requestGameState(admin);
+
+        expect(state).toMatchObject({ status: "QUESTION_OPEN", started_at: new Date(T0 + 5_000).toISOString(), time_limit: 30 });
+        expect(state).not.toHaveProperty("remaining_seconds");
+    });
+});
