@@ -346,3 +346,15 @@ describe("US-019/CA-13 (hub restarted) - The state of a game whose question was 
         expectNoQuestionTime(state);
     });
 });
+
+describe("US-019/CA-15 and US-009/CA-29 - The answer to request_game_state holds the buzzers connected only when no game is in progress, on the assembled hub", () => {
+    it("holds the buzzers connected only when the active game is PENDING (decision of the slice: the waiting room polls the buzzers)", async () => {
+        await connect("alice");
+        const admin = await connect("admin");
+        await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
+
+        const state = await requestGameState(admin);
+
+        expect(state).toEqual({ type: "game_state_sync", connected_buzzers: ["quiz_buzzer_01"] });
+    });
+});
