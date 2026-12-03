@@ -29,7 +29,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         }
         const answerGameStateRequest = () => {
             const connectedBuzzers = registry.players().map(player => player.username);
-            socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
+            socket.send(JSON.stringify({ type: "game_state_sync", ...config.gamePilot.gameState(), connected_buzzers: connectedBuzzers }));
         };
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
         const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]) => {

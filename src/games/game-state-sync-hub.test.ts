@@ -88,7 +88,7 @@ function buildServer(): QuizServer {
     const known = (token: string) => USERS.some(user => user.id === token);
     const adminProtection = {
         tokenValidator: { validateToken: known, inspectToken: () => ({ valid: true, reason: "valid" }) },
-        tokenDecoder: { decode: (token: string) => ({ role: USERS.find(user => user.id === token)?.role }) },
+        tokenDecoder: { decode: (token: string) => ({ role: USERS.find(user => user.id === token)?.role ?? UserRole.PLAYER }) },
         middleware: authenticationMiddleware
     };
     const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "authenticated", "disconnected",

@@ -2,7 +2,7 @@ import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { ActiveGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -25,6 +25,17 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             this.question = undefined;
             this.speed = undefined;
         }
+    }
+
+    gameState(): GameState | undefined {
+        const game = this.games.getActive();
+        if (game === undefined) {
+            return undefined;
+        }
+        return {
+            game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
+            participants: this.games.participantScores(game.id).map(({ order, name, score }) => ({ order, name, cumulative_score: score }))
+        };
     }
 
     announceTitle(): TitleAnnouncement {

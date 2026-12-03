@@ -1,3 +1,4 @@
+import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
 import { RankedParticipant } from "./ranking";
 
@@ -138,7 +139,24 @@ export interface OpenQuestion {
     question_index: number;
 }
 
+interface GameStateParticipant {
+    order: number;
+    name: string;
+    cumulative_score: number;
+}
+
+// The game that is active now, as a client that lost track of it is told: undefined when there is none.
+export interface GameState {
+    game_id: string;
+    status: GameStatus;
+    question_index: number;
+    quiz_id: string;
+    participants: GameStateParticipant[];
+}
+
 export interface GamePilot {
+    // The state of the active game now.
+    gameState(): GameState | undefined;
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
