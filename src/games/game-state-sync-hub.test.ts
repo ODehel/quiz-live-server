@@ -297,3 +297,17 @@ describe("US-019/CA-13 - The state of a game whose SPEED question is open carrie
         expect(state).toMatchObject({ status: "QUESTION_OPEN", started_at: new Date(T0 + 1_000).toISOString(), time_limit: 15, remaining_seconds: left });
     });
 });
+
+describe("US-019/CA-13 - The timer of a SPEED question is suspended while a buzzer holds it, in the state of the active game on the assembled hub", () => {
+    it("holds the time left when the buzzer buzzed, whatever the time that passed since", async () => {
+        const { admin, alice } = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(admin);
+        nowMs += 3_000;
+        await send(alice, { type: "buzz" }, "buzz_accepted");
+        nowMs += 7_000;
+
+        const state = await requestGameState(admin);
+
+        expect(state).toMatchObject({ status: "QUESTION_BUZZED", started_at: new Date(T0 + 1_000).toISOString(), time_limit: 15, remaining_seconds: 12 });
+    });
+});
