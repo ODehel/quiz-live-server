@@ -30,7 +30,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     async gameState(): Promise<GameState | undefined> {
         const game = this.games.getActive();
-        if (game === undefined) {
+        if (game === undefined || game.status === "PENDING") {
             return undefined;
         }
         const scores = this.games.participantScores(game.id);

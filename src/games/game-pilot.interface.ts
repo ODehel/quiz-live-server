@@ -147,7 +147,7 @@ interface GameStateParticipant {
     buzzer_username: string | null;
 }
 
-// The game that is active now, as a client that lost track of it is told: undefined when there is none.
+// The game in progress now, as a client that lost track of it is told: undefined when there is none, and for a game that is PENDING (it has not started).
 export interface GameState {
     game_id: string;
     status: GameStatus;
@@ -162,7 +162,7 @@ export interface GameState {
 }
 
 export interface GamePilot {
-    // The state of the active game now.
+    // The state of the game in progress now.
     gameState(): Promise<GameState | undefined>;
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
