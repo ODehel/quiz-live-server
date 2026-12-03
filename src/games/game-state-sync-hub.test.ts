@@ -311,3 +311,19 @@ describe("US-019/CA-13 - The timer of a SPEED question is suspended while a buzz
         expect(state).toMatchObject({ status: "QUESTION_BUZZED", started_at: new Date(T0 + 1_000).toISOString(), time_limit: 15, remaining_seconds: 12 });
     });
 });
+
+describe("US-019/CA-13 - The state of a SPEED question put back in play after an invalidation, on the assembled hub", () => {
+    it("holds the date the question was started, whatever the invalidation, and the time left, the time before the buzz counted once", async () => {
+        const { admin, alice } = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(admin);
+        nowMs += 3_000;
+        await send(alice, { type: "buzz" }, "buzz_accepted");
+        nowMs += 2_000;
+        await send(admin, { type: "invalidate_answer" }, "buzz_unlocked");
+        nowMs += 2_000;
+
+        const state = await requestGameState(admin);
+
+        expect(state).toMatchObject({ status: "QUESTION_OPEN", started_at: new Date(T0 + 1_000).toISOString(), time_limit: 15, remaining_seconds: 10 });
+    });
+});
