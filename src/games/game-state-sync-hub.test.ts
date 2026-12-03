@@ -221,3 +221,24 @@ describe("US-019/CA-12 and CA-14 - The state of a game whose question was correc
         expect(state).toMatchObject({ status: "QUESTION_CLOSED", question_index: 0, participants: [{ order: 1, name: "Alice", cumulative_score: 10 }, { order: 2, name: "Bob", cumulative_score: 0 }] });
     });
 });
+
+describe("US-019/CA-14 - Each participant of the state of a game carries the username of its buzzer, on the assembled hub", () => {
+    it("names the buzzer of a participant whose buzzer left, and holds null for a participant without a buzzer", async () => {
+        await connect("alice");
+        const bob = await connect("bob");
+        const admin = await connect("admin");
+        await startGame(await createGame(MCQ_QUIZ_ID, ["Alice", "Bob", "Carl"]));
+        const left = receive(admin, "buzzer_disconnected", admin.inbox.length);
+        bob.socket.close();
+        await left;
+
+        const state = await requestGameState(admin);
+
+        expect(state.connected_buzzers).toEqual(["quiz_buzzer_01"]);
+        expect(state.participants).toEqual([
+            { order: 1, name: "Alice", cumulative_score: 0, buzzer_username: "quiz_buzzer_01" },
+            { order: 2, name: "Bob", cumulative_score: 0, buzzer_username: "quiz_buzzer_02" },
+            { order: 3, name: "Carl", cumulative_score: 0, buzzer_username: null }
+        ]);
+    });
+});
