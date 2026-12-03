@@ -1,9 +1,129 @@
+import { RawData, WebSocket } from "ws";
+import { Participant } from "../authentication/participant.interface";
+import { CancelHandle } from "../common/scheduler.interface";
+import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
+import { rawDataToString } from "./raw-data-to-string";
+import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 
-// What one connection is: whether it has begun to authenticate and, once registered, who it is.
+const WS_CLOSE_INVALID_TOKEN = { code: 4001, reason: "Invalid token." } as const;
+const WS_CLOSE_TOKEN_EXPIRED = { code: 4002, reason: "Token expired." } as const;
+const WS_CLOSE_AUTH_TIMEOUT = { code: 4003, reason: "Authentication timeout." } as const;
+const WS_CLOSE_SESSION_REPLACED = { code: 4004, reason: "Session replaced." } as const;
+const WS_CLOSE_SERVER_FULL = { code: 4005, reason: "Server is full." } as const;
+
+const AUTH_TIMEOUT_WS = 60_000;
+
+// The token of an authentication message; undefined when the message is not JSON, is not of type "auth" or carries no token.
+function readAuthToken(data: RawData): string | undefined {
+    let message: { type?: string, token?: string };
+    try {
+        message = JSON.parse(rawDataToString(data)) as { type?: string, token?: string };
+    } catch {
+        return undefined;
+    }
+    if (message.type !== "auth") {
+        return undefined;
+    }
+    return message.token;
+}
+
+// What one connection is: its authentication, which must begin within a delay, and, once registered, who it is.
+// The connection is reported and the delay starts when the session is created.
 export class ConnectionSession {
     authenticated = false;
     subject: string | undefined;
     username: string | undefined;
     role: UserRole | undefined;
+    private readonly authenticationDelay: CancelHandle;
+
+    constructor(
+        private readonly socket: WebSocket,
+        private readonly ip: string,
+        private readonly config: WsRouteConfiguration,
+        private readonly announceAllAnswered: () => void
+    ) {
+        config.wsEventReporter.connected(ip);
+        this.authenticationDelay = config.scheduler.schedule(() => {
+            config.wsEventReporter.authenticationTimeout(ip);
+            socket.close(WS_CLOSE_AUTH_TIMEOUT.code, WS_CLOSE_AUTH_TIMEOUT.reason);
+        }, AUTH_TIMEOUT_WS);
+    }
+
+    // The first message of the connection is the one that authenticates it: the delay is over, whatever the message holds.
+    async authenticate(data: RawData): Promise<void> {
+        this.authenticated = true;
+        this.authenticationDelay.cancel();
+        const token = readAuthToken(data);
+        if (token === undefined) {
+            this.rejectInvalidToken();
+            return;
+        }
+        const inspection = this.config.tokenValidator.inspectToken(token);
+        if (inspection.reason === "expired") {
+            this.config.wsEventReporter.tokenExpired(this.ip);
+            this.socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
+            return;
+        }
+        if (!inspection.valid) {
+            this.rejectInvalidToken();
+            return;
+        }
+        this.subject = this.config.subjectExtractor.extract(token);
+        const participant = await this.config.participantResolver.resolve(this.subject);
+        if (participant === null) {
+            this.rejectInvalidToken();
+            return;
+        }
+        if (!this.register(this.subject, participant)) {
+            this.config.wsEventReporter.serverFull(this.ip);
+            this.socket.close(WS_CLOSE_SERVER_FULL.code, WS_CLOSE_SERVER_FULL.reason);
+            return;
+        }
+        this.announce(participant, token);
+        this.announceAllAnswered();
+    }
+
+    private rejectInvalidToken(): void {
+        this.config.wsEventReporter.invalidToken(this.ip);
+        this.socket.close(WS_CLOSE_INVALID_TOKEN.code, WS_CLOSE_INVALID_TOKEN.reason);
+    }
+
+    // Returns false, registry untouched by the newcomer, when the server is full.
+    private register(sub: string, participant: Participant): boolean {
+        const { registry } = this.config;
+        if (participant.role === UserRole.ADMIN) {
+            const oldAdmin = registry.removeAdmin();
+            oldAdmin?.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
+        }
+        const existing = registry.get(sub);
+        if (existing === undefined && participant.role !== UserRole.ADMIN && registry.players().length >= this.config.maxConnections) {
+            return false;
+        }
+        if (existing !== undefined) {
+            existing.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
+        }
+        this.username = participant.username;
+        this.role = participant.role;
+        registry.register(sub, this.socket, participant);
+        return true;
+    }
+
+    private announce(participant: Participant, token: string): void {
+        const { registry, expirationExtractor, clock, wsEventReporter, maxConnections } = this.config;
+        const expiration = expirationExtractor.extract(token);
+        const now = clock.now().getTime() / 1000;
+        const expiresIn = Math.floor(expiration - now);
+        this.socket.send(JSON.stringify({
+            type: "auth_success",
+            username: participant.username,
+            role: toRoleLabel(participant.role),
+            expires_in: expiresIn
+        }));
+        const admin = registry.admin();
+        const buzzersConnected = registry.players().length;
+        const adminConnected = admin !== undefined;
+        admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: participant.username }));
+        wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
+    }
 }

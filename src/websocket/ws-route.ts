@@ -1,11 +1,8 @@
 import { FastifyInstance } from "fastify";
 import '@fastify/websocket';
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
-import { toRoleLabel } from "../users/role-label";
 import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
-import { UserRole } from "../users/user-role";
-import { Participant } from "../authentication/participant.interface";
 import { classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_STATE, NO_MORE_QUESTIONS } from "../common/error-codes";
 import { ClosedSpeedQuestion, CorrectedQuestion, OpenQuestion } from "../games/game-pilot.interface";
@@ -13,32 +10,11 @@ import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
-const WS_CLOSE_INVALID_TOKEN = { code: 4001, reason: "Invalid token." } as const;
-const WS_CLOSE_TOKEN_EXPIRED = { code: 4002, reason: "Token expired." } as const;
-const WS_CLOSE_AUTH_TIMEOUT = { code: 4003, reason: "Authentication timeout." } as const;
-const WS_CLOSE_SESSION_REPLACED = { code: 4004, reason: "Session replaced." } as const;
-const WS_CLOSE_SERVER_FULL = { code: 4005, reason: "Server is full." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
 
 const WS_ERROR_INVALID_STATE = { type: "error", code: INVALID_STATE, message: "This action is not allowed in the current game state." } as const;
 const WS_ERROR_NO_MORE_QUESTIONS = { type: "error", code: NO_MORE_QUESTIONS, message: "There is no more question to play." } as const;
 const WS_ERROR_ANSWERS_PENDING = { type: "error", code: ANSWERS_PENDING, message: "Some players have not answered yet." } as const;
-
-const AUTH_TIMEOUT_WS = 60_000;
-
-// The token of an authentication message; undefined when the message is not JSON, is not of type "auth" or carries no token.
-function readAuthToken(data: RawData): string | undefined {
-    let message: { type?: string, token?: string };
-    try {
-        message = JSON.parse(rawDataToString(data)) as { type?: string, token?: string };
-    } catch {
-        return undefined;
-    }
-    if (message.type !== "auth") {
-        return undefined;
-    }
-    return message.token;
-}
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
     const { registry } = config;
@@ -51,13 +27,6 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             socket.close(WS_CLOSE_RATE_LIMITED.code, WS_CLOSE_RATE_LIMITED.reason);
             return;
         }
-        const session = new ConnectionSession();
-        config.wsEventReporter.connected(request.ip);
-        const schedulerCallback = () => {
-            config.wsEventReporter.authenticationTimeout(request.ip);
-            socket.close(WS_CLOSE_AUTH_TIMEOUT.code, WS_CLOSE_AUTH_TIMEOUT.reason);
-        };
-        const handle = config.scheduler.schedule(schedulerCallback, AUTH_TIMEOUT_WS);
         const answerGameStateRequest = () => {
             const connectedBuzzers = registry.players().map(player => player.username);
             socket.send(JSON.stringify({ type: "game_state_sync", connected_buzzers: connectedBuzzers }));
@@ -232,6 +201,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 admin.ws.send(JSON.stringify({ type: "all_answered" }));
             }
         };
+        const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered);
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = (value: unknown) => {
             const sub = buzzerSubject();
@@ -271,83 +241,13 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 treatments.get(verdict.type)?.(verdict.value);
             }
         };
-        const rejectInvalidToken = () => {
-            config.wsEventReporter.invalidToken(request.ip);
-            socket.close(WS_CLOSE_INVALID_TOKEN.code, WS_CLOSE_INVALID_TOKEN.reason);
-        };
-        // Returns false, registry untouched by the newcomer, when the server is full.
-        const register = (sub: string, participant: Participant): boolean => {
-            if (participant.role === UserRole.ADMIN) {
-                const oldAdmin = registry.removeAdmin();
-                oldAdmin?.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
-            }
-            const existing = registry.get(sub);
-            if (existing === undefined && participant.role !== UserRole.ADMIN && registry.players().length >= config.maxConnections) {
-                return false;
-            }
-            if (existing !== undefined) {
-                existing.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
-            }
-            session.username = participant.username;
-            session.role = participant.role;
-            registry.register(sub, socket, participant);
-            return true;
-        };
-        const announce = (participant: Participant, token: string) => {
-            const expiration = config.expirationExtractor.extract(token);
-            const now = config.clock.now().getTime() / 1000;
-            const expiresIn = Math.floor(expiration - now);
-            socket.send(JSON.stringify({
-                type: "auth_success",
-                username: participant.username,
-                role: toRoleLabel(participant.role),
-                expires_in: expiresIn
-            }));
-            const admin = registry.admin();
-            const buzzersConnected = registry.players().length;
-            const adminConnected = admin !== undefined;
-            admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: participant.username }));
-            config.wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: config.maxConnections });
-        };
-        const authenticate = async (data: RawData) => {
-            const token = readAuthToken(data);
-            if (token === undefined) {
-                rejectInvalidToken();
-                return;
-            }
-            const inspection = config.tokenValidator.inspectToken(token);
-            if (inspection.reason === "expired") {
-                config.wsEventReporter.tokenExpired(request.ip);
-                socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
-                return;
-            }
-            if (!inspection.valid) {
-                rejectInvalidToken();
-                return;
-            }
-            session.subject = config.subjectExtractor.extract(token);
-            const participant = await config.participantResolver.resolve(session.subject);
-            if (participant === null) {
-                rejectInvalidToken();
-                return;
-            }
-            if (!register(session.subject, participant)) {
-                config.wsEventReporter.serverFull(request.ip);
-                socket.close(WS_CLOSE_SERVER_FULL.code, WS_CLOSE_SERVER_FULL.reason);
-                return;
-            }
-            announce(participant, token);
-            announceAllAnswered();
-        };
         const handleMessage = async (data: RawData) => {
             try {
                 if (session.authenticated) {
                     routeMessage(data);
                     return;
                 }
-                session.authenticated = true;
-                handle.cancel();
-                await authenticate(data);
+                await session.authenticate(data);
             } catch {
                 config.wsEventReporter.internalError(request.ip);
                 socket.close(WS_CLOSE_INTERNAL_ERROR.code, WS_CLOSE_INTERNAL_ERROR.reason);
