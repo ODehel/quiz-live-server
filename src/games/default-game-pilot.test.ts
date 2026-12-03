@@ -1507,3 +1507,18 @@ describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the SPEED q
         expectBuzzIgnored("INVALID_STATE", GAME_ID);
     });
 });
+
+describe("US-019/CA-13 - DefaultGamePilot.gameState() reads the game and the time of its question in one step", () => {
+    it("should give the time left that the clock says when the state is read, not when the usernames come back", async () => {
+        aSpeedQuestionOpenAt();
+        vi.mocked(games.participantScores).mockReturnValue([{ order: 1, name: "Alice", buzzer_sub: "sub-1", score: 0, total_time_ms: 0 }]);
+        let giveUsername: (username: string) => void = () => { };
+        vi.mocked(buzzerUsernames.usernameOf).mockReturnValue(new Promise(resolve => { giveUsername = resolve; }));
+
+        const reading = pilot.gameState();
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:09.000Z"));
+        giveUsername("quiz_buzzer_01");
+
+        await expect(reading).resolves.toMatchObject({ status: "QUESTION_OPEN", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15, remaining_seconds: 11 });
+    });
+});
