@@ -327,3 +327,22 @@ describe("US-019/CA-13 - The state of a SPEED question put back in play after an
         expect(state).toMatchObject({ status: "QUESTION_OPEN", started_at: new Date(T0 + 1_000).toISOString(), time_limit: 15, remaining_seconds: 10 });
     });
 });
+
+describe("US-019/CA-13 (hub restarted) - The state of a game whose question was open before the hub restarted carries no time, on the assembled hub", () => {
+    it.each([
+        ["MCQ", MCQ_QUIZ_ID, openMcqQuestion],
+        ["SPEED", SPEED_QUIZ_ID, openSpeedQuestion]
+    ])("holds neither started_at, time_limit nor remaining_seconds for a %s question, which the new hub did not open", async (_type, quizId, open) => {
+        const { admin } = await startGameOf(quizId);
+        await open(admin);
+        clients.forEach(client => client.socket.close());
+        await server.stop();
+        server = buildServer();
+        await server.start();
+
+        const state = await requestGameState(await connect("admin"));
+
+        expect(state).toMatchObject({ status: "QUESTION_OPEN", question_index: 0 });
+        expectNoQuestionTime(state);
+    });
+});
