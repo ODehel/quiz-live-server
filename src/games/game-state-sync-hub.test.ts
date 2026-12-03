@@ -1,0 +1,199 @@
+import { createServer } from "node:net";
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WebSocket } from "ws";
+import authenticationMiddleware from "../authentication/authentication-middleware";
+import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
+import { UserRepositoryParticipantResolver } from "../authentication/user-repository-participant-resolver";
+import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
+import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
+import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
+import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
+import { QuizServer } from "../quiz-server";
+import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
+import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
+import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import { SqliteUserRepository } from "../users/sqlite-user-repository";
+import { UserRole } from "../users/user-role";
+import { ConnectionRegistry } from "../websocket/connection-registry";
+import { rawDataToString } from "../websocket/raw-data-to-string";
+import { WsConnectionPolicy } from "../websocket/ws-connection-policy";
+import { WsEventReporter } from "../websocket/ws-event-reporter.interface";
+import { ConnectionRegistryConnectedBuzzers } from "./connection-registry-connected-buzzers";
+import { DefaultGamePilot } from "./default-game-pilot";
+import { DefaultGameService } from "./default-game-service";
+import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-checker";
+import { RepositoryQuizQuestions } from "./repository-quiz-questions";
+import { SqliteGameRepository } from "./sqlite-game-repository";
+
+// US-019/CA-11 to CA-14 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
+// The clock is the only simulated part, and it stands still until a test moves it; no timer ever ends.
+const THEME_ID = "019d6cdd-0000-7000-8000-0000000000a1";
+const MCQ_QUIZ_ID = "019d6cdd-0000-7000-8000-000000000a01";
+const SPEED_QUIZ_ID = "019d6cdd-0000-7000-8000-000000000c01";
+const ADMIN = { authorization: "Bearer admin" };
+const T0 = Date.UTC(2026, 10, 30, 10, 0, 0);
+const USERS = [
+    { id: "admin", username: "quiz_admin", role: UserRole.ADMIN },
+    { id: "alice", username: "quiz_buzzer_01", role: UserRole.PLAYER },
+    { id: "bob", username: "quiz_buzzer_02", role: UserRole.PLAYER },
+    { id: "carl", username: "quiz_buzzer_03", role: UserRole.PLAYER }
+];
+
+interface Message {
+    type: string;
+    [key: string]: unknown;
+}
+
+interface Client {
+    socket: WebSocket;
+    inbox: Message[];
+}
+
+let database: Database.Database;
+let server: QuizServer;
+let clients: Client[];
+let port: number;
+let nowMs: number;
+
+function freePort(): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const probe = createServer();
+        probe.once("error", reject);
+        probe.listen(0, () => {
+            const { port: free } = probe.address() as { port: number };
+            probe.close(() => resolve(free));
+        });
+    });
+}
+
+function insertQuiz(id: string, type: "MCQ" | "SPEED", timeLimit: number): void {
+    const questionIds = [0, 1].map(position => `${id.slice(0, -2)}${position + 10}`);
+    questionIds.forEach(questionId => new SqliteQuestionRepository(database).insert({
+        id: questionId, type, theme_id: THEME_ID, title: `Question ${questionId.slice(-4)}`, choices: type === "MCQ" ? ["Paris", "Lyon", "Marseille", "Toulouse"] : [],
+        correct_answer: type === "MCQ" ? "Paris" : "Pacifique", level: 1, time_limit: timeLimit, points: 10, image_path: null, audio_path: null,
+        created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null
+    }));
+    new SqliteQuizRepository(database).insert({ id, name: `Quiz ${id.slice(-3)}`, question_ids: questionIds, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
+}
+
+function buildServer(): QuizServer {
+    const clock = { now: () => new Date(nowMs) };
+    const registry = new ConnectionRegistry(clock);
+    const uuids = { generate: () => `019d9a00-0000-7000-8000-${String(Math.floor(Math.random() * 1e12)).padStart(12, "0")}` };
+    const userRepository = new SqliteUserRepository(database);
+    const gameRepository = new SqliteGameRepository(database);
+    const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
+    const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids);
+    const known = (token: string) => USERS.some(user => user.id === token);
+    const adminProtection = {
+        tokenValidator: { validateToken: known, inspectToken: () => ({ valid: true, reason: "valid" }) },
+        tokenDecoder: { decode: (token: string) => ({ role: USERS.find(user => user.id === token)?.role }) },
+        middleware: authenticationMiddleware
+    };
+    const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "authenticated", "disconnected",
+        "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
+    return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
+        adminProtection as unknown as ThemeRouteConfiguration, {
+            registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler: { schedule: () => ({ cancel: () => { } }) }, subjectExtractor: { extract: token => token },
+            participantResolver: new UserRepositoryParticipantResolver(userRepository), expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
+            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: 10
+        }, adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
+            ...adminProtection,
+            gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot)
+        });
+}
+
+beforeEach(async () => {
+    vi.spyOn(console, "log").mockImplementation(() => { });
+    database = new Database(":memory:");
+    const userRepository = new SqliteUserRepository(database);
+    await userRepository.insertAllIfEmpty(USERS.map(user => ({ ...user, password: "x" })));
+    new SqliteQuizRepository(database);
+    new SqliteQuestionRepository(database);
+    clients = [];
+    nowMs = T0;
+    port = await freePort();
+    new SqliteThemeRepository(database).insert({ id: THEME_ID, name: "Géographie", created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
+    insertQuiz(MCQ_QUIZ_ID, "MCQ", 30);
+    insertQuiz(SPEED_QUIZ_ID, "SPEED", 15);
+    server = buildServer();
+    await server.start();
+});
+
+afterEach(async () => {
+    clients.forEach(client => client.socket.close());
+    await server.stop();
+    database.close();
+    vi.restoreAllMocks();
+});
+
+function connect(token: string): Promise<Client> {
+    return new Promise((resolve, reject) => {
+        const socket = new WebSocket(`ws://localhost:${port}/ws`);
+        const client: Client = { socket, inbox: [] };
+        clients.push(client);
+        socket.on("message", data => client.inbox.push(JSON.parse(rawDataToString(data)) as Message));
+        socket.once("open", () => socket.send(JSON.stringify({ type: "auth", token })));
+        socket.once("message", () => resolve(client));
+        socket.once("error", reject);
+    });
+}
+
+// The first message of that type that the client receives after the mark (a number of messages).
+function receive(client: Client, type: string, mark: number): Promise<Message> {
+    return new Promise(resolve => {
+        const check = () => {
+            const found = client.inbox.slice(mark).find(message => message.type === type);
+            if (found !== undefined) {
+                client.socket.off("message", check);
+                resolve(found);
+            }
+        };
+        client.socket.on("message", check);
+        check();
+    });
+}
+
+// The client sends the message and waits for the message that the hub sends back.
+async function send(client: Client, message: object, answer: string): Promise<Message> {
+    const answered = receive(client, answer, client.inbox.length);
+    client.socket.send(JSON.stringify(message));
+    return answered;
+}
+
+function requestGameState(client: Client): Promise<Message> {
+    return send(client, { type: "request_game_state" }, "game_state_sync");
+}
+
+async function createGame(quizId: string, participants: string[]): Promise<string> {
+    const created = await server.inject({ method: "POST", url: "/api/v1/games", headers: { ...ADMIN, "content-type": "application/json" }, payload: JSON.stringify({ quiz_id: quizId, participants }) });
+    return created.json<{ id: string }>().id;
+}
+
+async function startGame(gameId: string): Promise<void> {
+    const started = await server.inject({ method: "POST", url: `/api/v1/games/${gameId}/start`, headers: ADMIN });
+    expect(started.statusCode).toBe(200);
+}
+
+// Alice's and Bob's buzzers connect, in that order, then a game of the quiz is created for Alice and Bob and started: it is OPEN, on its first question.
+async function startGameOf(quizId: string): Promise<{ admin: Client, alice: Client, bob: Client }> {
+    const alice = await connect("alice");
+    const bob = await connect("bob");
+    const admin = await connect("admin");
+    await startGame(await createGame(quizId, ["Alice", "Bob"]));
+    return { admin, alice, bob };
+}
+
+describe("US-019/CA-14 - The answer to request_game_state is the state of the active game, on the assembled hub", () => {
+    it("carries the game, its status, its question index, its quiz, its participants with their score and the buzzers connected", async () => {
+        const { admin } = await startGameOf(MCQ_QUIZ_ID);
+
+        const state = await requestGameState(admin);
+
+        expect(state).toMatchObject({ type: "game_state_sync", status: "OPEN", question_index: 0, quiz_id: MCQ_QUIZ_ID, connected_buzzers: ["quiz_buzzer_01", "quiz_buzzer_02"] });
+        expect(state.game_id).toMatch(/^019d9a00-0000-7000-8000-/);
+        expect((state.participants as { order: number, name: string, cumulative_score: number }[]).map(({ order, name, cumulative_score }) => ({ order, name, cumulative_score })))
+            .toEqual([{ order: 1, name: "Alice", cumulative_score: 0 }, { order: 2, name: "Bob", cumulative_score: 0 }]);
+    });
+});
