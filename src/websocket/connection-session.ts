@@ -126,4 +126,27 @@ export class ConnectionSession {
         admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: participant.username }));
         wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
     }
+
+    // The registry forgets the connection, unless a newer one replaced it, and the admin left is told that a buzzer left.
+    close(): void {
+        if (this.subject === undefined) {
+            return;
+        }
+        const { registry, wsEventReporter, maxConnections } = this.config;
+        if (registry.get(this.subject)?.ws !== this.socket) {
+            return;
+        }
+        registry.delete(this.subject);
+        // The admin left in the registry is told that a buzzer left; when the admin itself leaves, there is no other one (a second admin replaces the first).
+        const admin = registry.admin();
+        admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username: this.username }));
+        const buzzersConnected = registry.players().length;
+        wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: maxConnections });
+        // The handler of an event has no caller to catch what the pilot throws: the failure is reported, the connections stay up.
+        try {
+            this.announceAllAnswered();
+        } catch {
+            wsEventReporter.internalError(this.ip);
+        }
+    }
 }

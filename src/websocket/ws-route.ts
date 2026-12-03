@@ -254,25 +254,6 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
         };
         socket.on('message', (data) => { void handleMessage(data); });
-        socket.on('close', () => {
-            if (session.subject !== undefined) {
-                const leaving = registry.get(session.subject);
-                if (leaving?.ws !== socket) {
-                    return;
-                }
-                registry.delete(session.subject);
-                // The admin left in the registry is told that a buzzer left; when the admin itself leaves, there is no other one (a second admin replaces the first).
-                const admin = registry.admin();
-                admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username: session.username }));
-                const buzzersConnected = registry.players().length;
-                config.wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: config.maxConnections });
-                // The handler of an event has no caller to catch what the pilot throws: the failure is reported, the connections stay up.
-                try {
-                    announceAllAnswered();
-                } catch {
-                    config.wsEventReporter.internalError(request.ip);
-                }
-            }
-        });
+        socket.on('close', () => { session.close(); });
     });
 }
