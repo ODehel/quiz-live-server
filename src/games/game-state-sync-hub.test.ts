@@ -197,3 +197,27 @@ describe("US-019/CA-14 - The answer to request_game_state is the state of the ac
             .toEqual([{ order: 1, name: "Alice", cumulative_score: 0 }, { order: 2, name: "Bob", cumulative_score: 0 }]);
     });
 });
+
+async function openMcqQuestion(admin: Client): Promise<void> {
+    await send(admin, { type: "trigger_title" }, "question_title");
+    await send(admin, { type: "trigger_choices" }, "question_choices");
+}
+
+// Alice answers right and Bob wrong; the question is corrected: Alice earns the 10 points of the question.
+async function correctQuestionOf(hall: { admin: Client, alice: Client, bob: Client }): Promise<void> {
+    await openMcqQuestion(hall.admin);
+    await send(hall.alice, { type: "answer", value: "A" }, "answer_received");
+    await send(hall.bob, { type: "answer", value: "B" }, "answer_received");
+    await send(hall.admin, { type: "trigger_correction" }, "question_result_summary");
+}
+
+describe("US-019/CA-12 and CA-14 - The state of a game whose question was corrected carries the score of each participant, on the assembled hub", () => {
+    it("holds the points earned by Alice and none for Bob", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await correctQuestionOf(hall);
+
+        const state = await requestGameState(hall.admin);
+
+        expect(state).toMatchObject({ status: "QUESTION_CLOSED", question_index: 0, participants: [{ order: 1, name: "Alice", cumulative_score: 10 }, { order: 2, name: "Bob", cumulative_score: 0 }] });
+    });
+});
