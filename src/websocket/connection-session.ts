@@ -31,10 +31,10 @@ function readAuthToken(data: RawData): string | undefined {
 // What one connection is: its authentication, which must begin within a delay, and, once registered, who it is.
 // The connection is reported and the delay starts when the session is created.
 export class ConnectionSession {
-    authenticated = false;
-    subject: string | undefined;
-    username: string | undefined;
-    role: UserRole | undefined;
+    #authenticated = false;
+    #subject: string | undefined;
+    #username: string | undefined;
+    #role: UserRole | undefined;
     private readonly authenticationDelay: CancelHandle;
 
     constructor(
@@ -50,9 +50,25 @@ export class ConnectionSession {
         }, AUTH_TIMEOUT_WS);
     }
 
+    get authenticated(): boolean {
+        return this.#authenticated;
+    }
+
+    get subject(): string | undefined {
+        return this.#subject;
+    }
+
+    get username(): string | undefined {
+        return this.#username;
+    }
+
+    get role(): UserRole | undefined {
+        return this.#role;
+    }
+
     // The first message of the connection is the one that authenticates it: the delay is over, whatever the message holds.
     async authenticate(data: RawData): Promise<void> {
-        this.authenticated = true;
+        this.#authenticated = true;
         this.authenticationDelay.cancel();
         const token = readAuthToken(data);
         if (token === undefined) {
@@ -69,13 +85,13 @@ export class ConnectionSession {
             this.rejectInvalidToken();
             return;
         }
-        this.subject = this.config.subjectExtractor.extract(token);
-        const participant = await this.config.participantResolver.resolve(this.subject);
+        this.#subject = this.config.subjectExtractor.extract(token);
+        const participant = await this.config.participantResolver.resolve(this.#subject);
         if (participant === null) {
             this.rejectInvalidToken();
             return;
         }
-        if (!this.register(this.subject, participant)) {
+        if (!this.register(this.#subject, participant)) {
             this.config.wsEventReporter.serverFull(this.ip);
             this.socket.close(WS_CLOSE_SERVER_FULL.code, WS_CLOSE_SERVER_FULL.reason);
             return;
@@ -103,8 +119,8 @@ export class ConnectionSession {
         if (existing !== undefined) {
             existing.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
         }
-        this.username = participant.username;
-        this.role = participant.role;
+        this.#username = participant.username;
+        this.#role = participant.role;
         registry.register(sub, this.socket, participant);
         return true;
     }
@@ -129,17 +145,17 @@ export class ConnectionSession {
 
     // The registry forgets the connection, unless a newer one replaced it, and the admin left is told that a buzzer left.
     close(): void {
-        if (this.subject === undefined) {
+        if (this.#subject === undefined) {
             return;
         }
         const { registry, wsEventReporter, maxConnections } = this.config;
-        if (registry.get(this.subject)?.ws !== this.socket) {
+        if (registry.get(this.#subject)?.ws !== this.socket) {
             return;
         }
-        registry.delete(this.subject);
+        registry.delete(this.#subject);
         // The admin left in the registry is told that a buzzer left; when the admin itself leaves, there is no other one (a second admin replaces the first).
         const admin = registry.admin();
-        admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username: this.username }));
+        admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username: this.#username }));
         const buzzersConnected = registry.players().length;
         wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: maxConnections });
         // The handler of an event has no caller to catch what the pilot throws: the failure is reported, the connections stay up.
