@@ -402,3 +402,19 @@ describe("US-019/CA-15 - The state of a game that is COMPLETED, when no game is 
         expectNoQuestionTime(state);
     });
 });
+
+describe("US-019/CA-15 - The state of a game that is IN_ERROR, when no game is active, is sent to the admin that requests it, on a prepared database", () => {
+    it("carries the game and its participants, and no ranking and no question time", async () => {
+        await connect("alice");
+        const admin = await connect("admin");
+        const gameId = await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'IN_ERROR' WHERE GAM_ID = ?").run(gameId);
+
+        const state = await requestGameState(admin);
+
+        expect(state).toEqual({
+            type: "game_state_sync", game_id: gameId, status: "IN_ERROR", question_index: 0, quiz_id: MCQ_QUIZ_ID, connected_buzzers: ["quiz_buzzer_01"],
+            participants: [{ order: 1, name: "Alice", cumulative_score: 0, buzzer_username: null }, { order: 2, name: "Bob", cumulative_score: 0, buzzer_username: null }]
+        });
+    });
+});
