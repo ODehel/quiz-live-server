@@ -74,7 +74,11 @@ describe("WebSocket", () => {
         port = 3001;
         maxConnections = 5;
         mockScheduler = {
-            schedule: vi.fn((callback: () => void) => {
+            // capturedCallback is the callback of the authentication delay: the timers of a heartbeat or of a question are read through the calls of the mock.
+            schedule: vi.fn((callback: () => void, delayMs: number) => {
+                if (delayMs !== AUTH_TIMEOUT_MS) {
+                    return { cancel: () => { } };
+                }
                 capturedCallback = callback;
                 return { cancel: () => { capturedCallback = () => { }; } };
             })
@@ -1565,7 +1569,7 @@ describe("WebSocket", () => {
     it("US-011/CA-12 sends timer_end to the admin and to every buzzer when the timer of the question expires, after the choices", async () => {
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
 
-        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 30_000);
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000);
 
         expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]]);
@@ -1589,7 +1593,7 @@ describe("WebSocket", () => {
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const reception = receiveUntil(buzzer, "timer_end");
         admin.send(JSON.stringify({ type: "trigger_choices" }));
-        await vi.waitFor(() => expect(delaysScheduled()).toContain(30_000));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(20_000));
         admin.close();
         await vi.waitFor(() => expect(registry.admin()).toBeUndefined());
 
@@ -1750,7 +1754,7 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
         vi.mocked(gamePilot.expireQuestion).mockReturnValue(false);
 
-        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 30_000);
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000);
 
         expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]]);
@@ -1873,12 +1877,12 @@ describe("WebSocket", () => {
     it("US-011/CA-23 cancels the timer of the question when the correction comes from another admin connection than the one that revealed the choices", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         const timerCancel = vi.fn();
-        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => ({ cancel: delayMs === 30_000 ? timerCancel : () => { } }));
+        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => ({ cancel: delayMs === 20_000 ? timerCancel : () => { } }));
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
         vi.mocked(gamePilot.correctQuestion).mockReturnValue(QUESTION_CORRECTED);
         const { client: firstAdmin } = await connectAuthenticated(port, "token-A");
         firstAdmin.send(JSON.stringify({ type: "trigger_choices" }));
-        await vi.waitFor(() => expect(delaysScheduled()).toContain(30_000));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(20_000));
         const { client: secondAdmin } = await connectAuthenticated(port, "token-A");
 
         secondAdmin.send(JSON.stringify({ type: "trigger_correction" }));
@@ -2108,7 +2112,7 @@ describe("WebSocket", () => {
     // The admin reveals the choices, which starts a timer whose cancellation is the spy, then asks for the correction, which the pilot answers as given.
     async function revealChoicesThenCorrect(correction: ReturnType<GamePilot["correctQuestion"]>, timerCancel: () => void) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
-        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => ({ cancel: delayMs === 30_000 ? timerCancel : () => { } }));
+        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => ({ cancel: delayMs === 20_000 ? timerCancel : () => { } }));
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
         vi.mocked(gamePilot.correctQuestion).mockReturnValue(correction);
         const { client: admin } = await connectAuthenticated(port, "token-A");
@@ -2170,11 +2174,15 @@ describe("WebSocket", () => {
     }
     // The heartbeats started so far: the timers whose delay is the interval of the heartbeat.
     function heartbeatsScheduled(): number {
-        return delaysScheduled().filter(delayMs => delayMs === HEARTBEAT_INTERVAL_MS).length;
+        return allDelaysScheduled().filter(delayMs => delayMs === HEARTBEAT_INTERVAL_MS).length;
     }
     // The delay of every callback handed to the scheduler so far, in the order of the calls.
-    function delaysScheduled(): unknown[] {
+    function allDelaysScheduled(): unknown[] {
         return vi.mocked(mockScheduler.schedule).mock.calls.map(([, delayMs]) => delayMs);
+    }
+    // The same, but the heartbeats: the questions and the authentication have delays of their own, which no question shares with the interval of a heartbeat.
+    function delaysScheduled(): unknown[] {
+        return allDelaysScheduled().filter(delayMs => delayMs !== HEARTBEAT_INTERVAL_MS);
     }
     // A client of the given role authenticates and sends the raw text; resolves with the types received up to its game_state_sync.
     async function sendAsAuthenticated(role: UserRole, raw: string): Promise<string[]> {
@@ -2220,7 +2228,7 @@ const QUESTION_OPEN_MESSAGE = { type: "question_open", ...QUESTION_OPEN };
 const AUTH_TIMEOUT_MS = 60_000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
-const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 };
+const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 20 };
 const QUESTION_CHOICES_MESSAGE = { type: "question_choices", ...QUESTION_CHOICES };
 // The question the pilot says a timer is started for: the one of the messages above.
 const OPEN_QUESTION = { game_id: GAME_ID, question_index: 2 };
