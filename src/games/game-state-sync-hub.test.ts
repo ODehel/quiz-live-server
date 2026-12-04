@@ -336,3 +336,33 @@ describe("US-019/CA-11, CA-12 and CA-14 - The admin that authenticates while a g
         expect(pushed).toEqual(answered);
     });
 });
+
+// The messages of the type that the client holds once the hub has answered a request that it sends after its authentication: any push came before the answer.
+async function syncsAfterRequest(client: Client): Promise<Message[]> {
+    await requestGameState(client);
+    return client.inbox.filter(message => message.type === "game_state_sync");
+}
+
+describe("US-019/CA-10 and CA-15 - The admin that authenticates while no game is in progress is sent no state, on the assembled hub", () => {
+    it("holds only the answer to its request when there is no game", async () => {
+        const admin = await connect("admin");
+
+        expect(await syncsAfterRequest(admin)).toEqual([{ type: "game_state_sync", connected_buzzers: [] }]);
+    });
+
+    it("holds only the answer to its request when the game is PENDING", async () => {
+        await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
+        const admin = await connect("admin");
+
+        expect(await syncsAfterRequest(admin)).toEqual([{ type: "game_state_sync", connected_buzzers: [] }]);
+    });
+});
+
+describe("US-019/CA-10 - A buzzer that authenticates while a game is in progress is sent no state, on the assembled hub", () => {
+    it("holds only the answer to its request", async () => {
+        await startGameOf(MCQ_QUIZ_ID);
+        const carl = await connect("carl");
+
+        expect(await syncsAfterRequest(carl)).toHaveLength(1);
+    });
+});
