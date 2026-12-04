@@ -33,15 +33,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined || game.status === "PENDING") {
             return undefined;
         }
-        const scores = this.games.participantScores(game.id);
         const timing = this.timingOfOpenQuestion(game);
-        return {
-            game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
-            participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
-                order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
-            }))),
-            ...timing
-        };
+        return { ...await this.stateOf(game), ...timing };
     }
 
     async adminGameState(): Promise<GameState | undefined> {
@@ -52,13 +45,18 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined) {
             return undefined;
         }
+        const state = await this.stateOf(game);
+        return game.status === "COMPLETED" ? { ...state, ranking: rankParticipants(this.games.participantScores(game.id).map(standingOf)) } : state;
+    }
+
+    // The game, its participants with their score and the username of their buzzer, whatever the status of the game.
+    private async stateOf(game: ActiveGame): Promise<GameState> {
         const scores = this.games.participantScores(game.id);
         return {
             game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
             participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
                 order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
-            }))),
-            ...(game.status === "COMPLETED" ? { ranking: rankParticipants(scores.map(standingOf)) } : {})
+            })))
         };
     }
 
