@@ -9,6 +9,7 @@ import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { SqliteUserRepository } from "../users/sqlite-user-repository";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
+import { SqliteGameRepository } from "./sqlite-game-repository";
 import { UserRepositoryBuzzerUsernames } from "./user-repository-buzzer-usernames";
 
 // US-019/CA-11 to CA-14 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
@@ -442,5 +443,27 @@ describe("US-019/CA-10 and CA-15 - The admin that authenticates when no game is 
         expect(pushed).toMatchObject({ game_id: gameId, status: "IN_ERROR" });
         expect(pushed).not.toHaveProperty("ranking");
         expect(pushed).toEqual(answered);
+    });
+});
+
+// A game of the quiz that is over, written in the database as it is, with one participant of the given name and the date it was created.
+function insertCompletedGame(id: string, createdAt: string, participant: string): void {
+    new SqliteGameRepository(database).insertIfNoActiveGame({
+        id, quiz_id: MCQ_QUIZ_ID, status: "COMPLETED", created_at: createdAt, last_updated_at: null, participants: [{ order: 1, name: participant }]
+    });
+}
+
+function lastParticipantName(state: Message): unknown {
+    return (state.participants as { name: string }[])[0]?.name;
+}
+
+describe("US-019/CA-15 - The game whose state is sent is the last one created, on the assembled hub", () => {
+    it("is the game created after the others, whatever the order they were written in and their ids", async () => {
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000002", "2026-11-30T09:00:00.000Z", "Older");
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000001", "2026-11-30T10:00:00.000Z", "Newer");
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000003", "2026-11-30T08:00:00.000Z", "Oldest");
+        const admin = await connect("admin");
+
+        expect(lastParticipantName(await requestGameState(admin))).toBe("Newer");
     });
 });
