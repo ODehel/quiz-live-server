@@ -418,3 +418,29 @@ describe("US-019/CA-15 - The state of a game that is IN_ERROR, when no game is a
         });
     });
 });
+
+describe("US-019/CA-10 and CA-15 - The admin that authenticates when no game is active and the last one is over is sent its state after auth_success, on the assembled hub", () => {
+    it("sends, once the game is COMPLETED, the state that request_game_state answers, as the second message", async () => {
+        await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID));
+
+        const admin = await connect("admin");
+        const [pushed, answered] = await syncsAfterRequest(admin);
+
+        expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
+        expect(pushed).toMatchObject({ status: "COMPLETED", ranking: [{ rank: 1, participant_name: "Alice" }, { rank: 2, participant_name: "Bob" }] });
+        expect(pushed).toEqual(answered);
+    });
+
+    it("sends, once the game is IN_ERROR in the database, its state without ranking", async () => {
+        const gameId = await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'IN_ERROR' WHERE GAM_ID = ?").run(gameId);
+
+        const admin = await connect("admin");
+        const [pushed, answered] = await syncsAfterRequest(admin);
+
+        expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
+        expect(pushed).toMatchObject({ game_id: gameId, status: "IN_ERROR" });
+        expect(pushed).not.toHaveProperty("ranking");
+        expect(pushed).toEqual(answered);
+    });
+});
