@@ -106,4 +106,15 @@ describe("Heartbeat", () => {
 
         expect(reporter.heartbeatTimeout).not.toHaveBeenCalled();
     });
+
+    it("US-015/CA-12 reports an internal error, closes the connection in 1011 and ticks no more when the ping throws, without letting the exception out of the timer", () => {
+        vi.mocked(socket.ping).mockImplementation(() => { throw new Error("socket broken"); });
+        startHeartbeat(socket, scheduler, reporter, PEER);
+
+        expect(() => timer(0).callback()).not.toThrow();
+
+        expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith(PEER.ip);
+        expect(socket.close).toHaveBeenCalledExactlyOnceWith(1011, "Internal server error.");
+        expect(scheduled).toHaveLength(1);
+    });
 });
