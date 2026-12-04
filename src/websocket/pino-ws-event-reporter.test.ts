@@ -46,6 +46,11 @@ describe("Pino websocket event reporter", () => {
         expect(mockPino.error).toHaveBeenCalledWith({ event: "WEBSOCKET_INTERNAL_ERROR", ip: clientIp });
     });
 
+    it("US-015/CA-8 reports a connection closed because it stopped answering pings, as a warning, with its username, role, IP and missed pings", () => {
+        reporter.heartbeatTimeout({ username: "quiz_buzzer_01", role: "buzzer", ip: clientIp, missedPings: 3 });
+        expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "WEBSOCKET_HEARTBEAT_TIMEOUT", username: "quiz_buzzer_01", role: "buzzer", ip: clientIp, missed_pings: 3 });
+    });
+
     it.each([
         [true, 1],
         [false, 0],
