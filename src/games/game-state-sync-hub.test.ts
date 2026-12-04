@@ -489,3 +489,16 @@ describe("US-019/CA-15 and decision #117 - A game that is PENDING keeps the last
         expect(await syncsAfterRequest(admin)).toEqual([{ type: "game_state_sync", connected_buzzers: ["quiz_buzzer_01", "quiz_buzzer_02"] }]);
     });
 });
+
+describe("US-019/CA-20 - A buzzer is never sent the state of a game that is over, on the assembled hub", () => {
+    it.each([
+        ["COMPLETED", async () => { await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID)); }],
+        ["IN_ERROR", async () => { database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'IN_ERROR' WHERE GAM_ID = ?").run(await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"])); }]
+    ])("sends it nothing at its authentication and answers its request with the buzzers connected only once the last game is %s", async (_status, play) => {
+        await play();
+
+        const carl = await connect("carl");
+
+        expect(await syncsAfterRequest(carl)).toEqual([{ type: "game_state_sync", connected_buzzers: expect.arrayContaining(["quiz_buzzer_03"]) }]);
+    });
+});
