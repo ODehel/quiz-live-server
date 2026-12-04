@@ -11,7 +11,7 @@ type HeartbeatPeer = Pick<HeartbeatTimeout, "username" | "role" | "ip">;
 
 // Pings an authenticated connection every interval and closes it when it stops answering; the handle stops the cycle.
 export function startHeartbeat(
-    socket: HeartbeatSocket, scheduler: Scheduler, _reporter: Pick<WsEventReporter, "heartbeatTimeout" | "internalError">, _peer: HeartbeatPeer
+    socket: HeartbeatSocket, scheduler: Scheduler, reporter: Pick<WsEventReporter, "heartbeatTimeout" | "internalError">, peer: HeartbeatPeer
 ): CancelHandle {
     let missedPings = 0;
     let next: CancelHandle;
@@ -23,6 +23,7 @@ export function startHeartbeat(
     };
     const tick = () => {
         if (missedPings >= MAX_MISSED_PINGS) {
+            reporter.heartbeatTimeout({ ...peer, missedPings });
             socket.close(WS_CLOSE_NORMAL);
             socket.terminate();
             return;
