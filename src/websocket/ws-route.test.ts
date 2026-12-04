@@ -1403,6 +1403,17 @@ describe("WebSocket", () => {
         expect(gamePilot.gameState).not.toHaveBeenCalled();
         admin.close();
     });
+    it("US-019/CA-17 and CA-18 sends the buzzer that authenticates what the pilot says of the game for its subject, as game_resumed right after auth_success", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" });
+
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(2));
+
+        expect(buzzer.messages.slice(0, 2)).toEqual([expect.objectContaining({ type: "auth_success" }), { type: "game_resumed", question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" }]);
+        expect(gamePilot.resumptionOf).toHaveBeenCalledExactlyOnceWith("token-B");
+        buzzer.client.close();
+    });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on request_game_state", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         const { client: admin } = await connectAuthenticated(port, "token-A");
