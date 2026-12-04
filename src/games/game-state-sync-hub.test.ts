@@ -377,3 +377,28 @@ describe("US-019/CA-11 - The admin that authenticates while a game is in progres
         expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
     });
 });
+
+// The two questions of the quiz are played and corrected, then the game ends: Alice earned 20 points, Bob none, and game_completed was sent.
+async function playGameToItsEnd(hall: { admin: Client, alice: Client, bob: Client }): Promise<Message> {
+    await correctQuestionOf(hall);
+    hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
+    await correctQuestionOf(hall);
+    return send(hall.admin, { type: "trigger_next_question" }, "game_completed");
+}
+
+describe("US-019/CA-15 - The state of a game that is COMPLETED, when no game is active, is sent to the admin that requests it, on the assembled hub", () => {
+    it("carries the game, its participants, the buzzers connected and the final ranking that game_completed carried", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        const completed = await playGameToItsEnd(hall);
+
+        const state = await requestGameState(hall.admin);
+
+        expect(state).toMatchObject({
+            type: "game_state_sync", status: "COMPLETED", question_index: 1, quiz_id: MCQ_QUIZ_ID, connected_buzzers: ["quiz_buzzer_01", "quiz_buzzer_02"],
+            participants: [{ order: 1, name: "Alice", cumulative_score: 20, buzzer_username: "quiz_buzzer_01" }, { order: 2, name: "Bob", cumulative_score: 0, buzzer_username: "quiz_buzzer_02" }]
+        });
+        expect(state.ranking).toEqual(completed.ranking);
+        expect(state.ranking).toMatchObject([{ rank: 1, participant_name: "Alice", cumulative_score: 20 }, { rank: 2, participant_name: "Bob", cumulative_score: 0 }]);
+        expectNoQuestionTime(state);
+    });
+});
