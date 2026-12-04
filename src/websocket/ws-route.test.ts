@@ -1404,6 +1404,22 @@ describe("WebSocket", () => {
         expect(admin.messages[0]?.type).toBe("auth_success");
         closeAll(admin.client, buzzer);
     });
+    it("US-009/CA-6 tells a second admin nothing about the first admin whose game state is still being read when the second one authenticates", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-C": UserRole.ADMIN });
+        const reading = deferred<GameState | undefined>();
+        vi.mocked(gamePilot.gameState).mockReturnValueOnce(reading.promise).mockResolvedValue(undefined);
+        const first = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
+        const second = authenticateLogging(port, "token-C");
+        await vi.waitFor(() => expect(second.messages.some(message => message.type === "auth_success")).toBe(true));
+
+        reading.resolve(undefined);
+        await vi.waitFor(() => expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2));
+        const barrier = await connectAuthenticated(port, "token-B");
+
+        expect(second.messages.filter(message => message.type === "buzzer_connected").map(message => message.username)).toEqual(["user of token-C"]);
+        closeAll(first.client, second.client, barrier.client);
+    });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         vi.mocked(gamePilot.announceTitle).mockImplementation(() => { throw new Error("the game cannot be read"); });
