@@ -11,9 +11,14 @@ type HeartbeatPeer = Pick<HeartbeatTimeout, "username" | "role" | "ip">;
 export function startHeartbeat(
     socket: HeartbeatSocket, scheduler: Scheduler, _reporter: Pick<WsEventReporter, "heartbeatTimeout" | "internalError">, _peer: HeartbeatPeer
 ): CancelHandle {
+    let next: CancelHandle;
+    const arm = () => {
+        next = scheduler.schedule(tick, HEARTBEAT_INTERVAL_MS);
+    };
     const tick = () => {
         socket.ping();
-        scheduler.schedule(tick, HEARTBEAT_INTERVAL_MS);
+        arm();
     };
-    return scheduler.schedule(tick, HEARTBEAT_INTERVAL_MS);
+    arm();
+    return { cancel: () => next.cancel() };
 }
