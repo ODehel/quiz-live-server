@@ -15,6 +15,9 @@ export function startHeartbeat(
 ): CancelHandle {
     let missedPings = 0;
     let next: CancelHandle;
+    socket.on("pong", () => {
+        missedPings = 0;
+    });
     const arm = () => {
         next = scheduler.schedule(tick, HEARTBEAT_INTERVAL_MS);
     };
