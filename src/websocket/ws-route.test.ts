@@ -1376,9 +1376,7 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.adminGameState).mockResolvedValue(state);
         const { client: admin } = await connectAuthenticated(port, "token-A");
         vi.mocked(gamePilot.adminGameState).mockClear();
-        const gameState = waitForMessage(admin, "game_state_sync");
-        admin.send(JSON.stringify({ type: "request_game_state" }));
-        await expect(gameState).resolves.toMatchObject({ type: "game_state_sync", ...state });
+        await expect(requestGameState(admin)).resolves.toMatchObject({ type: "game_state_sync", ...state });
         expect(gamePilot.adminGameState).toHaveBeenCalledOnce();
         expect(gamePilot.gameState).not.toHaveBeenCalled();
         admin.close();
@@ -1387,9 +1385,7 @@ describe("WebSocket", () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.adminGameState).mockResolvedValue({ game_id: "g1", status: "COMPLETED", question_index: 1, quiz_id: "q1", participants: [], ranking: [] });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
-        const gameState = waitForMessage(buzzer, "game_state_sync");
-        buzzer.send(JSON.stringify({ type: "request_game_state" }));
-        await expect(gameState).resolves.toEqual({ type: "game_state_sync", connected_buzzers: ["user of token-B"] });
+        await expect(requestGameState(buzzer)).resolves.toEqual({ type: "game_state_sync", connected_buzzers: ["user of token-B"] });
         expect(gamePilot.adminGameState).not.toHaveBeenCalled();
         buzzer.close();
     });
@@ -2281,6 +2277,13 @@ function receiveUntil(client: WebSocket, type: string): Promise<unknown[]> {
 }
 
 // Resolves with the first message of the given type (others are skipped), rejects if the connection closes first.
+// The client asks for the state of the game and waits for the answer.
+function requestGameState(client: WebSocket): Promise<unknown> {
+    const answer = waitForMessage(client, "game_state_sync");
+    client.send(JSON.stringify({ type: "request_game_state" }));
+    return answer;
+}
+
 async function waitForMessage(client: WebSocket, type: string): Promise<unknown> {
     return (await receiveUntil(client, type)).at(-1);
 }
