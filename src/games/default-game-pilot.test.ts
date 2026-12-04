@@ -1619,4 +1619,12 @@ describe("US-019/CA-17, CA-18 and CA-19 - DefaultGamePilot.resumptionOf(sub) is 
         expect(pilot.resumptionOf("sub-1")).toBeUndefined();
         expect(games.getLast).not.toHaveBeenCalled();
     });
+
+    it("should be nothing when the game in progress is PENDING, and its scores are not read", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "PENDING" }));
+        vi.mocked(games.participantScores).mockReturnValue(STANDINGS);
+
+        expect(pilot.resumptionOf("sub-1")).toBeUndefined();
+        expect(games.participantScores).not.toHaveBeenCalled();
+    });
 });
