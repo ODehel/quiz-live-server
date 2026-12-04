@@ -94,8 +94,11 @@ export class ConnectionSession {
             return;
         }
         // The state of the game is read before the connection is registered: from the registration to the last message of the announcement nothing is awaited, so that no
-        // other connection sees this one before it is authenticated. A read that rejects leaves the registry as it was and closes the socket in 1011 (nothing is sent before).
+        // other connection sees this one before it is authenticated. A read that rejects leaves the registry as it was and closes the socket in 1011 (nothing is sent before); a socket that closed meanwhile is not registered.
         const gameState = participant.role === UserRole.ADMIN ? await this.config.gamePilot.gameState() : undefined;
+        if (this.socket.readyState !== WebSocket.OPEN) {
+            return;
+        }
         if (!this.register(this.#subject, participant)) {
             this.config.wsEventReporter.serverFull(this.ip);
             this.socket.close(WS_CLOSE_SERVER_FULL.code, WS_CLOSE_SERVER_FULL.reason);
