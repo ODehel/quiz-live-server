@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WebSocket } from "ws";
 import { UserRepositoryParticipantResolver } from "../authentication/user-repository-participant-resolver";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
@@ -9,6 +10,7 @@ import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { SqliteUserRepository } from "../users/sqlite-user-repository";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
+import { rawDataToString } from "../websocket/raw-data-to-string";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { UserRepositoryBuzzerUsernames } from "./user-repository-buzzer-usernames";
 
@@ -45,14 +47,14 @@ function insertQuiz(id: string, type: "MCQ" | "SPEED", timeLimit: number): void 
     new SqliteQuizRepository(database).insert({ id, name: `Quiz ${id.slice(-3)}`, question_ids: questionIds, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
 }
 
-function buildServer(): QuizServer {
+function buildServer(maxConnections?: number): QuizServer {
     const clock = { now: () => new Date(nowMs) };
     const userRepository = new SqliteUserRepository(database);
     return buildHub({
         database, port, clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) },
         uuids: { generate: () => `019d9a00-0000-7000-8000-${String(Math.floor(Math.random() * 1e12)).padStart(12, "0")}` },
         roles: Object.fromEntries(USERS.map(user => [user.id, user.role])), participantResolver: new UserRepositoryParticipantResolver(userRepository),
-        buzzerUsernames: new UserRepositoryBuzzerUsernames(userRepository)
+        buzzerUsernames: new UserRepositoryBuzzerUsernames(userRepository), maxConnections
     });
 }
 
@@ -507,5 +509,114 @@ describe("US-019/CA-20 - A buzzer is never sent the state of a game that is over
         const carl = await connect("carl");
 
         expect(await syncsAfterRequest(carl)).toEqual([{ type: "game_state_sync", connected_buzzers: buzzers }]);
+    });
+});
+
+// A buzzer that authenticates again while the game is in progress: the connection it had, if any, is replaced. It holds what it received once game_resumed came.
+async function reconnect(token: string): Promise<Client> {
+    const client = await connect(token);
+    await receive(client, "game_resumed", 0);
+    return client;
+}
+
+// What the client has received, by type, once the hub has answered a request that it sends: nothing came after the authentication that it did not get yet.
+async function typesAfterRequest(client: Client): Promise<string[]> {
+    await requestGameState(client);
+    return client.inbox.map(message => message.type);
+}
+
+describe("US-019/CA-17 and CA-18 - A buzzer that authenticates while a game is in progress is sent game_resumed right after auth_success, on the assembled hub", () => {
+    it.each([
+        ["OPEN", async () => { await startGameOf(MCQ_QUIZ_ID); }, "alice", 0],
+        ["QUESTION_TITLE", async () => { await send((await startGameOf(MCQ_QUIZ_ID)).admin, { type: "trigger_title" }, "question_title"); }, "alice", 0],
+        ["QUESTION_OPEN (MCQ)", async () => { await openMcqQuestion((await startGameOf(MCQ_QUIZ_ID)).admin); }, "alice", 0],
+        ["QUESTION_OPEN (SPEED)", async () => { await openSpeedQuestion((await startGameOf(SPEED_QUIZ_ID)).admin); }, "bob", 0],
+        ["QUESTION_BUZZED", async () => {
+            const { admin, alice } = await startGameOf(SPEED_QUIZ_ID);
+            await openSpeedQuestion(admin);
+            await send(alice, { type: "buzz" }, "buzz_accepted");
+        }, "bob", 0],
+        ["QUESTION_CLOSED", async () => { await correctQuestionOf(await startGameOf(MCQ_QUIZ_ID)); }, "alice", 10]
+    ])("sends game_resumed with the status, the question index and the score, as the second message, once the game is %s", async (status, play, token, score) => {
+        await play();
+
+        const buzzer = await reconnect(token);
+
+        expect(buzzer.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_resumed"]);
+        expect(buzzer.inbox[1]).toEqual({ type: "game_resumed", question_index: 0, cumulative_score: score, status: status.split(" ")[0] });
+        expect(await typesAfterRequest(buzzer)).toEqual(["auth_success", "game_resumed", "game_state_sync"]);
+    });
+
+    it("sends the question index of the game, which is the second one after the first was corrected and passed", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await correctQuestionOf(hall);
+        hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
+        await send(hall.admin, { type: "trigger_title" }, "question_title");
+
+        expect((await reconnect("alice")).inbox[1]).toEqual({ type: "game_resumed", question_index: 1, cumulative_score: 10, status: "QUESTION_TITLE" });
+    });
+});
+
+describe("US-019/CA-18 and CA-19 - game_resumed holds the score of the buzzer that is sent it and no other, on the assembled hub", () => {
+    it("holds the points of Alice for Alice, 0 for Bob who scored none and 0 for Carl who has no seat in the game", async () => {
+        await correctQuestionOf(await startGameOf(MCQ_QUIZ_ID));
+
+        const [alice, bob, carl] = [await reconnect("alice"), await reconnect("bob"), await reconnect("carl")];
+
+        expect([alice, bob, carl].map(buzzer => buzzer.inbox[1]?.cumulative_score)).toEqual([10, 0, 0]);
+    });
+
+    it("holds 0 for a buzzer whose game has no point scored yet", async () => {
+        await startGameOf(SPEED_QUIZ_ID);
+
+        expect((await reconnect("alice")).inbox[1]).toMatchObject({ cumulative_score: 0, status: "OPEN" });
+    });
+});
+
+describe("US-019/CA-17 - The admin is never sent game_resumed, on the assembled hub", () => {
+    it("holds auth_success, its state and the notice of the buzzer that connects, and no game_resumed", async () => {
+        await startGameOf(MCQ_QUIZ_ID);
+        const admin = await connect("admin");
+        await receive(admin, "game_state_sync", 0);
+
+        await reconnect("alice");
+        await vi.waitFor(() => expect(admin.inbox.some(message => message.type === "buzzer_connected" && message.username === "quiz_buzzer_01")).toBe(true));
+
+        expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
+        expect(admin.inbox.map(message => message.type)).not.toContain("game_resumed");
+    });
+});
+
+describe("US-019/CA-16 and CA-20 - A buzzer is sent no game_resumed when no game is in progress, whatever the last game, on the assembled hub", () => {
+    it.each([
+        ["there is no game", async () => { }],
+        ["the game is PENDING", async () => { await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]); }],
+        ["the last game is COMPLETED", async () => { await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID)); }],
+        ["the last game is IN_ERROR", async () => { await createGameInError(); }]
+    ])("holds auth_success and the answer to its request, and nothing else, when %s", async (_case, play) => {
+        await play();
+
+        const carl = await connect("carl");
+
+        expect(await typesAfterRequest(carl)).toEqual(["auth_success", "game_state_sync"]);
+    });
+});
+
+describe("US-019/CA-17 - A buzzer that the hub refuses is sent no game_resumed, on the assembled hub", () => {
+    it("is closed in 4005 with auth_success and game_resumed never sent when the server is full", async () => {
+        await server.stop();
+        server = buildServer(1);
+        await server.start();
+        const alice = await connect("alice");
+        await startGame(await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]));
+        const refused = new WebSocket(`ws://localhost:${port}/ws`);
+        const received: string[] = [];
+        refused.on("message", data => received.push((JSON.parse(rawDataToString(data)) as Message).type));
+        const closing = new Promise<number>(resolve => refused.once("close", code => resolve(code)));
+        refused.once("open", () => refused.send(JSON.stringify({ type: "auth", token: "bob" })));
+
+        expect(await closing).toBe(4005);
+        expect(received).toEqual([]);
+        expect(alice.inbox.map(message => message.type)).toEqual(["auth_success"]);
     });
 });

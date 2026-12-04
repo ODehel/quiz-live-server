@@ -156,7 +156,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn() };
+        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
             gamePilot,
@@ -1402,6 +1402,72 @@ describe("WebSocket", () => {
         expect(received[1]).toMatchObject({ ...state });
         expect(gamePilot.gameState).not.toHaveBeenCalled();
         admin.close();
+    });
+    it("US-019/CA-17 and CA-18 sends the buzzer that authenticates what the pilot says of the game for its subject, as game_resumed right after auth_success", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" });
+
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(2));
+
+        expect(buzzer.messages.slice(0, 2)).toEqual([expect.objectContaining({ type: "auth_success" }), { type: "game_resumed", question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" }]);
+        expect(gamePilot.resumptionOf).toHaveBeenCalledExactlyOnceWith("token-B");
+        buzzer.client.close();
+    });
+    it("US-019/CA-16 and CA-20 sends the buzzer nothing but auth_success when the pilot has nothing to say of the game", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
+
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(1));
+        const barrier = await connectAuthenticated(port, "token-D");
+
+        expect(buzzer.messages.map(message => message.type)).toEqual(["auth_success"]);
+        closeAll(buzzer.client, barrier.client);
+    });
+    it("US-019/CA-17 sends the admin no game_resumed and does not read the resumption of the game for it", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "OPEN" });
+        vi.mocked(gamePilot.adminGameState).mockResolvedValue({ game_id: "g1", status: "OPEN", question_index: 0, quiz_id: "q1", participants: [] });
+        const admin = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(admin.messages.some(message => message.type === "game_state_sync")).toBe(true));
+        const buzzer = await connectAuthenticated(port, "token-B");
+        await vi.waitFor(() => expect(admin.messages.some(message => message.type === "buzzer_connected")).toBe(true));
+
+        expect(admin.messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync", "buzzer_connected"]);
+        expect(gamePilot.resumptionOf).toHaveBeenCalledExactlyOnceWith("token-B");
+        closeAll(admin.client, buzzer.client);
+    });
+    it("US-009/CA-27 tells the admin nothing about a buzzer that is refused because the server is full, and reports no authentication for it", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
+        mockWsRouteConfiguration.maxConnections = 1;
+        const admin = authenticateLogging(port, "token-A");
+        const first = await connectAuthenticated(port, "token-B");
+        await connectRefused(port, "token-D");
+        admin.client.send(JSON.stringify({ type: "request_game_state" }));
+        await vi.waitFor(() => expect(admin.messages.some(message => message.type === "game_state_sync")).toBe(true));
+
+        expect(admin.messages.filter(message => message.type === "buzzer_connected").map(message => message.username)).toEqual(["user of token-A", "user of token-B"]);
+        expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2);
+        closeAll(admin.client, first.client);
+    });
+    it("US-019/CA-17 sends game_resumed to no buzzer that is refused because the server is full", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "OPEN" });
+        mockWsRouteConfiguration.maxConnections = 1;
+        const first = await connectAuthenticated(port, "token-B");
+
+        await expect(connectRefused(port, "token-D")).resolves.toEqual({ code: 4005, reason: "Server is full." });
+        closeAll(first.client);
+    });
+    it("US-019/CA-17 closes the socket of the buzzer with 1011, sends it nothing and registers nobody when the pilot throws on its authentication", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockImplementation(() => { throw new Error("the game cannot be read"); });
+
+        await expect(connectRefused(port, "token-B")).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+
+        expect(registry.players()).toEqual([]);
+        expect(mockWsEventReporter.authenticated).not.toHaveBeenCalled();
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on request_game_state", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });

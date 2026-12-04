@@ -1995,6 +1995,11 @@ describe('hub games (US-010, US-011)', () => {
         return socket
     }
 
+    // A buzzer that connects while a game is in progress is pushed game_resumed (US-019/CA-17): it listens from its very first message.
+    async function connectBuzzerDuringGame(port: number, username: string, number: number): Promise<Inbox> {
+        return await connectListening(port, { username, password: `a-buzzer-password-${number}` }, 'game_resumed')
+    }
+
     async function connectBuzzer(port: number, username: string, number: number): Promise<WebSocket> {
         return await connectAs(port, { username, password: `a-buzzer-password-${number}` })
     }
@@ -2064,12 +2069,12 @@ describe('hub games (US-010, US-011)', () => {
         return inbox.messages.splice(0).filter(message => message.type !== 'game_state_sync')
     }
 
-    // The admin that authenticates while a game is in progress is pushed the state of the game (US-019/CA-11): it is taken out of the inbox, so that the state which
-    // answers a request is the only one that drain waits for. The inbox listens before the authentication (connectListening): a socket that starts listening after
-    // auth_success can miss the push, which follows it in the same chunk of data.
-    async function takePushedGameState(inbox: Inbox): Promise<Inbox> {
-        await vi.waitFor(() => expect(inbox.messages.some(message => message.type === 'game_state_sync')).toBe(true), { timeout: 10_000 })
-        inbox.messages = inbox.messages.filter(message => message.type !== 'game_state_sync')
+    // What the hub pushes to a client that authenticates while a game is in progress: game_state_sync to the admin (US-019/CA-11), game_resumed to a buzzer (US-019/CA-17).
+    // It is taken out of the inbox, so that the state which answers a request is the only one that drain waits for. The inbox listens before the authentication
+    // (connectListening): a socket that starts listening after auth_success can miss the push, which follows it in the same chunk of data.
+    async function takePushed(inbox: Inbox, type: string): Promise<Inbox> {
+        await vi.waitFor(() => expect(inbox.messages.some(message => message.type === type)).toBe(true), { timeout: 10_000 })
+        inbox.messages = inbox.messages.filter(message => message.type !== type)
         return inbox
     }
 
@@ -2210,7 +2215,7 @@ describe('hub games (US-010, US-011)', () => {
         const created = await createGameOfQuiz(request, participants, timeLimit, type)
         const [alice, bob] = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
         await request('POST', '/api/v1/games/' + created.id + '/start')
-        const late = listenTo(await connectBuzzer(port, 'quiz_buzzer_03', 3))
+        const late = await connectBuzzerDuringGame(port, 'quiz_buzzer_03', 3)
         const admin = await connectListening(port, ADMIN)
         const everyone = { admin, alice, bob, late }
         const sendFrom = async (sender: Inbox, message: object) => {
@@ -2254,7 +2259,7 @@ describe('hub games (US-010, US-011)', () => {
             bob.socket.close()
             await vi.waitFor(() => expect(admin.messages.map(message => message.type)).toContain('all_answered'))
             const afterBobLeft = [await drain(admin), await drain(alice), await drain(late)]
-            const returning = listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))
+            const returning = await connectBuzzerDuringGame(port, 'quiz_buzzer_02', 2)
             sockets.push(returning.socket)
             const afterBobReturned = [await drain(admin), await drain(alice), await drain(returning), await drain(late)]
             returning.socket.send(JSON.stringify({ type: 'answer', value: 'D' }))
@@ -2273,8 +2278,9 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
-    // The admin of the credentials, listening from its very first message: the answer to its authentication and what follows it are not lost to a listener set up late.
-    async function connectListening(port: number, credentials: { username: string, password: string }): Promise<Inbox> {
+    // The client of the credentials, listening from its very first message: the answer to its authentication and what follows it are not lost to a listener set up late.
+    // What the hub pushes to it while a game is in progress (the type given) is taken out of its inbox.
+    async function connectListening(port: number, credentials: { username: string, password: string }, pushed = 'game_state_sync'): Promise<Inbox> {
         const token = await loginAs(port, credentials)
         const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws')
         const inbox = listenTo(socket)
@@ -2284,7 +2290,7 @@ describe('hub games (US-010, US-011)', () => {
             socket.once('open', () => socket.send(JSON.stringify({ type: 'auth', token })))
         })
         inbox.messages = inbox.messages.filter(message => message.type !== 'auth_success')
-        return await takePushedGameState(inbox)
+        return await takePushed(inbox, pushed)
     }
 
     // Resolves once the hub told the admin that a buzzer left: the hub has then handled the closing, evaluation of the answers included.

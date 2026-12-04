@@ -1,7 +1,7 @@
 import { RawData, WebSocket } from "ws";
 import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
-import { GameState } from "../games/game-pilot.interface";
+import { GameResumption, GameState } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { rawDataToString } from "./raw-data-to-string";
@@ -96,16 +96,25 @@ export class ConnectionSession {
         // The state of the game is read before the connection is registered: from the registration to the last message of the announcement nothing is awaited, so that no
         // other connection sees this one before it is authenticated. A read that rejects leaves the registry as it was and closes the socket in 1011 (nothing is sent before); a socket that closed meanwhile is not registered.
         const gameState = participant.role === UserRole.ADMIN ? await this.config.gamePilot.adminGameState() : undefined;
-        if (this.socket.readyState !== WebSocket.OPEN) {
+        const resumption = participant.role === UserRole.ADMIN ? undefined : this.config.gamePilot.resumptionOf(this.#subject);
+        if (!this.admit(this.#subject, participant)) {
             return;
         }
-        if (!this.register(this.#subject, participant)) {
+        this.announce(participant, token, gameState, resumption);
+        this.announceAllAnswered();
+    }
+
+    // Registers the connection; false, with nothing sent, when the socket closed meanwhile, and false once the socket is closed in 4005 when the server is full.
+    private admit(sub: string, participant: Participant): boolean {
+        if (this.socket.readyState !== WebSocket.OPEN) {
+            return false;
+        }
+        if (!this.register(sub, participant)) {
             this.config.wsEventReporter.serverFull(this.ip);
             this.socket.close(WS_CLOSE_SERVER_FULL.code, WS_CLOSE_SERVER_FULL.reason);
-            return;
+            return false;
         }
-        this.announce(participant, token, gameState);
-        this.announceAllAnswered();
+        return true;
     }
 
     private rejectInvalidToken(): void {
@@ -133,7 +142,7 @@ export class ConnectionSession {
         return true;
     }
 
-    private announce(participant: Participant, token: string, gameState: GameState | undefined): void {
+    private announce(participant: Participant, token: string, gameState: GameState | undefined, resumption: GameResumption | undefined): void {
         const { registry, expirationExtractor, clock, wsEventReporter, maxConnections } = this.config;
         const expiration = expirationExtractor.extract(token);
         const now = clock.now().getTime() / 1000;
@@ -146,6 +155,9 @@ export class ConnectionSession {
         }));
         if (gameState !== undefined) {
             this.sendGameState(gameState);
+        }
+        if (resumption !== undefined) {
+            this.socket.send(JSON.stringify({ type: "game_resumed", ...resumption }));
         }
         const admin = registry.admin();
         const buzzersConnected = registry.players().length;

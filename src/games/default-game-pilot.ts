@@ -3,7 +3,7 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -48,6 +48,15 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const scores = this.games.participantScores(game.id);
         const state = await this.stateOf(game, scores);
         return game.status === "COMPLETED" ? { ...state, ranking: rankingOf(scores) } : state;
+    }
+
+    resumptionOf(sub: string): GameResumption | undefined {
+        const game = this.games.getActive();
+        if (game === undefined || game.status === "PENDING") {
+            return undefined;
+        }
+        const seat = this.games.participantScores(game.id).find(({ buzzer_sub }) => buzzer_sub === sub);
+        return { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status };
     }
 
     // The game, its participants with their score and the username of their buzzer, whatever the status of the game.

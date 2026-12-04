@@ -163,11 +163,20 @@ export interface GameState {
     ranking?: RankedParticipant[];
 }
 
+// What a buzzer that authenticates while a game is in progress is told of it: the question the game is at, its own score and the status of the game.
+export interface GameResumption {
+    question_index: number;
+    cumulative_score: number;
+    status: GameStatus;
+}
+
 export interface GamePilot {
     // The state of the game in progress now.
     gameState(): Promise<GameState | undefined>;
     // The state that the admin is told: the one of the game in progress, or, when none is active, the one of the last game when it is over.
     adminGameState(): Promise<GameState | undefined>;
+    // What the buzzer with that subject is told of the game in progress now; undefined when there is none and when it is PENDING. Read in one step, without waiting.
+    resumptionOf(sub: string): GameResumption | undefined;
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
