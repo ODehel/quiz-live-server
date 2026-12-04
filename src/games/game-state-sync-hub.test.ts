@@ -111,6 +111,13 @@ async function createGame(quizId: string, participants: string[]): Promise<strin
     return created.json<{ id: string }>().id;
 }
 
+// A game is put IN_ERROR in the database: nothing in the hub does it yet.
+async function createGameInError(): Promise<string> {
+    const gameId = await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
+    database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'IN_ERROR' WHERE GAM_ID = ?").run(gameId);
+    return gameId;
+}
+
 async function startGame(gameId: string): Promise<void> {
     const started = await server.inject({ method: "POST", url: `/api/v1/games/${gameId}/start`, headers: ADMIN });
     expect(started.statusCode).toBe(200);
@@ -408,8 +415,7 @@ describe("US-019/CA-15 - The state of a game that is IN_ERROR, when no game is a
     it("carries the game and its participants, and no ranking and no question time", async () => {
         await connect("alice");
         const admin = await connect("admin");
-        const gameId = await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
-        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'IN_ERROR' WHERE GAM_ID = ?").run(gameId);
+        const gameId = await createGameInError();
 
         const state = await requestGameState(admin);
 
@@ -420,29 +426,30 @@ describe("US-019/CA-15 - The state of a game that is IN_ERROR, when no game is a
     });
 });
 
+// The state that the admin was sent as the second message it received, after auth_success: it is the one that its request is answered.
+async function pushedAfterAuthSuccess(admin: Client): Promise<Message> {
+    const [pushed, answered] = await syncsAfterRequest(admin);
+    expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
+    expect(pushed).toEqual(answered);
+    return pushed ?? { type: "missing" };
+}
+
 describe("US-019/CA-10 and CA-15 - The admin that authenticates when no game is active and the last one is over is sent its state after auth_success, on the assembled hub", () => {
     it("sends, once the game is COMPLETED, the state that request_game_state answers, as the second message", async () => {
         await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID));
 
-        const admin = await connect("admin");
-        const [pushed, answered] = await syncsAfterRequest(admin);
+        const pushed = await pushedAfterAuthSuccess(await connect("admin"));
 
-        expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
         expect(pushed).toMatchObject({ status: "COMPLETED", ranking: [{ rank: 1, participant_name: "Alice" }, { rank: 2, participant_name: "Bob" }] });
-        expect(pushed).toEqual(answered);
     });
 
     it("sends, once the game is IN_ERROR in the database, its state without ranking", async () => {
-        const gameId = await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
-        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'IN_ERROR' WHERE GAM_ID = ?").run(gameId);
+        const gameId = await createGameInError();
 
-        const admin = await connect("admin");
-        const [pushed, answered] = await syncsAfterRequest(admin);
+        const pushed = await pushedAfterAuthSuccess(await connect("admin"));
 
-        expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
         expect(pushed).toMatchObject({ game_id: gameId, status: "IN_ERROR" });
         expect(pushed).not.toHaveProperty("ranking");
-        expect(pushed).toEqual(answered);
     });
 });
 
@@ -492,13 +499,13 @@ describe("US-019/CA-15 and decision #117 - A game that is PENDING keeps the last
 
 describe("US-019/CA-20 - A buzzer is never sent the state of a game that is over, on the assembled hub", () => {
     it.each([
-        ["COMPLETED", async () => { await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID)); }],
-        ["IN_ERROR", async () => { database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'IN_ERROR' WHERE GAM_ID = ?").run(await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"])); }]
-    ])("sends it nothing at its authentication and answers its request with the buzzers connected only once the last game is %s", async (_status, play) => {
+        ["COMPLETED", async () => { await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID)); }, ["quiz_buzzer_01", "quiz_buzzer_02", "quiz_buzzer_03"]],
+        ["IN_ERROR", async () => { await createGameInError(); }, ["quiz_buzzer_03"]]
+    ])("sends it nothing at its authentication and answers its request with the buzzers connected only once the last game is %s", async (_status, play, buzzers) => {
         await play();
 
         const carl = await connect("carl");
 
-        expect(await syncsAfterRequest(carl)).toEqual([{ type: "game_state_sync", connected_buzzers: expect.arrayContaining(["quiz_buzzer_03"]) }]);
+        expect(await syncsAfterRequest(carl)).toEqual([{ type: "game_state_sync", connected_buzzers: buzzers }]);
     });
 });
