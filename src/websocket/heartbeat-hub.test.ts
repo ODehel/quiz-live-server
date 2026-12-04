@@ -7,6 +7,7 @@ import { QuizServer } from "../quiz-server";
 import { buildHub, connectClient, freePort, HubClient, stopHub } from "../test-support/assembled-hub";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "./connection-registry";
+import { rawDataToString } from "./raw-data-to-string";
 
 // US-015 on the assembled hub: real routes, real pilot and real WebSockets; the scheduler is the only simulated part, a timer being a callback that the test lets expire.
 // The clients that the test calls silent do not answer the pings of the hub (autoPong: false).
@@ -88,7 +89,7 @@ describe("Heartbeat on the assembled hub", () => {
         await vi.waitFor(() => expect(pings.count()).toBe(3));
         buzzer.socket.pong();
         // The hub reads the frames of a socket in order: its answer to this request tells that the pong before it was read.
-        const answered = new Promise<void>(resolve => buzzer.socket.on("message", data => { if (String(data).includes("game_state_sync")) resolve(); }));
+        const answered = new Promise<void>(resolve => buzzer.socket.on("message", data => { if (rawDataToString(data).includes("game_state_sync")) resolve(); }));
         buzzer.socket.send(JSON.stringify({ type: "request_game_state" }));
         await answered;
         tick();
