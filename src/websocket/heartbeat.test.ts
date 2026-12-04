@@ -1,0 +1,35 @@
+import { EventEmitter } from "node:events";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Scheduler } from "../common/scheduler.interface";
+import { startHeartbeat } from "./heartbeat";
+import { WsEventReporter } from "./ws-event-reporter.interface";
+
+type HeartbeatSocket = Parameters<typeof startHeartbeat>[0];
+
+const PEER = { username: "quiz_buzzer_01", role: "buzzer", ip: "192.168.1.50" };
+
+describe("Heartbeat", () => {
+    let socket: HeartbeatSocket & EventEmitter;
+    let reporter: Pick<WsEventReporter, "heartbeatTimeout" | "internalError">;
+    let scheduled: { callback: () => void, delayMs: number }[];
+    let scheduler: Scheduler;
+
+    beforeEach(() => {
+        socket = Object.assign(new EventEmitter(), { ping: vi.fn(), close: vi.fn(), terminate: vi.fn() }) as unknown as HeartbeatSocket & EventEmitter;
+        reporter = { heartbeatTimeout: vi.fn(), internalError: vi.fn() };
+        scheduled = [];
+        scheduler = {
+            schedule: vi.fn((callback: () => void, delayMs: number) => {
+                scheduled.push({ callback, delayMs });
+                return { cancel: vi.fn() };
+            })
+        };
+    });
+
+    it("US-015/CA-1 waits 30 seconds before the first ping, and sends none when it starts", () => {
+        startHeartbeat(socket, scheduler, reporter, PEER);
+
+        expect(scheduled.map(timer => timer.delayMs)).toEqual([30_000]);
+        expect(socket.ping).not.toHaveBeenCalled();
+    });
+});
