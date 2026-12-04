@@ -76,4 +76,18 @@ describe("Heartbeat", () => {
         expect(socket.terminate).toHaveBeenCalledOnce();
         expect(scheduled).toHaveLength(4);
     });
+
+    it("US-015/CA-5 counts the missed pings again from zero when a pong comes: the connection is closed after three more unanswered pings, not before", () => {
+        startHeartbeat(socket, scheduler, reporter, PEER);
+        [0, 1, 2].forEach(index => timer(index).callback());
+
+        socket.emit("pong");
+        [3, 4, 5].forEach(index => timer(index).callback());
+        expect(socket.close).not.toHaveBeenCalled();
+        expect(socket.ping).toHaveBeenCalledTimes(6);
+        timer(6).callback();
+
+        expect(socket.close).toHaveBeenCalledOnce();
+        expect(socket.ping).toHaveBeenCalledTimes(6);
+    });
 });
