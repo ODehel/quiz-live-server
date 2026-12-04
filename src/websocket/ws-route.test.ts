@@ -50,7 +50,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved'>;
     const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -74,7 +74,11 @@ describe("WebSocket", () => {
         port = 3001;
         maxConnections = 5;
         mockScheduler = {
-            schedule: vi.fn((callback: () => void) => {
+            // capturedCallback is the callback of the authentication delay: the timers of a heartbeat or of a question are read through the calls of the mock.
+            schedule: vi.fn((callback: () => void, delayMs: number) => {
+                if (delayMs !== AUTH_TIMEOUT_MS) {
+                    return { cancel: () => { } };
+                }
                 capturedCallback = callback;
                 return { cancel: () => { capturedCallback = () => { }; } };
             })
@@ -113,6 +117,7 @@ describe("WebSocket", () => {
             invalidToken: vi.fn(),
             authenticationTimeout: vi.fn(),
             serverFull: vi.fn(),
+            heartbeatTimeout: vi.fn(),
             internalError: vi.fn(),
             authenticated: vi.fn(),
             disconnected: vi.fn(),
@@ -1564,7 +1569,7 @@ describe("WebSocket", () => {
     it("US-011/CA-12 sends timer_end to the admin and to every buzzer when the timer of the question expires, after the choices", async () => {
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
 
-        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 30_000);
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000);
 
         expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]]);
@@ -1588,7 +1593,7 @@ describe("WebSocket", () => {
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const reception = receiveUntil(buzzer, "timer_end");
         admin.send(JSON.stringify({ type: "trigger_choices" }));
-        await vi.waitFor(() => expect(delaysScheduled()).toContain(30_000));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(20_000));
         admin.close();
         await vi.waitFor(() => expect(registry.admin()).toBeUndefined());
 
@@ -1749,7 +1754,7 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
         vi.mocked(gamePilot.expireQuestion).mockReturnValue(false);
 
-        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 30_000);
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000);
 
         expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]]);
@@ -1872,12 +1877,12 @@ describe("WebSocket", () => {
     it("US-011/CA-23 cancels the timer of the question when the correction comes from another admin connection than the one that revealed the choices", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         const timerCancel = vi.fn();
-        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => ({ cancel: delayMs === 30_000 ? timerCancel : () => { } }));
+        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => ({ cancel: delayMs === 20_000 ? timerCancel : () => { } }));
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
         vi.mocked(gamePilot.correctQuestion).mockReturnValue(QUESTION_CORRECTED);
         const { client: firstAdmin } = await connectAuthenticated(port, "token-A");
         firstAdmin.send(JSON.stringify({ type: "trigger_choices" }));
-        await vi.waitFor(() => expect(delaysScheduled()).toContain(30_000));
+        await vi.waitFor(() => expect(delaysScheduled()).toContain(20_000));
         const { client: secondAdmin } = await connectAuthenticated(port, "token-A");
 
         secondAdmin.send(JSON.stringify({ type: "trigger_correction" }));
@@ -1954,6 +1959,125 @@ describe("WebSocket", () => {
         await expectAdminClosedOnInternalError("validate_answer");
 
         expect(mockWsEventReporter.scoresSaved).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["a buzzer", "token-B"],
+        ["the admin", "token-A"]
+    ])("US-015/CA-1 schedules the first ping 30 seconds after auth_success for %s", async (_who, token) => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+
+        const { client } = await connectAuthenticated(port, token);
+
+        expect(heartbeatsScheduled()).toBe(1);
+        client.close();
+    });
+    it("US-015/CA-4 to CA-10 pings a buzzer that never answers three times, then closes it, takes it off the registry, tells the admin and reports the timeout then the disconnection, and asks the pilot again whether everyone answered", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const adminMessages = collectTypes(admin);
+        const { client: buzzer } = await connectAuthenticated(port, "token-B", { autoPong: false });
+        let pings = 0;
+        buzzer.on("ping", () => { pings++; });
+        const closing = new Promise<void>(resolve => buzzer.once("close", () => resolve()));
+        const answeredBefore = vi.mocked(gamePilot.announceAllAnswered).mock.calls.length;
+
+        [1, 2, 3].forEach(() => tickLastHeartbeat());
+        await vi.waitFor(() => expect(pings).toBe(3));
+        expect(registry.get("token-B")).toBeDefined();
+        expect(mockWsEventReporter.heartbeatTimeout).not.toHaveBeenCalled();
+        tickLastHeartbeat();
+        await closing;
+
+        expect(mockWsEventReporter.heartbeatTimeout).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer", ip: "127.0.0.1", missedPings: 3 });
+        expect(registry.get("token-B")).toBeUndefined();
+        await vi.waitFor(() => expect(adminMessages).toContain("buzzer_disconnected"));
+        expect(mockWsEventReporter.disconnected).toHaveBeenCalledExactlyOnceWith({ buzzersConnected: 0, adminConnected: true, buzzersMax: maxConnections });
+        expect(vi.mocked(gamePilot.announceAllAnswered).mock.calls.length).toBe(answeredBefore + 1);
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+        admin.close();
+    });
+    it("US-015/CA-2 starts no heartbeat for a connection that has not authenticated", async () => {
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        await new Promise<void>(resolve => client.once("open", () => resolve()));
+        await vi.waitFor(() => expect(mockWsEventReporter.connected).toHaveBeenCalledOnce());
+
+        expect(allDelaysScheduled()).toEqual([AUTH_TIMEOUT_MS]);
+        client.close();
+    });
+    it.each([
+        ["an invalid token", () => { acceptAnyToken({}); mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "invalid" }); }, 4001, 0],
+        ["an expired token", () => { acceptAnyToken({}); mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "expired" }); }, 4002, 0],
+        ["a subject that no participant has", () => { acceptAnyToken({}); mockParticipantResolver.resolve = vi.fn().mockResolvedValue(null); }, 4001, 0],
+        ["a server that is full, for the buzzer refused only", () => { acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER }); mockWsRouteConfiguration.maxConnections = 1; }, 4005, 1]
+    ])("US-015/CA-2 starts no heartbeat for a connection that is refused for %s", async (_cause, arrange, code, heartbeatsOfOthers) => {
+        arrange();
+        const others = heartbeatsOfOthers === 0 ? [] : [(await connectAuthenticated(port, "token-B")).client];
+
+        const refused = await connectRefused(port, "token-D");
+
+        expect(refused.code).toBe(code);
+        expect(heartbeatsScheduled()).toBe(heartbeatsOfOthers);
+        closeAll(...others);
+    });
+    it("US-015/CA-3 and CA-11 cancels the heartbeat of a connection that its client closes", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const cancels = spyOnHeartbeatCancels();
+        const { client } = await connectAuthenticated(port, "token-B");
+        expect(cancels[0]).not.toHaveBeenCalled();
+
+        client.close();
+
+        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
+        expect(cancels).toHaveLength(1);
+    });
+    it.each([
+        ["a second buzzer of the same subject replaces a buzzer", "token-B", UserRole.PLAYER],
+        ["a second admin replaces the admin", "token-A", UserRole.ADMIN]
+    ])("US-015/CA-3 cancels the heartbeat of the socket that is replaced in 4004 when %s, and keeps the one of the newcomer", async (_replacement, token, role) => {
+        acceptAnyToken({ [token]: role });
+        const cancels = spyOnHeartbeatCancels();
+        const { client: first } = await connectAuthenticated(port, token);
+        const replaced = new Promise<number>(resolve => first.once("close", code => resolve(code)));
+
+        const { client: second } = await connectAuthenticated(port, token);
+
+        await expect(replaced).resolves.toBe(4004);
+        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
+        expect(cancels[1]).not.toHaveBeenCalled();
+        second.close();
+    });
+    it("US-015/CA-3 cancels the timer of the tick to come when the heartbeat itself closes the connection, and no timer that already ran", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const cancels = spyOnHeartbeatCancels();
+        const { client } = await connectAuthenticated(port, "token-B", { autoPong: false });
+        const closing = new Promise<void>(resolve => client.once("close", () => resolve()));
+
+        [1, 2, 3, 4].forEach(() => tickLastHeartbeat());
+        await closing;
+
+        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        expect(cancels).toHaveLength(4);
+        expect(cancels[3]).toHaveBeenCalledOnce();
+        expect(cancels.slice(0, 3).some(cancel => cancel.mock.calls.length > 0)).toBe(false);
+    });
+    it("US-015/CA-12 reports an internal error, closes the connection in 1011, takes it off the registry and cancels its heartbeat when the report of the timeout throws, with the other connections left alone", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const cancels = spyOnHeartbeatCancels();
+        vi.mocked(mockWsEventReporter.heartbeatTimeout).mockImplementation(() => { throw new Error("logger broken"); });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const { client: buzzer } = await connectAuthenticated(port, "token-B", { autoPong: false });
+        const closing = new Promise<{ code: number, reason: string }>(resolve => buzzer.once("close", (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        [1, 2, 3, 4].forEach(() => tickLastHeartbeat());
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        expect(cancels).toHaveLength(5);
+        expect(cancels[4]).toHaveBeenCalledOnce();
+        expect(cancels.filter(cancel => cancel.mock.calls.length > 0)).toHaveLength(1);
+        expect(registry.admin()).toBeDefined();
+        admin.close();
     });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
@@ -2096,7 +2220,7 @@ describe("WebSocket", () => {
     // The admin reveals the choices, which starts a timer whose cancellation is the spy, then asks for the correction, which the pilot answers as given.
     async function revealChoicesThenCorrect(correction: ReturnType<GamePilot["correctQuestion"]>, timerCancel: () => void) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
-        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => ({ cancel: delayMs === 30_000 ? timerCancel : () => { } }));
+        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => ({ cancel: delayMs === 20_000 ? timerCancel : () => { } }));
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
         vi.mocked(gamePilot.correctQuestion).mockReturnValue(correction);
         const { client: admin } = await connectAuthenticated(port, "token-A");
@@ -2156,9 +2280,35 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([error, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
     }
+    // The scheduler hands out one cancel spy per heartbeat timer, in the order of the timers; the other timers cancel nothing.
+    function spyOnHeartbeatCancels(): ReturnType<typeof vi.fn>[] {
+        const cancels: ReturnType<typeof vi.fn>[] = [];
+        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => {
+            if (delayMs !== HEARTBEAT_INTERVAL_MS) {
+                return { cancel: () => { } };
+            }
+            const cancel = vi.fn();
+            cancels.push(cancel);
+            return { cancel };
+        });
+        return cancels;
+    }
+    // The tick of the latest heartbeat timer handed to the scheduler: the one of the connection that authenticated last, or the next one of its chain.
+    function tickLastHeartbeat() {
+        const ticks = vi.mocked(mockScheduler.schedule).mock.calls.filter(([, delayMs]) => delayMs === HEARTBEAT_INTERVAL_MS);
+        ticks.at(-1)?.[0]();
+    }
+    // The heartbeats started so far: the timers whose delay is the interval of the heartbeat.
+    function heartbeatsScheduled(): number {
+        return allDelaysScheduled().filter(delayMs => delayMs === HEARTBEAT_INTERVAL_MS).length;
+    }
     // The delay of every callback handed to the scheduler so far, in the order of the calls.
-    function delaysScheduled(): unknown[] {
+    function allDelaysScheduled(): unknown[] {
         return vi.mocked(mockScheduler.schedule).mock.calls.map(([, delayMs]) => delayMs);
+    }
+    // The same, but the heartbeats: the questions and the authentication have delays of their own, which no question shares with the interval of a heartbeat.
+    function delaysScheduled(): unknown[] {
+        return allDelaysScheduled().filter(delayMs => delayMs !== HEARTBEAT_INTERVAL_MS);
     }
     // A client of the given role authenticates and sends the raw text; resolves with the types received up to its game_state_sync.
     async function sendAsAuthenticated(role: UserRole, raw: string): Promise<string[]> {
@@ -2202,8 +2352,9 @@ const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
 const QUESTION_OPEN = { question_index: 2, question_type: "SPEED" as const, title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15 };
 const QUESTION_OPEN_MESSAGE = { type: "question_open", ...QUESTION_OPEN };
 const AUTH_TIMEOUT_MS = 60_000;
+const HEARTBEAT_INTERVAL_MS = 30_000;
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
-const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 };
+const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 20 };
 const QUESTION_CHOICES_MESSAGE = { type: "question_choices", ...QUESTION_CHOICES };
 // The question the pilot says a timer is started for: the one of the messages above.
 const OPEN_QUESTION = { game_id: GAME_ID, question_index: 2 };
@@ -2271,9 +2422,9 @@ function parseJson<T>(raw: string): T {
 }
 
 // Resolves with the client and the first answer of the hub to its authentication message, rejects if the hub closes it first.
-function connectAuthenticated(port: number, token: string): Promise<{ client: WebSocket, answer: unknown }> {
+function connectAuthenticated(port: number, token: string, options?: WebSocket.ClientOptions): Promise<{ client: WebSocket, answer: unknown }> {
     return new Promise((resolve, reject) => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`ws://localhost:${port}/ws`, options);
         client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
         client.once('message', (data) => resolve({ client, answer: parseJson(rawDataToString(data)) }));
         client.once('close', (code) => reject(new Error(`closed with code ${code} before any answer`)));
@@ -2285,6 +2436,13 @@ function deferred<T>(): { promise: Promise<T>, resolve: (value: T) => void } {
     let resolve!: (value: T) => void;
     const promise = new Promise<T>(done => { resolve = done; });
     return { promise, resolve };
+}
+
+// The type of every message the client receives from now on, whenever they come.
+function collectTypes(client: WebSocket): string[] {
+    const types: string[] = [];
+    client.on('message', data => types.push(parseJson<{ type: string }>(rawDataToString(data)).type));
+    return types;
 }
 
 // A client that authenticates and keeps every message it receives, whenever they come.

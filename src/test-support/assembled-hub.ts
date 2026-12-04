@@ -1,7 +1,7 @@
 import { createServer } from "node:net";
 import Database from "better-sqlite3";
 import { vi } from "vitest";
-import { WebSocket } from "ws";
+import { ClientOptions, WebSocket } from "ws";
 import authenticationMiddleware from "../authentication/authentication-middleware";
 import { ParticipantResolver } from "../authentication/participant-resolver.interface";
 import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
@@ -75,7 +75,7 @@ export function buildHub(parts: HubParts): QuizServer {
         tokenDecoder: { decode: (token: string) => ({ role: roles[token] ?? UserRole.PLAYER }) },
         middleware: authenticationMiddleware
     };
-    const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "authenticated", "disconnected",
+    const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "authenticated", "disconnected",
         "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
     return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
         adminProtection as unknown as ThemeRouteConfiguration, {
@@ -89,9 +89,9 @@ export function buildHub(parts: HubParts): QuizServer {
 }
 
 // A client that authenticates with the token and keeps what it receives; it is added to the clients, which the test closes. It resolves on auth_success.
-export function connectClient(port: number, clients: HubClient[], token: string): Promise<HubClient> {
+export function connectClient(port: number, clients: HubClient[], token: string, options?: ClientOptions): Promise<HubClient> {
     return new Promise((resolve, reject) => {
-        const socket = new WebSocket(`ws://localhost:${port}/ws`);
+        const socket = new WebSocket(`ws://localhost:${port}/ws`, options);
         const client: HubClient = { socket, inbox: [] };
         clients.push(client);
         socket.on("message", data => client.inbox.push(JSON.parse(rawDataToString(data)) as HubMessage));

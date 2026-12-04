@@ -27,6 +27,14 @@ export interface SavedScores {
     participants_count: number;
 }
 
+// A connection closed because it stopped answering pings: who it is, as the registry knows it, and the pings it left unanswered.
+export interface HeartbeatTimeout {
+    username: string;
+    role: string;
+    ip: string;
+    missedPings: number;
+}
+
 export interface WsEventReporter {
     connected(clientIp: string): void;
     tokenExpired(clientIp: string): void;
@@ -34,6 +42,7 @@ export interface WsEventReporter {
     authenticationTimeout(clientIp: string): void;
     serverFull(clientIp: string): void;
     internalError(clientIp: string): void;
+    heartbeatTimeout(timeout: HeartbeatTimeout): void;
     authenticated(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     disconnected(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     rateLimited(clientIp: string): void;
