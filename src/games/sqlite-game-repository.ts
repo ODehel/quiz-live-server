@@ -78,12 +78,16 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     getActive(): PilotedGame | undefined {
-        const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE ${IS_ACTIVE}`).get() as PilotedGameRow | undefined;
-        return row === undefined ? undefined : { id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
+        return this.readPilotedGame(`WHERE ${IS_ACTIVE}`);
     }
 
     getLast(): PilotedGame | undefined {
-        const row = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM ORDER BY GAM_CREATED_AT DESC, GAM_ID DESC LIMIT 1").get() as PilotedGameRow | undefined;
+        return this.readPilotedGame("ORDER BY GAM_CREATED_AT DESC, GAM_ID DESC LIMIT 1");
+    }
+
+    // The first game that the clause leaves, as the pilot reads it.
+    private readPilotedGame(clause: string): PilotedGame | undefined {
+        const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM ${clause}`).get() as PilotedGameRow | undefined;
         return row === undefined ? undefined : { id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
