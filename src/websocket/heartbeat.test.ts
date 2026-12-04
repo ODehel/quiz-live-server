@@ -32,4 +32,13 @@ describe("Heartbeat", () => {
         expect(scheduled.map(timer => timer.delayMs)).toEqual([30_000]);
         expect(socket.ping).not.toHaveBeenCalled();
     });
+
+    it("US-015/CA-4 sends a ping when a tick comes, then waits 30 seconds again", () => {
+        startHeartbeat(socket, scheduler, reporter, PEER);
+
+        scheduled[0].callback();
+
+        expect(socket.ping).toHaveBeenCalledOnce();
+        expect(scheduled.map(timer => timer.delayMs)).toEqual([30_000, 30_000]);
+    });
 });
