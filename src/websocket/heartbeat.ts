@@ -5,6 +5,7 @@ import { HeartbeatTimeout, WsEventReporter } from "./ws-event-reporter.interface
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const MAX_MISSED_PINGS = 3;
 const WS_CLOSE_NORMAL = 1000;
+const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 
 type HeartbeatSocket = Pick<WebSocket, "ping" | "close" | "terminate" | "on">;
 type HeartbeatPeer = Pick<HeartbeatTimeout, "username" | "role" | "ip">;
@@ -22,15 +23,21 @@ export function startHeartbeat(
         next = scheduler.schedule(tick, HEARTBEAT_INTERVAL_MS);
     };
     const tick = () => {
-        if (missedPings >= MAX_MISSED_PINGS) {
-            reporter.heartbeatTimeout({ ...peer, missedPings });
-            socket.close(WS_CLOSE_NORMAL);
-            socket.terminate();
-            return;
+        // A timer has no caller to catch what the tick throws: the failure is reported and the connection concerned is closed, the process stays up.
+        try {
+            if (missedPings >= MAX_MISSED_PINGS) {
+                reporter.heartbeatTimeout({ ...peer, missedPings });
+                socket.close(WS_CLOSE_NORMAL);
+                socket.terminate();
+                return;
+            }
+            socket.ping();
+            missedPings++;
+            arm();
+        } catch {
+            reporter.internalError(peer.ip);
+            socket.close(WS_CLOSE_INTERNAL_ERROR.code, WS_CLOSE_INTERNAL_ERROR.reason);
         }
-        socket.ping();
-        missedPings++;
-        arm();
     };
     arm();
     return { cancel: () => next.cancel() };
