@@ -2030,26 +2030,16 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
         expect(cancels).toHaveLength(1);
     });
-    it("US-015/CA-3 cancels the heartbeat of the socket that a second buzzer of the same subject replaces in 4004, and keeps the one of the newcomer", async () => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
+    it.each([
+        ["a second buzzer of the same subject replaces a buzzer", "token-B", UserRole.PLAYER],
+        ["a second admin replaces the admin", "token-A", UserRole.ADMIN]
+    ])("US-015/CA-3 cancels the heartbeat of the socket that is replaced in 4004 when %s, and keeps the one of the newcomer", async (_replacement, token, role) => {
+        acceptAnyToken({ [token]: role });
         const cancels = spyOnHeartbeatCancels();
-        const { client: first } = await connectAuthenticated(port, "token-B");
+        const { client: first } = await connectAuthenticated(port, token);
         const replaced = new Promise<number>(resolve => first.once("close", code => resolve(code)));
 
-        const { client: second } = await connectAuthenticated(port, "token-B");
-
-        await expect(replaced).resolves.toBe(4004);
-        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
-        expect(cancels[1]).not.toHaveBeenCalled();
-        second.close();
-    });
-    it("US-015/CA-3 cancels the heartbeat of the admin that a second admin replaces in 4004, and keeps the one of the newcomer", async () => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN });
-        const cancels = spyOnHeartbeatCancels();
-        const { client: first } = await connectAuthenticated(port, "token-A");
-        const replaced = new Promise<number>(resolve => first.once("close", code => resolve(code)));
-
-        const { client: second } = await connectAuthenticated(port, "token-A");
+        const { client: second } = await connectAuthenticated(port, token);
 
         await expect(replaced).resolves.toBe(4004);
         await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
