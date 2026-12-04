@@ -1611,4 +1611,12 @@ describe("US-019/CA-17, CA-18 and CA-19 - DefaultGamePilot.resumptionOf(sub) is 
         expect(pilot.resumptionOf("sub-2")).toEqual({ question_index: 4, cumulative_score: 20, status: "QUESTION_CLOSED" });
         expect(pilot.resumptionOf("sub-1")).toEqual({ question_index: 4, cumulative_score: 10, status: "QUESTION_CLOSED" });
     });
+
+    it("should be nothing when there is no game in progress, and the last game, over or not, is not read", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+        vi.mocked(games.getLast).mockReturnValue(activeGame({ status: "COMPLETED" }));
+
+        expect(pilot.resumptionOf("sub-1")).toBeUndefined();
+        expect(games.getLast).not.toHaveBeenCalled();
+    });
 });
