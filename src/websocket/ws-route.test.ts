@@ -2043,6 +2043,52 @@ describe("WebSocket", () => {
         expect(cancels[1]).not.toHaveBeenCalled();
         second.close();
     });
+    it("US-015/CA-3 cancels the heartbeat of the admin that a second admin replaces in 4004, and keeps the one of the newcomer", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        const cancels = spyOnHeartbeatCancels();
+        const { client: first } = await connectAuthenticated(port, "token-A");
+        const replaced = new Promise<number>(resolve => first.once("close", code => resolve(code)));
+
+        const { client: second } = await connectAuthenticated(port, "token-A");
+
+        await expect(replaced).resolves.toBe(4004);
+        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
+        expect(cancels[1]).not.toHaveBeenCalled();
+        second.close();
+    });
+    it("US-015/CA-3 cancels the timer of the tick to come when the heartbeat itself closes the connection, and no timer that already ran", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const cancels = spyOnHeartbeatCancels();
+        const { client } = await connectAuthenticated(port, "token-B", { autoPong: false });
+        const closing = new Promise<void>(resolve => client.once("close", () => resolve()));
+
+        [1, 2, 3, 4].forEach(() => tickLastHeartbeat());
+        await closing;
+
+        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        expect(cancels).toHaveLength(4);
+        expect(cancels[3]).toHaveBeenCalledOnce();
+        expect(cancels.slice(0, 3).some(cancel => cancel.mock.calls.length > 0)).toBe(false);
+    });
+    it("US-015/CA-12 reports an internal error, closes the connection in 1011, takes it off the registry and cancels its heartbeat when the report of the timeout throws, with the other connections left alone", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const cancels = spyOnHeartbeatCancels();
+        vi.mocked(mockWsEventReporter.heartbeatTimeout).mockImplementation(() => { throw new Error("logger broken"); });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const { client: buzzer } = await connectAuthenticated(port, "token-B", { autoPong: false });
+        const closing = new Promise<{ code: number, reason: string }>(resolve => buzzer.once("close", (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        [1, 2, 3, 4].forEach(() => tickLastHeartbeat());
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        expect(cancels).toHaveLength(5);
+        expect(cancels[4]).toHaveBeenCalledOnce();
+        expect(cancels.filter(cancel => cancel.mock.calls.length > 0)).toHaveLength(1);
+        expect(registry.admin()).toBeDefined();
+        admin.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
