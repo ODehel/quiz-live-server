@@ -366,3 +366,14 @@ describe("US-019/CA-10 - A buzzer that authenticates while a game is in progress
         expect(await syncsAfterRequest(carl)).toHaveLength(1);
     });
 });
+
+describe("US-019/CA-11 - The admin that authenticates while a game is in progress is sent its state immediately after auth_success, on the assembled hub", () => {
+    it("holds game_state_sync as the second message it receives, before the notice of its own connection and all_answered", async () => {
+        await startGameOf(MCQ_QUIZ_ID);
+
+        const admin = await connect("admin");
+        await receive(admin, "game_state_sync", 0);
+
+        expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
+    });
+});
