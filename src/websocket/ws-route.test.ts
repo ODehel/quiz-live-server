@@ -2030,6 +2030,19 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
         expect(cancels).toHaveLength(1);
     });
+    it("US-015/CA-3 cancels the heartbeat of the socket that a second buzzer of the same subject replaces in 4004, and keeps the one of the newcomer", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const cancels = spyOnHeartbeatCancels();
+        const { client: first } = await connectAuthenticated(port, "token-B");
+        const replaced = new Promise<number>(resolve => first.once("close", code => resolve(code)));
+
+        const { client: second } = await connectAuthenticated(port, "token-B");
+
+        await expect(replaced).resolves.toBe(4004);
+        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
+        expect(cancels[1]).not.toHaveBeenCalled();
+        second.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
