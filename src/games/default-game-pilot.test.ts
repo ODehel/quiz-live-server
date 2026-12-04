@@ -1596,3 +1596,19 @@ describe("US-019/CA-10, CA-15 and CA-20 - DefaultGamePilot.adminGameState() is t
         await expect(pilot.adminGameState()).rejects.toThrow(NotFoundError);
     });
 });
+
+describe("US-019/CA-17, CA-18 and CA-19 - DefaultGamePilot.resumptionOf(sub) is what a buzzer that authenticates is told of the game in progress", () => {
+    const STANDINGS = [
+        { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 10, total_time_ms: 9000 },
+        { order: 2, name: "Bob", buzzer_sub: "sub-2", score: 20, total_time_ms: 12000 },
+        { order: 3, name: "Carl", buzzer_sub: null, score: 30, total_time_ms: 3000 }
+    ];
+
+    it("should be the question index, the status of the game and the score of the participant of that buzzer, and no other score", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED", current_question_index: 4 }));
+        vi.mocked(games.participantScores).mockReturnValue(STANDINGS);
+
+        expect(pilot.resumptionOf("sub-2")).toEqual({ question_index: 4, cumulative_score: 20, status: "QUESTION_CLOSED" });
+        expect(pilot.resumptionOf("sub-1")).toEqual({ question_index: 4, cumulative_score: 10, status: "QUESTION_CLOSED" });
+    });
+});
