@@ -171,8 +171,10 @@ export class ConnectionSession {
         wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
     }
 
-    // The registry forgets the connection, unless a newer one replaced it, and the admin left is told that a buzzer left.
+    // The heartbeat stops, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection, unless a newer one
+    // replaced it, and the admin left is told that a buzzer left.
     close(): void {
+        this.#heartbeat?.cancel();
         if (this.#subject === undefined) {
             return;
         }
@@ -180,7 +182,6 @@ export class ConnectionSession {
         if (registry.get(this.#subject)?.ws !== this.socket) {
             return;
         }
-        this.#heartbeat?.cancel();
         registry.delete(this.#subject);
         // The admin left in the registry is told that a buzzer left; when the admin itself leaves, there is no other one (a second admin replaces the first).
         const admin = registry.admin();
