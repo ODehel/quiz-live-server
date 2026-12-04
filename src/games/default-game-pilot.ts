@@ -58,7 +58,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
                 order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
             }))),
-            ranking: rankParticipants(scores.map(standingOf))
+            ...(game.status === "COMPLETED" ? { ranking: rankParticipants(scores.map(standingOf)) } : {})
         };
     }
 
