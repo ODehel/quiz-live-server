@@ -1438,6 +1438,19 @@ describe("WebSocket", () => {
         expect(gamePilot.resumptionOf).toHaveBeenCalledExactlyOnceWith("token-B");
         closeAll(admin.client, buzzer.client);
     });
+    it("US-009/CA-27 tells the admin nothing about a buzzer that is refused because the server is full, and reports no authentication for it", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
+        mockWsRouteConfiguration.maxConnections = 1;
+        const admin = authenticateLogging(port, "token-A");
+        const first = await connectAuthenticated(port, "token-B");
+        await connectRefused(port, "token-D");
+        admin.client.send(JSON.stringify({ type: "request_game_state" }));
+        await vi.waitFor(() => expect(admin.messages.some(message => message.type === "game_state_sync")).toBe(true));
+
+        expect(admin.messages.filter(message => message.type === "buzzer_connected").map(message => message.username)).toEqual(["user of token-A", "user of token-B"]);
+        expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2);
+        closeAll(admin.client, first.client);
+    });
     it("US-019/CA-17 sends game_resumed to no buzzer that is refused because the server is full", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "OPEN" });
