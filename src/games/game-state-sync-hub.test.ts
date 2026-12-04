@@ -323,7 +323,7 @@ describe("US-019/CA-11, CA-12 and CA-14 - The admin that authenticates while a g
     it.each([
         ["OPEN", async () => { await startGameOf(MCQ_QUIZ_ID); }, { status: "OPEN" }],
         ["a SPEED question open", async () => { await openSpeedQuestion((await startGameOf(SPEED_QUIZ_ID)).admin); nowMs += 4_600; }, { status: "QUESTION_OPEN", time_limit: 15, remaining_seconds: 11 }]
-    ])("sends, once the game is %s, the state that request_game_state answers, right after auth_success", async (_name, play, expected) => {
+    ])("sends, once the game is %s, the state that request_game_state answers, after auth_success", async (_name, play, expected) => {
         await play();
 
         const admin = await connect("admin");
