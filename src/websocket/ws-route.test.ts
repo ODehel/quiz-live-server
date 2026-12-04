@@ -1996,6 +1996,29 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
         admin.close();
     });
+    it("US-015/CA-2 starts no heartbeat for a connection that has not authenticated", async () => {
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        await new Promise<void>(resolve => client.once("open", () => resolve()));
+        await vi.waitFor(() => expect(mockWsEventReporter.connected).toHaveBeenCalledOnce());
+
+        expect(allDelaysScheduled()).toEqual([AUTH_TIMEOUT_MS]);
+        client.close();
+    });
+    it.each([
+        ["an invalid token", () => { acceptAnyToken({}); mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "invalid" }); }, 4001, 0],
+        ["an expired token", () => { acceptAnyToken({}); mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "expired" }); }, 4002, 0],
+        ["a subject that no participant has", () => { acceptAnyToken({}); mockParticipantResolver.resolve = vi.fn().mockResolvedValue(null); }, 4001, 0],
+        ["a server that is full, for the buzzer refused only", () => { acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER }); mockWsRouteConfiguration.maxConnections = 1; }, 4005, 1]
+    ])("US-015/CA-2 starts no heartbeat for a connection that is refused for %s", async (_cause, arrange, code, heartbeatsOfOthers) => {
+        arrange();
+        const others = heartbeatsOfOthers === 0 ? [] : [(await connectAuthenticated(port, "token-B")).client];
+
+        const refused = await connectRefused(port, "token-D");
+
+        expect(refused.code).toBe(code);
+        expect(heartbeatsScheduled()).toBe(heartbeatsOfOthers);
+        closeAll(...others);
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
