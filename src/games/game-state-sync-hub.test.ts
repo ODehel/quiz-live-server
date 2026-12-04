@@ -318,3 +318,21 @@ describe("US-019/CA-10 and the double sync - The answer to request_game_state, o
         expect(first).toMatchObject({ status: "QUESTION_OPEN", remaining_seconds: 15 });
     });
 });
+
+describe("US-019/CA-11, CA-12 and CA-14 - The admin that authenticates while a game is in progress is sent its state after auth_success, on the assembled hub", () => {
+    it.each([
+        ["OPEN", async () => { await startGameOf(MCQ_QUIZ_ID); }, { status: "OPEN" }],
+        ["a SPEED question open", async () => { await openSpeedQuestion((await startGameOf(SPEED_QUIZ_ID)).admin); nowMs += 4_600; }, { status: "QUESTION_OPEN", time_limit: 15, remaining_seconds: 11 }]
+    ])("sends, once the game is %s, the state that request_game_state answers, right after auth_success", async (_name, play, expected) => {
+        await play();
+
+        const admin = await connect("admin");
+        const pushed = await receive(admin, "game_state_sync", 0);
+        const answered = await requestGameState(admin);
+
+        expect(admin.inbox[0].type).toBe("auth_success");
+        expect(admin.inbox.findIndex(message => message.type === "game_state_sync")).toBeGreaterThan(0);
+        expect(pushed).toMatchObject(expected);
+        expect(pushed).toEqual(answered);
+    });
+});
