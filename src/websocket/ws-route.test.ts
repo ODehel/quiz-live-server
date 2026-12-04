@@ -1378,6 +1378,16 @@ describe("WebSocket", () => {
         await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
+    it("US-019/CA-10 sends auth_success, then closes the socket of the admin with 1011 and reports an internal error, when the pilot rejects on its authentication", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.gameState).mockRejectedValue(new Error("the game cannot be read"));
+        const { client: admin, answer } = await connectAuthenticated(port, "token-A");
+        const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(answer).toMatchObject({ type: "auth_success" });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+    });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         vi.mocked(gamePilot.announceTitle).mockImplementation(() => { throw new Error("the game cannot be read"); });
