@@ -1,6 +1,7 @@
 import { RawData, WebSocket } from "ws";
 import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
+import { GameState } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { rawDataToString } from "./raw-data-to-string";
@@ -42,7 +43,7 @@ export class ConnectionSession {
         private readonly ip: string,
         private readonly config: WsRouteConfiguration,
         private readonly announceAllAnswered: () => void,
-        private readonly readGameStateToPush: () => Promise<() => void>
+        private readonly sendGameState: (state: GameState) => void
     ) {
         config.wsEventReporter.connected(ip);
         this.authenticationDelay = config.scheduler.schedule(() => {
@@ -92,14 +93,15 @@ export class ConnectionSession {
             this.rejectInvalidToken();
             return;
         }
+        // The state of the game is read before the connection is registered: from the registration to the last message of the announcement nothing is awaited, so that no
+        // other connection sees this one before it is authenticated. A read that rejects leaves the registry as it was and closes the socket in 1011 (nothing is sent before).
+        const gameState = participant.role === UserRole.ADMIN ? await this.config.gamePilot.gameState() : undefined;
         if (!this.register(this.#subject, participant)) {
             this.config.wsEventReporter.serverFull(this.ip);
             this.socket.close(WS_CLOSE_SERVER_FULL.code, WS_CLOSE_SERVER_FULL.reason);
             return;
         }
-        // The state is read before anything is sent, so that it can go out right after auth_success; a read that rejects leaves the connection with nothing but the 1011 close.
-        const pushGameState = participant.role === UserRole.ADMIN ? await this.readGameStateToPush() : () => { };
-        this.announce(participant, token, pushGameState);
+        this.announce(participant, token, gameState);
         this.announceAllAnswered();
     }
 
@@ -128,7 +130,7 @@ export class ConnectionSession {
         return true;
     }
 
-    private announce(participant: Participant, token: string, pushGameState: () => void): void {
+    private announce(participant: Participant, token: string, gameState: GameState | undefined): void {
         const { registry, expirationExtractor, clock, wsEventReporter, maxConnections } = this.config;
         const expiration = expirationExtractor.extract(token);
         const now = clock.now().getTime() / 1000;
@@ -139,7 +141,9 @@ export class ConnectionSession {
             role: toRoleLabel(participant.role),
             expires_in: expiresIn
         }));
-        pushGameState();
+        if (gameState !== undefined) {
+            this.sendGameState(gameState);
+        }
         const admin = registry.admin();
         const buzzersConnected = registry.players().length;
         const adminConnected = admin !== undefined;
