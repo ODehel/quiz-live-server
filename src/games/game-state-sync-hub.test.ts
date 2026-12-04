@@ -467,3 +467,14 @@ describe("US-019/CA-15 - The game whose state is sent is the last one created, o
         expect(lastParticipantName(await requestGameState(admin))).toBe("Newer");
     });
 });
+
+describe("US-019/CA-15 - Two games created at the same instant, the one whose state is sent is the one with the greater id, on the assembled hub", () => {
+    it("is the greater id, whatever the order they were written in", async () => {
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000001", "2026-11-30T10:00:00.000Z", "Lower id");
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000003", "2026-11-30T10:00:00.000Z", "Greater id");
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000002", "2026-11-30T09:00:00.000Z", "Older");
+        const admin = await connect("admin");
+
+        expect(lastParticipantName(await requestGameState(admin))).toBe("Greater id");
+    });
+});
