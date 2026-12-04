@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "../common/not-found-error";
 import { Clock } from "../common/clock.interface";
-import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
+import { PilotedGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
@@ -26,7 +26,7 @@ let uuids: UuidGenerator;
 let buzzerUsernames: BuzzerUsernames;
 let pilot: DefaultGamePilot;
 
-function activeGame(overrides: Partial<ActiveGame> = {}): ActiveGame {
+function activeGame(overrides: Partial<PilotedGame> = {}): PilotedGame {
     return { id: GAME_ID, quiz_id: QUIZ_ID, status: "OPEN", current_question_index: 2, ...overrides };
 }
 
