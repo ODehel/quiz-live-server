@@ -115,6 +115,7 @@ const mockWsEventReporter: WsEventReporter = {
 	authenticationTimeout: vi.fn(),
 	serverFull: vi.fn(),
 	internalError: vi.fn(),
+	heartbeatTimeout: vi.fn(),
 	authenticated: vi.fn(),
 	disconnected: vi.fn(),
 	rateLimited: vi.fn(),
