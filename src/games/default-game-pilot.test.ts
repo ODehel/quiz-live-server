@@ -1627,4 +1627,28 @@ describe("US-019/CA-17, CA-18 and CA-19 - DefaultGamePilot.resumptionOf(sub) is 
         expect(pilot.resumptionOf("sub-1")).toBeUndefined();
         expect(games.participantScores).not.toHaveBeenCalled();
     });
+
+    it.each<GameStatus>(["OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should carry the real status, %s, of the game in progress", (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+        vi.mocked(games.participantScores).mockReturnValue(STANDINGS);
+
+        expect(pilot.resumptionOf("sub-1")).toMatchObject({ status, question_index: 2 });
+    });
+
+    it("should hold a score of 0 for a buzzer that has no participant in the game, whoever else has points, and for a participant that scored nothing", () => {
+        vi.mocked(games.participantScores).mockReturnValue([...STANDINGS, { order: 4, name: "Dina", buzzer_sub: "sub-4", score: 0, total_time_ms: 0 }]);
+
+        expect(pilot.resumptionOf("sub-unseated")).toMatchObject({ cumulative_score: 0 });
+        expect(pilot.resumptionOf("sub-4")).toMatchObject({ cumulative_score: 0 });
+    });
+
+    it("should read nothing that waits, and no username: the state is the one of the buzzer alone", () => {
+        vi.mocked(games.participantScores).mockReturnValue(STANDINGS);
+
+        const resumption = pilot.resumptionOf("sub-1");
+
+        expect(resumption).not.toBeInstanceOf(Promise);
+        expect(Object.keys(resumption ?? {}).sort()).toEqual(["cumulative_score", "question_index", "status"]);
+        expect(buzzerUsernames.usernameOf).not.toHaveBeenCalled();
+    });
 });
