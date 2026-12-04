@@ -2019,6 +2019,17 @@ describe("WebSocket", () => {
         expect(heartbeatsScheduled()).toBe(heartbeatsOfOthers);
         closeAll(...others);
     });
+    it("US-015/CA-3 and CA-11 cancels the heartbeat of a connection that its client closes", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const cancels = spyOnHeartbeatCancels();
+        const { client } = await connectAuthenticated(port, "token-B");
+        expect(cancels[0]).not.toHaveBeenCalled();
+
+        client.close();
+
+        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
+        expect(cancels).toHaveLength(1);
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2219,6 +2230,19 @@ describe("WebSocket", () => {
     function expectRefusedToTheAdminAlone({ adminMessages, buzzerMessages }: { adminMessages: unknown[], buzzerMessages: unknown[] }, error: object = INVALID_STATE_MESSAGE) {
         expect(adminMessages).toEqual([error, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+    }
+    // The scheduler hands out one cancel spy per heartbeat timer, in the order of the timers; the other timers cancel nothing.
+    function spyOnHeartbeatCancels(): ReturnType<typeof vi.fn>[] {
+        const cancels: ReturnType<typeof vi.fn>[] = [];
+        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => {
+            if (delayMs !== HEARTBEAT_INTERVAL_MS) {
+                return { cancel: () => { } };
+            }
+            const cancel = vi.fn();
+            cancels.push(cancel);
+            return { cancel };
+        });
+        return cancels;
     }
     // The tick of the latest heartbeat timer handed to the scheduler: the one of the connection that authenticated last, or the next one of its chain.
     function tickLastHeartbeat() {
