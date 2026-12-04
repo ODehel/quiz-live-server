@@ -98,10 +98,10 @@ export class ConnectionSession {
             return;
         }
         this.announce(participant, token);
+        this.announceAllAnswered();
         if (participant.role === UserRole.ADMIN) {
             await this.pushGameState();
         }
-        this.announceAllAnswered();
     }
 
     private rejectInvalidToken(): void {

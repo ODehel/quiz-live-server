@@ -2064,6 +2064,14 @@ describe('hub games (US-010, US-011)', () => {
         return inbox.messages.splice(0).filter(message => message.type !== 'game_state_sync')
     }
 
+    // The admin that authenticates while a game is in progress is pushed the state of the game (US-019/CA-11): it is taken out of the inbox, so that the state which
+    // answers a request is the only one that drain waits for.
+    async function takePushedGameState(inbox: Inbox): Promise<Inbox> {
+        await vi.waitFor(() => expect(inbox.messages.some(message => message.type === 'game_state_sync')).toBe(true), { timeout: 10_000 })
+        inbox.messages = inbox.messages.filter(message => message.type !== 'game_state_sync')
+        return inbox
+    }
+
     const INVALID_STATE = { type: 'error', code: 'INVALID_STATE', message: 'This action is not allowed in the current game state.' }
     const FIRST_QUESTION_TITLE = { type: 'question_title', question_index: 0, question_type: 'MCQ', title: 'Quelle est la capitale numéro 1', time_limit: 30 }
 
@@ -2202,7 +2210,7 @@ describe('hub games (US-010, US-011)', () => {
         const [alice, bob] = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
         await request('POST', '/api/v1/games/' + created.id + '/start')
         const late = listenTo(await connectBuzzer(port, 'quiz_buzzer_03', 3))
-        const admin = listenTo(await connectAs(port, ADMIN))
+        const admin = await takePushedGameState(listenTo(await connectAs(port, ADMIN)))
         const everyone = { admin, alice, bob, late }
         const sendFrom = async (sender: Inbox, message: object) => {
             sender.socket.send(JSON.stringify(message))
@@ -2275,7 +2283,7 @@ describe('hub games (US-010, US-011)', () => {
             socket.once('open', () => socket.send(JSON.stringify({ type: 'auth', token })))
         })
         inbox.messages = inbox.messages.filter(message => message.type !== 'auth_success')
-        return inbox
+        return await takePushedGameState(inbox)
     }
 
     // Resolves once the hub told the admin that a buzzer left: the hub has then handled the closing, evaluation of the answers included.
@@ -2780,7 +2788,7 @@ describe('hub games (US-010, US-011)', () => {
             const players: Inbox[] = []
             for (const number of BUZZER_NUMBERS) players.push(listenTo(await connectBuzzer(port, 'quiz_buzzer_' + String(number).padStart(2, '0'), number)))
             const started = await request('POST', '/api/v1/games/' + created.id + '/start')
-            const admin = listenTo(await connectAs(port, ADMIN))
+            const admin = await takePushedGameState(listenTo(await connectAs(port, ADMIN)))
             const everyone = [admin, ...players]
             return { port, request, gameId: created.id, started, admin, players, everyone, received: everyone.map((): object[] => []) }
         }
