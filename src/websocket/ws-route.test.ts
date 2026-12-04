@@ -1971,6 +1971,31 @@ describe("WebSocket", () => {
         expect(heartbeatsScheduled()).toBe(1);
         client.close();
     });
+    it("US-015/CA-4 to CA-10 pings a buzzer that never answers three times, then closes it, takes it off the registry, tells the admin and reports the timeout then the disconnection, and asks the pilot again whether everyone answered", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const adminMessages = collectTypes(admin);
+        const { client: buzzer } = await connectAuthenticated(port, "token-B", { autoPong: false });
+        let pings = 0;
+        buzzer.on("ping", () => { pings++; });
+        const closing = new Promise<void>(resolve => buzzer.once("close", () => resolve()));
+        const answeredBefore = vi.mocked(gamePilot.announceAllAnswered).mock.calls.length;
+
+        [1, 2, 3].forEach(() => tickLastHeartbeat());
+        await vi.waitFor(() => expect(pings).toBe(3));
+        expect(registry.get("token-B")).toBeDefined();
+        expect(mockWsEventReporter.heartbeatTimeout).not.toHaveBeenCalled();
+        tickLastHeartbeat();
+        await closing;
+
+        expect(mockWsEventReporter.heartbeatTimeout).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer", ip: "127.0.0.1", missedPings: 3 });
+        expect(registry.get("token-B")).toBeUndefined();
+        await vi.waitFor(() => expect(adminMessages).toContain("buzzer_disconnected"));
+        expect(mockWsEventReporter.disconnected).toHaveBeenCalledExactlyOnceWith({ buzzersConnected: 0, adminConnected: true, buzzersMax: maxConnections });
+        expect(vi.mocked(gamePilot.announceAllAnswered).mock.calls.length).toBe(answeredBefore + 1);
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+        admin.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2172,6 +2197,11 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([error, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
     }
+    // The tick of the latest heartbeat timer handed to the scheduler: the one of the connection that authenticated last, or the next one of its chain.
+    function tickLastHeartbeat() {
+        const ticks = vi.mocked(mockScheduler.schedule).mock.calls.filter(([, delayMs]) => delayMs === HEARTBEAT_INTERVAL_MS);
+        ticks.at(-1)?.[0]();
+    }
     // The heartbeats started so far: the timers whose delay is the interval of the heartbeat.
     function heartbeatsScheduled(): number {
         return allDelaysScheduled().filter(delayMs => delayMs === HEARTBEAT_INTERVAL_MS).length;
@@ -2296,9 +2326,9 @@ function parseJson<T>(raw: string): T {
 }
 
 // Resolves with the client and the first answer of the hub to its authentication message, rejects if the hub closes it first.
-function connectAuthenticated(port: number, token: string): Promise<{ client: WebSocket, answer: unknown }> {
+function connectAuthenticated(port: number, token: string, options?: WebSocket.ClientOptions): Promise<{ client: WebSocket, answer: unknown }> {
     return new Promise((resolve, reject) => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`ws://localhost:${port}/ws`, options);
         client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
         client.once('message', (data) => resolve({ client, answer: parseJson(rawDataToString(data)) }));
         client.once('close', (code) => reject(new Error(`closed with code ${code} before any answer`)));
@@ -2310,6 +2340,13 @@ function deferred<T>(): { promise: Promise<T>, resolve: (value: T) => void } {
     let resolve!: (value: T) => void;
     const promise = new Promise<T>(done => { resolve = done; });
     return { promise, resolve };
+}
+
+// The type of every message the client receives from now on, whenever they come.
+function collectTypes(client: WebSocket): string[] {
+    const types: string[] = [];
+    client.on('message', data => types.push(parseJson<{ type: string }>(rawDataToString(data)).type));
+    return types;
 }
 
 // A client that authenticates and keeps every message it receives, whenever they come.
