@@ -1956,6 +1956,17 @@ describe("WebSocket", () => {
 
         expect(mockWsEventReporter.scoresSaved).not.toHaveBeenCalled();
     });
+    it.each([
+        ["a buzzer", "token-B"],
+        ["the admin", "token-A"]
+    ])("US-015/CA-1 schedules the first ping 30 seconds after auth_success for %s", async (_who, token) => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+
+        const { client } = await connectAuthenticated(port, token);
+
+        expect(heartbeatsScheduled()).toBe(1);
+        client.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2157,6 +2168,10 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([error, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
     }
+    // The heartbeats started so far: the timers whose delay is the interval of the heartbeat.
+    function heartbeatsScheduled(): number {
+        return delaysScheduled().filter(delayMs => delayMs === HEARTBEAT_INTERVAL_MS).length;
+    }
     // The delay of every callback handed to the scheduler so far, in the order of the calls.
     function delaysScheduled(): unknown[] {
         return vi.mocked(mockScheduler.schedule).mock.calls.map(([, delayMs]) => delayMs);
@@ -2203,6 +2218,7 @@ const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
 const QUESTION_OPEN = { question_index: 2, question_type: "SPEED" as const, title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15 };
 const QUESTION_OPEN_MESSAGE = { type: "question_open", ...QUESTION_OPEN };
 const AUTH_TIMEOUT_MS = 60_000;
+const HEARTBEAT_INTERVAL_MS = 30_000;
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 30 };
 const QUESTION_CHOICES_MESSAGE = { type: "question_choices", ...QUESTION_CHOICES };
