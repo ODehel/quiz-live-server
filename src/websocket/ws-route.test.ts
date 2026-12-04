@@ -30,7 +30,7 @@ import { QuestionRouteConfiguration } from "../questions/question-route-configur
 import { QuestionService } from "../questions/question-service.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
-import { AnswerIgnoredReason, GamePilot, ParticipantOutcome } from "../games/game-pilot.interface";
+import { AnswerIgnoredReason, GamePilot, GameState, ParticipantOutcome } from "../games/game-pilot.interface";
 
 describe("WebSocket", () => {
     let mockClock: Clock;
@@ -1390,6 +1390,20 @@ describe("WebSocket", () => {
 
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
+    it("US-009/CA-6 sends auth_success first to an admin whose game state is still being read when a buzzer connects", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const reading = deferred<GameState | undefined>();
+        vi.mocked(gamePilot.gameState).mockReturnValue(reading.promise);
+        const admin = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+
+        reading.resolve({ game_id: "g1", status: "OPEN", question_index: 0, quiz_id: "q1", participants: [] });
+        await vi.waitFor(() => expect(admin.messages.some(message => message.type === "game_state_sync")).toBe(true));
+
+        expect(admin.messages[0]?.type).toBe("auth_success");
+        closeAll(admin.client, buzzer);
+    });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         vi.mocked(gamePilot.announceTitle).mockImplementation(() => { throw new Error("the game cannot be read"); });
@@ -2129,6 +2143,21 @@ function connectAuthenticated(port: number, token: string): Promise<{ client: We
         client.once('close', (code) => reject(new Error(`closed with code ${code} before any answer`)));
         client.once('error', reject);
     });
+}
+
+function deferred<T>(): { promise: Promise<T>, resolve: (value: T) => void } {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>(done => { resolve = done; });
+    return { promise, resolve };
+}
+
+// A client that authenticates and keeps every message it receives, whenever they come.
+function authenticateLogging(port: number, token: string): { client: WebSocket, messages: { type: string, username?: string }[] } {
+    const client = new WebSocket(`ws://localhost:${port}/ws`);
+    const messages: { type: string, username?: string }[] = [];
+    client.on('message', data => messages.push(parseJson<{ type: string, username?: string }>(rawDataToString(data))));
+    client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
+    return { client, messages };
 }
 
 // Resolves with the close code and reason the hub gives to the authentication of the token, rejects if the hub answers it.
