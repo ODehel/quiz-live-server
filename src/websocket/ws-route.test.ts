@@ -1380,7 +1380,7 @@ describe("WebSocket", () => {
     });
     it("US-019/CA-10 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on its authentication", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
-        vi.mocked(gamePilot.gameState).mockRejectedValue(new Error("the game cannot be read"));
+        vi.mocked(gamePilot.adminGameState).mockRejectedValue(new Error("the game cannot be read"));
 
         const admin = new WebSocket(`ws://localhost:${port}/ws`);
         const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
@@ -1403,9 +1403,9 @@ describe("WebSocket", () => {
     it("US-009/CA-6 tells a second admin nothing about the first admin whose game state is still being read when the second one authenticates", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-C": UserRole.ADMIN });
         const reading = deferred<GameState | undefined>();
-        vi.mocked(gamePilot.gameState).mockReturnValueOnce(reading.promise).mockResolvedValue(undefined);
+        vi.mocked(gamePilot.adminGameState).mockReturnValueOnce(reading.promise).mockResolvedValue(undefined);
         const first = authenticateLogging(port, "token-A");
-        await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
+        await vi.waitFor(() => expect(gamePilot.adminGameState).toHaveBeenCalled());
         const second = authenticateLogging(port, "token-C");
         await vi.waitFor(() => expect(second.messages.some(message => message.type === "auth_success")).toBe(true));
 
@@ -2079,9 +2079,9 @@ describe("WebSocket", () => {
     async function authenticateAdminWhileReading() {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
         const reading = deferred<GameState | undefined>();
-        vi.mocked(gamePilot.gameState).mockReturnValue(reading.promise);
+        vi.mocked(gamePilot.adminGameState).mockReturnValue(reading.promise);
         const admin = authenticateLogging(port, "token-A");
-        await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
+        await vi.waitFor(() => expect(gamePilot.adminGameState).toHaveBeenCalled());
         return { reading, admin };
     }
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
