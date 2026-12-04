@@ -52,7 +52,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     resumptionOf(sub: string): GameResumption | undefined {
         const game = this.games.getActive();
-        if (game === undefined) {
+        if (game === undefined || game.status === "PENDING") {
             return undefined;
         }
         const seat = this.games.participantScores(game.id).find(({ buzzer_sub }) => buzzer_sub === sub);
