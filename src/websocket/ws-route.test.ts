@@ -1420,6 +1420,23 @@ describe("WebSocket", () => {
         expect(second.messages.filter(message => message.type === "buzzer_connected").map(message => message.username)).toEqual(["user of token-C"]);
         closeAll(first.client, second.client, barrier.client);
     });
+    it("US-009/CA-6 reports no authentication and registers nobody when the admin closes its socket while its game state is being read", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const reading = deferred<GameState | undefined>();
+        vi.mocked(gamePilot.gameState).mockReturnValue(reading.promise);
+        const admin = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
+        const closed = new Promise(done => admin.client.once('close', done));
+        admin.client.close();
+        await closed;
+
+        reading.resolve(undefined);
+        const barrier = await connectAuthenticated(port, "token-B");
+
+        expect(mockWsEventReporter.authenticated).toHaveBeenCalledOnce();
+        expect(registry.admin()).toBeUndefined();
+        closeAll(barrier.client);
+    });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         vi.mocked(gamePilot.announceTitle).mockImplementation(() => { throw new Error("the game cannot be read"); });
