@@ -2065,7 +2065,8 @@ describe('hub games (US-010, US-011)', () => {
     }
 
     // The admin that authenticates while a game is in progress is pushed the state of the game (US-019/CA-11): it is taken out of the inbox, so that the state which
-    // answers a request is the only one that drain waits for.
+    // answers a request is the only one that drain waits for. The inbox listens before the authentication (connectListening): a socket that starts listening after
+    // auth_success can miss the push, which follows it in the same chunk of data.
     async function takePushedGameState(inbox: Inbox): Promise<Inbox> {
         await vi.waitFor(() => expect(inbox.messages.some(message => message.type === 'game_state_sync')).toBe(true), { timeout: 10_000 })
         inbox.messages = inbox.messages.filter(message => message.type !== 'game_state_sync')
@@ -2210,7 +2211,7 @@ describe('hub games (US-010, US-011)', () => {
         const [alice, bob] = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
         await request('POST', '/api/v1/games/' + created.id + '/start')
         const late = listenTo(await connectBuzzer(port, 'quiz_buzzer_03', 3))
-        const admin = await takePushedGameState(listenTo(await connectAs(port, ADMIN)))
+        const admin = await connectListening(port, ADMIN)
         const everyone = { admin, alice, bob, late }
         const sendFrom = async (sender: Inbox, message: object) => {
             sender.socket.send(JSON.stringify(message))
@@ -2788,7 +2789,7 @@ describe('hub games (US-010, US-011)', () => {
             const players: Inbox[] = []
             for (const number of BUZZER_NUMBERS) players.push(listenTo(await connectBuzzer(port, 'quiz_buzzer_' + String(number).padStart(2, '0'), number)))
             const started = await request('POST', '/api/v1/games/' + created.id + '/start')
-            const admin = await takePushedGameState(listenTo(await connectAs(port, ADMIN)))
+            const admin = await connectListening(port, ADMIN)
             const everyone = [admin, ...players]
             return { port, request, gameId: created.id, started, admin, players, everyone, received: everyone.map((): object[] => []) }
         }
