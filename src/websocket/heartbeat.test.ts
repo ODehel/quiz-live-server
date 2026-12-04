@@ -90,4 +90,13 @@ describe("Heartbeat", () => {
         expect(socket.close).toHaveBeenCalledOnce();
         expect(socket.ping).toHaveBeenCalledTimes(6);
     });
+
+    it("US-015/CA-8 reports the timeout, with the username, the role, the IP and three missed pings, before it closes the connection", () => {
+        startHeartbeat(socket, scheduler, reporter, PEER);
+        [0, 1, 2, 3].forEach(index => timer(index).callback());
+
+        expect(reporter.heartbeatTimeout).toHaveBeenCalledExactlyOnceWith({ ...PEER, missedPings: 3 });
+        const reported = vi.mocked(reporter.heartbeatTimeout).mock.invocationCallOrder[0] ?? Infinity;
+        expect(reported).toBeLessThan(vi.mocked(socket.close).mock.invocationCallOrder[0] ?? 0);
+    });
 });
