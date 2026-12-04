@@ -99,4 +99,11 @@ describe("Heartbeat", () => {
         const reported = vi.mocked(reporter.heartbeatTimeout).mock.invocationCallOrder[0] ?? Infinity;
         expect(reported).toBeLessThan(vi.mocked(socket.close).mock.invocationCallOrder[0] ?? 0);
     });
+
+    it("US-015/CA-8 reports nothing as long as the connection answers", () => {
+        startHeartbeat(socket, scheduler, reporter, PEER);
+        [0, 1, 2].forEach(index => timer(index).callback());
+
+        expect(reporter.heartbeatTimeout).not.toHaveBeenCalled();
+    });
 });
