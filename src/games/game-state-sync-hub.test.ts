@@ -318,3 +318,62 @@ describe("US-019/CA-10 and the double sync - The answer to request_game_state, o
         expect(first).toMatchObject({ status: "QUESTION_OPEN", remaining_seconds: 15 });
     });
 });
+
+describe("US-019/CA-11, CA-12 and CA-14 - The admin that authenticates while a game is in progress is sent its state after auth_success, on the assembled hub", () => {
+    it.each([
+        ["OPEN", async () => { await startGameOf(MCQ_QUIZ_ID); }, { status: "OPEN" }],
+        ["a SPEED question open", async () => { await openSpeedQuestion((await startGameOf(SPEED_QUIZ_ID)).admin); nowMs += 4_600; }, { status: "QUESTION_OPEN", time_limit: 15, remaining_seconds: 11 }]
+    ])("sends, once the game is %s, the state that request_game_state answers, after auth_success", async (_name, play, expected) => {
+        await play();
+
+        const admin = await connect("admin");
+        const pushed = await receive(admin, "game_state_sync", 0);
+        const answered = await requestGameState(admin);
+
+        expect(admin.inbox[0]?.type).toBe("auth_success");
+        expect(admin.inbox.findIndex(message => message.type === "game_state_sync")).toBeGreaterThan(0);
+        expect(pushed).toMatchObject(expected);
+        expect(pushed).toEqual(answered);
+    });
+});
+
+// The messages of the type that the client holds once the hub has answered a request that it sends after its authentication: any push came before the answer.
+async function syncsAfterRequest(client: Client): Promise<Message[]> {
+    await requestGameState(client);
+    return client.inbox.filter(message => message.type === "game_state_sync");
+}
+
+describe("US-019/CA-10 and CA-15 - The admin that authenticates while no game is in progress is sent no state, on the assembled hub", () => {
+    it("holds only the answer to its request when there is no game", async () => {
+        const admin = await connect("admin");
+
+        expect(await syncsAfterRequest(admin)).toEqual([{ type: "game_state_sync", connected_buzzers: [] }]);
+    });
+
+    it("holds only the answer to its request when the game is PENDING", async () => {
+        await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
+        const admin = await connect("admin");
+
+        expect(await syncsAfterRequest(admin)).toEqual([{ type: "game_state_sync", connected_buzzers: [] }]);
+    });
+});
+
+describe("US-019/CA-10 - A buzzer that authenticates while a game is in progress is sent no state, on the assembled hub", () => {
+    it("holds only the answer to its request", async () => {
+        await startGameOf(MCQ_QUIZ_ID);
+        const carl = await connect("carl");
+
+        expect(await syncsAfterRequest(carl)).toHaveLength(1);
+    });
+});
+
+describe("US-019/CA-11 - The admin that authenticates while a game is in progress is sent its state immediately after auth_success, on the assembled hub", () => {
+    it("holds game_state_sync as the second message it receives, before the notice of its own connection and all_answered", async () => {
+        await startGameOf(MCQ_QUIZ_ID);
+
+        const admin = await connect("admin");
+        await receive(admin, "game_state_sync", 0);
+
+        expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
+    });
+});

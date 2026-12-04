@@ -30,7 +30,7 @@ import { QuestionRouteConfiguration } from "../questions/question-route-configur
 import { QuestionService } from "../questions/question-service.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
-import { AnswerIgnoredReason, GamePilot, ParticipantOutcome } from "../games/game-pilot.interface";
+import { AnswerIgnoredReason, GamePilot, GameState, ParticipantOutcome } from "../games/game-pilot.interface";
 
 describe("WebSocket", () => {
     let mockClock: Clock;
@@ -1369,14 +1369,65 @@ describe("WebSocket", () => {
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on request_game_state", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
-        vi.mocked(gamePilot.gameState).mockRejectedValue(new Error("the game cannot be read"));
         const { client: admin } = await connectAuthenticated(port, "token-A");
+        vi.mocked(gamePilot.gameState).mockRejectedValue(new Error("the game cannot be read"));
         const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
 
         admin.send(JSON.stringify({ type: "request_game_state" }));
 
         await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+    });
+    it("US-019/CA-10 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on its authentication", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.gameState).mockRejectedValue(new Error("the game cannot be read"));
+
+        const admin = new WebSocket(`ws://localhost:${port}/ws`);
+        const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+        admin.once('open', () => admin.send(JSON.stringify({ type: "auth", token: "token-A" })));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+    });
+    it("US-009/CA-6 sends auth_success first to an admin whose game state is still being read when a buzzer connects", async () => {
+        const { reading, admin } = await authenticateAdminWhileReading();
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+
+        reading.resolve({ game_id: "g1", status: "OPEN", question_index: 0, quiz_id: "q1", participants: [] });
+        await vi.waitFor(() => expect(admin.messages.some(message => message.type === "game_state_sync")).toBe(true));
+
+        expect(admin.messages[0]?.type).toBe("auth_success");
+        closeAll(admin.client, buzzer);
+    });
+    it("US-009/CA-6 tells a second admin nothing about the first admin whose game state is still being read when the second one authenticates", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-C": UserRole.ADMIN });
+        const reading = deferred<GameState | undefined>();
+        vi.mocked(gamePilot.gameState).mockReturnValueOnce(reading.promise).mockResolvedValue(undefined);
+        const first = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
+        const second = authenticateLogging(port, "token-C");
+        await vi.waitFor(() => expect(second.messages.some(message => message.type === "auth_success")).toBe(true));
+
+        reading.resolve(undefined);
+        await vi.waitFor(() => expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2));
+        const barrier = await connectAuthenticated(port, "token-B");
+
+        expect(second.messages.filter(message => message.type === "buzzer_connected").map(message => message.username)).toEqual(["user of token-C"]);
+        closeAll(first.client, second.client, barrier.client);
+    });
+    it("US-009/CA-6 reports no authentication and registers nobody when the admin closes its socket while its game state is being read", async () => {
+        const { reading, admin } = await authenticateAdminWhileReading();
+        const closed = new Promise(done => admin.client.once('close', done));
+        admin.client.close();
+        await closed;
+
+        reading.resolve(undefined);
+        const barrier = await connectAuthenticated(port, "token-B");
+
+        expect(mockWsEventReporter.authenticated).toHaveBeenCalledOnce();
+        expect(registry.admin()).toBeUndefined();
+        closeAll(barrier.client);
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2024,6 +2075,15 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", reason);
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     }
+    // The admin of token-A authenticates (the buzzer of token-B may connect later) while the pilot is still reading the state of the game: the read ends when `reading` is resolved.
+    async function authenticateAdminWhileReading() {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const reading = deferred<GameState | undefined>();
+        vi.mocked(gamePilot.gameState).mockReturnValue(reading.promise);
+        const admin = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
+        return { reading, admin };
+    }
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
@@ -2117,6 +2177,21 @@ function connectAuthenticated(port: number, token: string): Promise<{ client: We
         client.once('close', (code) => reject(new Error(`closed with code ${code} before any answer`)));
         client.once('error', reject);
     });
+}
+
+function deferred<T>(): { promise: Promise<T>, resolve: (value: T) => void } {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>(done => { resolve = done; });
+    return { promise, resolve };
+}
+
+// A client that authenticates and keeps every message it receives, whenever they come.
+function authenticateLogging(port: number, token: string): { client: WebSocket, messages: { type: string, username?: string }[] } {
+    const client = new WebSocket(`ws://localhost:${port}/ws`);
+    const messages: { type: string, username?: string }[] = [];
+    client.on('message', data => messages.push(parseJson<{ type: string, username?: string }>(rawDataToString(data))));
+    client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
+    return { client, messages };
 }
 
 // Resolves with the close code and reason the hub gives to the authentication of the token, rejects if the hub answers it.

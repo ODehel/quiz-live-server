@@ -65,6 +65,8 @@ Une ligne par tranche, une PR chacune. « Smoke » : `oui` = un bloc PowerShell 
 | 9 | `feat(websocket): renew the token of a connection without closing it` | feat | US-021 CA-10, 11, 12, 14, 15 (#163, #165) | oui : Angular et firmware réels, jamais observés sur un vrai hub | 8 |
 | 10 | `feat(websocket): close a connection whose token expired` | feat | US-021 CA-5 à 9 (#165) | non : `JWT_EXPIRATION=1` sur le processus réel prouve `4002` en quelques secondes | 9 |
 
+État au 2026-12-04 : la tranche 3 est fusionnée (#167) ; la tranche 4 est livrée par sa PR (#168), son smoke reste à lancer par Olivier ; le lot restant, dans l'ordre confirmé le 2026-12-03, est la tranche 6, la 5, puis les 7 à 10.
+
 Remarques :
 - Les tranches 3 à 6 partagent une lecture de l'état de la partie (pilote et dépôt) : la tranche 3 la crée.
 - La tranche 10 ne doit venir qu'après la tranche 9 prouvée sur clients réels : sans refresh qui marche, elle introduirait une coupure à une heure qui n'existe pas aujourd'hui.
