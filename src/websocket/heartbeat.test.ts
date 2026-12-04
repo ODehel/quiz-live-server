@@ -27,31 +27,40 @@ describe("Heartbeat", () => {
         };
     });
 
+    // The timer handed to the scheduler as the index-th call, which the test lets expire or checks.
+    function timer(index: number) {
+        const found = scheduled[index];
+        if (found === undefined) {
+            throw new Error(`no timer was scheduled as call ${index}`);
+        }
+        return found;
+    }
+
     it("US-015/CA-1 waits 30 seconds before the first ping, and sends none when it starts", () => {
         startHeartbeat(socket, scheduler, reporter, PEER);
 
-        expect(scheduled.map(timer => timer.delayMs)).toEqual([30_000]);
+        expect(scheduled.map(scheduledTimer => scheduledTimer.delayMs)).toEqual([30_000]);
         expect(socket.ping).not.toHaveBeenCalled();
     });
 
     it("US-015/CA-4 sends a ping when a tick comes, then waits 30 seconds again", () => {
         startHeartbeat(socket, scheduler, reporter, PEER);
 
-        scheduled[0].callback();
+        timer(0).callback();
 
         expect(socket.ping).toHaveBeenCalledOnce();
-        expect(scheduled.map(timer => timer.delayMs)).toEqual([30_000, 30_000]);
+        expect(scheduled.map(scheduledTimer => scheduledTimer.delayMs)).toEqual([30_000, 30_000]);
     });
 
     it("US-015/CA-3 cancels, when it is stopped, the timer of the tick to come and no other", () => {
         const heartbeat = startHeartbeat(socket, scheduler, reporter, PEER);
-        scheduled[0].callback();
-        scheduled[1].callback();
+        timer(0).callback();
+        timer(1).callback();
 
         heartbeat.cancel();
 
-        expect(scheduled[2].cancel).toHaveBeenCalledOnce();
-        expect(scheduled[0].cancel).not.toHaveBeenCalled();
-        expect(scheduled[1].cancel).not.toHaveBeenCalled();
+        expect(timer(2).cancel).toHaveBeenCalledOnce();
+        expect(timer(0).cancel).not.toHaveBeenCalled();
+        expect(timer(1).cancel).not.toHaveBeenCalled();
     });
 });
