@@ -38,6 +38,7 @@ export class ConnectionSession {
     #username: string | undefined;
     #role: UserRole | undefined;
     private readonly authenticationDelay: CancelHandle;
+    #heartbeat: CancelHandle | undefined;
 
     constructor(
         private readonly socket: WebSocket,
@@ -154,7 +155,7 @@ export class ConnectionSession {
             role: toRoleLabel(participant.role),
             expires_in: expiresIn
         }));
-        startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
+        this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
         if (gameState !== undefined) {
@@ -179,6 +180,7 @@ export class ConnectionSession {
         if (registry.get(this.#subject)?.ws !== this.socket) {
             return;
         }
+        this.#heartbeat?.cancel();
         registry.delete(this.#subject);
         // The admin left in the registry is told that a buzzer left; when the admin itself leaves, there is no other one (a second admin replaces the first).
         const admin = registry.admin();
