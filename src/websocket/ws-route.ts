@@ -8,6 +8,7 @@ import { ANSWERS_PENDING, INVALID_STATE, NO_MORE_QUESTIONS } from "../common/err
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
+import { UserRole } from "../users/user-role";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
@@ -32,7 +33,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             socket.send(JSON.stringify({ type: "game_state_sync", ...state, connected_buzzers: connectedBuzzers }));
         };
         const answerGameStateRequest = async () => {
-            sendGameState(await config.gamePilot.gameState());
+            sendGameState(await (session.role === UserRole.ADMIN ? config.gamePilot.adminGameState() : config.gamePilot.gameState()));
         };
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
         const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]) => {

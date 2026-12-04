@@ -156,7 +156,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { gameState: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn() };
+        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
             gamePilot,
@@ -1370,7 +1370,7 @@ describe("WebSocket", () => {
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on request_game_state", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         const { client: admin } = await connectAuthenticated(port, "token-A");
-        vi.mocked(gamePilot.gameState).mockRejectedValue(new Error("the game cannot be read"));
+        vi.mocked(gamePilot.adminGameState).mockRejectedValue(new Error("the game cannot be read"));
         const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
 
         admin.send(JSON.stringify({ type: "request_game_state" }));

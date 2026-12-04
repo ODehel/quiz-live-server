@@ -159,11 +159,15 @@ export interface GameState {
     time_limit?: number;
     // For a SPEED question only: the seconds left on its timer, rounded up; the timer is suspended while a buzzer holds the question.
     remaining_seconds?: number;
+    // For a game that is COMPLETED only: its final ranking.
+    ranking?: RankedParticipant[];
 }
 
 export interface GamePilot {
     // The state of the game in progress now.
     gameState(): Promise<GameState | undefined>;
+    // The state that the admin is told: the one of the game in progress, or, when none is active, the one of the last game when it is over.
+    adminGameState(): Promise<GameState | undefined>;
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.

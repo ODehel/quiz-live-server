@@ -44,6 +44,24 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         };
     }
 
+    async adminGameState(): Promise<GameState | undefined> {
+        if (this.games.getActive() !== undefined) {
+            return this.gameState();
+        }
+        const game = this.games.getLast();
+        if (game === undefined) {
+            return undefined;
+        }
+        const scores = this.games.participantScores(game.id);
+        return {
+            game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
+            participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
+                order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
+            }))),
+            ranking: rankParticipants(scores.map(standingOf))
+        };
+    }
+
     // What the hub remembers of the question that is open; nothing when no question is open, or when the hub did not open it (it was restarted since).
     private timingOfOpenQuestion(game: ActiveGame): Pick<GameState, "started_at" | "time_limit" | "remaining_seconds"> {
         if (game.status !== "QUESTION_OPEN" && game.status !== "QUESTION_BUZZED") {

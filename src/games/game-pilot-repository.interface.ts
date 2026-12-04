@@ -36,6 +36,8 @@ export interface ParticipantScore {
 export interface GamePilotRepository {
     // The one game whose status is neither COMPLETED nor IN_ERROR; undefined when there is none.
     getActive(): ActiveGame | undefined;
+    // The game created last, whatever its status; undefined when there is none.
+    getLast(): ActiveGame | undefined;
     transition(id: string, status: GameStatus, updatedAt: string): void;
     // Sets the question index and moves the game to OPEN, in one write.
     moveToQuestion(id: string, index: number, updatedAt: string): void;
