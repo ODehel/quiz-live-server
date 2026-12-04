@@ -117,4 +117,15 @@ describe("Heartbeat", () => {
         expect(socket.close).toHaveBeenCalledExactlyOnceWith(1011, "Internal server error.");
         expect(scheduled).toHaveLength(1);
     });
+
+    it("US-015/CA-12 reports an internal error and closes the connection in 1011, not in 1000, when the report of the timeout throws", () => {
+        vi.mocked(reporter.heartbeatTimeout).mockImplementation(() => { throw new Error("logger broken"); });
+        startHeartbeat(socket, scheduler, reporter, PEER);
+        [0, 1, 2].forEach(index => timer(index).callback());
+
+        expect(() => timer(3).callback()).not.toThrow();
+
+        expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith(PEER.ip);
+        expect(socket.close).toHaveBeenCalledExactlyOnceWith(1011, "Internal server error.");
+    });
 });
