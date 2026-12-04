@@ -63,4 +63,17 @@ describe("Heartbeat", () => {
         expect(timer(0).cancel).not.toHaveBeenCalled();
         expect(timer(1).cancel).not.toHaveBeenCalled();
     });
+
+    it("US-015/CA-7 closes the connection in 1000 and terminates it, instead of a fourth ping, when three pings went unanswered, and ticks no more", () => {
+        startHeartbeat(socket, scheduler, reporter, PEER);
+        [0, 1, 2].forEach(index => timer(index).callback());
+        expect(socket.close).not.toHaveBeenCalled();
+
+        timer(3).callback();
+
+        expect(socket.ping).toHaveBeenCalledTimes(3);
+        expect(socket.close).toHaveBeenCalledExactlyOnceWith(1000);
+        expect(socket.terminate).toHaveBeenCalledOnce();
+        expect(scheduled).toHaveLength(4);
+    });
 });
