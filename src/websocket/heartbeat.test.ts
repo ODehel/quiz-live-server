@@ -11,7 +11,7 @@ const PEER = { username: "quiz_buzzer_01", role: "buzzer", ip: "192.168.1.50" };
 describe("Heartbeat", () => {
     let socket: HeartbeatSocket & EventEmitter;
     let reporter: Pick<WsEventReporter, "heartbeatTimeout" | "internalError">;
-    let scheduled: { callback: () => void, delayMs: number }[];
+    let scheduled: { callback: () => void, delayMs: number, cancel: () => void }[];
     let scheduler: Scheduler;
 
     beforeEach(() => {
@@ -20,8 +20,9 @@ describe("Heartbeat", () => {
         scheduled = [];
         scheduler = {
             schedule: vi.fn((callback: () => void, delayMs: number) => {
-                scheduled.push({ callback, delayMs });
-                return { cancel: vi.fn() };
+                const cancel = vi.fn();
+                scheduled.push({ callback, delayMs, cancel });
+                return { cancel };
             })
         };
     });
@@ -40,5 +41,17 @@ describe("Heartbeat", () => {
 
         expect(socket.ping).toHaveBeenCalledOnce();
         expect(scheduled.map(timer => timer.delayMs)).toEqual([30_000, 30_000]);
+    });
+
+    it("US-015/CA-3 cancels, when it is stopped, the timer of the tick to come and no other", () => {
+        const heartbeat = startHeartbeat(socket, scheduler, reporter, PEER);
+        scheduled[0].callback();
+        scheduled[1].callback();
+
+        heartbeat.cancel();
+
+        expect(scheduled[2].cancel).toHaveBeenCalledOnce();
+        expect(scheduled[0].cancel).not.toHaveBeenCalled();
+        expect(scheduled[1].cancel).not.toHaveBeenCalled();
     });
 });
