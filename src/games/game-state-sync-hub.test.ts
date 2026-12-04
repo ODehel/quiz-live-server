@@ -330,7 +330,7 @@ describe("US-019/CA-11, CA-12 and CA-14 - The admin that authenticates while a g
         const pushed = await receive(admin, "game_state_sync", 0);
         const answered = await requestGameState(admin);
 
-        expect(admin.inbox[0].type).toBe("auth_success");
+        expect(admin.inbox[0]?.type).toBe("auth_success");
         expect(admin.inbox.findIndex(message => message.type === "game_state_sync")).toBeGreaterThan(0);
         expect(pushed).toMatchObject(expected);
         expect(pushed).toEqual(answered);

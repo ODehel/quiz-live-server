@@ -41,7 +41,8 @@ export class ConnectionSession {
         private readonly socket: WebSocket,
         private readonly ip: string,
         private readonly config: WsRouteConfiguration,
-        private readonly announceAllAnswered: () => void
+        private readonly announceAllAnswered: () => void,
+        private readonly pushGameState: () => Promise<void>
     ) {
         config.wsEventReporter.connected(ip);
         this.authenticationDelay = config.scheduler.schedule(() => {
@@ -97,6 +98,9 @@ export class ConnectionSession {
             return;
         }
         this.announce(participant, token);
+        if (participant.role === UserRole.ADMIN) {
+            await this.pushGameState();
+        }
         this.announceAllAnswered();
     }
 

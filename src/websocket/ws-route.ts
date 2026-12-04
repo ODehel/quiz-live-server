@@ -27,10 +27,19 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             socket.close(WS_CLOSE_RATE_LIMITED.code, WS_CLOSE_RATE_LIMITED.reason);
             return;
         }
-        const answerGameStateRequest = async () => {
-            const state = await config.gamePilot.gameState();
+        const sendGameState = (state: Awaited<ReturnType<typeof config.gamePilot.gameState>>) => {
             const connectedBuzzers = registry.players().map(player => player.username);
             socket.send(JSON.stringify({ type: "game_state_sync", ...state, connected_buzzers: connectedBuzzers }));
+        };
+        const answerGameStateRequest = async () => {
+            sendGameState(await config.gamePilot.gameState());
+        };
+        // The admin that authenticates is sent the state of the game in progress; it is sent nothing when there is none (or when the game is PENDING), unlike a request, which is always answered.
+        const pushGameState = async () => {
+            const state = await config.gamePilot.gameState();
+            if (state !== undefined) {
+                sendGameState(state);
+            }
         };
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
         const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]) => {
@@ -202,7 +211,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 admin.ws.send(JSON.stringify({ type: "all_answered" }));
             }
         };
-        const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered);
+        const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, pushGameState);
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = (value: unknown) => {
             const sub = buzzerSubject();
