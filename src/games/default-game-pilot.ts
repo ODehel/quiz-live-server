@@ -51,7 +51,10 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     resumptionOf(sub: string): GameResumption | undefined {
-        const game = this.games.getActive()!;
+        const game = this.games.getActive();
+        if (game === undefined) {
+            return undefined;
+        }
         const seat = this.games.participantScores(game.id).find(({ buzzer_sub }) => buzzer_sub === sub);
         return { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status };
     }
