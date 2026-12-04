@@ -3,6 +3,8 @@ import { CancelHandle, Scheduler } from "../common/scheduler.interface";
 import { HeartbeatTimeout, WsEventReporter } from "./ws-event-reporter.interface";
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
+const MAX_MISSED_PINGS = 3;
+const WS_CLOSE_NORMAL = 1000;
 
 type HeartbeatSocket = Pick<WebSocket, "ping" | "close" | "terminate" | "on">;
 type HeartbeatPeer = Pick<HeartbeatTimeout, "username" | "role" | "ip">;
@@ -11,12 +13,19 @@ type HeartbeatPeer = Pick<HeartbeatTimeout, "username" | "role" | "ip">;
 export function startHeartbeat(
     socket: HeartbeatSocket, scheduler: Scheduler, _reporter: Pick<WsEventReporter, "heartbeatTimeout" | "internalError">, _peer: HeartbeatPeer
 ): CancelHandle {
+    let missedPings = 0;
     let next: CancelHandle;
     const arm = () => {
         next = scheduler.schedule(tick, HEARTBEAT_INTERVAL_MS);
     };
     const tick = () => {
+        if (missedPings >= MAX_MISSED_PINGS) {
+            socket.close(WS_CLOSE_NORMAL);
+            socket.terminate();
+            return;
+        }
         socket.ping();
+        missedPings++;
         arm();
     };
     arm();
