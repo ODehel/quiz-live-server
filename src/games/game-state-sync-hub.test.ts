@@ -478,3 +478,14 @@ describe("US-019/CA-15 - Two games created at the same instant, the one whose st
         expect(lastParticipantName(await requestGameState(admin))).toBe("Greater id");
     });
 });
+
+describe("US-019/CA-15 and decision #117 - A game that is PENDING keeps the last game over from being told, whatever its age, on the assembled hub", () => {
+    it("sends the admin nothing at its authentication and answers its request with the buzzers connected only", async () => {
+        await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID));
+        await createGame(MCQ_QUIZ_ID, ["Carl"]);
+
+        const admin = await connect("admin");
+
+        expect(await syncsAfterRequest(admin)).toEqual([{ type: "game_state_sync", connected_buzzers: ["quiz_buzzer_01", "quiz_buzzer_02"] }]);
+    });
+});
