@@ -561,3 +561,39 @@ describe("US-010/CA-17 - SqliteGameRepository.getAll(page, limit) orders the gam
         expect(repository.getAll(2, 1).map(game => game.id)).toEqual([GAME_ID]);
     });
 });
+
+describe("US-019/CA-15 - SqliteGameRepository.getLast() reads the game created last, whatever its status", () => {
+    it("should read no game when there is none", () => {
+        expect(repository.getLast()).toBeUndefined();
+    });
+
+    it("should read the id, the quiz, the status and the current question index of a game that is over", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "COMPLETED");
+        database.prepare("UPDATE T_GAME_GAM SET GAM_CURRENT_QUESTION_INDEX = 3 WHERE GAM_ID = ?").run(GAME_ID);
+
+        expect(repository.getLast()).toEqual({ id: GAME_ID, quiz_id: QUIZ_ID, status: "COMPLETED", current_question_index: 3 });
+    });
+
+    it("should read the game created last, whatever the order the games were written in and their ids", () => {
+        insertGame("019d9a00-0000-7000-8000-000000000002", "2026-11-28T10:00:00.000Z", "IN_ERROR");
+        insertGame("019d9a00-0000-7000-8000-000000000001", "2026-11-28T11:00:00.000Z", "COMPLETED");
+        insertGame("019d9a00-0000-7000-8000-000000000003", "2026-11-28T09:00:00.000Z", "COMPLETED");
+
+        expect(repository.getLast()?.id).toBe("019d9a00-0000-7000-8000-000000000001");
+    });
+
+    it("should read the game with the greater id when two were created at the same instant, whatever the order they were written in", () => {
+        insertGame("019d9a00-0000-7000-8000-000000000001", "2026-11-28T10:00:00.000Z");
+        insertGame("019d9a00-0000-7000-8000-000000000003", "2026-11-28T10:00:00.000Z");
+        insertGame("019d9a00-0000-7000-8000-000000000002", "2026-11-28T10:00:00.000Z");
+
+        expect(repository.getLast()?.id).toBe("019d9a00-0000-7000-8000-000000000003");
+    });
+
+    it("should read a game that is not over when it was created last", () => {
+        insertGame(GAME_ID, "2026-11-28T09:00:00.000Z", "COMPLETED");
+        insertGame(OTHER_GAME_ID, "2026-11-28T10:00:00.000Z", "PENDING");
+
+        expect(repository.getLast()).toMatchObject({ id: OTHER_GAME_ID, status: "PENDING" });
+    });
+});

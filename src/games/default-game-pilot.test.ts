@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "../common/not-found-error";
 import { Clock } from "../common/clock.interface";
-import { ActiveGame, GamePilotRepository } from "./game-pilot-repository.interface";
+import { PilotedGame, GamePilotRepository } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
@@ -26,7 +26,7 @@ let uuids: UuidGenerator;
 let buzzerUsernames: BuzzerUsernames;
 let pilot: DefaultGamePilot;
 
-function activeGame(overrides: Partial<ActiveGame> = {}): ActiveGame {
+function activeGame(overrides: Partial<PilotedGame> = {}): PilotedGame {
     return { id: GAME_ID, quiz_id: QUIZ_ID, status: "OPEN", current_question_index: 2, ...overrides };
 }
 
@@ -42,7 +42,7 @@ function expectTitleRefusedWithoutReadOrWrite(): void {
 
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-29T10:00:00Z")) };
-    games = { getActive: vi.fn().mockReturnValue(activeGame()), transition: vi.fn(), moveToQuestion: vi.fn(), participantOfBuzzer: vi.fn(), participantScores: vi.fn(), closeQuestion: vi.fn() };
+    games = { getActive: vi.fn().mockReturnValue(activeGame()), getLast: vi.fn(), transition: vi.fn(), moveToQuestion: vi.fn(), participantOfBuzzer: vi.fn(), participantScores: vi.fn(), closeQuestion: vi.fn() };
     quizQuestions = {
         hasQuestionAt: vi.fn().mockReturnValue(true),
         questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
@@ -1520,5 +1520,79 @@ describe("US-019/CA-13 - DefaultGamePilot.gameState() reads the game and the tim
         giveUsername("quiz_buzzer_01");
 
         await expect(reading).resolves.toMatchObject({ status: "QUESTION_OPEN", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15, remaining_seconds: 11 });
+    });
+});
+
+describe("US-019/CA-10, CA-15 and CA-20 - DefaultGamePilot.adminGameState() is the state the admin is told", () => {
+    const STANDINGS = [
+        { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 10, total_time_ms: 9000 },
+        { order: 2, name: "Bob", buzzer_sub: null, score: 20, total_time_ms: 12000 },
+        { order: 3, name: "Carl", buzzer_sub: "sub-3", score: 10, total_time_ms: 9000 }
+    ];
+
+    function aGameThatIsOver(status: GameStatus): void {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+        vi.mocked(games.getLast).mockReturnValue(activeGame({ status }));
+        vi.mocked(games.participantScores).mockReturnValue(STANDINGS);
+        vi.mocked(buzzerUsernames.usernameOf).mockImplementation(sub => Promise.resolve(`user of ${sub}`));
+    }
+
+    it.each<GameStatus>(["OPEN", "QUESTION_TITLE", "QUESTION_CLOSED"])("should be the state of the game in progress when it is %s, and not read the last game", async (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+        vi.mocked(games.participantScores).mockReturnValue(STANDINGS);
+        vi.mocked(buzzerUsernames.usernameOf).mockImplementation(sub => Promise.resolve(`user of ${sub}`));
+
+        await expect(pilot.adminGameState()).resolves.toEqual(await pilot.gameState());
+        expect(games.getLast).not.toHaveBeenCalled();
+    });
+
+    it("should be nothing when the game in progress is PENDING, whatever the last game, which it is not read", async () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "PENDING" }));
+        vi.mocked(games.getLast).mockReturnValue(activeGame({ status: "COMPLETED" }));
+
+        await expect(pilot.adminGameState()).resolves.toBeUndefined();
+        expect(games.getLast).not.toHaveBeenCalled();
+    });
+
+    it("should be nothing when there is no game", async () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+        vi.mocked(games.getLast).mockReturnValue(undefined);
+
+        await expect(pilot.adminGameState()).resolves.toBeUndefined();
+    });
+
+    it("should be the game, its participants with the username of their buzzer and the final ranking, without any time, when the last game is COMPLETED", async () => {
+        aGameThatIsOver("COMPLETED");
+
+        await expect(pilot.adminGameState()).resolves.toEqual({
+            game_id: GAME_ID, status: "COMPLETED", question_index: 2, quiz_id: QUIZ_ID,
+            participants: [
+                { order: 1, name: "Alice", cumulative_score: 10, buzzer_username: "user of sub-1" },
+                { order: 2, name: "Bob", cumulative_score: 20, buzzer_username: null },
+                { order: 3, name: "Carl", cumulative_score: 10, buzzer_username: "user of sub-3" }
+            ],
+            ranking: [
+                { rank: 1, participant_name: "Bob", cumulative_score: 20, total_time_ms: 12000 },
+                { rank: 2, participant_name: "Alice", cumulative_score: 10, total_time_ms: 9000 },
+                { rank: 2, participant_name: "Carl", cumulative_score: 10, total_time_ms: 9000 }
+            ]
+        });
+        expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+    });
+
+    it("should be the same participants and no ranking when the last game is IN_ERROR", async () => {
+        aGameThatIsOver("IN_ERROR");
+
+        const state = await pilot.adminGameState();
+
+        expect(state).toMatchObject({ game_id: GAME_ID, status: "IN_ERROR", participants: [{ name: "Alice" }, { name: "Bob" }, { name: "Carl" }] });
+        expect(state).not.toHaveProperty("ranking");
+    });
+
+    it("should reject when the username of a buzzer cannot be read, as the state of a game in progress does", async () => {
+        aGameThatIsOver("COMPLETED");
+        vi.mocked(buzzerUsernames.usernameOf).mockRejectedValue(new NotFoundError());
+
+        await expect(pilot.adminGameState()).rejects.toThrow(NotFoundError);
     });
 });

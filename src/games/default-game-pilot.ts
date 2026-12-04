@@ -4,10 +4,10 @@ import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
 import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
-import { ActiveGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
+import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
-import { rankParticipants, Standing } from "./ranking";
+import { RankedParticipant, rankParticipants, Standing } from "./ranking";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { speedResultOf } from "./speed-result";
 import { Buzz, SpeedQuestion } from "./speed-question";
@@ -33,19 +33,35 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined || game.status === "PENDING") {
             return undefined;
         }
-        const scores = this.games.participantScores(game.id);
         const timing = this.timingOfOpenQuestion(game);
+        return { ...await this.stateOf(game, this.games.participantScores(game.id)), ...timing };
+    }
+
+    async adminGameState(): Promise<GameState | undefined> {
+        if (this.games.getActive() !== undefined) {
+            return this.gameState();
+        }
+        const game = this.games.getLast();
+        if (game === undefined) {
+            return undefined;
+        }
+        const scores = this.games.participantScores(game.id);
+        const state = await this.stateOf(game, scores);
+        return game.status === "COMPLETED" ? { ...state, ranking: rankingOf(scores) } : state;
+    }
+
+    // The game, its participants with their score and the username of their buzzer, whatever the status of the game.
+    private async stateOf(game: PilotedGame, scores: ParticipantScore[]): Promise<GameState> {
         return {
             game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
             participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
                 order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
-            }))),
-            ...timing
+            })))
         };
     }
 
     // What the hub remembers of the question that is open; nothing when no question is open, or when the hub did not open it (it was restarted since).
-    private timingOfOpenQuestion(game: ActiveGame): Pick<GameState, "started_at" | "time_limit" | "remaining_seconds"> {
+    private timingOfOpenQuestion(game: PilotedGame): Pick<GameState, "started_at" | "time_limit" | "remaining_seconds"> {
         if (game.status !== "QUESTION_OPEN" && game.status !== "QUESTION_BUZZED") {
             return {};
         }
@@ -212,21 +228,21 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return { kind: "moved" };
         }
         // The scores are saved by the correction, so they are read before the write: a read that fails leaves the game QUESTION_CLOSED.
-        const ranking = rankParticipants(this.games.participantScores(game.id).map(standingOf));
+        const ranking = rankingOf(this.games.participantScores(game.id));
         this.games.transition(game.id, "COMPLETED", this.clock.now().toISOString());
         return { kind: "completed", ranking };
     }
 
     // The active game when it is QUESTION_BUZZED, with the SPEED question this hub knows and the buzz that holds it; undefined when the game is in another status or
     // when this hub knows no buzz that holds a SPEED question (the game is read from the database, the buzz from memory).
-    private lockedSpeedQuestion(): { game: ActiveGame, speed: SpeedQuestion, buzz: Buzz } | undefined {
+    private lockedSpeedQuestion(): { game: PilotedGame, speed: SpeedQuestion, buzz: Buzz } | undefined {
         const game = this.activeGameIn("QUESTION_BUZZED");
         const buzz = this.speed?.lockedOn();
         return game === undefined || this.speed === undefined || buzz === undefined ? undefined : { game, speed: this.speed, buzz };
     }
 
     // The SPEED question is closed: what its buzzers got is saved, the winner's row if there is one, and the game moves to QUESTION_CLOSED, both or neither.
-    private closeSpeedQuestion(game: ActiveGame, invalidated: readonly Buzz[], winner: Buzz | undefined): ClosedSpeedQuestion {
+    private closeSpeedQuestion(game: PilotedGame, invalidated: readonly Buzz[], winner: Buzz | undefined): ClosedSpeedQuestion {
         const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const closed = speedResultOf(game.id, game.current_question_index, this.games.participantScores(game.id), question, invalidated, winner);
         const saved = closed.winner === null ? [] : [this.resultOf({ ...closed.winner, answer: "SPEED_WIN" }, question.id)];
@@ -260,20 +276,20 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     // The active game when it is the game of the question a timer was started for, at that question and QUESTION_OPEN; undefined for a timer that is late: its game
     // was deleted, or the game moved to another question.
-    private gameOpenAt(open: OpenQuestion): ActiveGame | undefined {
+    private gameOpenAt(open: OpenQuestion): PilotedGame | undefined {
         const game = this.activeGameIn("QUESTION_OPEN");
         return game?.id === open.game_id && game.current_question_index === open.question_index ? game : undefined;
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.
-    private activeGameIn(status: GameStatus): ActiveGame | undefined {
+    private activeGameIn(status: GameStatus): PilotedGame | undefined {
         const game = this.games.getActive();
         return game?.status === status ? game : undefined;
     }
 }
 
 // The question open in the game now, as the timer that is started for it names it.
-function openQuestionOf(game: ActiveGame): OpenQuestion {
+function openQuestionOf(game: PilotedGame): OpenQuestion {
     return { game_id: game.id, question_index: game.current_question_index };
 }
 
@@ -291,13 +307,18 @@ function outcomeOf(standing: ParticipantScore, given: GivenAnswer | undefined, c
     };
 }
 
+// The final ranking of the game from the points and the time of the questions saved (decision #136), whichever way it is told: game_completed or the state of the game.
+function rankingOf(scores: ParticipantScore[]): RankedParticipant[] {
+    return rankParticipants(scores.map(standingOf));
+}
+
 // A participant of the game as the ranking reads it, with the points and the time of the questions saved.
 function standingOf(score: ParticipantScore): Standing {
     return { participant_order: score.order, participant_name: score.name, cumulative_score: score.score, total_time_ms: score.total_time_ms };
 }
 
 // A message that is not taken, whatever the reason.
-function ignored<Reason extends string>(reason: Reason, game: ActiveGame | undefined, participantOrder: number | null): IgnoredMessage<Reason> {
+function ignored<Reason extends string>(reason: Reason, game: PilotedGame | undefined, participantOrder: number | null): IgnoredMessage<Reason> {
     return { kind: "ignored", reason, game_id: game?.id ?? null, participant_order: participantOrder };
 }
 
@@ -305,5 +326,5 @@ function ignored<Reason extends string>(reason: Reason, game: ActiveGame | undef
 type SeatRefusal = Extract<BuzzIgnoredReason, AnswerIgnoredReason>;
 
 type Seat<Memory> =
-    | { kind: "seated", game: ActiveGame, participant: BuzzerParticipant, memory: Memory }
+    | { kind: "seated", game: PilotedGame, participant: BuzzerParticipant, memory: Memory }
     | { kind: "refused", ignored: IgnoredMessage<SeatRefusal> };

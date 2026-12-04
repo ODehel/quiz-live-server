@@ -9,6 +9,7 @@ import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { SqliteUserRepository } from "../users/sqlite-user-repository";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
+import { SqliteGameRepository } from "./sqlite-game-repository";
 import { UserRepositoryBuzzerUsernames } from "./user-repository-buzzer-usernames";
 
 // US-019/CA-11 to CA-14 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
@@ -108,6 +109,13 @@ function requestGameState(client: Client): Promise<Message> {
 async function createGame(quizId: string, participants: string[]): Promise<string> {
     const created = await server.inject({ method: "POST", url: "/api/v1/games", headers: { ...ADMIN, "content-type": "application/json" }, payload: JSON.stringify({ quiz_id: quizId, participants }) });
     return created.json<{ id: string }>().id;
+}
+
+// A game is put IN_ERROR in the database: nothing in the hub does it yet.
+async function createGameInError(): Promise<string> {
+    const gameId = await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
+    database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'IN_ERROR' WHERE GAM_ID = ?").run(gameId);
+    return gameId;
 }
 
 async function startGame(gameId: string): Promise<void> {
@@ -375,5 +383,129 @@ describe("US-019/CA-11 - The admin that authenticates while a game is in progres
         await receive(admin, "game_state_sync", 0);
 
         expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
+    });
+});
+
+// The two questions of the quiz are played and corrected, then the game ends: Alice earned 20 points, Bob none, and game_completed was sent.
+async function playGameToItsEnd(hall: { admin: Client, alice: Client, bob: Client }): Promise<Message> {
+    await correctQuestionOf(hall);
+    hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
+    await correctQuestionOf(hall);
+    return send(hall.admin, { type: "trigger_next_question" }, "game_completed");
+}
+
+describe("US-019/CA-15 - The state of a game that is COMPLETED, when no game is active, is sent to the admin that requests it, on the assembled hub", () => {
+    it("carries the game, its participants, the buzzers connected and the final ranking that game_completed carried", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        const completed = await playGameToItsEnd(hall);
+
+        const state = await requestGameState(hall.admin);
+
+        expect(state).toMatchObject({
+            type: "game_state_sync", status: "COMPLETED", question_index: 1, quiz_id: MCQ_QUIZ_ID, connected_buzzers: ["quiz_buzzer_01", "quiz_buzzer_02"],
+            participants: [{ order: 1, name: "Alice", cumulative_score: 20, buzzer_username: "quiz_buzzer_01" }, { order: 2, name: "Bob", cumulative_score: 0, buzzer_username: "quiz_buzzer_02" }]
+        });
+        expect(state.ranking).toEqual(completed.ranking);
+        expect(state.ranking).toMatchObject([{ rank: 1, participant_name: "Alice", cumulative_score: 20 }, { rank: 2, participant_name: "Bob", cumulative_score: 0 }]);
+        expectNoQuestionTime(state);
+    });
+});
+
+describe("US-019/CA-15 - The state of a game that is IN_ERROR, when no game is active, is sent to the admin that requests it, on a prepared database", () => {
+    it("carries the game and its participants, and no ranking and no question time", async () => {
+        await connect("alice");
+        const admin = await connect("admin");
+        const gameId = await createGameInError();
+
+        const state = await requestGameState(admin);
+
+        expect(state).toEqual({
+            type: "game_state_sync", game_id: gameId, status: "IN_ERROR", question_index: 0, quiz_id: MCQ_QUIZ_ID, connected_buzzers: ["quiz_buzzer_01"],
+            participants: [{ order: 1, name: "Alice", cumulative_score: 0, buzzer_username: null }, { order: 2, name: "Bob", cumulative_score: 0, buzzer_username: null }]
+        });
+    });
+});
+
+// The state that the admin was sent as the second message it received, after auth_success: it is the one that its request is answered.
+async function pushedAfterAuthSuccess(admin: Client): Promise<Message> {
+    const [pushed, answered] = await syncsAfterRequest(admin);
+    expect(admin.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
+    expect(pushed).toEqual(answered);
+    return pushed ?? { type: "missing" };
+}
+
+describe("US-019/CA-10 and CA-15 - The admin that authenticates when no game is active and the last one is over is sent its state after auth_success, on the assembled hub", () => {
+    it("sends, once the game is COMPLETED, the state that request_game_state answers, as the second message", async () => {
+        await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID));
+
+        const pushed = await pushedAfterAuthSuccess(await connect("admin"));
+
+        expect(pushed).toMatchObject({ status: "COMPLETED", ranking: [{ rank: 1, participant_name: "Alice" }, { rank: 2, participant_name: "Bob" }] });
+    });
+
+    it("sends, once the game is IN_ERROR in the database, its state without ranking", async () => {
+        const gameId = await createGameInError();
+
+        const pushed = await pushedAfterAuthSuccess(await connect("admin"));
+
+        expect(pushed).toMatchObject({ game_id: gameId, status: "IN_ERROR" });
+        expect(pushed).not.toHaveProperty("ranking");
+    });
+});
+
+// A game of the quiz that is over, written in the database as it is, with one participant of the given name and the date it was created.
+function insertCompletedGame(id: string, createdAt: string, participant: string): void {
+    new SqliteGameRepository(database).insertIfNoActiveGame({
+        id, quiz_id: MCQ_QUIZ_ID, status: "COMPLETED", created_at: createdAt, last_updated_at: null, participants: [{ order: 1, name: participant }]
+    });
+}
+
+function lastParticipantName(state: Message): unknown {
+    return (state.participants as { name: string }[])[0]?.name;
+}
+
+describe("US-019/CA-15 - The game whose state is sent is the last one created, on the assembled hub", () => {
+    it("is the game created after the others, whatever the order they were written in and their ids", async () => {
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000002", "2026-11-30T09:00:00.000Z", "Older");
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000001", "2026-11-30T10:00:00.000Z", "Newer");
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000003", "2026-11-30T08:00:00.000Z", "Oldest");
+        const admin = await connect("admin");
+
+        expect(lastParticipantName(await requestGameState(admin))).toBe("Newer");
+    });
+});
+
+describe("US-019/CA-15 - Two games created at the same instant, the one whose state is sent is the one with the greater id, on the assembled hub", () => {
+    it("is the greater id, whatever the order they were written in", async () => {
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000001", "2026-11-30T10:00:00.000Z", "Lower id");
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000003", "2026-11-30T10:00:00.000Z", "Greater id");
+        insertCompletedGame("019d9a00-0000-7000-8000-000000000002", "2026-11-30T09:00:00.000Z", "Older");
+        const admin = await connect("admin");
+
+        expect(lastParticipantName(await requestGameState(admin))).toBe("Greater id");
+    });
+});
+
+describe("US-019/CA-15 and decision #117 - A game that is PENDING keeps the last game over from being told, whatever its age, on the assembled hub", () => {
+    it("sends the admin nothing at its authentication and answers its request with the buzzers connected only", async () => {
+        await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID));
+        await createGame(MCQ_QUIZ_ID, ["Carl"]);
+
+        const admin = await connect("admin");
+
+        expect(await syncsAfterRequest(admin)).toEqual([{ type: "game_state_sync", connected_buzzers: ["quiz_buzzer_01", "quiz_buzzer_02"] }]);
+    });
+});
+
+describe("US-019/CA-20 - A buzzer is never sent the state of a game that is over, on the assembled hub", () => {
+    it.each([
+        ["COMPLETED", async () => { await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID)); }, ["quiz_buzzer_01", "quiz_buzzer_02", "quiz_buzzer_03"]],
+        ["IN_ERROR", async () => { await createGameInError(); }, ["quiz_buzzer_03"]]
+    ])("sends it nothing at its authentication and answers its request with the buzzers connected only once the last game is %s", async (_status, play, buzzers) => {
+        await play();
+
+        const carl = await connect("carl");
+
+        expect(await syncsAfterRequest(carl)).toEqual([{ type: "game_state_sync", connected_buzzers: buzzers }]);
     });
 });

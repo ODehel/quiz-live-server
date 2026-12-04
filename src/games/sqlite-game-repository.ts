@@ -1,6 +1,6 @@
 import { Database } from 'better-sqlite3'
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
-import { GamePilotRepository, ActiveGame, BuzzerParticipant, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
+import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
@@ -17,7 +17,7 @@ interface GameRow {
     GAM_LAST_UPDATED_AT: string | null;
 }
 
-interface ActiveGameRow {
+interface PilotedGameRow {
     GAM_ID: string;
     GAM_QUIZ_ID: string;
     GAM_STATUS: GameStatus;
@@ -77,8 +77,17 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return this.db.prepare("SELECT COUNT(GAM_ID) FROM T_GAME_GAM").pluck().get() as number;
     }
 
-    getActive(): ActiveGame | undefined {
-        const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE ${IS_ACTIVE}`).get() as ActiveGameRow | undefined;
+    getActive(): PilotedGame | undefined {
+        return this.readPilotedGame(`WHERE ${IS_ACTIVE}`);
+    }
+
+    getLast(): PilotedGame | undefined {
+        return this.readPilotedGame("ORDER BY GAM_CREATED_AT DESC, GAM_ID DESC LIMIT 1");
+    }
+
+    // The first game that the clause leaves, as the pilot reads it.
+    private readPilotedGame(clause: string): PilotedGame | undefined {
+        const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM ${clause}`).get() as PilotedGameRow | undefined;
         return row === undefined ? undefined : { id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
