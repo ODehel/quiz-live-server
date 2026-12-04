@@ -1447,6 +1447,7 @@ describe("WebSocket", () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
         mockWsRouteConfiguration.maxConnections = 1;
         const admin = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(admin.messages.some(message => message.type === "auth_success")).toBe(true));
         const first = await connectAuthenticated(port, "token-B");
         await connectRefused(port, "token-D");
         admin.client.send(JSON.stringify({ type: "request_game_state" }));
