@@ -3068,3 +3068,26 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `src/test-support/assembled-hub.ts` partage le hub assemblé des tests de hub ; `knip.production.jsonc` écarte les `.ts` de `src/test-support` du projet de production (un cas de `knip-production.test.ts` le prouve).
 - US-019 CA-11 à CA-14 sont livrés ; CA-10, CA-12 à l'authentification et CA-15 restent aux tranches 4 et 6.
 - À challenger : (a) la lecture asynchrone dans le pilote alors que ses autres méthodes sont synchrones ; (b) `remaining_seconds` non borné ; (c) le sync d'une SPEED `QUESTION_BUZZED` sans le buzzer qui tient la question ; (d) l'exception de `knip.production.jsonc`.
+
+---
+
+## #168 — feat(websocket): send the game state to the admin when it authenticates
+
+*Tranche 4 de `JALON-partie-reelle-fiable.md` : US-019 CA-10, CA-11, CA-12 et la part « à l'authentification » de CA-14. #162 et #167 sont mises en oeuvre ; #161 (partie terminée) reste à la tranche 6.*
+
+**Contexte.** La tranche 3 (#167) a fait de `GamePilot.gameState()` la lecture de l'état de la partie en cours, rendue `undefined` sans partie en cours et pour une partie `PENDING` ; la réponse à `request_game_state` la complète par `connected_buzzers`. Un Angular rechargé en pleine partie n'avait donc l'état que s'il le demandait.
+
+**Décision.** Sur accord d'Olivier (cadrage de la session).
+1. **Déclencheur.** `ConnectionSession.authenticate` appelle, après `announce` (l'`auth_success`) et `announceAllAnswered`, pour le rôle `admin` seul, un callback `pushGameState` que la route lui donne, comme `announceAllAnswered`. Le callback vit dans `authenticate`, chemin de l'authentification initiale : un futur `auth_refresh` ne le partage pas, il répond à une connexion et non à un renouvellement (#163).
+2. **Contenu.** Le même message que la réponse à `request_game_state` (un seul constructeur, `sendGameState`), `connected_buzzers` compris.
+3. **Sans état, rien.** `gameState()` rend `undefined` (aucune partie en cours, ou `PENDING`) : aucun message, contrairement à la requête, qui répond toujours la forme réduite.
+4. **Rejet.** La lecture est attendue dans le `try` du traitement du message : un rejet ferme la socket en `1011` et rapporte l'erreur interne (#167 C-h), après l'`auth_success` déjà envoyé.
+5. **Constats reportés d'office** : (C-a) l'ordre du sync par rapport à `buzzer_connected` (que l'admin reçoit de lui-même, comportement existant) et à `all_answered` n'est pas fixé par le CDC : le sync part après l'`auth_success`, `buzzer_connected` et `all_answered`, qui restent envoyés sans attendre la lecture asynchrone de l'état (premier essai : sync avant `all_answered` ; il laissait des tests du hub assemblé attendre le sync poussé à la place de la réponse à leur requête, et ne l'annonçait pas quand la lecture échoue); (C-b) le double sync d'Angular (poussé, puis réponse à son `request_game_state`) est gardé (#162 point 5) ; (C-c) l'admin remplacé ou déconnecté pendant la lecture asynchrone reçoit un envoi sur une socket fermée, sans effet.
+
+- **Écartées** : pousser aussi la forme réduite sans partie (Angular la lit déjà par sa requête, et CA-10 veut « aucun message ») ; pousser à tout client et laisser le buzzer l'ignorer (la tranche 5 lui envoie `game_resumed`, un autre message) ; une décision de rôle dans la route (la session connaît déjà le rôle du participant qu'elle enregistre) ; faire du push un événement du registre (une abstraction de plus pour un seul consommateur).
+
+**Conséquences.**
+- US-019 CA-10, CA-11, CA-12 et la part « à l'authentification » de CA-14 sont livrés ; CA-15 reste à la tranche 6, CA-16 à CA-20 à la tranche 5.
+- `ConnectionSession` reçoit un cinquième paramètre de constructeur ; la dette `DEBTS.md` « `game_state_sync` poussé à personne » est réécrite : il reste la partie terminée et CA-61.
+- Le smoke de la tranche (rechargement d'Angular réel) dépend du code de la tranche Angular 4b pour constater le résultat côté client.
+- À challenger : (a) le sync part en dernier des messages de l'authentification (C-a) ; (b) un callback de plus au constructeur de la session plutôt qu'un objet de dépendances ; (c) le rôle testé dans la session, pas dans la route ; (d) la requête répond la forme réduite sans partie, le push ne dit rien : deux comportements voisins.
