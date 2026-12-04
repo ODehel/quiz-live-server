@@ -1391,11 +1391,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
     it("US-009/CA-6 sends auth_success first to an admin whose game state is still being read when a buzzer connects", async () => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        const reading = deferred<GameState | undefined>();
-        vi.mocked(gamePilot.gameState).mockReturnValue(reading.promise);
-        const admin = authenticateLogging(port, "token-A");
-        await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
+        const { reading, admin } = await authenticateAdminWhileReading();
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
 
         reading.resolve({ game_id: "g1", status: "OPEN", question_index: 0, quiz_id: "q1", participants: [] });
@@ -1421,11 +1417,7 @@ describe("WebSocket", () => {
         closeAll(first.client, second.client, barrier.client);
     });
     it("US-009/CA-6 reports no authentication and registers nobody when the admin closes its socket while its game state is being read", async () => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        const reading = deferred<GameState | undefined>();
-        vi.mocked(gamePilot.gameState).mockReturnValue(reading.promise);
-        const admin = authenticateLogging(port, "token-A");
-        await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
+        const { reading, admin } = await authenticateAdminWhileReading();
         const closed = new Promise(done => admin.client.once('close', done));
         admin.client.close();
         await closed;
@@ -2084,6 +2076,15 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     }
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
+    // The admin of token-A authenticates (the buzzer of token-B may connect later) while the pilot is still reading the state of the game: the read ends when `reading` is resolved.
+    async function authenticateAdminWhileReading() {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const reading = deferred<GameState | undefined>();
+        vi.mocked(gamePilot.gameState).mockReturnValue(reading.promise);
+        const admin = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
+        return { reading, admin };
+    }
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token);
