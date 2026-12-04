@@ -2075,7 +2075,6 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", reason);
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     }
-    // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     // The admin of token-A authenticates (the buzzer of token-B may connect later) while the pilot is still reading the state of the game: the read ends when `reading` is resolved.
     async function authenticateAdminWhileReading() {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
@@ -2085,6 +2084,7 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(gamePilot.gameState).toHaveBeenCalled());
         return { reading, admin };
     }
+    // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token);
