@@ -7,7 +7,7 @@ import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, C
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
-import { rankParticipants, Standing } from "./ranking";
+import { RankedParticipant, rankParticipants, Standing } from "./ranking";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { speedResultOf } from "./speed-result";
 import { Buzz, SpeedQuestion } from "./speed-question";
@@ -34,7 +34,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return undefined;
         }
         const timing = this.timingOfOpenQuestion(game);
-        return { ...await this.stateOf(game), ...timing };
+        return { ...await this.stateOf(game, this.games.participantScores(game.id)), ...timing };
     }
 
     async adminGameState(): Promise<GameState | undefined> {
@@ -45,13 +45,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined) {
             return undefined;
         }
-        const state = await this.stateOf(game);
-        return game.status === "COMPLETED" ? { ...state, ranking: rankParticipants(this.games.participantScores(game.id).map(standingOf)) } : state;
+        const scores = this.games.participantScores(game.id);
+        const state = await this.stateOf(game, scores);
+        return game.status === "COMPLETED" ? { ...state, ranking: rankingOf(scores) } : state;
     }
 
     // The game, its participants with their score and the username of their buzzer, whatever the status of the game.
-    private async stateOf(game: PilotedGame): Promise<GameState> {
-        const scores = this.games.participantScores(game.id);
+    private async stateOf(game: PilotedGame, scores: ParticipantScore[]): Promise<GameState> {
         return {
             game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
             participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
@@ -228,7 +228,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return { kind: "moved" };
         }
         // The scores are saved by the correction, so they are read before the write: a read that fails leaves the game QUESTION_CLOSED.
-        const ranking = rankParticipants(this.games.participantScores(game.id).map(standingOf));
+        const ranking = rankingOf(this.games.participantScores(game.id));
         this.games.transition(game.id, "COMPLETED", this.clock.now().toISOString());
         return { kind: "completed", ranking };
     }
@@ -305,6 +305,11 @@ function outcomeOf(standing: ParticipantScore, given: GivenAnswer | undefined, c
         },
         total_time_ms: standing.total_time_ms + timeMs
     };
+}
+
+// The final ranking of the game from the points and the time of the questions saved (decision #136), whichever way it is told: game_completed or the state of the game.
+function rankingOf(scores: ParticipantScore[]): RankedParticipant[] {
+    return rankParticipants(scores.map(standingOf));
 }
 
 // A participant of the game as the ranking reads it, with the points and the time of the questions saved.
