@@ -1369,8 +1369,8 @@ describe("WebSocket", () => {
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on request_game_state", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
-        vi.mocked(gamePilot.gameState).mockRejectedValue(new Error("the game cannot be read"));
         const { client: admin } = await connectAuthenticated(port, "token-A");
+        vi.mocked(gamePilot.gameState).mockRejectedValue(new Error("the game cannot be read"));
         const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
 
         admin.send(JSON.stringify({ type: "request_game_state" }));
@@ -1378,14 +1378,16 @@ describe("WebSocket", () => {
         await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
-    it("US-019/CA-10 sends auth_success, then closes the socket of the admin with 1011 and reports an internal error, when the pilot rejects on its authentication", async () => {
+    it("US-019/CA-10 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on its authentication", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         vi.mocked(gamePilot.gameState).mockRejectedValue(new Error("the game cannot be read"));
-        const { client: admin, answer } = await connectAuthenticated(port, "token-A");
+
+        const admin = new WebSocket(`ws://localhost:${port}/ws`);
         const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+        admin.once('open', () => admin.send(JSON.stringify({ type: "auth", token: "token-A" })));
 
         await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
-        expect(answer).toMatchObject({ type: "auth_success" });
+
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {

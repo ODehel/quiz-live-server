@@ -34,12 +34,15 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const answerGameStateRequest = async () => {
             sendGameState(await config.gamePilot.gameState());
         };
-        // The admin that authenticates is sent the state of the game in progress; it is sent nothing when there is none (or when the game is PENDING), unlike a request, which is always answered.
-        const pushGameState = async () => {
+        // The admin that authenticates is sent the state of the game in progress; it is sent nothing when there is none (or when the game is PENDING), unlike a request, which is
+        // always answered. The state is read first and sent later, by the function given back.
+        const readGameStateToPush = async () => {
             const state = await config.gamePilot.gameState();
-            if (state !== undefined) {
-                sendGameState(state);
-            }
+            return () => {
+                if (state !== undefined) {
+                    sendGameState(state);
+                }
+            };
         };
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
         const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]) => {
@@ -211,7 +214,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 admin.ws.send(JSON.stringify({ type: "all_answered" }));
             }
         };
-        const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, pushGameState);
+        const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, readGameStateToPush);
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = (value: unknown) => {
             const sub = buzzerSubject();

@@ -42,7 +42,7 @@ export class ConnectionSession {
         private readonly ip: string,
         private readonly config: WsRouteConfiguration,
         private readonly announceAllAnswered: () => void,
-        private readonly pushGameState: () => Promise<void>
+        private readonly readGameStateToPush: () => Promise<() => void>
     ) {
         config.wsEventReporter.connected(ip);
         this.authenticationDelay = config.scheduler.schedule(() => {
@@ -97,11 +97,10 @@ export class ConnectionSession {
             this.socket.close(WS_CLOSE_SERVER_FULL.code, WS_CLOSE_SERVER_FULL.reason);
             return;
         }
-        this.announce(participant, token);
+        // The state is read before anything is sent, so that it can go out right after auth_success; a read that rejects leaves the connection with nothing but the 1011 close.
+        const pushGameState = participant.role === UserRole.ADMIN ? await this.readGameStateToPush() : () => { };
+        this.announce(participant, token, pushGameState);
         this.announceAllAnswered();
-        if (participant.role === UserRole.ADMIN) {
-            await this.pushGameState();
-        }
     }
 
     private rejectInvalidToken(): void {
@@ -129,7 +128,7 @@ export class ConnectionSession {
         return true;
     }
 
-    private announce(participant: Participant, token: string): void {
+    private announce(participant: Participant, token: string, pushGameState: () => void): void {
         const { registry, expirationExtractor, clock, wsEventReporter, maxConnections } = this.config;
         const expiration = expirationExtractor.extract(token);
         const now = clock.now().getTime() / 1000;
@@ -140,6 +139,7 @@ export class ConnectionSession {
             role: toRoleLabel(participant.role),
             expires_in: expiresIn
         }));
+        pushGameState();
         const admin = registry.admin();
         const buzzersConnected = registry.players().length;
         const adminConnected = admin !== undefined;
