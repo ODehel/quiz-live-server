@@ -5,7 +5,7 @@ import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_STATE, NO_MORE_QUESTIONS } from "../common/error-codes";
-import { ClosedSpeedQuestion, CorrectedQuestion, OpenQuestion } from "../games/game-pilot.interface";
+import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 
@@ -27,7 +27,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             socket.close(WS_CLOSE_RATE_LIMITED.code, WS_CLOSE_RATE_LIMITED.reason);
             return;
         }
-        const sendGameState = (state: Awaited<ReturnType<typeof config.gamePilot.gameState>>) => {
+        const sendGameState = (state: GameState | undefined) => {
             const connectedBuzzers = registry.players().map(player => player.username);
             socket.send(JSON.stringify({ type: "game_state_sync", ...state, connected_buzzers: connectedBuzzers }));
         };
