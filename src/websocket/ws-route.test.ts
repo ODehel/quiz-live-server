@@ -1242,6 +1242,8 @@ describe("WebSocket", () => {
     });
     it("keeps the first connection time of a buzzer when it reconnects", async () => {
         acceptAnyToken({ "token-A": UserRole.PLAYER, "token-B": UserRole.PLAYER });
+        // The tokens are still valid when the clock is moved: a token expired at its authentication would close the connection (US-021 CA-5 to CA-7).
+        mockExpirationExtractor.extract = vi.fn().mockReturnValue(Date.parse("2026-11-29T11:10:00Z") / 1000);
         mockClock.now = () => new Date("2026-11-29T10:00:00Z");
         const first = await connectAuthenticated(port, "token-A");
         mockClock.now = () => new Date("2026-11-29T10:05:00Z");
@@ -2123,11 +2125,11 @@ describe("WebSocket", () => {
         expect(adminMessages).not.toContain("token_expiring_soon");
         closeAll(admin, buzzer);
     });
-    it("US-021/CA-1 and CA-2 schedules the warning of a token 300 seconds before it expires, and sends token_expiring_soon to the buzzer when the timer expires", async () => {
+    it("US-021/CA-1, CA-2 and CA-5 schedules the warning of a token 300 seconds before it expires and, apart, its expiry at exp - now, and sends token_expiring_soon to the buzzer when the warning expires", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client, messages } = authenticateLogging(port, "token-B");
         await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success"]));
-        expect(allDelaysScheduled()).toEqual([AUTH_TIMEOUT_MS, HEARTBEAT_INTERVAL_MS, TOKEN_WARNING_DELAY_MS]);
+        expect(allDelaysScheduled()).toEqual([AUTH_TIMEOUT_MS, HEARTBEAT_INTERVAL_MS, TOKEN_WARNING_DELAY_MS, TOKEN_EXPIRY_DELAY_MS]);
 
         mockClock.now = () => new Date((FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS - 300) * 1000);
         tokenWarningCallbacks().at(-1)?.();
@@ -2174,6 +2176,43 @@ describe("WebSocket", () => {
 
         expect(mockWsEventReporter.tokenExpiringSoon).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer", expiresIn: 300 });
         client.close();
+    });
+    it("US-021/CA-6 to CA-8 sends token_expired to a buzzer whose token expires, closes it in 4002, frees its slot, tells the admin and reports it, and the admin stays", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const adminMessages = collectTypes(admin);
+        const { client: buzzer, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(adminMessages).toContain("buzzer_connected"));
+        const closing = closeOf(buzzer);
+
+        expect(tokenExpiryCallbacks()).toHaveLength(2);
+        mockClock.now = () => new Date((FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS) * 1000);
+        tokenExpiryCallbacks()[1]?.();
+
+        await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
+        expect(messages.map(message => message.type)).toEqual(["auth_success", "token_expired"]);
+        expect(messages[1]).toEqual({ type: "token_expired" });
+        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        await vi.waitFor(() => expect(adminMessages).toContain("buzzer_disconnected"));
+        expect(mockWsEventReporter.connectionExpired).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer" });
+        expect(registry.admin()).toBeDefined();
+        admin.close();
+    });
+    it("US-021/CA-8 frees at once the slot of a buzzer whose token expired: a new buzzer is admitted on a server that was full", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
+        mockWsRouteConfiguration.maxConnections = 1;
+        const { client: expired } = await connectAuthenticated(port, "token-B");
+        const closing = closeOf(expired);
+        expect(tokenExpiryCallbacks()).toHaveLength(1);
+        mockClock.now = () => new Date((FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS) * 1000);
+        tokenExpiryCallbacks()[0]?.();
+        await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
+        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+
+        const { client: newcomer, answer } = await connectAuthenticated(port, "token-C");
+
+        expect(answer).toEqual(expect.objectContaining({ type: "auth_success", username: "user of token-C" }));
+        newcomer.close();
     });
     it("US-021/CA-10 and CA-11 answers a buzzer that sends auth_refresh with a token of its subject by auth_success, with its username, its role and the lifetime of the new token", async () => {
         const { client, messages } = await authenticateThenRenew();
@@ -2540,6 +2579,10 @@ describe("WebSocket", () => {
     function tokenWarningCallbacks(): (() => void)[] {
         return vi.mocked(mockScheduler.schedule).mock.calls.filter(([, delayMs]) => delayMs === TOKEN_WARNING_DELAY_MS).map(([callback]) => callback);
     }
+    // The callbacks of the token expiries handed to the scheduler so far, in the order of the calls: the timers whose delay is the lifetime of a token of the default lifetime.
+    function tokenExpiryCallbacks(): (() => void)[] {
+        return vi.mocked(mockScheduler.schedule).mock.calls.filter(([, delayMs]) => delayMs === TOKEN_EXPIRY_DELAY_MS).map(([callback]) => callback);
+    }
     // The token warnings started so far: the timers whose delay is the one of a token of the default lifetime.
     function tokenWarningsScheduled(): number {
         return tokenWarningCallbacks().length;
@@ -2548,9 +2591,9 @@ describe("WebSocket", () => {
     function allDelaysScheduled(): unknown[] {
         return vi.mocked(mockScheduler.schedule).mock.calls.map(([, delayMs]) => delayMs);
     }
-    // The same, but the heartbeats and the token warnings: the questions and the authentication have delays of their own, which no question shares with them.
+    // The same, but the heartbeats and the token timers: the questions and the authentication have delays of their own, which no question shares with them.
     function delaysScheduled(): unknown[] {
-        return allDelaysScheduled().filter(delayMs => delayMs !== HEARTBEAT_INTERVAL_MS && delayMs !== TOKEN_WARNING_DELAY_MS);
+        return allDelaysScheduled().filter(delayMs => ![HEARTBEAT_INTERVAL_MS, TOKEN_WARNING_DELAY_MS, TOKEN_EXPIRY_DELAY_MS, SHORT_LIFETIME_SECONDS * 1000].includes(delayMs as number));
     }
     // A client of the given role authenticates and sends the raw text; resolves with the types received up to its game_state_sync.
     async function sendAsAuthenticated(role: UserRole, raw: string): Promise<string[]> {
@@ -2618,6 +2661,8 @@ const SHORT_LIFETIME_SECONDS = 300;
 const RENEWED_WARNING_DELAY_MS = (RENEWED_LIFETIME_SECONDS - 300) * 1000;
 // The delay of the warning that a token of the default lifetime gets: 300 seconds before it expires.
 const TOKEN_WARNING_DELAY_MS = (TOKEN_LIFETIME_SECONDS - 300) * 1000;
+// The delay of the expiry of a token of the default lifetime: its whole lifetime, exp - now.
+const TOKEN_EXPIRY_DELAY_MS = TOKEN_LIFETIME_SECONDS * 1000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 20 };
