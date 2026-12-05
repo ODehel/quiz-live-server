@@ -105,7 +105,7 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 | `TOKEN_INVALID` | `4001` | `"The provided token is invalid."` | Signature invalide ou format incorrect lors d'un `auth_refresh` |
 | `INVALID_MESSAGE` | _(connexion maintenue)_ | `"Missing or invalid 'token' field."` | Champ `token` absent ou non-string dans `auth_refresh`. **Repoussé** (décision #165, avec US-011 CA-43) : un `auth_refresh` mal formé est ignoré comme tout message mal formé |
 
-> Jalon « partie réelle fiable » (décision #165) : `TOKEN_MISMATCH`, `TOKEN_EXPIRED` et `TOKEN_INVALID` entrent dans `src/common/error-codes.ts` avec la tranche `auth_refresh` ; `TOKEN_MISMATCH` pour un `role` différent est repoussé (US-021 CA-13), seul un `sub` différent le produit.
+> Jalon « partie réelle fiable » (décisions #165 et #172) : `TOKEN_MISMATCH`, `TOKEN_EXPIRED` et `TOKEN_INVALID` entrent dans `src/common/error-codes.ts` avec la tranche `auth_refresh` (tranche 9, livrée) ; un jeton illisible ou de signature invalide est refusé en `TOKEN_INVALID` avant un jeton expiré en `TOKEN_EXPIRED`, avant un `sub` différent en `TOKEN_MISMATCH` ; `TOKEN_MISMATCH` pour un `role` différent est repoussé (US-021 CA-13), seul un `sub` différent le produit.
 
 ---
 
