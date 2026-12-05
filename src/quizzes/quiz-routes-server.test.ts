@@ -467,3 +467,164 @@ describe("US-008/decision 179 - An update of a quiz does not touch the games tha
         expect(readGameTables()).toEqual(before);
     });
 });
+
+function deleteQuiz(id: string, headers: Record<string, string> = ADMIN) {
+    return server.inject({ method: "DELETE", url: `/api/v1/quizzes/${id}`, headers });
+}
+
+const GAME_ID = "019d6cdd-30db-7437-ac57-5826c0698000";
+
+// A game of the quiz in the status given, with a participant and an answer to the first question, written as the hub leaves it.
+function addGame(number: number, quizId: string, status: string): string {
+    const gameId = `${GAME_ID.slice(0, -1)}${number}`;
+    database.prepare("INSERT INTO T_GAME_GAM (GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT) VALUES (?, ?, ?, ?)").run(gameId, quizId, status, `2026-11-28T11:0${number}:00.000Z`);
+    database.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, 'Alice', 1)").run(gameId);
+    database.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT)
+        VALUES (?, ?, ?, 1, 'Paris', 1200, 10, 10, '2026-11-28T11:05:00.000Z')`).run(`${GAME_ID.slice(0, -4)}9${String(number).padStart(3, "0")}`, gameId, questionIds[0]);
+    return gameId;
+}
+
+function storedRows() {
+    return ["T_QUIZ_QUZ", "T_QUIZ_QUESTION_QQN", "T_GAME_GAM", "T_GAME_PARTICIPANT_GPA", "T_GAME_ANSWER_GAA", "T_QUESTION_QST"].map(table => database.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all());
+}
+
+function readGameIds(): unknown[] {
+    return database.prepare("SELECT GAM_ID FROM T_GAME_GAM ORDER BY GAM_ID").pluck().all();
+}
+
+describe("US-008/CA-36, CA-37 and CA-39 - A quiz is deleted with its links and its finished games on the assembled server", () => {
+    it("answers 204 without a body, and removes the quiz, its links, its finished games with their participants and their answers, and nothing else", async () => {
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T10:30:00Z", "Histoire de France", [...questionIds].reverse());
+        addGame(1, QUIZ_ID, "COMPLETED");
+        addGame(2, QUIZ_ID, "IN_ERROR");
+        const keptFinished = addGame(3, OTHER_QUIZ_ID, "COMPLETED");
+        const keptActive = addGame(4, OTHER_QUIZ_ID, "QUESTION_OPEN");
+
+        const response = await deleteQuiz(QUIZ_ID);
+
+        expect(response.statusCode).toBe(204);
+        expect(response.body).toBe("");
+        expect(database.prepare("SELECT QUZ_ID FROM T_QUIZ_QUZ").pluck().all()).toEqual([OTHER_QUIZ_ID]);
+        expect(database.prepare("SELECT DISTINCT QQN_QUIZ_ID FROM T_QUIZ_QUESTION_QQN").pluck().all()).toEqual([OTHER_QUIZ_ID]);
+        expect(readGameIds()).toEqual([keptFinished, keptActive]);
+        expect(database.prepare("SELECT GPA_GAME_ID FROM T_GAME_PARTICIPANT_GPA ORDER BY 1").pluck().all()).toEqual([keptFinished, keptActive]);
+        expect(database.prepare("SELECT GAA_GAME_ID FROM T_GAME_ANSWER_GAA ORDER BY 1").pluck().all()).toEqual([keptFinished, keptActive]);
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUESTION_QST").pluck().get()).toBe(12);
+    });
+    it("deletes a quiz that has no game, and lets its name be taken again", async () => {
+        await createQuiz("Culture générale", questionIds);
+
+        const response = await deleteQuiz(QUIZ_ID);
+        const again = await createQuiz("Culture générale", questionIds);
+
+        expect([response.statusCode, again.statusCode]).toEqual([204, 201]);
+    });
+});
+
+describe("US-008/CA-38 and US-010/CA-52 - A quiz that the active game carries is not deleted on the assembled server", () => {
+    it.each(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("answers 403 QUIZ_IN_USE when the game is %s, and removes nothing, its finished games neither", async (status) => {
+        await createQuiz("Culture générale", questionIds);
+        addGame(1, QUIZ_ID, "COMPLETED");
+        addGame(2, QUIZ_ID, status);
+        const before = storedRows();
+
+        const response = await deleteQuiz(QUIZ_ID);
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json()).toEqual({ status: 403, error: "QUIZ_IN_USE", message: "Cannot delete this quiz: it is referenced by an active game." });
+        expect(storedRows()).toEqual(before);
+    });
+    it("deletes the quiz, and keeps the active game, when the active game carries another quiz", async () => {
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T10:30:00Z", "Histoire de France");
+        addGame(1, QUIZ_ID, "COMPLETED");
+        const active = addGame(2, OTHER_QUIZ_ID, "OPEN");
+
+        const response = await deleteQuiz(QUIZ_ID);
+
+        expect(response.statusCode).toBe(204);
+        expect(readGameIds()).toEqual([active]);
+    });
+});
+
+describe("US-008/CA-40 and CA-41 - The id of a deletion is judged before anything is deleted on the assembled server", () => {
+    it("answers 404 NOT_FOUND to the id of no quiz, and removes nothing", async () => {
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T10:30:00Z", "Histoire de France");
+        addGame(1, OTHER_QUIZ_ID, "COMPLETED");
+        const before = storedRows();
+
+        const response = await deleteQuiz(QUIZ_ID);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested quiz was not found." });
+        expect(storedRows()).toEqual(before);
+    });
+    it.each(["pas-un-uuid", "019d6cdd-30db-7437-ac57-5826c069522", ""])("answers 400 INVALID_UUID to the id %j, which is not well formed", async (id) => {
+        await createQuiz("Culture générale", questionIds);
+
+        const response = await deleteQuiz(id);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUZ").pluck().get()).toBe(1);
+    });
+});
+
+describe("US-008/CA-42 - A deletion ignores its body and its content type on the assembled server", () => {
+    it.each([
+        ["a body that is not JSON", { ...ADMIN }, "{bad"],
+        ["a text body", { authorization: "Bearer admin", "content-type": "text/plain" }, "bye"],
+        ["no content type", { authorization: "Bearer admin" }, undefined]
+    ])("deletes the quiz and answers 204 with %s", async (_label, headers, payload) => {
+        await createQuiz("Culture générale", questionIds);
+
+        const response = await server.inject({ method: "DELETE", url: `/api/v1/quizzes/${QUIZ_ID}`, headers, payload });
+
+        expect(response.statusCode).toBe(204);
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUZ").pluck().get()).toBe(0);
+    });
+});
+
+describe("US-008/CA-45, CA-46 and CA-47 - The deletion of a quiz is protected and counted on the assembled server", () => {
+    beforeEach(async () => {
+        await createQuiz("Culture générale", questionIds);
+    });
+
+    it("answers 401 without a valid token and 403 to a token that is not an administrator's, and removes nothing", async () => {
+        const answers = [await deleteQuiz(QUIZ_ID, {}), await deleteQuiz(QUIZ_ID, { authorization: "Bearer invalid" }), await deleteQuiz(QUIZ_ID, { authorization: "Bearer player" })];
+
+        expect(answers.map(response => response.statusCode)).toEqual([401, 401, 403]);
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUZ").pluck().get()).toBe(1);
+    });
+    it("counts the deletions: answers 429 to the DELETE that passes the limit, and removes nothing", async () => {
+        await server.stop();
+        server = buildServer(3);
+        await server.start();
+
+        const statuses: number[] = [];
+        for (let attempt = 0; attempt < 3; attempt++) {
+            statuses.push((await deleteQuiz("pas-un-uuid")).statusCode);
+        }
+        const refused = await deleteQuiz(QUIZ_ID);
+
+        expect([...statuses, refused.statusCode]).toEqual([400, 400, 400, 429]);
+        expect(refused.headers["retry-after"]).toBe("60");
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUZ").pluck().get()).toBe(1);
+    });
+});
+
+describe("US-008/decision 175 - A deletion that fails removes nothing on the assembled server", () => {
+    it("answers the standard 500 and keeps the quiz, its links, its finished games, their participants and their answers, when the quiz itself cannot be removed", async () => {
+        await createQuiz("Culture générale", questionIds);
+        addGame(1, QUIZ_ID, "COMPLETED");
+        database.prepare("CREATE TRIGGER T_QUIZ_REFUSES_DELETE BEFORE DELETE ON T_QUIZ_QUZ BEGIN SELECT RAISE(ABORT, 'refused'); END").run();
+        const before = storedRows();
+
+        const response = await deleteQuiz(QUIZ_ID);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        expect(storedRows()).toEqual(before);
+    });
+});
