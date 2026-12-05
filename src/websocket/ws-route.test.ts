@@ -1549,6 +1549,18 @@ describe("WebSocket", () => {
         expect(registry.admin()).toBeUndefined();
         closeAll(barrier.client);
     });
+    it("US-021/CA-10 ignores, as a message not permitted for a role not known yet, the auth_refresh of an admin whose authentication is not over, and renews nothing", async () => {
+        const { reading, admin } = await authenticateAdminWhileReading();
+
+        admin.client.send(JSON.stringify({ type: "auth_refresh", token: "token-A+renewed" }));
+
+        await vi.waitFor(() => expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role"));
+        reading.resolve(undefined);
+        await vi.waitFor(() => expect(mockWsEventReporter.authenticated).toHaveBeenCalledOnce());
+        expect(admin.messages.map(message => message.type)).toEqual(["auth_success", "buzzer_connected"]);
+        expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
+        admin.client.close();
+    });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         vi.mocked(gamePilot.announceTitle).mockImplementation(() => { throw new Error("the game cannot be read"); });
