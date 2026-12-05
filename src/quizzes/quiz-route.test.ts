@@ -495,3 +495,61 @@ describe("US-008/CA-35 - An update whose content type is not application/json in
         expect(response.statusCode).toBe(200);
     });
 });
+
+describe("US-008/CA-45 and CA-46 - Only an administrator with a valid token updates a quiz, whatever the content type", () => {
+    const UNAUTHORIZED = { status: 401, error: "UNAUTHORIZED", message: "Authentication token is missing or invalid." };
+    const FORBIDDEN = { status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." };
+
+    beforeEach(() => {
+        app = Fastify();
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: authenticationMiddleware });
+    });
+
+    function putAs(headers: Record<string, string>) {
+        return app.inject({ method: "PUT", url: QUIZ_URL, headers, payload: VALID_UPDATE });
+    }
+
+    it.each([
+        ["without token", {}],
+        ["with a token that is not valid", { authorization: "Bearer invalid" }]
+    ])("should answer 401 to an update %s, without content type as with it", async (_label, headers) => {
+        vi.mocked(tokenValidator.validateToken).mockReturnValue(false);
+
+        for (const response of [await putAs(headers), await putAs({ ...headers, "content-type": "application/json" })]) {
+            expect(response.statusCode).toBe(401);
+            expect(response.json()).toEqual(UNAUTHORIZED);
+        }
+        expect(quizService.updateQuiz).not.toHaveBeenCalled();
+    });
+    it("should answer 403 to an update by a user who is not an administrator, without content type as with it", async () => {
+        vi.mocked(tokenDecoder.decode).mockReturnValue({ role: UserRole.PLAYER });
+
+        for (const response of [await putAs({ authorization: "Bearer player" }), await putAs({ authorization: "Bearer player", "content-type": "application/json" })]) {
+            expect(response.statusCode).toBe(403);
+            expect(response.json()).toEqual(FORBIDDEN);
+        }
+        expect(quizService.updateQuiz).not.toHaveBeenCalled();
+    });
+    it("should update the quiz for an administrator", async () => {
+        vi.mocked(quizService.updateQuiz).mockReturnValue(UPDATED);
+
+        const response = await putAs({ authorization: "Bearer admin", "content-type": "application/json" });
+
+        expect(response.statusCode).toBe(200);
+    });
+});
+
+describe("US-008/CA-49 - An unexpected error of an update is answered with the standard 500 and logged", () => {
+    it("should answer the standard body, without the technical message, and log it at error level", async () => {
+        const logLines: string[] = [];
+        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logLines.push(line); } } } });
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: async () => { } });
+        vi.mocked(quizService.updateQuiz).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+
+        const response = await putQuiz(VALID_UPDATE);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        expect(logLines.map(line => JSON.parse(line) as Record<string, unknown>)).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
+    });
+});
