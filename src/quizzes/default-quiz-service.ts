@@ -24,10 +24,7 @@ export class DefaultQuizService implements QuizService {
     }
 
     createQuiz(input: CreateQuizInput): CreatedQuiz {
-        const name = this.formatName(input.name);
-        this.rejectTooFewQuestions(input.question_ids);
-        this.rejectDuplicates(input.question_ids);
-        this.rejectMalformedIds(input.question_ids);
+        const name = this.validate(input);
         this.rejectUnknownQuestion(input.question_ids);
         const id = this.uuidGenerator.generate();
         this.rejectTakenName(name, id);
@@ -46,10 +43,7 @@ export class DefaultQuizService implements QuizService {
     }
 
     updateQuiz(id: string, input: CreateQuizInput): CreatedQuiz {
-        const name = this.formatName(input.name);
-        this.rejectTooFewQuestions(input.question_ids);
-        this.rejectDuplicates(input.question_ids);
-        this.rejectMalformedIds(input.question_ids);
+        const name = this.validate(input);
         const stored = this.getQuizById(id);
 
         const quiz: Quiz = {
@@ -76,6 +70,15 @@ export class DefaultQuizService implements QuizService {
 
     getAll(page: number, limit: number, name: string): Pagination<QuizListItem> {
         return paginate({ getAll: (pageAsked, limitAsked) => this.quizRepository.getAll(pageAsked, limitAsked, name), count: () => this.quizRepository.count(name) }, page, limit);
+    }
+
+    // The rules of a quiz name and of its questions, in the order of the creation (ranks 8 to 11 of the POST, 10 to 13 of the PUT).
+    private validate(input: CreateQuizInput): string {
+        const name = this.formatName(input.name);
+        this.rejectTooFewQuestions(input.question_ids);
+        this.rejectDuplicates(input.question_ids);
+        this.rejectMalformedIds(input.question_ids);
+        return name;
     }
 
     private summarise(quiz: Quiz): CreatedQuiz {
