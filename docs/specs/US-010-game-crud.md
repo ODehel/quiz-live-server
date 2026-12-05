@@ -122,7 +122,9 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ### Garde de suppression des quiz — Implémentation de la protection `QUIZ_IN_USE`
 
-> ⚠️ **Activation de la garde définie en US-008** — Les CA-38 et CA-39 de l'US-008 définissent la garde `QUIZ_IN_USE` qui empêche la suppression d'un quiz référencé par une partie active. Cette US-010, qui introduit les parties et leurs états `PENDING` et `OPEN`, doit **activer cette garde** côté implémentation pour que le CA-31 de l'US-008 soit effectif.
+> ⚠️ **Activation de la garde définie en US-008** — Les CA-38 et CA-39 de l'US-008 définissent la garde `QUIZ_IN_USE` qui empêche la suppression d'un quiz référencé par une partie active. Cette US-010, qui introduit les parties et leurs états `PENDING` et `OPEN`, doit **activer cette garde** côté implémentation pour que les CA-38 et CA-39 de l'US-008 soient effectifs.
+
+> **Jalon « préparer ses quiz » ([JALON-preparer-ses-quiz.md](JALON-preparer-ses-quiz.md), décisions #175 et #179).** Aucun CA n'est supprimé ni renuméroté. CA-52 est livré avec `DELETE /api/v1/quizzes/:id` (tranche 3 du jalon) : `403 QUIZ_IN_USE` seulement quand la partie active (`PENDING` comprise, #117) porte ce quiz, et rien n'est alors supprimé. Un quiz que ne portent que des parties `COMPLETED` ou `IN_ERROR` est supprimé avec elles, leurs participants et leurs réponses (cascade par le code, dans une transaction, sans migration ni `ON DELETE` ajouté, US-008 CA-39) ; `204` sans corps, sans compteur. Ordre et autres constats : US-008, « Suppression — constats reportés ».
 
 | # | Critère | Résultat attendu |
 |---|---|---|
