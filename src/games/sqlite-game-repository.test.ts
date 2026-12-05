@@ -505,6 +505,27 @@ describe("US-010/CA-47 and CA-49 - SqliteGameRepository.delete(id) removes the g
     });
 });
 
+describe("US-005/CA-44a - SqliteGameRepository.hasAnswerFor(questionId) tells whether answers are recorded for a question", () => {
+    beforeEach(() => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        repository.closeQuestion(GAME_ID, [resultOf()], "2026-11-29T10:00:32.000Z");
+    });
+
+    it("should answer true for a question that has a recorded answer", () => {
+        expect(repository.hasAnswerFor(QUESTION_ID)).toBe(true);
+    });
+
+    it("should answer false for a question that has none, even when another question has one", () => {
+        expect(repository.hasAnswerFor(OTHER_QUESTION_ID)).toBe(false);
+    });
+
+    it("should answer false once the game that holds the answers is deleted", () => {
+        repository.delete(GAME_ID);
+
+        expect(repository.hasAnswerFor(QUESTION_ID)).toBe(false);
+    });
+});
+
 describe("US-010/CA-15 and CA-16 - SqliteGameRepository.count() counts the games", () => {
     it("should answer 0 when no game is stored", () => {
         expect(repository.count()).toBe(0);
