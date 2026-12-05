@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { unusedQuestionUsage } from "../test-support/question-usage-stub";
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { CreateQuestionInput, DefaultQuestionService } from "./default-question-service";
@@ -42,7 +43,7 @@ beforeEach(() => {
     };
     themeExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     uuidValidator = { validate: vi.fn().mockReturnValue(true) };
-    questionUsage = { isInQuiz: vi.fn().mockReturnValue(false), hasAnswers: vi.fn().mockReturnValue(false) };
+    questionUsage = unusedQuestionUsage();
     defaultQuestionService = new DefaultQuestionService(
         clock, uuidGenerator, questionRepository, themeExistenceChecker, uuidValidator, questionUsage
     );

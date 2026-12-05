@@ -30,6 +30,8 @@ import { SqliteQuestionRepository } from './questions/sqlite-question-repository
 import { DefaultQuestionService } from './questions/default-question-service'
 import { ThemeRepositoryExistenceChecker } from './questions/theme-repository-existence-checker'
 import { Question } from './questions/question.interface'
+import { ThemeExistenceChecker } from './questions/theme-existence-checker.interface'
+import { unusedQuestionUsage } from './test-support/question-usage-stub'
 import { QuizService } from './quizzes/quiz-service.interface'
 import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.interface'
 import { DefaultThemeService } from './themes/default-theme-service'
@@ -404,7 +406,7 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 			questionRepository,
 			{ exists: vi.fn() },
 			{ validate: vi.fn() },
-			{ isInQuiz: vi.fn(), hasAnswers: vi.fn() }
+			unusedQuestionUsage()
 		)
 		const listingRouteConfiguration: QuestionRouteConfiguration = {
 			uuidValidator: new UuidFormatValidator(),
@@ -428,6 +430,32 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 	});
 });
 
+const insertSwissCapitalQuestion = (questionRepository: SqliteQuestionRepository, id: string, themeId: string, lastUpdatedAt: string | null): void => {
+	questionRepository.insert({
+		id, type: 'SPEED', theme_id: themeId, title: 'Quelle est la capitale de la Suisse', correct_answer: 'Berne',
+		level: 3, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: '2026-01-01T10:00:00.000Z', last_updated_at: lastUpdatedAt
+	})
+}
+
+const assembledServerWithRealQuestionService = (questionRepository: SqliteQuestionRepository, themeExistenceChecker: ThemeExistenceChecker): QuizServer => {
+	const questionService: QuestionService = new DefaultQuestionService(
+		mockClock,
+		{ generate: vi.fn() },
+		questionRepository,
+		themeExistenceChecker,
+		new UuidFormatValidator(),
+		unusedQuestionUsage()
+	)
+	const questionRouteConfiguration: QuestionRouteConfiguration = {
+		uuidValidator: new UuidFormatValidator(),
+		questionService,
+		tokenValidator: mockTokenValidator,
+		tokenDecoder: mockTokenDecoder,
+		middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ces tests
+	}
+	return new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, questionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+}
+
 describe('US-005/CA-8 - A malformed theme_id is refused with INVALID_UUID on the assembled server', () => {
 	const themeId = '019d6c17-1c08-7161-9358-fe4a116fa000'
 	const questionId = '019d6c17-1c08-7161-9358-fe4a116fa001'
@@ -442,26 +470,8 @@ describe('US-005/CA-8 - A malformed theme_id is refused with INVALID_UUID on the
 		database = new SqliteDatabase(':memory:')
 		new SqliteThemeRepository(database).insert({ id: themeId, name: 'Theme parent', created_at: '2026-01-01T00:00:00.000Z', last_updated_at: null })
 		const questionRepository = new SqliteQuestionRepository(database)
-		questionRepository.insert({
-			id: questionId, type: 'SPEED', theme_id: themeId, title: 'Quelle est la capitale de la Suisse', correct_answer: 'Berne',
-			level: 3, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: '2026-01-01T10:00:00.000Z', last_updated_at: null
-		})
-		const realQuestionService: QuestionService = new DefaultQuestionService(
-			mockClock,
-			{ generate: vi.fn() },
-			questionRepository,
-			{ exists: vi.fn().mockReturnValue(true) },
-			new UuidFormatValidator(),
-			{ isInQuiz: vi.fn().mockReturnValue(false), hasAnswers: vi.fn().mockReturnValue(false) }
-		)
-		const realRouteConfiguration: QuestionRouteConfiguration = {
-			uuidValidator: new UuidFormatValidator(),
-			questionService: realQuestionService,
-			tokenValidator: mockTokenValidator,
-			tokenDecoder: mockTokenDecoder,
-			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
-		};
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, realRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		insertSwissCapitalQuestion(questionRepository, questionId, themeId, null)
+		server = assembledServerWithRealQuestionService(questionRepository, { exists: vi.fn().mockReturnValue(true) })
 	})
 	it('refuses a POST whose theme_id is malformed', async () => {
 		await server.start()
@@ -495,26 +505,8 @@ describe('US-005/CA-35 - An unknown theme_id is refused with INVALID_THEME on PU
 		const themeRepository = new SqliteThemeRepository(database)
 		themeRepository.insert({ id: themeId, name: 'Theme parent', created_at: '2026-01-01T00:00:00.000Z', last_updated_at: null })
 		const questionRepository = new SqliteQuestionRepository(database)
-		questionRepository.insert({
-			id: questionId, type: 'SPEED', theme_id: themeId, title: 'Quelle est la capitale de la Suisse', correct_answer: 'Berne',
-			level: 3, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: '2026-01-01T10:00:00.000Z', last_updated_at: null
-		})
-		const realQuestionService: QuestionService = new DefaultQuestionService(
-			mockClock,
-			{ generate: vi.fn() },
-			questionRepository,
-			new ThemeRepositoryExistenceChecker(themeRepository),
-			new UuidFormatValidator(),
-			{ isInQuiz: vi.fn().mockReturnValue(false), hasAnswers: vi.fn().mockReturnValue(false) }
-		)
-		const realRouteConfiguration: QuestionRouteConfiguration = {
-			uuidValidator: new UuidFormatValidator(),
-			questionService: realQuestionService,
-			tokenValidator: mockTokenValidator,
-			tokenDecoder: mockTokenDecoder,
-			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
-		};
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, realRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		insertSwissCapitalQuestion(questionRepository, questionId, themeId, null)
+		server = assembledServerWithRealQuestionService(questionRepository, new ThemeRepositoryExistenceChecker(themeRepository))
 	})
 	it('refuses a PUT whose theme_id is well formed but references no theme', async () => {
 		await server.start()
@@ -548,26 +540,8 @@ describe('US-005/CA-37 - A PUT carrying the stored data leaves the question unto
 		const themeRepository = new SqliteThemeRepository(database)
 		themeRepository.insert({ id: themeId, name: 'Theme parent', created_at: '2026-01-01T00:00:00.000Z', last_updated_at: null })
 		questionRepository = new SqliteQuestionRepository(database)
-		questionRepository.insert({
-			id: questionId, type: 'SPEED', theme_id: themeId, title: 'Quelle est la capitale de la Suisse', correct_answer: 'Berne',
-			level: 3, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: '2026-01-01T10:00:00.000Z', last_updated_at: storedLastUpdatedAt
-		})
-		const realQuestionService: QuestionService = new DefaultQuestionService(
-			mockClock,
-			{ generate: vi.fn() },
-			questionRepository,
-			new ThemeRepositoryExistenceChecker(themeRepository),
-			new UuidFormatValidator(),
-			{ isInQuiz: vi.fn().mockReturnValue(false), hasAnswers: vi.fn().mockReturnValue(false) }
-		)
-		const realRouteConfiguration: QuestionRouteConfiguration = {
-			uuidValidator: new UuidFormatValidator(),
-			questionService: realQuestionService,
-			tokenValidator: mockTokenValidator,
-			tokenDecoder: mockTokenDecoder,
-			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
-		};
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, realRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		insertSwissCapitalQuestion(questionRepository, questionId, themeId, storedLastUpdatedAt)
+		server = assembledServerWithRealQuestionService(questionRepository, new ThemeRepositoryExistenceChecker(themeRepository))
 	})
 	it('answers 200 with the question as stored and keeps last_updated_at unchanged', async () => {
 		await server.start()

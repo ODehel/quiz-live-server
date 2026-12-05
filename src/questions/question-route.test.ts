@@ -1031,22 +1031,6 @@ describe('US-005/CA-45 - Delete a question by an unknown id', () => {
     });
 });
 
-describe('US-008/CA-43 and US-005/CA-44a - Delete a question that is in use', () => {
-    it.each([
-        { name: 'belongs to a quiz', error: new QuestionInQuizError(), code: 'QUESTION_IN_QUIZ', message: 'Cannot delete this question: it belongs to one or more quizzes.' },
-        { name: 'was played in a game', error: new QuestionInGameError(), code: 'QUESTION_IN_GAME', message: 'Cannot delete this question: it was played in a game.' }
-    ])('should reply 409 $code with the standard error body when the question $name', async ({ error, code, message }) => {
-        mockQuestionService.deleteQuestion = vi.fn(() => {
-            throw error;
-        });
-
-        const response = await app.inject({ method: 'DELETE', url: '/api/v1/questions/019d92d2-e1f6-7d05-9803-3948dbc4c416' });
-
-        expect(response.statusCode).toBe(409);
-        expect(response.json()).toEqual({ status: 409, error: code, message: message });
-    });
-});
-
 describe('US-005/CA-46 - Delete a question by a malformed id', () => {
     it('should reply 400 INVALID_UUID with the standard error body without calling the service', async () => {
         const response = await app.inject({ method: 'DELETE', url: '/api/v1/questions/not-a-valid-uuid' });
@@ -1095,6 +1079,22 @@ describe('US-005/CA-47 (decision #107) - The body of a question deletion stays u
 
         expect(response.statusCode).toBe(status);
         expect(mockQuestionService.deleteQuestion).toHaveBeenCalledTimes(status === 204 ? 1 : 0);
+    });
+});
+
+describe('US-008/CA-43 and US-005/CA-44a - Delete a question that is in use', () => {
+    it.each([
+        { name: 'belongs to a quiz', error: new QuestionInQuizError(), code: 'QUESTION_IN_QUIZ', message: 'Cannot delete this question: it belongs to one or more quizzes.' },
+        { name: 'was played in a game', error: new QuestionInGameError(), code: 'QUESTION_IN_GAME', message: 'Cannot delete this question: it was played in a game.' }
+    ])('should reply 409 $code with the standard error body when the question $name', async ({ error, code, message }) => {
+        mockQuestionService.deleteQuestion = vi.fn(() => {
+            throw error;
+        });
+
+        const response = await app.inject({ method: 'DELETE', url: '/api/v1/questions/019d92d2-e1f6-7d05-9803-3948dbc4c416' });
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toEqual({ status: 409, error: code, message: message });
     });
 });
 
