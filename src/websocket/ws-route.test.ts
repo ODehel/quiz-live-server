@@ -1274,6 +1274,16 @@ describe("WebSocket", () => {
         await expectIgnored(UserRole.ADMIN, raw, "unknown_type");
     });
     it.each([
+        [UserRole.ADMIN, '{"type":"auth_refresh"}'],
+        [UserRole.PLAYER, '{"type":"auth_refresh"}'],
+        [UserRole.PLAYER, '{"type":"auth_refresh","token":42}'],
+        [UserRole.ADMIN, '{"type":"auth_refresh","token":null}'],
+        [UserRole.PLAYER, '{"type":"auth_refresh","token":["token-B"]}'],
+        [UserRole.ADMIN, '{"type":"auth_refresh","value":"token-A"}']
+    ])("US-021/CA-16 and CA-17 (deferred, #165) ignores as a malformed message, and keeps the connection, an auth_refresh sent by the role %s as %s", async (role, raw) => {
+        await expectIgnored(role, raw, "invalid_message");
+    });
+    it.each([
         "trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer"
     ])("reports an ignored message when a buzzer sends the control message %s", async (type) => {
         await expectIgnored(UserRole.PLAYER, JSON.stringify({ type }), "not_permitted_for_role");
