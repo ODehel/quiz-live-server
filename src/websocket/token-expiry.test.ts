@@ -116,4 +116,17 @@ describe("Token expiry", () => {
         expect(calls).toEqual([]);
         expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([1000]);
     });
+
+    it.each([
+        ["the send", () => { vi.mocked(socket.send).mockImplementation(() => { throw new Error("socket broken"); }); }],
+        ["the log", () => { vi.mocked(reporter.connectionExpired).mockImplementation(() => { throw new Error("logger broken"); }); }]
+    ])("US-021/Précisions reports an internal error with the IP, and throws nothing out of the timer, when %s throws", (_what, breakIt) => {
+        breakIt();
+        expireIn(3600);
+        clockMs += 3_600_000;
+
+        expect(() => scheduler.timer(0).callback()).not.toThrow();
+
+        expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith("192.168.1.51");
+    });
 });
