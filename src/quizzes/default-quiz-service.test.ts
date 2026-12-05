@@ -252,3 +252,36 @@ describe("US-008/CA-27, CA-30 and CA-11 - DefaultQuizService.updateQuiz(id, inpu
         expect(quizRepository.update).toHaveBeenCalledWith(expect.objectContaining({ name: "Mon quiz" }));
     });
 });
+
+describe("US-008/CA-29 - DefaultQuizService.updateQuiz(id, input) applies the rules of the creation before it looks the quiz up", () => {
+    const NAME_RULES = "Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.";
+    const NINE = QUESTION_IDS.slice(0, 9);
+    const WITH_DUPLICATE = [...QUESTION_IDS.slice(0, 9), QUESTION_IDS[0]];
+    const WITH_MALFORMED = [...QUESTION_IDS.slice(0, 9), "pas-un-uuid"];
+
+    function update(name: string, questionIds: string[]) {
+        return () => service.updateQuiz(QUIZ_ID, { name, question_ids: questionIds });
+    }
+
+    it.each([
+        ["a name of the wrong form", update("culture", QUESTION_IDS), ValidationError, NAME_RULES],
+        ["fewer than 10 questions", update("Culture générale", NINE), ValidationError, "Quiz question_ids must contain at least 10 entries."],
+        ["a question twice", update("Culture générale", WITH_DUPLICATE), ValidationError, "Quiz question_ids must not contain duplicates."],
+        ["an id that is not well formed", update("Culture générale", WITH_MALFORMED), InvalidUuidError, undefined]
+    ])("should refuse %s, without looking the quiz or the questions up and without writing", (_label, attempt, error, message) => {
+        expect(attempt).toThrow(error);
+        if (message !== undefined) {
+            expect(attempt).toThrow(message);
+        }
+        expect(quizRepository.getById).not.toHaveBeenCalled();
+        expect(questionExistenceChecker.exists).not.toHaveBeenCalled();
+        expect(quizRepository.update).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["the form of the name before the number of questions", update("culture", NINE), NAME_RULES],
+        ["the number of questions before the duplicates", update("Culture générale", [...NINE.slice(0, 8), NINE[0]]), "Quiz question_ids must contain at least 10 entries."],
+        ["the duplicates before the form of the ids", update("Culture générale", [...WITH_MALFORMED.slice(0, 8), "pas-un-uuid", "pas-un-uuid"]), "Quiz question_ids must not contain duplicates."]
+    ])("should judge %s", (_label, attempt, message) => {
+        expect(attempt).toThrow(message);
+    });
+});
