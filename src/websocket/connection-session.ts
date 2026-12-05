@@ -110,13 +110,17 @@ export class ConnectionSession {
 
     // The client renews the token of its connection.
     refresh(token: string): void {
-        const { expirationExtractor, clock } = this.config;
+        const { expirationExtractor, clock, scheduler, wsEventReporter } = this.config;
+        const expiration = expirationExtractor.extract(token);
+        const role = toRoleLabel(this.#role as UserRole);
+        this.#tokenExpiryWarning?.cancel();
         this.socket.send(JSON.stringify({
             type: "auth_success",
             username: this.#username,
-            role: toRoleLabel(this.#role as UserRole),
-            expires_in: Math.floor(expirationExtractor.extract(token) - clock.now().getTime() / 1000)
+            role,
+            expires_in: Math.floor(expiration - clock.now().getTime() / 1000)
         }));
+        startTokenExpiryWarning(this.socket, scheduler, clock, wsEventReporter, { username: this.#username as string, role, ip: this.ip, expiration });
     }
 
     // Registers the connection; false, with nothing sent, when the socket closed meanwhile, and false once the socket is closed in 4005 when the server is full.
