@@ -45,6 +45,7 @@ export class DefaultQuizService implements QuizService {
     updateQuiz(id: string, input: CreateQuizInput): CreatedQuiz {
         const name = this.validate(input);
         const stored = this.getQuizById(id);
+        this.rejectUnknownQuestion(input.question_ids);
 
         const quiz: Quiz = {
             id: stored.id,
