@@ -12,6 +12,7 @@ import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizListItem } from "./quiz-list-item.interface";
 import { Quiz } from "./quiz.interface";
 
@@ -427,5 +428,31 @@ describe("US-008/CA-40 and CA-41 - DefaultQuizService.deleteQuiz(id) judges the 
 
         expect(() => service.deleteQuiz(QUIZ_ID)).toThrow(NotFoundError);
         expect(calls).toEqual([]);
+    });
+});
+
+describe("US-008/CA-38 and US-010/CA-52 - DefaultQuizService.deleteQuiz(id) refuses a quiz that the active game carries", () => {
+    beforeEach(() => {
+        vi.mocked(quizRepository.getById).mockReturnValue({ id: QUIZ_ID, name: "Culture générale", question_ids: QUESTION_IDS, created_at: "2026-11-27T08:00:00.000Z", last_updated_at: null });
+        vi.mocked(quizGames.hasActiveGameOf).mockImplementation(quizId => { calls.push(`ask for the active game of ${quizId}`); return true; });
+    });
+
+    it("should refuse the quiz, asking inside the transaction whether the active game carries it, and delete nothing", () => {
+        expect(() => service.deleteQuiz(QUIZ_ID)).toThrow(QuizInUseError);
+
+        expect(calls).toEqual(["begin", `ask for the active game of ${QUIZ_ID}`]);
+    });
+    it("should delete the quiz and its finished games, asking first, when the active game carries another quiz", () => {
+        vi.mocked(quizGames.hasActiveGameOf).mockImplementation(quizId => { calls.push(`ask for the active game of ${quizId}`); return false; });
+
+        service.deleteQuiz(QUIZ_ID);
+
+        expect(calls).toEqual(["begin", `ask for the active game of ${QUIZ_ID}`, "delete the finished games", "delete the quiz", "commit"]);
+    });
+    it("should judge the id and the existence of the quiz before the active game", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue(undefined);
+
+        expect(() => service.deleteQuiz(QUIZ_ID)).toThrow(NotFoundError);
+        expect(quizGames.hasActiveGameOf).not.toHaveBeenCalled();
     });
 });
