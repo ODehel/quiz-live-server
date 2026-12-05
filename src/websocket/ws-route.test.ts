@@ -2037,7 +2037,7 @@ describe("WebSocket", () => {
         ["an expired token", () => { acceptAnyToken({}); mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "expired" }); }, 4002, 0],
         ["a subject that no participant has", () => { acceptAnyToken({}); mockParticipantResolver.resolve = vi.fn().mockResolvedValue(null); }, 4001, 0],
         ["a server that is full, for the buzzer refused only", () => { acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER }); mockWsRouteConfiguration.maxConnections = 1; }, 4005, 1]
-    ])("US-015/CA-2 and US-021/CA-1 starts no heartbeat and no token warning for a connection that is refused for %s", async (_cause, arrange, code, heartbeatsOfOthers) => {
+    ])("US-015/CA-2 and US-021/CA-1 and CA-5 starts no heartbeat, no token warning and no token expiry for a connection that is refused for %s", async (_cause, arrange, code, heartbeatsOfOthers) => {
         arrange();
         const others = heartbeatsOfOthers === 0 ? [] : [(await connectAuthenticated(port, "token-B")).client];
 
@@ -2046,6 +2046,7 @@ describe("WebSocket", () => {
         expect(refused.code).toBe(code);
         expect(heartbeatsScheduled()).toBe(heartbeatsOfOthers);
         expect(tokenWarningsScheduled()).toBe(heartbeatsOfOthers);
+        expect(tokenExpiryCallbacks()).toHaveLength(heartbeatsOfOthers);
         closeAll(...others);
     });
     // The timers of a connection that end with it: the heartbeat (US-015), the token warning and the token expiry (US-021), cycles that start and stop together and know nothing of each other.
