@@ -350,3 +350,57 @@ describe("US-008/CA-31 - An update that repeats the quiz changes nothing on the 
         expect(response.json()).toMatchObject({ created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-29T08:00:00.000Z" });
     });
 });
+
+describe("US-008/CA-4, CA-8, CA-29 and CA-33 - A refused update leaves every quiz as it was on the assembled server", () => {
+    const UNKNOWN_QUESTION_ID = "018e4f5a-0000-0000-0000-000000000000";
+    const UNKNOWN_QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695999";
+    const NAME_RULES = "Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.";
+
+    beforeEach(async () => {
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T09:00:00Z", "Histoire de France", [...questionIds].reverse());
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+        now = "2026-11-29T08:00:00Z";
+    });
+
+    async function expectRefusal(response: Awaited<ReturnType<typeof updateQuiz>>, status: number, error: string, message: string) {
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual({ status, error, message });
+    }
+
+    it("answers 409 QUIZ_ALREADY_EXISTS to the name of another quiz written in another case, and writes nothing", async () => {
+        const before = readQuizTables();
+
+        await expectRefusal(await updateQuiz(QUIZ_ID, { name: "HISTOIRE de France", question_ids: [...questionIds].reverse() }), 409, "QUIZ_ALREADY_EXISTS", "A quiz with this name already exists.");
+
+        expect(readQuizTables()).toEqual(before);
+    });
+    it("answers 404 QUESTION_NOT_FOUND naming the first unknown id, the id of the example of the CDC included, and writes nothing", async () => {
+        const before = readQuizTables();
+
+        await expectRefusal(await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: [...questionIds.slice(0, 8), UNKNOWN_QUESTION_ID, ...spareQuestionIds.slice(0, 1)] }),
+            404, "QUESTION_NOT_FOUND", `Question not found: ${UNKNOWN_QUESTION_ID}.`);
+
+        expect(readQuizTables()).toEqual(before);
+    });
+    it("answers 404 NOT_FOUND for the quiz, before it judges the questions, to the id of no quiz", async () => {
+        await expectRefusal(await updateQuiz(UNKNOWN_QUIZ_ID, { name: "Culture générale bis", question_ids: [UNKNOWN_QUESTION_ID, ...questionIds.slice(1)] }),
+            404, "NOT_FOUND", "The requested quiz was not found.");
+    });
+    it.each([
+        ["a name of the wrong form", () => ({ name: "culture", question_ids: questionIds }), 400, "VALIDATION_ERROR", NAME_RULES],
+        ["fewer than 10 questions", () => ({ name: "Culture générale bis", question_ids: questionIds.slice(0, 9) }), 400, "VALIDATION_ERROR", "Quiz question_ids must contain at least 10 entries."],
+        ["a question twice", () => ({ name: "Culture générale bis", question_ids: [...questionIds.slice(0, 9), ...questionIds.slice(0, 1)] }), 400, "VALIDATION_ERROR", "Quiz question_ids must not contain duplicates."],
+        ["an id that is not well formed", () => ({ name: "Culture générale bis", question_ids: [...questionIds.slice(0, 9), "pas-un-uuid"] }), 400, "INVALID_UUID", "The provided ID is not a valid UUID."],
+        ["a field that is not one of the quiz", () => ({ name: "Culture générale bis", question_ids: questionIds, difficulty: 3 }), 400, "UNKNOWN_FIELDS", "Unknown field(s): difficulty."],
+        ["an id in the body that is not the one of the path", () => ({ id: OTHER_QUIZ_ID, name: "Culture générale bis", question_ids: questionIds }), 400, "ID_MISMATCH", "The ID in the request body does not match the URL parameter."]
+    ])("answers its code to %s, and writes nothing", async (_label, bodyOf, status, error, message) => {
+        const before = readQuizTables();
+
+        await expectRefusal(await updateQuiz(QUIZ_ID, bodyOf()), status, error, message);
+
+        expect(readQuizTables()).toEqual(before);
+    });
+    it.each(["pas-un-uuid", "019d6cdd-30db-7437-ac57-5826c069522", ""])("answers 400 INVALID_UUID to the id %j in the path, which is not well formed, the empty one of /api/v1/quizzes/ included", async (id) => {
+        await expectRefusal(await updateQuiz(id, { name: "Culture générale bis", question_ids: questionIds }), 400, "INVALID_UUID", "The provided ID is not a valid UUID.");
+    });
+});
