@@ -2216,6 +2216,23 @@ describe("WebSocket", () => {
         expect(answer).toEqual(expect.objectContaining({ type: "auth_success", username: "user of token-C" }));
         newcomer.close();
     });
+    it("US-021 (race between token_expired and auth_refresh) ignores an auth_refresh that arrives once the expiry of the token closed the connection: no auth_success, no report, no timer started again", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        const closing = closeOf(client);
+        mockClock.now = () => new Date((FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS) * 1000);
+
+        // The client sends its renewal before it receives the closing frame: the hub reads it on a connection it is closing.
+        tokenExpiryCallbacks()[0]?.();
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+
+        await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
+        expect(messages.map(message => message.type)).toEqual(["auth_success", "token_expired"]);
+        expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
+        expect(allDelaysScheduled()).not.toContain(RENEWED_WARNING_DELAY_MS);
+        expect(allDelaysScheduled()).not.toContain(RENEWED_LIFETIME_SECONDS * 1000);
+    });
     it("US-021/CA-10 and CA-11 answers a buzzer that sends auth_refresh with a token of its subject by auth_success, with its username, its role and the lifetime of the new token", async () => {
         const { client, messages } = await authenticateThenRenew();
 
