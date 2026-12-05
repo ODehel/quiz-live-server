@@ -241,6 +241,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
             } else if (verdict.kind === "request_game_state") {
                 await answerGameStateRequest();
+            } else if (verdict.kind === "auth_refresh") {
+                session.refresh(verdict.token);
             } else {
                 treatments.get(verdict.type)?.(verdict.value);
             }

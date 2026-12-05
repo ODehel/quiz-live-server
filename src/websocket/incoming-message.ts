@@ -3,6 +3,7 @@ import { IgnoredMessageReason } from "./ws-event-reporter.interface";
 
 export type IncomingMessageVerdict =
     | { kind: "request_game_state" }
+    | { kind: "auth_refresh", token: string }
     | { kind: "accepted", type: string, value: unknown }
     | { kind: "ignored", reason: IgnoredMessageReason };
 
@@ -19,7 +20,7 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
 ]);
 
 // The message as an object; null when the text is not JSON or the JSON is not an object (number, string, array; the JSON null is null itself).
-function parseObject(raw: string): { type?: unknown, value?: unknown } | null {
+function parseObject(raw: string): { type?: unknown, value?: unknown, token?: unknown } | null {
     try {
         const parsed: unknown = JSON.parse(raw);
         return typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
@@ -35,6 +36,9 @@ export function classifyIncomingMessage(raw: string, role: UserRole | undefined)
     }
     if (message.type === "request_game_state") {
         return { kind: "request_game_state" };
+    }
+    if (message.type === "auth_refresh") {
+        return { kind: "auth_refresh", token: message.token as string };
     }
     const type = message.type;
     const sender = typeof type === "string" ? SENDER_BY_TYPE.get(type) : undefined;

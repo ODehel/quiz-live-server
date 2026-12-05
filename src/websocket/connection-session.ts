@@ -108,6 +108,17 @@ export class ConnectionSession {
         this.announceAllAnswered();
     }
 
+    // The client renews the token of its connection.
+    refresh(token: string): void {
+        const { expirationExtractor, clock } = this.config;
+        this.socket.send(JSON.stringify({
+            type: "auth_success",
+            username: this.#username,
+            role: toRoleLabel(this.#role as UserRole),
+            expires_in: Math.floor(expirationExtractor.extract(token) - clock.now().getTime() / 1000)
+        }));
+    }
+
     // Registers the connection; false, with nothing sent, when the socket closed meanwhile, and false once the socket is closed in 4005 when the server is full.
     private admit(sub: string, participant: Participant): boolean {
         if (this.socket.readyState !== WebSocket.OPEN) {
