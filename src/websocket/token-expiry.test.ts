@@ -61,4 +61,19 @@ describe("Token expiry", () => {
 
         expect(reporter.connectionExpired).toHaveBeenCalledExactlyOnceWith({ username: "quiz_buzzer_02", role: "buzzer" });
     });
+
+    it.each([
+        ["closing", WebSocket.CLOSING],
+        ["closed", WebSocket.CLOSED]
+    ])("US-021/CA-9 neither sends, closes nor reports anything when the timer expires on a connection that is %s", (_state, closedState) => {
+        expireIn(3600);
+        state = closedState;
+        clockMs += 3_600_000;
+
+        scheduler.timer(0).callback();
+
+        expect(calls).toEqual([]);
+        expect(reporter.connectionExpired).not.toHaveBeenCalled();
+        expect(reporter.internalError).not.toHaveBeenCalled();
+    });
 });
