@@ -2217,10 +2217,7 @@ describe("WebSocket", () => {
         newcomer.close();
     });
     it("US-021 (race between token_expired and auth_refresh) ignores an auth_refresh that arrives once the expiry of the token closed the connection: no auth_success, no report, no timer started again", async () => {
-        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
-        const { client, messages } = authenticateLogging(port, "token-B");
-        await vi.waitFor(() => expect(messages).toHaveLength(1));
-        const closing = closeOf(client);
+        const { client, messages, closing } = await authenticateRenewable();
         mockClock.now = () => new Date((FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS) * 1000);
 
         // The client sends its renewal before it receives the closing frame: the hub reads it on a connection it is closing.
@@ -2277,10 +2274,7 @@ describe("WebSocket", () => {
     });
     // The buzzer sends an auth_refresh with the token: it is answered by the error alone, then the connection is closed as given and its slot is freed.
     async function expectRefreshRefused(token: string, error: object, close: { code: number, reason: string }) {
-        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
-        const { client, messages } = authenticateLogging(port, "token-B");
-        await vi.waitFor(() => expect(messages).toHaveLength(1));
-        const closing = closeOf(client);
+        const { client, messages, closing } = await authenticateRenewable();
 
         client.send(JSON.stringify({ type: "auth_refresh", token }));
 
@@ -2653,6 +2647,13 @@ describe("WebSocket", () => {
         client.send(JSON.stringify({ type: "auth_refresh", token: renewal }));
         await vi.waitFor(() => expect(messages).toHaveLength(messagesExpected));
         return { client, messages };
+    }
+    // The buzzer of token-B authenticates with a token it can renew; resolves with its client, its messages and the closing of its connection once auth_success is received.
+    async function authenticateRenewable() {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        return { client, messages, closing: closeOf(client) };
     }
     // The tokens of the roles are accepted, and so is the same token with a "+renewed" suffix: it has the subject of the token and a longer lifetime, as a token issued again for the same account.
     // With a "+short" suffix it lasts 300 seconds. With a "+stale" suffix the token has the subject of the token and is expired; with a "+forged" suffix its signature is invalid.
