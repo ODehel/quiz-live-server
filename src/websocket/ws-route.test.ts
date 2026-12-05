@@ -2162,6 +2162,21 @@ describe("WebSocket", () => {
         expect(messages[1]).toEqual({ type: "auth_success", username: "user of token-B", role: "buzzer", expires_in: RENEWED_LIFETIME_SECONDS });
         client.close();
     });
+    it("US-021/CA-11 cancels the token warning of the connection and schedules a new one 300 seconds before the expiry of the new token", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const cancels = spyOnCancels(TOKEN_WARNING_DELAY_MS);
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        expect(cancels[0]).not.toHaveBeenCalled();
+
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+
+        await vi.waitFor(() => expect(messages).toHaveLength(2));
+        expect(cancels).toHaveLength(1);
+        expect(cancels[0]).toHaveBeenCalledOnce();
+        expect(allDelaysScheduled()).toContain(RENEWED_WARNING_DELAY_MS);
+        client.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2458,6 +2473,7 @@ const AUTH_TIMEOUT_MS = 60_000;
 const FROZEN_NOW_SECONDS = new Date("2026-04-02T14:32:07").getTime() / 1000;
 const TOKEN_LIFETIME_SECONDS = 3600;
 const RENEWED_LIFETIME_SECONDS = 7200;
+const RENEWED_WARNING_DELAY_MS = (RENEWED_LIFETIME_SECONDS - 300) * 1000;
 // The delay of the warning that a token of the default lifetime gets: 300 seconds before it expires.
 const TOKEN_WARNING_DELAY_MS = (TOKEN_LIFETIME_SECONDS - 300) * 1000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
