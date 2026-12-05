@@ -5,6 +5,7 @@ import { GameResumption, GameState } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
+import { startTokenExpiryWarning } from "./token-expiry-warning";
 import { rawDataToString } from "./raw-data-to-string";
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 
@@ -158,6 +159,7 @@ export class ConnectionSession {
         this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
+        startTokenExpiryWarning(this.socket, clock, expiration);
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
