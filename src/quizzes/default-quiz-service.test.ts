@@ -364,3 +364,18 @@ describe("US-008/CA-31 - DefaultQuizService.updateQuiz(id, input) writes whateve
         expect(updated).toEqual({ id: QUIZ_ID, name, question_count: questionIds.length, created_at: "2026-11-27T08:00:00.000Z", last_updated_at: "2026-11-28T10:00:00.000Z" });
     });
 });
+
+describe("US-008/CA-4 and CA-29 - DefaultQuizService.updateQuiz(id, input) refuses a name that another quiz holds", () => {
+    beforeEach(() => {
+        vi.mocked(quizRepository.getById).mockReturnValue(STORED);
+        vi.mocked(quizRepository.isNameTaken).mockReturnValue(true);
+    });
+
+    it("should refuse the name, asking the repository about the normalized name and the quiz itself, and write nothing", () => {
+        const update = () => service.updateQuiz(QUIZ_ID, { name: "  Culture   révisée ", question_ids: QUESTION_IDS });
+
+        expect(update).toThrow(QuizAlreadyExistsError);
+        expect(quizRepository.isNameTaken).toHaveBeenCalledExactlyOnceWith("Culture révisée", QUIZ_ID);
+        expect(quizRepository.update).not.toHaveBeenCalled();
+    });
+});
