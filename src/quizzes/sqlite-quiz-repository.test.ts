@@ -166,6 +166,14 @@ describe("US-008/atomicity - SqliteQuizRepository.update(quiz) writes in a singl
 
         expect(repository.getById(QUIZ_ID)).toEqual(quizOf());
     });
+    it("should leave the questions of the quiz as they were when its new name is taken by another quiz", () => {
+        repository.insert(quizOf());
+        repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3cc", name: "Autre quiz" }));
+
+        expect(() => repository.update(quizOf({ name: "AUTRE quiz", question_ids: [...QUESTION_IDS].reverse() }))).toThrow(/UNIQUE/);
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf());
+    });
 });
 
 describe("US-008/CA-43 - SqliteQuizRepository.containsQuestion(questionId) tells whether a quiz holds a question", () => {
