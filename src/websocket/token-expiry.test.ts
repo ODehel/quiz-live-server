@@ -90,4 +90,16 @@ describe("Token expiry", () => {
         expect(calls).toEqual([`send ${EXPIRED}`, "close 4002 Token expired."]);
         expect(scheduler.timers).toHaveLength(2);
     });
+
+    it("US-021/Précisions caps the delay of a timer at the ceiling of setTimeout, 2^31-1 milliseconds, and schedules the rest when it expires", () => {
+        const fortyDays = 40 * 24 * 3600;
+        expireIn(fortyDays);
+
+        expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([2_147_483_647]);
+        clockMs += 2_147_483_647;
+        scheduler.timer(0).callback();
+
+        expect(calls).toEqual([]);
+        expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([2_147_483_647, fortyDays * 1000 - 2_147_483_647]);
+    });
 });
