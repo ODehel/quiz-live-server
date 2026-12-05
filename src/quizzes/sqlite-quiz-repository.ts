@@ -31,8 +31,8 @@ export class SqliteQuizRepository implements QuizRepository {
         })();
     }
 
-    isNameTaken(name: string): boolean {
-        const count = this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE QUZ_NAME = ? COLLATE NOCASE").pluck().get(name) as number;
+    isNameTaken(name: string, exceptQuizId: string): boolean {
+        const count = this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE QUZ_NAME = ? COLLATE NOCASE AND QUZ_ID != ?").pluck().get(name, exceptQuizId) as number;
         return count > 0;
     }
 

@@ -29,10 +29,11 @@ export class DefaultQuizService implements QuizService {
         this.rejectDuplicates(input.question_ids);
         this.rejectMalformedIds(input.question_ids);
         this.rejectUnknownQuestion(input.question_ids);
-        this.rejectTakenName(name);
+        const id = this.uuidGenerator.generate();
+        this.rejectTakenName(name, id);
 
         const quiz: Quiz = {
-            id: this.uuidGenerator.generate(),
+            id: id,
             name: name,
             question_ids: input.question_ids,
             created_at: this.clock.now().toISOString(),
@@ -89,8 +90,8 @@ export class DefaultQuizService implements QuizService {
         }
     }
 
-    private rejectTakenName(name: string): void {
-        if (this.quizRepository.isNameTaken(name)) {
+    private rejectTakenName(name: string, quizId: string): void {
+        if (this.quizRepository.isNameTaken(name, quizId)) {
             throw new QuizAlreadyExistsError();
         }
     }

@@ -96,6 +96,7 @@ describe("US-008/CA-1, CA-9, CA-10 and CA-11 - A quiz is created from its ordere
 describe("US-008/CA-4 - A quiz name already taken is refused on the assembled server", () => {
     it("answers 409 QUIZ_ALREADY_EXISTS to the same name written in another case, and keeps a single quiz", async () => {
         await createQuiz("Culture générale", questionIds);
+        nextQuizId = "019d6cdd-30db-7437-ac57-5826c0695333";
 
         const response = await createQuiz("CULTURE générale", questionIds);
 

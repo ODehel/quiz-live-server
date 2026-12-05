@@ -7,6 +7,7 @@ import { SqliteQuestionRepository } from "../questions/sqlite-question-repositor
 
 const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
 const QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa399";
+const ANOTHER_QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa3cc";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
 
 const NO_QUESTION = { MCQ: 0, SPEED: 0 };
@@ -76,22 +77,22 @@ describe("US-008/CA-1 - SqliteQuizRepository.insert(quiz) writes all or nothing"
 
 describe("US-008/CA-4 - SqliteQuizRepository.isNameTaken(name)", () => {
     it("should say that no name is taken when there is no quiz", () => {
-        expect(repository.isNameTaken("Culture générale")).toBe(false);
+        expect(repository.isNameTaken("Culture générale", ANOTHER_QUIZ_ID)).toBe(false);
     });
     it("should say that the name of a stored quiz is taken", () => {
         repository.insert(quizOf());
 
-        expect(repository.isNameTaken("Culture générale")).toBe(true);
+        expect(repository.isNameTaken("Culture générale", ANOTHER_QUIZ_ID)).toBe(true);
     });
     it("should say that the name of a stored quiz is taken whatever the case of its ASCII letters", () => {
         repository.insert(quizOf());
 
-        expect(repository.isNameTaken("CULTURE générale")).toBe(true);
+        expect(repository.isNameTaken("CULTURE générale", ANOTHER_QUIZ_ID)).toBe(true);
     });
     it("should say that another name is not taken", () => {
         repository.insert(quizOf());
 
-        expect(repository.isNameTaken("Culture générale bis")).toBe(false);
+        expect(repository.isNameTaken("Culture générale bis", ANOTHER_QUIZ_ID)).toBe(false);
     });
     it("should say that the name of a stored quiz is not taken by another quiz when the quiz asked about is that one, whatever the case of its ASCII letters", () => {
         repository.insert(quizOf());

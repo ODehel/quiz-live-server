@@ -3,7 +3,8 @@ import { Quiz } from "./quiz.interface";
 
 export interface QuizRepository {
     insert(quiz: Quiz): void;
-    isNameTaken(name: string): boolean;
+    // Whether a quiz other than the one given holds the name, whatever the case of its ASCII letters.
+    isNameTaken(name: string, exceptQuizId: string): boolean;
     getById(id: string): Quiz | undefined;
     getAll(page: number, limit: number, name: string): QuizListItem[];
     // Whether at least one quiz holds the question.
