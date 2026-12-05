@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WebSocket } from "ws";
 import { Scheduler } from "../common/scheduler.interface";
 import { startTokenExpiryWarning } from "./token-expiry-warning";
 import { WsEventReporter } from "./ws-event-reporter.interface";
@@ -12,14 +11,16 @@ const HOLDER = { username: "quiz_buzzer_01", role: "buzzer", ip: "192.168.1.50" 
 const WARNING = JSON.stringify({ type: "token_expiring_soon", expires_in: 300 });
 
 describe("Token expiry warning", () => {
-    let socket: { send: ReturnType<typeof vi.fn>, readyState: number } & WarningSocket;
+    let socket: WarningSocket;
+    let send: ReturnType<typeof vi.fn>;
     let reporter: Pick<WsEventReporter, "tokenExpiringSoon" | "internalError">;
     let scheduled: { callback: () => void, delayMs: number, cancel: () => void }[];
     let scheduler: Scheduler;
     let nowMs: number;
 
     beforeEach(() => {
-        socket = { send: vi.fn(), readyState: WebSocket.OPEN } as unknown as typeof socket;
+        send = vi.fn();
+        socket = { send } as unknown as WarningSocket;
         reporter = { tokenExpiringSoon: vi.fn(), internalError: vi.fn() };
         scheduled = [];
         nowMs = NOW_MS;
@@ -40,6 +41,6 @@ describe("Token expiry warning", () => {
         start(300);
 
         expect(reporter.tokenExpiringSoon).toHaveBeenCalledExactlyOnceWith({ username: "quiz_buzzer_01", role: "buzzer", expiresIn: 300 });
-        expect(socket.send).toHaveBeenCalledExactlyOnceWith(WARNING);
+        expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
     });
 });

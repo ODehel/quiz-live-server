@@ -159,7 +159,9 @@ export class ConnectionSession {
         this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
-        startTokenExpiryWarning(this.socket, this.config.scheduler, clock, expiration);
+        startTokenExpiryWarning(this.socket, this.config.scheduler, clock, wsEventReporter, {
+            username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration
+        });
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
