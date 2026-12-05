@@ -2151,6 +2151,17 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.tokenExpiringSoon).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer", expiresIn: 300 });
         client.close();
     });
+    it("US-021/CA-10 and CA-11 answers a buzzer that sends auth_refresh with a token of its subject by auth_success, with its username, its role and the lifetime of the new token", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+
+        await vi.waitFor(() => expect(messages).toHaveLength(2));
+        expect(messages[1]).toEqual({ type: "auth_success", username: "user of token-B", role: "buzzer", expires_in: RENEWED_LIFETIME_SECONDS });
+        client.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2422,6 +2433,12 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(gamePilot.adminGameState).toHaveBeenCalled());
         return { reading, admin };
     }
+    // The tokens of the roles are accepted, and so is the same token with a "+renewed" suffix: it has the subject of the token and a longer lifetime, as a token issued again for the same account.
+    function acceptRenewableTokens(roles: Record<string, UserRole>) {
+        acceptAnyToken(roles);
+        mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token.split("+")[0]);
+        mockExpirationExtractor.extract = vi.fn().mockImplementation((token: string) => FROZEN_NOW_SECONDS + (token.endsWith("+renewed") ? RENEWED_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS));
+    }
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
@@ -2440,6 +2457,7 @@ const QUESTION_OPEN_MESSAGE = { type: "question_open", ...QUESTION_OPEN };
 const AUTH_TIMEOUT_MS = 60_000;
 const FROZEN_NOW_SECONDS = new Date("2026-04-02T14:32:07").getTime() / 1000;
 const TOKEN_LIFETIME_SECONDS = 3600;
+const RENEWED_LIFETIME_SECONDS = 7200;
 // The delay of the warning that a token of the default lifetime gets: 300 seconds before it expires.
 const TOKEN_WARNING_DELAY_MS = (TOKEN_LIFETIME_SECONDS - 300) * 1000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
