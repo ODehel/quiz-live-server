@@ -10,6 +10,8 @@ import { ConflictError } from './conflict-error';
 import { TypeChangeNotAllowedError } from './type-change-not-allowed-error';
 import { UnknownFieldsError } from './unknown-fields-error';
 import { NotFoundError } from '../common/not-found-error';
+import { QuestionInQuizError } from './question-in-quiz-error';
+import { QuestionInGameError } from './question-in-game-error';
 import authenticationMiddleware from '../authentication/authentication-middleware';
 import { TokenValidator } from '../authentication/token-validator.interface';
 import { TokenDecoder } from '../authentication/token-decoder.interface';
@@ -1026,6 +1028,22 @@ describe('US-005/CA-45 - Delete a question by an unknown id', () => {
             error: 'NOT_FOUND',
             message: 'The requested question was not found.'
         });
+    });
+});
+
+describe('US-008/CA-43 and US-005/CA-44a - Delete a question that is in use', () => {
+    it.each([
+        { name: 'belongs to a quiz', error: new QuestionInQuizError(), code: 'QUESTION_IN_QUIZ', message: 'Cannot delete this question: it belongs to one or more quizzes.' },
+        { name: 'was played in a game', error: new QuestionInGameError(), code: 'QUESTION_IN_GAME', message: 'Cannot delete this question: it was played in a game.' }
+    ])('should reply 409 $code with the standard error body when the question $name', async ({ error, code, message }) => {
+        mockQuestionService.deleteQuestion = vi.fn(() => {
+            throw error;
+        });
+
+        const response = await app.inject({ method: 'DELETE', url: '/api/v1/questions/019d92d2-e1f6-7d05-9803-3948dbc4c416' });
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toEqual({ status: 409, error: code, message: message });
     });
 });
 
