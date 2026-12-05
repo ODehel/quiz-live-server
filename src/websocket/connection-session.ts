@@ -40,6 +40,7 @@ export class ConnectionSession {
     #role: UserRole | undefined;
     private readonly authenticationDelay: CancelHandle;
     #heartbeat: CancelHandle | undefined;
+    #tokenExpiryWarning: CancelHandle | undefined;
 
     constructor(
         private readonly socket: WebSocket,
@@ -159,7 +160,7 @@ export class ConnectionSession {
         this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
-        startTokenExpiryWarning(this.socket, this.config.scheduler, clock, wsEventReporter, {
+        this.#tokenExpiryWarning = startTokenExpiryWarning(this.socket, this.config.scheduler, clock, wsEventReporter, {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration
         });
         if (gameState !== undefined) {
@@ -175,10 +176,11 @@ export class ConnectionSession {
         wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
     }
 
-    // The heartbeat stops, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection, unless a newer one
+    // The heartbeat and the token warning stop, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection, unless a newer one
     // replaced it, and the admin left is told that a buzzer left.
     close(): void {
         this.#heartbeat?.cancel();
+        this.#tokenExpiryWarning?.cancel();
         if (this.#subject === undefined) {
             return;
         }

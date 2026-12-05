@@ -15,7 +15,10 @@ export function startTokenExpiryWarning(
     socket: WarningSocket, scheduler: Scheduler, clock: Clock, reporter: Pick<WsEventReporter, "tokenExpiringSoon" | "internalError">, holder: TokenHolder
 ): CancelHandle {
     const untilWarning = () => holder.expiration * MILLISECONDS - clock.now().getTime() - WARNING_LEAD_MS;
-    const arm = (): CancelHandle => scheduler.schedule(check, Math.min(untilWarning(), MAX_TIMER_DELAY_MS));
+    let next: CancelHandle | undefined;
+    const arm = () => {
+        next = scheduler.schedule(check, Math.min(untilWarning(), MAX_TIMER_DELAY_MS));
+    };
     const check = () => {
         // A timer has no caller to catch what the warning throws: the failure is reported and the connection stays, the heartbeat finds out a dead peer.
         try {
@@ -32,9 +35,6 @@ export function startTokenExpiryWarning(
             reporter.internalError(holder.ip);
         }
     };
-    if (untilWarning() <= 0) {
-        check();
-        return { cancel: () => { } };
-    }
-    return arm();
+    check();
+    return { cancel: () => next?.cancel() };
 }
