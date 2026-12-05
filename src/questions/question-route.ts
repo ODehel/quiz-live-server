@@ -6,6 +6,8 @@ import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { ValidationError } from "./validation-error";
 import { ConflictError } from "./conflict-error";
+import { QuestionInQuizError } from "./question-in-quiz-error";
+import { QuestionInGameError } from "./question-in-game-error";
 import { TypeChangeNotAllowedError } from "./type-change-not-allowed-error";
 import { UnknownFieldsError } from "./unknown-fields-error";
 import { sendPage } from "../common/send-page";
@@ -253,6 +255,18 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
                 status: 409,
                 error: 'QUESTION_ALREADY_EXISTS',
                 message: 'A question with this title already exists.'
+            });
+        } else if (error instanceof QuestionInQuizError) {
+            sendErrorBody(reply, {
+                status: 409,
+                error: 'QUESTION_IN_QUIZ',
+                message: 'Cannot delete this question: it belongs to one or more quizzes.'
+            });
+        } else if (error instanceof QuestionInGameError) {
+            sendErrorBody(reply, {
+                status: 409,
+                error: 'QUESTION_IN_GAME',
+                message: 'Cannot delete this question: it was played in a game.'
             });
         } else {
             reply.log.error(error);
