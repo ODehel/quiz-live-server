@@ -446,3 +446,28 @@ describe("US-008/CA-32 - The id in the body of an update must be well formed and
         expect(quizService.updateQuiz).toHaveBeenCalledExactlyOnceWith(CREATED.id, { name: VALID_NAME, question_ids: QUESTION_IDS });
     });
 });
+
+describe("US-008/CA-29 - The fields of an update are judged like those of a creation, the id of the body being allowed", () => {
+    const IDS = JSON.stringify(QUESTION_IDS);
+    const refusal = (error: string, message: string) => ({ status: 400, error, message });
+
+    it.each([
+        ["a name that is not a string", `{"name":42,"question_ids":${IDS}}`, NAME_NOT_A_STRING],
+        ["question_ids that are not an array", `{"name":"${VALID_NAME}","question_ids":"x"}`, IDS_NOT_AN_ARRAY],
+        ["a mistyped name before mistyped question_ids", '{"name":42,"question_ids":"x"}', NAME_NOT_A_STRING],
+        ["a mistyped name before missing question_ids", '{"name":42}', NAME_NOT_A_STRING],
+        ["mistyped question_ids before a missing name", '{"question_ids":"x"}', IDS_NOT_AN_ARRAY],
+        ["a mistyped field before an unknown field", '{"name":42,"extra":true}', NAME_NOT_A_STRING],
+        ["a missing name", `{"question_ids":${IDS}}`, NAME_REQUIRED],
+        ["a null name, which is a missing one", `{"name":null,"question_ids":${IDS}}`, NAME_REQUIRED],
+        ["missing question_ids", `{"name":"${VALID_NAME}"}`, IDS_REQUIRED],
+        ["null question_ids, which are missing ones", `{"name":"${VALID_NAME}","question_ids":null}`, IDS_REQUIRED],
+        ["a missing name before missing question_ids", "{}", NAME_REQUIRED],
+        ["a missing field before an unknown field", `{"name":"${VALID_NAME}","extra":true}`, IDS_REQUIRED],
+        ["an unknown field", `{"name":"${VALID_NAME}","question_ids":${IDS},"difficulty":3}`, refusal("UNKNOWN_FIELDS", "Unknown field(s): difficulty.")],
+        ["every unknown field, in the order of the body", `{"zeta":1,"id":"${CREATED.id}","name":"${VALID_NAME}","alpha":2,"question_ids":${IDS}}`, refusal("UNKNOWN_FIELDS", "Unknown field(s): zeta, alpha.")],
+        ["an unknown field before the form of the name, which only the service judges", `{"name":"m","question_ids":${IDS},"extra":true}`, refusal("UNKNOWN_FIELDS", "Unknown field(s): extra.")]
+    ])("should refuse %s without calling the service", async (_label, payload, body) => {
+        await expectPutRefusal(payload, body);
+    });
+});
