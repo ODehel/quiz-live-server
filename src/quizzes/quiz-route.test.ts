@@ -340,3 +340,28 @@ describe("US-008/CA-24 - Read a quiz", () => {
         expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
     });
 });
+
+const UPDATED: CreatedQuiz = { ...CREATED, name: "Culture générale révisée", last_updated_at: "2026-11-29T08:00:00.000Z" };
+const QUIZ_URL = `/api/v1/quizzes/${CREATED.id}`;
+
+function putQuiz(payload: string, url = QUIZ_URL): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "PUT", url, headers: { "content-type": "application/json" }, payload });
+}
+
+describe("US-008/CA-27 - Update a quiz", () => {
+    beforeEach(() => {
+        vi.mocked(quizService.updateQuiz).mockReturnValue(UPDATED);
+    });
+
+    it("should answer 200 with the quiz updated by the service", async () => {
+        const response = await putQuiz(JSON.stringify({ name: "Culture générale révisée", question_ids: QUESTION_IDS }));
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(UPDATED);
+    });
+    it("should hand the id of the path, the name and the question ids of the body to the service", async () => {
+        await putQuiz(JSON.stringify({ name: "Culture générale révisée", question_ids: QUESTION_IDS }));
+
+        expect(quizService.updateQuiz).toHaveBeenCalledExactlyOnceWith(CREATED.id, { name: "Culture générale révisée", question_ids: QUESTION_IDS });
+    });
+});
