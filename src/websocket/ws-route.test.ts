@@ -2277,6 +2277,11 @@ describe("WebSocket", () => {
         expect(cancels[0]).not.toHaveBeenCalled();
         client.close();
     });
+    it.each([
+        ["TOKEN_EXPIRED", "token-C+stale", "The provided token has already expired.", { code: 4002, reason: "Token expired." }],
+        ["TOKEN_INVALID", "token-C+forged", "The provided token is invalid.", { code: 4001, reason: "Invalid token." }]
+    ])("US-021/CA-12, CA-14 and CA-15 (order decided, #172) refuses with %s, and not with TOKEN_MISMATCH, an auth_refresh whose token has another subject but would be refused with %s anyway", (code, token, message, close) =>
+        expectRefreshRefused(token, { type: "error", code, message }, close));
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
