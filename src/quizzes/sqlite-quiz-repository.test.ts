@@ -124,6 +124,32 @@ describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
     });
 });
 
+describe("US-008/CA-43 - SqliteQuizRepository.containsQuestion(questionId) tells whether a quiz holds a question", () => {
+    const OUTSIDE_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb398";
+
+    beforeEach(() => {
+        new SqliteQuestionRepository(database).insert({
+            id: OUTSIDE_QUESTION_ID, type: "SPEED", theme_id: THEME_ID, title: "Question hors de tout quiz", correct_answer: "Réponse", level: 1, time_limit: 30, points: 10,
+            image_path: null, audio_path: null, created_at: "2026-11-28T09:30:00.000Z", last_updated_at: null
+        });
+    });
+
+    it("should answer true for a question linked to a quiz, whatever its place", () => {
+        repository.insert(quizOf());
+
+        expect(repository.containsQuestion(QUESTION_IDS[0])).toBe(true);
+        expect(repository.containsQuestion(QUESTION_IDS[9])).toBe(true);
+    });
+    it("should answer false for a question that no quiz holds, even when other quizzes exist", () => {
+        repository.insert(quizOf());
+
+        expect(repository.containsQuestion(OUTSIDE_QUESTION_ID)).toBe(false);
+    });
+    it("should answer false when there is no quiz", () => {
+        expect(repository.containsQuestion(QUESTION_IDS[0])).toBe(false);
+    });
+});
+
 describe("US-008/CA-15, CA-16 and CA-18 - SqliteQuizRepository.count(name)", () => {
     it("should count no quiz when there is none", () => {
         expect(repository.count("")).toBe(0);
