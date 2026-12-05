@@ -153,7 +153,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - `QQN_ORDER` vaut le rang de l'identifiant dans le tableau, à partir de 0.
 - `question_ids` n'a pas de maximum ; l'existence se vérifie une question à la fois.
 - Le quiz et ses liaisons s'écrivent dans une seule transaction : un échec ne laisse aucune ligne.
-- `Allow` de `/api/v1/quizzes` : `GET, POST` depuis la lecture de la liste (CA-15, CA-48). Celui de `/api/v1/quizzes/:id` est `GET` seul tant que `PUT` et `DELETE` (CA-27 à CA-41) ne sont pas livrés : le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, DELETE` (`GET, PUT` entre les tranches 2 et 3 de `JALON-preparer-ses-quiz.md`, décision #179).
+- `Allow` de `/api/v1/quizzes` : `GET, POST` depuis la lecture de la liste (CA-15, CA-48). Celui de `/api/v1/quizzes/:id` est `GET, PUT` depuis la tranche 2 de `JALON-preparer-ses-quiz.md` (CA-27 à CA-35, décisions #179 et #181) ; `GET, PUT, DELETE` après la tranche 3 (CA-36 à CA-42) : le tableau « Headers `Allow` par ressource » donne la cible.
 
 ### Lecture — constats reportés (décision #125)
 
@@ -200,7 +200,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | 17 | Nom déjà pris par un **autre** quiz (CA-4) | `409 QUIZ_ALREADY_EXISTS` (CA-29) |
 | 18 | Écriture | `200` (CA-27) |
 
-- **Messages** : ceux du `POST` (rangs 7, 8, 10 à 12, `INVALID_UUID`, `QUESTION_NOT_FOUND`, `QUIZ_ALREADY_EXISTS`) ; `null` compte comme manquant, sauf pour `id`, où il est mal formé (#30).
+- **Messages** : ceux du `POST` (rangs 7, 8, 10 à 12, `INVALID_UUID`, `QUESTION_NOT_FOUND`, `QUIZ_ALREADY_EXISTS`) ; `ID_MISMATCH` : `The ID in the request body does not match the URL parameter.` (le texte des thèmes et des questions) ; `null` compte comme manquant, sauf pour `id`, où il est mal formé (#30).
 - **Rang 14 avant le rang 15** : choix de l'agent, à challenger ; il suit #26 (le `404` de la ressource avant l'existence de ce qu'elle référence).
 - **CA-28** : `question_ids` reste obligatoire, le `PUT` est complet ; « modifier le nom seul » veut dire renvoyer la même liste avec un autre nom.
 - **CA-30** : la liste remplace l'ancienne ; `QQN_ORDER` vaut le rang dans le nouveau tableau, à partir de 0.
