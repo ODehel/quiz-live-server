@@ -1998,7 +1998,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
         admin.close();
     });
-    it("US-015/CA-2 starts no heartbeat for a connection that has not authenticated", async () => {
+    it("US-015/CA-2 and US-021/CA-1 starts no heartbeat and no token warning for a connection that has not authenticated", async () => {
         const client = new WebSocket(`ws://localhost:${port}/ws`);
         await new Promise<void>(resolve => client.once("open", () => resolve()));
         await vi.waitFor(() => expect(mockWsEventReporter.connected).toHaveBeenCalledOnce());
@@ -2011,7 +2011,7 @@ describe("WebSocket", () => {
         ["an expired token", () => { acceptAnyToken({}); mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "expired" }); }, 4002, 0],
         ["a subject that no participant has", () => { acceptAnyToken({}); mockParticipantResolver.resolve = vi.fn().mockResolvedValue(null); }, 4001, 0],
         ["a server that is full, for the buzzer refused only", () => { acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER }); mockWsRouteConfiguration.maxConnections = 1; }, 4005, 1]
-    ])("US-015/CA-2 starts no heartbeat for a connection that is refused for %s", async (_cause, arrange, code, heartbeatsOfOthers) => {
+    ])("US-015/CA-2 and US-021/CA-1 starts no heartbeat and no token warning for a connection that is refused for %s", async (_cause, arrange, code, heartbeatsOfOthers) => {
         arrange();
         const others = heartbeatsOfOthers === 0 ? [] : [(await connectAuthenticated(port, "token-B")).client];
 
@@ -2019,11 +2019,17 @@ describe("WebSocket", () => {
 
         expect(refused.code).toBe(code);
         expect(heartbeatsScheduled()).toBe(heartbeatsOfOthers);
+        expect(tokenWarningsScheduled()).toBe(heartbeatsOfOthers);
         closeAll(...others);
     });
-    it("US-015/CA-3 and CA-11 cancels the heartbeat of a connection that its client closes", async () => {
+    // The timers of a connection that end with it: the heartbeat (US-015) and the token warning (US-021), two cycles that start and stop together and know nothing of each other.
+    const CONNECTION_TIMERS = [
+        ["US-015/CA-3 and CA-11", "heartbeat", HEARTBEAT_INTERVAL_MS],
+        ["US-021/CA-4 and CA-19", "token warning", TOKEN_WARNING_DELAY_MS]
+    ] as const;
+    it.each(CONNECTION_TIMERS)("%s cancels the %s of a connection that its client closes", async (_criteria, _timer, delayMs) => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
-        const cancels = spyOnHeartbeatCancels();
+        const cancels = spyOnCancels(delayMs);
         const { client } = await connectAuthenticated(port, "token-B");
         expect(cancels[0]).not.toHaveBeenCalled();
 
@@ -2032,12 +2038,12 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
         expect(cancels).toHaveLength(1);
     });
-    it.each([
-        ["a second buzzer of the same subject replaces a buzzer", "token-B", UserRole.PLAYER],
-        ["a second admin replaces the admin", "token-A", UserRole.ADMIN]
-    ])("US-015/CA-3 cancels the heartbeat of the socket that is replaced in 4004 when %s, and keeps the one of the newcomer", async (_replacement, token, role) => {
+    it.each(CONNECTION_TIMERS.flatMap(([criteria, timer, delayMs]) => [
+        [criteria, timer, "a second buzzer of the same subject replaces a buzzer", "token-B", UserRole.PLAYER, delayMs] as const,
+        [criteria, timer, "a second admin replaces the admin", "token-A", UserRole.ADMIN, delayMs] as const
+    ]))("%s cancels the %s of the socket that is replaced in 4004 when %s, and keeps the one of the newcomer", async (_criteria, _timer, _replacement, token, role, delayMs) => {
         acceptAnyToken({ [token]: role });
-        const cancels = spyOnHeartbeatCancels();
+        const cancels = spyOnCancels(delayMs);
         const { client: first } = await connectAuthenticated(port, token);
         const replaced = new Promise<number>(resolve => first.once("close", code => resolve(code)));
 
@@ -2050,12 +2056,10 @@ describe("WebSocket", () => {
     });
     it("US-015/CA-3 cancels the timer of the tick to come when the heartbeat itself closes the connection, and no timer that already ran", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
-        const cancels = spyOnHeartbeatCancels();
+        const cancels = spyOnCancels(HEARTBEAT_INTERVAL_MS);
         const { client } = await connectAuthenticated(port, "token-B", { autoPong: false });
-        const closing = new Promise<void>(resolve => client.once("close", () => resolve()));
 
-        [1, 2, 3, 4].forEach(() => tickLastHeartbeat());
-        await closing;
+        await closeByHeartbeat(client);
 
         await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
         expect(cancels).toHaveLength(4);
@@ -2064,7 +2068,7 @@ describe("WebSocket", () => {
     });
     it("US-015/CA-12 reports an internal error, closes the connection in 1011, takes it off the registry and cancels its heartbeat when the report of the timeout throws, with the other connections left alone", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        const cancels = spyOnHeartbeatCancels();
+        const cancels = spyOnCancels(HEARTBEAT_INTERVAL_MS);
         vi.mocked(mockWsEventReporter.heartbeatTimeout).mockImplementation(() => { throw new Error("logger broken"); });
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const { client: buzzer } = await connectAuthenticated(port, "token-B", { autoPong: false });
@@ -2108,40 +2112,12 @@ describe("WebSocket", () => {
         expect(messages[1]).toEqual({ type: "token_expiring_soon", expires_in: 300 });
         client.close();
     });
-    it("US-021/CA-4 cancels the token warning of a connection that its client closes", async () => {
+    it("US-021/CA-19 cancels the token warning of a connection that the heartbeat closes", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
-        const cancels = spyOnTokenWarningCancels();
-        const { client } = await connectAuthenticated(port, "token-B");
-        expect(cancels[0]).not.toHaveBeenCalled();
-
-        client.close();
-
-        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
-        expect(cancels).toHaveLength(1);
-    });
-    it.each([
-        ["a second buzzer of the same subject replaces a buzzer", "token-B", UserRole.PLAYER],
-        ["a second admin replaces the admin", "token-A", UserRole.ADMIN]
-    ])("US-021/CA-4 cancels the token warning of the socket that is replaced in 4004 when %s, and keeps the one of the newcomer", async (_replacement, token, role) => {
-        acceptAnyToken({ [token]: role });
-        const cancels = spyOnTokenWarningCancels();
-        const { client: first } = await connectAuthenticated(port, token);
-        const replaced = new Promise<number>(resolve => first.once("close", code => resolve(code)));
-
-        const { client: second } = await connectAuthenticated(port, token);
-
-        await expect(replaced).resolves.toBe(4004);
-        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
-        expect(cancels[1]).not.toHaveBeenCalled();
-        second.close();
-    });
-    it("US-021/CA-19 cancels the token warning of a connection that the heartbeat closes, the two cycles being independent of each other", async () => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
-        const cancels = spyOnTokenWarningCancels();
+        const cancels = spyOnCancels(TOKEN_WARNING_DELAY_MS);
         const { client } = await connectAuthenticated(port, "token-B", { autoPong: false });
-        const closing = new Promise<void>(resolve => client.once("close", () => resolve()));
-        [1, 2, 3, 4].forEach(() => tickLastHeartbeat());
-        await closing;
+
+        await closeByHeartbeat(client);
 
         await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
         expect(cancels).toHaveLength(1);
@@ -2173,39 +2149,6 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(messages).toHaveLength(2));
 
         expect(mockWsEventReporter.tokenExpiringSoon).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer", expiresIn: 300 });
-        client.close();
-    });
-    it("US-021/CA-1 starts no token warning for a connection that has not authenticated", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
-        await new Promise<void>(resolve => client.once("open", () => resolve()));
-        await vi.waitFor(() => expect(mockWsEventReporter.connected).toHaveBeenCalledOnce());
-
-        expect(allDelaysScheduled()).toEqual([AUTH_TIMEOUT_MS]);
-        client.close();
-    });
-    it.each([
-        ["an invalid token", () => { acceptAnyToken({}); mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "invalid" }); }, 4001],
-        ["an expired token", () => { acceptAnyToken({}); mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "expired" }); }, 4002],
-        ["a subject that no participant has", () => { acceptAnyToken({}); mockParticipantResolver.resolve = vi.fn().mockResolvedValue(null); }, 4001]
-    ])("US-021/CA-1 starts no token warning, and sends none, for a connection that is refused for %s", async (_cause, arrange, code) => {
-        arrange();
-        mockExpirationExtractor.extract = vi.fn().mockReturnValue(FROZEN_NOW_SECONDS + 10);
-
-        const refused = await connectRefused(port, "token-D");
-
-        expect(refused.code).toBe(code);
-        expect(allDelaysScheduled().filter(delayMs => delayMs !== AUTH_TIMEOUT_MS)).toEqual([]);
-        expect(mockWsEventReporter.tokenExpiringSoon).not.toHaveBeenCalled();
-    });
-    it("US-021/CA-1 sends no token warning to a buzzer refused because the server is full, and the buzzer admitted keeps its own", async () => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
-        mockWsRouteConfiguration.maxConnections = 1;
-        const { client } = await connectAuthenticated(port, "token-B");
-
-        const refused = await connectRefused(port, "token-D");
-
-        expect(refused.code).toBe(4005);
-        expect(allDelaysScheduled().filter(delayMs => delayMs === TOKEN_WARNING_DELAY_MS)).toHaveLength(1);
         client.close();
     });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
@@ -2409,11 +2352,11 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([error, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
     }
-    // The scheduler hands out one cancel spy per heartbeat timer, in the order of the timers; the other timers cancel nothing.
-    function spyOnHeartbeatCancels(): ReturnType<typeof vi.fn>[] {
+    // The scheduler hands out one cancel spy per timer of the delay given, in the order of the timers; the other timers cancel nothing.
+    function spyOnCancels(timerDelayMs: number): ReturnType<typeof vi.fn>[] {
         const cancels: ReturnType<typeof vi.fn>[] = [];
         vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => {
-            if (delayMs !== HEARTBEAT_INTERVAL_MS) {
+            if (delayMs !== timerDelayMs) {
                 return { cancel: () => { } };
             }
             const cancel = vi.fn();
@@ -2422,18 +2365,11 @@ describe("WebSocket", () => {
         });
         return cancels;
     }
-    // The scheduler hands out one cancel spy per token warning timer, in the order of the timers; the other timers cancel nothing.
-    function spyOnTokenWarningCancels(): ReturnType<typeof vi.fn>[] {
-        const cancels: ReturnType<typeof vi.fn>[] = [];
-        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => {
-            if (delayMs !== TOKEN_WARNING_DELAY_MS) {
-                return { cancel: () => { } };
-            }
-            const cancel = vi.fn();
-            cancels.push(cancel);
-            return { cancel };
-        });
-        return cancels;
+    // The connection stops answering: three ticks of its heartbeat ping it, the fourth closes it; resolves once the client sees the closing.
+    async function closeByHeartbeat(client: WebSocket): Promise<void> {
+        const closing = new Promise<void>(resolve => client.once("close", () => resolve()));
+        [1, 2, 3, 4].forEach(() => tickLastHeartbeat());
+        await closing;
     }
     // The tick of the latest heartbeat timer handed to the scheduler: the one of the connection that authenticated last, or the next one of its chain.
     function tickLastHeartbeat() {
@@ -2447,6 +2383,10 @@ describe("WebSocket", () => {
     // The callbacks of the token warnings handed to the scheduler so far, in the order of the calls.
     function tokenWarningCallbacks(): (() => void)[] {
         return vi.mocked(mockScheduler.schedule).mock.calls.filter(([, delayMs]) => delayMs === TOKEN_WARNING_DELAY_MS).map(([callback]) => callback);
+    }
+    // The token warnings started so far: the timers whose delay is the one of a token of the default lifetime.
+    function tokenWarningsScheduled(): number {
+        return tokenWarningCallbacks().length;
     }
     // The delay of every callback handed to the scheduler so far, in the order of the calls.
     function allDelaysScheduled(): unknown[] {

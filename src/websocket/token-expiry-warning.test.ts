@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
-import { Scheduler } from "../common/scheduler.interface";
+import { DrivenScheduler } from "../test-support/driven-scheduler";
 import { startTokenExpiryWarning } from "./token-expiry-warning";
 import { WsEventReporter } from "./ws-event-reporter.interface";
 
@@ -17,8 +17,7 @@ describe("Token expiry warning", () => {
     let close: ReturnType<typeof vi.fn>;
     let readyState: number;
     let reporter: Pick<WsEventReporter, "tokenExpiringSoon" | "internalError">;
-    let scheduled: { callback: () => void, delayMs: number, cancel: () => void }[];
-    let scheduler: Scheduler;
+    let scheduler: DrivenScheduler;
     let nowMs: number;
 
     beforeEach(() => {
@@ -27,25 +26,9 @@ describe("Token expiry warning", () => {
         readyState = WebSocket.OPEN;
         socket = { send, close, get readyState() { return readyState; } } as unknown as WarningSocket;
         reporter = { tokenExpiringSoon: vi.fn(), internalError: vi.fn() };
-        scheduled = [];
         nowMs = NOW_MS;
-        scheduler = {
-            schedule: vi.fn((callback: () => void, delayMs: number) => {
-                const cancel = vi.fn();
-                scheduled.push({ callback, delayMs, cancel });
-                return { cancel };
-            })
-        };
+        scheduler = new DrivenScheduler();
     });
-
-    // The timer handed to the scheduler as the index-th call, which the test lets expire.
-    function timer(index: number) {
-        const found = scheduled[index];
-        if (found === undefined) {
-            throw new Error(`no timer was scheduled as call ${index}`);
-        }
-        return found;
-    }
 
     function start(secondsLeft: number) {
         return startTokenExpiryWarning(socket, scheduler, { now: () => new Date(nowMs) }, reporter, { ...HOLDER, expiration: NOW_SECONDS + secondsLeft });
@@ -61,10 +44,10 @@ describe("Token expiry warning", () => {
     it("US-021/CA-1 schedules the warning at the expiry minus 300 seconds, sends nothing before it and the warning when the timer expires", () => {
         start(3600);
 
-        expect(scheduled.map(timer => timer.delayMs)).toEqual([3_300_000]);
+        expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([3_300_000]);
         expect(send).not.toHaveBeenCalled();
         nowMs += 3_300_000;
-        timer(0).callback();
+        scheduler.timer(0).callback();
 
         expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
     });
@@ -73,26 +56,26 @@ describe("Token expiry warning", () => {
         start(3600);
 
         nowMs += 3_299_000;
-        timer(0).callback();
+        scheduler.timer(0).callback();
         expect(send).not.toHaveBeenCalled();
-        expect(scheduled.map(timer => timer.delayMs)).toEqual([3_300_000, 1000]);
+        expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([3_300_000, 1000]);
         nowMs += 1000;
-        timer(1).callback();
+        scheduler.timer(1).callback();
 
         expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
-        expect(scheduled).toHaveLength(2);
+        expect(scheduler.timers).toHaveLength(2);
     });
 
     it("US-021/Précisions caps the delay of a timer at the ceiling of setTimeout, 2^31-1 milliseconds, and schedules the rest when it expires", () => {
         const fortyDays = 40 * 24 * 3600;
         start(fortyDays);
 
-        expect(scheduled.map(timer => timer.delayMs)).toEqual([2_147_483_647]);
+        expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([2_147_483_647]);
         nowMs += 2_147_483_647;
-        timer(0).callback();
+        scheduler.timer(0).callback();
 
         expect(send).not.toHaveBeenCalled();
-        expect(scheduled.map(timer => timer.delayMs)).toEqual([2_147_483_647, fortyDays * 1000 - 300_000 - 2_147_483_647]);
+        expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([2_147_483_647, fortyDays * 1000 - 300_000 - 2_147_483_647]);
     });
 
     it.each([
@@ -114,7 +97,7 @@ describe("Token expiry warning", () => {
         readyState = WebSocket.CLOSED;
         nowMs += 3_300_000;
 
-        timer(0).callback();
+        scheduler.timer(0).callback();
 
         expect(send).not.toHaveBeenCalled();
         expect(reporter.tokenExpiringSoon).not.toHaveBeenCalled();
@@ -128,7 +111,7 @@ describe("Token expiry warning", () => {
         send.mockImplementation(() => { throw new Error("socket broken"); });
         start(secondsLeft);
         nowMs += wait;
-        scheduled.forEach(expiring => expiring.callback());
+        scheduler.timers.forEach(expiring => expiring.callback());
 
         expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith("192.168.1.50");
         expect(reporter.tokenExpiringSoon).not.toHaveBeenCalled();
@@ -148,26 +131,26 @@ describe("Token expiry warning", () => {
     it("US-021/CA-4 cancels the timer to come, and no other, when the warning is stopped after a timer scheduled it again", () => {
         const warning = start(3600);
         nowMs += 3_299_000;
-        timer(0).callback();
+        scheduler.timer(0).callback();
 
         warning.cancel();
 
-        expect(timer(1).cancel).toHaveBeenCalledOnce();
-        expect(timer(0).cancel).not.toHaveBeenCalled();
+        expect(scheduler.timer(1).cancel).toHaveBeenCalledOnce();
+        expect(scheduler.timer(0).cancel).not.toHaveBeenCalled();
     });
 
     it.each([299, 1, 0, -60])("US-021/CA-1 sends the warning at once, without a timer, and says 300 seconds left, when the token has %s seconds left", secondsLeft => {
         start(secondsLeft);
 
         expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
-        expect(scheduled).toHaveLength(0);
+        expect(scheduler.timers).toHaveLength(0);
     });
 
     it("US-021/CA-1 waits one second, and sends nothing yet, when the token has 301 seconds left: the border is on the 300 seconds", () => {
         start(301);
 
         expect(send).not.toHaveBeenCalled();
-        expect(scheduled.map(expiring => expiring.delayMs)).toEqual([1000]);
+        expect(scheduler.timers.map(expiring => expiring.delayMs)).toEqual([1000]);
     });
 
     it("US-021/CA-4 cancels the timer when the warning is stopped before it expires", () => {
@@ -175,13 +158,13 @@ describe("Token expiry warning", () => {
 
         warning.cancel();
 
-        expect(timer(0).cancel).toHaveBeenCalledOnce();
+        expect(scheduler.timer(0).cancel).toHaveBeenCalledOnce();
     });
 
     it("US-021/CA-4 stops nothing when the warning is stopped after it was sent", () => {
         const warning = start(300);
 
         expect(() => warning.cancel()).not.toThrow();
-        expect(scheduled).toHaveLength(0);
+        expect(scheduler.timers).toHaveLength(0);
     });
 });
