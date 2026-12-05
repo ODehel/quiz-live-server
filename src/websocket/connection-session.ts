@@ -2,7 +2,7 @@ import { RawData, WebSocket } from "ws";
 import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { GameResumption, GameState } from "../games/game-pilot.interface";
-import { TOKEN_EXPIRED, TOKEN_INVALID } from "../common/error-codes";
+import { TOKEN_EXPIRED, TOKEN_INVALID, TOKEN_MISMATCH } from "../common/error-codes";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
@@ -120,6 +120,11 @@ export class ConnectionSession {
         }
         if (!inspection.valid) {
             this.socket.send(JSON.stringify({ type: "error", code: TOKEN_INVALID, message: "The provided token is invalid." }));
+            this.socket.close(WS_CLOSE_INVALID_TOKEN.code, WS_CLOSE_INVALID_TOKEN.reason);
+            return;
+        }
+        if (this.config.subjectExtractor.extract(token) !== this.#subject) {
+            this.socket.send(JSON.stringify({ type: "error", code: TOKEN_MISMATCH, message: "Token identity does not match the current session." }));
             this.socket.close(WS_CLOSE_INVALID_TOKEN.code, WS_CLOSE_INVALID_TOKEN.reason);
             return;
         }
