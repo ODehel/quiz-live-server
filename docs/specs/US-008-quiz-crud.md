@@ -81,14 +81,14 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ### Suppression — `DELETE /api/v1/quizzes/:id`
 
-> ⚠️ **Garde d'intégrité avec parties actives** — Les CA-38 et CA-39 définissent une règle métier : un quiz ne peut être supprimé que s'il n'est pas associé à une partie active (statut ni `COMPLETED` ni `IN_ERROR`, décision #117). Cette vérification dépend de la création de la table `T_GAME_GAM` en **US-010**. Le contrôle `QUIZ_IN_USE` doit être implémenté lors d'US-010.
+> ⚠️ **Garde d'intégrité avec parties actives** — Les CA-38 et CA-39 définissent une règle métier : un quiz ne peut être supprimé que s'il n'est pas associé à une partie active (statut ni `COMPLETED` ni `IN_ERROR`, décision #117). `T_GAME_GAM` existe depuis US-010 ; le contrôle `QUIZ_IN_USE` (US-010 CA-52) est livré avec ce `DELETE`, par la tranche 3 de [JALON-preparer-ses-quiz.md](JALON-preparer-ses-quiz.md) (décisions #175 et #179).
 
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-36 | Supprimer un quiz non référencé par une partie active | `204 No Content` sans body |
-| CA-37 | La suppression efface en cascade les entrées dans `T_QUIZ_QUESTION_QQN` | Les liaisons quiz-questions sont supprimées |
+| CA-37 | La suppression efface en cascade les entrées dans `T_QUIZ_QUESTION_QQN` (**précisé, décision #175** : par le code, dans la transaction de la suppression ; la DDL n'a pas d'`ON DELETE CASCADE` et aucune migration ne l'ajoute) | Les liaisons quiz-questions sont supprimées |
 | CA-38 | Supprimer un quiz référencé par une partie dont l'état n'est ni `COMPLETED` ni `IN_ERROR` (partie active, décision #117) | `403 FORBIDDEN` avec code `QUIZ_IN_USE` |
-| CA-39 | Supprimer un quiz référencé uniquement par des parties en état `COMPLETED` ou `IN_ERROR` | `204 No Content` (la partie est terminée, le quiz peut être supprimé) |
+| CA-39 | Supprimer un quiz référencé uniquement par des parties en état `COMPLETED` ou `IN_ERROR` (**précisé, décision #175** : ces parties sont supprimées avec le quiz, avec leurs participants et leurs réponses, dans la même transaction ; ni migration ni `ON DELETE` ajouté au schéma) | `204 No Content` (la partie est terminée, le quiz et ses parties terminées sont supprimés) |
 | CA-40 | ID inexistant | `404 NOT_FOUND` |
 | CA-41 | ID mal formé | `400 INVALID_UUID` |
 | CA-42 | Un body éventuel est ignoré silencieusement | Aucune erreur |
@@ -100,7 +100,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-43 | Suppression d'une question appartenant à au moins un quiz | `409 QUESTION_IN_QUIZ` avec message `"Cannot delete this question: it belongs to one or more quizzes."` |
-| CA-44 | Suppression d'une question n'appartenant à aucun quiz | `204 No Content` (comportement inchangé, US-005) |
+| CA-44 | Suppression d'une question n'appartenant à aucun quiz | `204 No Content` (comportement inchangé, US-005) ; sauf une question qui a des réponses enregistrées dans une partie : `409 QUESTION_IN_GAME` (US-005 CA-44a, décision #177) |
 
 ### Sécurité et transversalité
 
@@ -153,7 +153,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - `QQN_ORDER` vaut le rang de l'identifiant dans le tableau, à partir de 0.
 - `question_ids` n'a pas de maximum ; l'existence se vérifie une question à la fois.
 - Le quiz et ses liaisons s'écrivent dans une seule transaction : un échec ne laisse aucune ligne.
-- `Allow` de `/api/v1/quizzes` : `GET, POST` depuis la lecture de la liste (CA-15, CA-48). Celui de `/api/v1/quizzes/:id` est `GET` seul tant que `PUT` et `DELETE` (CA-27 à CA-41) ne sont pas livrés : le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, DELETE`.
+- `Allow` de `/api/v1/quizzes` : `GET, POST` depuis la lecture de la liste (CA-15, CA-48). Celui de `/api/v1/quizzes/:id` est `GET` seul tant que `PUT` et `DELETE` (CA-27 à CA-41) ne sont pas livrés : le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, DELETE` (`GET, PUT` entre les tranches 2 et 3 de `JALON-preparer-ses-quiz.md`, décision #179).
 
 ### Lecture — constats reportés (décision #125)
 
@@ -171,6 +171,76 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - `404 NOT_FOUND` porte le message `The requested quiz was not found.` (libellé de l'agent, comme celui des thèmes et des questions) ; `400 INVALID_UUID` celui du `POST`. Un `:id` vide (`/api/v1/quizzes/`) est un `:id` mal formé (décision #93), non la liste.
 - Le contrôle de la forme de l'identifiant (CA-26) précède la recherche.
 - L'identifiant est comparé tel que reçu, casse comprise (comme ceux de `question_ids`, constats de création) : la forme en majuscules d'un identifiant existant, bien formée, répond `404` (sondé au dépôt).
+
+
+### Modification — constats reportés (décision #179)
+
+> Constats reportés d'office : le maître du jeu et les buzzers ne passent par aucun de ces cas (administration, entrées qu'aucun client n'envoie). Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté.** Livré par la tranche 2 de [JALON-preparer-ses-quiz.md](JALON-preparer-ses-quiz.md).
+
+**Ordre des contrôles du `PUT`** (le CDC n'en fixe aucun). Les rangs 1 à 6 suivent le `PUT` des thèmes (#99) et des questions (#30, #93) ; les rangs 7 à 13 et 15 à 17 reprennent ceux du `POST` (#124) ; le `404` du quiz vient après la forme (#99 point 1).
+
+| Rang | Contrôle | Réponse |
+|---|---|---|
+| 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-45 à 47) |
+| 2 | `Content-Type` autre que `application/json` en `utf-8`, absent ou vide (#82) | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` (CA-35) |
+| 3 | Corps non parseable | corps natif de Fastify, comme le `POST` (dette `INVALID_JSON`) |
+| 4 | `:id` du chemin mal formé ; un `:id` vide (`/api/v1/quizzes/`, `/` final) l'est aussi (#93) | `400 INVALID_UUID` (CA-34) |
+| 5 | Corps JSON qui n'est pas un objet | `400 INVALID_BODY` |
+| 6 | `id` du corps présent mais mal formé, non chaîne ou `null`, puis bien formé et différent de l'`:id` | `400 INVALID_UUID`, puis `400 ID_MISMATCH` (CA-32, #30) |
+| 7 | `name` présent et non `null` qui n'est pas une chaîne, puis `question_ids` présent et non `null` qui n'est pas un tableau | `400 VALIDATION_ERROR` |
+| 8 | `name` manquant ou `null`, puis `question_ids` manquant ou `null` | `400 VALIDATION_ERROR` |
+| 9 | Champ autre que `id`, `name` et `question_ids` | `400 UNKNOWN_FIELDS` |
+| 10 | Forme du `name` après normalisation (CA-2, CA-3) | `400 VALIDATION_ERROR` (CA-29) |
+| 11 | Moins de 10 identifiants (CA-5) | `400 VALIDATION_ERROR` (CA-29) |
+| 12 | Un identifiant répété (CA-6) | `400 VALIDATION_ERROR` (CA-29) |
+| 13 | Un identifiant qui n'est pas une chaîne bien formée (CA-7) | `400 INVALID_UUID` (CA-29) |
+| 14 | Aucun quiz sous l'`:id` | `404 NOT_FOUND` (CA-33), message `The requested quiz was not found.` |
+| 15 | Un identifiant qui n'est pas celui d'une question (CA-8) | `404 QUESTION_NOT_FOUND` (CA-29) |
+| 16 | Requête identique au quiz stocké (CA-31) | `200`, le quiz inchangé, sans écriture |
+| 17 | Nom déjà pris par un **autre** quiz (CA-4) | `409 QUIZ_ALREADY_EXISTS` (CA-29) |
+| 18 | Écriture | `200` (CA-27) |
+
+- **Messages** : ceux du `POST` (rangs 7, 8, 10 à 12, `INVALID_UUID`, `QUESTION_NOT_FOUND`, `QUIZ_ALREADY_EXISTS`) ; `null` compte comme manquant, sauf pour `id`, où il est mal formé (#30).
+- **Rang 14 avant le rang 15** : choix de l'agent, à challenger ; il suit #26 (le `404` de la ressource avant l'existence de ce qu'elle référence).
+- **CA-28** : `question_ids` reste obligatoire, le `PUT` est complet ; « modifier le nom seul » veut dire renvoyer la même liste avec un autre nom.
+- **CA-30** : la liste remplace l'ancienne ; `QQN_ORDER` vaut le rang dans le nouveau tableau, à partir de 0.
+- **CA-31, identité** : le nom normalisé (CA-2), comparé à la casse près, et la liste ordonnée des identifiants, comparés tels que reçus, égaux à ceux du quiz stocké. Un changement de casse de son propre nom (`"Culture générale"` vers `"CULTURE générale"`) n'est pas identique : c'est une écriture, sans `409` (le quiz ne se gêne pas lui-même au rang 17).
+- **Horodatages** : `last_updated_at` prend l'heure de l'horloge à chaque écriture ; `created_at` est inchangé ; une requête identique ne change ni l'un ni l'autre.
+- **Réponse** : le format de la création (`id`, `name`, `question_count`, `created_at`, `last_updated_at`), pour une écriture comme pour une requête identique.
+- **Atomicité** : le nom, `last_updated_at`, la suppression des liaisons et leur réinsertion s'écrivent dans une seule transaction : un échec ne laisse aucune ligne changée.
+- **Parties terminées** : un `PUT` ne touche pas les parties (terminées ou non) qui portent le quiz ; leurs réponses et leurs scores restent.
+- **Partie active** : aucune garde (décision #176) ; un `PUT` du quiz de la partie active change ce que le pilote lira ensuite (`DEBTS.md`).
+- `Allow` de `/api/v1/quizzes/:id` : `GET, PUT` après cette tranche, `GET, PUT, DELETE` après celle du `DELETE`.
+
+### Suppression — constats reportés (décision #179)
+
+> Constats reportés d'office : seul l'administrateur supprime un quiz, par un identifiant que le hub lui a rendu. Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté.** Livré par la tranche 3 de [JALON-preparer-ses-quiz.md](JALON-preparer-ses-quiz.md).
+
+**Ordre des contrôles du `DELETE`** (le CDC n'en fixe aucun ; rangs 1 à 3 comme le `DELETE` d'une partie, #157).
+
+| Rang | Contrôle | Réponse |
+|---|---|---|
+| 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-45 à 47) |
+| 2 | `:id` mal formé, `:id` vide compris (#93) | `400 INVALID_UUID` (CA-41) |
+| 3 | Aucun quiz sous l'`:id` | `404 NOT_FOUND` (CA-40), message `The requested quiz was not found.` |
+| 4 | La partie active (`PENDING` comprise, #117) porte ce quiz | `403 QUIZ_IN_USE` (CA-38, US-010 CA-52) ; rien n'est supprimé |
+| 5 | Suppression | `204 No Content`, sans corps (CA-36, CA-39) |
+
+- **`QUIZ_IN_USE` reste en `403`** (CA-38, CA-52, #117) : seulement si la partie active porte ce quiz ; la partie active d'un autre quiz n'empêche rien.
+- **Cascade (CA-39, décision #175)** : les parties `COMPLETED` et `IN_ERROR` du quiz sont supprimées, avec leurs participants et leurs réponses (`ON DELETE CASCADE` existant de `T_GAME_GAM`) ; les parties des autres quiz sont intactes.
+- **Réponse** : `204` sans corps, même quand des parties sont supprimées ; aucun compteur. Angular compte les parties terminées d'un quiz par `GET /api/v1/games` (`quiz_id`, `status`, #159).
+- **Atomicité** : la garde, la suppression des parties, celle des liaisons (CA-37) et celle du quiz dans une seule transaction.
+- **Corps ignoré (CA-42, #82)** : ni le corps ni le `Content-Type` ne sont lus. Un `Content-Type` présent mais vide répond pourtant `415`, comme le `DELETE` d'une question et celui d'une partie (dette existante, `DEBTS.md`).
+- **Aucun message WebSocket** ; le sync de l'admin montre ensuite la plus récente partie terminée restante (décision #178, US-019).
+- **Questions libérées** : les questions du quiz ne sont pas supprimées ; elles redeviennent supprimables si aucun autre quiz ne les porte et si aucune autre partie n'a de réponse pour elles (US-005 CA-44a).
+- `Allow` de `/api/v1/quizzes/:id` : `GET, PUT, DELETE` après cette tranche (tableau « Headers `Allow` par ressource »).
+
+### Suppression d'une question — constats reportés (décisions #177 et #179)
+
+> Livré par la tranche 1 de [JALON-preparer-ses-quiz.md](JALON-preparer-ses-quiz.md). **Aucun CA n'est ajouté, retiré ni renuméroté** ici ; le refus d'une question jouée est US-005 CA-44a.
+
+- **Ordre** : celui de `DELETE /api/v1/questions/:id` (`429`, `401`, `403` ; `:id` mal formé `400 INVALID_UUID` ; `404 NOT_FOUND`), puis `409 QUESTION_IN_QUIZ` (CA-43), puis `409 QUESTION_IN_GAME` (US-005 CA-44a), puis `204` (CA-44).
+- Une question d'un quiz dont toutes les parties sont terminées répond `409 QUESTION_IN_QUIZ` : la question est encore dans le quiz.
 
 ---
 
@@ -558,7 +628,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 
 ### Intégrité référentielle en cascade
 
-La suppression d'un quiz doit supprimer les lignes correspondantes dans `T_QUIZ_QUESTION_QQN` **dans la même transaction** pour garantir la cohérence. SQLite supporte `ON DELETE CASCADE` mais la vérification métier (partie active) doit être effectuée **avant** la suppression, côté application.
+La suppression d'un quiz doit supprimer les lignes correspondantes dans `T_QUIZ_QUESTION_QQN` **dans la même transaction** pour garantir la cohérence. La vérification métier (partie active) est effectuée **avant** la suppression, côté application. Décision #175 : ni `ON DELETE CASCADE` ni migration ; le code supprime, dans une seule transaction, après la garde, les parties terminées du quiz (leurs participants et leurs réponses partent par l'`ON DELETE CASCADE` existant de `T_GAME_GAM`), puis les liaisons, puis le quiz.
 
 ### Remplacement de la liste des questions (PUT)
 
@@ -574,9 +644,9 @@ Le résumé des questions par niveau et type est calculé via une jointure SQL a
 
 ### Garde sur `DELETE /api/v1/questions/:id`
 
-La contrainte de CA-36 est implémentée dans le handler `DELETE /api/v1/questions/:id` existant (**US-005**). Une vérification `SELECT COUNT(*) FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUESTION_ID = ?` doit être ajoutée avant la suppression. **Cette US-008 doit être implémentée avant que CA-36 puisse être actif** : sans la table `T_QUIZ_QUESTION_QQN`, la vérification n'est pas possible.
+La contrainte de CA-43 est implémentée dans le handler `DELETE /api/v1/questions/:id` existant (**US-005**). Une vérification `SELECT COUNT(*) FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUESTION_ID = ?` doit être ajoutée avant la suppression. **Cette US-008 doit être implémentée avant que CA-43 puisse être actif** : sans la table `T_QUIZ_QUESTION_QQN`, la vérification n'est pas possible. Elle est suivie du contrôle `QUESTION_IN_GAME` (US-005 CA-44a, décision #177).
 
 > **Ordre d'implémentation recommandé :**
-> 1. Implémenter **US-005** (CRUD questions, sans la garde CA-36/CA-37)
+> 1. Implémenter **US-005** (CRUD questions, sans la garde CA-43/CA-44)
 > 2. Implémenter **US-008** (CRUD quiz, création de la table `T_QUIZ_QUESTION_QQN`)
-> 3. Ajouter la garde CA-36/CA-37 dans le handler `DELETE /api/v1/questions/:id`
+> 3. Ajouter la garde CA-43/CA-44 dans le handler `DELETE /api/v1/questions/:id` (tranche 1 de [JALON-preparer-ses-quiz.md](JALON-preparer-ses-quiz.md), avec `QUESTION_IN_GAME`)

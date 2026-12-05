@@ -57,6 +57,7 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 | `TYPE_CHANGE_NOT_ALLOWED` | `400` | `"The question type cannot be changed."` | Tentative de changement de type (MCQ ↔ SPEED) via PUT |
 | `INVALID_FILTER` | `400` | `"Invalid filter parameters."` | Filtres invalides (type inconnu, UUID mal formé, thème inexistant, plage incohérente, conflit exact/plage) — US-006 |
 | `QUESTION_ALREADY_EXISTS` | `409` | `"A question with this title already exists."` | Doublon de titre (comparaison insensible à la casse) |
+| `QUESTION_IN_GAME` | `409` | `"Cannot delete this question: it was played in a game."` | Suppression d'une question hors de tout quiz qui a des réponses enregistrées dans une partie (US-005 CA-44a, décision #177) ; jugé après `QUESTION_IN_QUIZ` |
 
 ---
 
@@ -256,6 +257,7 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `QUESTION_ALREADY_EXISTS` | 409 | US-005/006 | Questions |
 | `QUIZ_ALREADY_EXISTS` | 409 | US-008 | Quiz |
 | `QUESTION_IN_QUIZ` | 409 | US-008 | Quiz |
+| `QUESTION_IN_GAME` | 409 | US-005 | Questions |
 | `ACTIVE_GAME_EXISTS` | 409 | US-010 | Game |
 | `INVALID_TRANSITION` | 422 | US-010 | Game |
 | `GAME_NOT_COMPLETED` | 409 | US-013 | Game Results |

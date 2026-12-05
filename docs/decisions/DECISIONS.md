@@ -3209,3 +3209,133 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - La condition du jalon « tranche 10 après la tranche 9 prouvée sur clients réels » est levée : Olivier a validé le 2026-12-05 tous les smokes du jalon, dont celui du refresh sur Angular et firmware réels (tranche 9).
 - L'entrée de `DEBTS.md` sur le heartbeat d'une socket remplacée en `4004` est raccourcie et couvre les trois timers de la socket ; son historique est ici (point 6) et dans #164.
 - À challenger : (a) les trois constats ci-dessus ; (b) `connectionExpired` est un nom choisi par l'agent.
+
+---
+
+## #174 — docs(specs): frame the quiz preparation milestone on the hub — le périmètre, les tranches et les dettes
+
+*Jalon « préparer ses quiz depuis Angular » (`JALON-preparer-ses-quiz.md`), côté hub : US-008 CA-27 à 44, US-005 CA-44 et CA-44a, US-010 CA-52. #1 à #173 ne sont pas modifiées.*
+
+**Contexte.** Le jalon « partie réelle fiable » est épuisé (#173). Un seul CrowPanel est disponible : le jalon « plusieurs vrais buzzers » est écarté. Angular ne sait ni modifier ni supprimer une question ou un quiz ; au hub, le `PUT` et le `DELETE` des quiz n'existent pas, et `DELETE /api/v1/questions/:id` d'une question en usage répond `500` (clé étrangère). Cadrage d'Olivier du 2026-12-05 (`grill-cadrage`, 13 questions, chacune sur la recommandation de l'agent).
+
+**Décision.** Sur choix d'Olivier (2026-12-05), recommandation de l'agent.
+1. **Périmètre B2 (Q2)** : créer, modifier, supprimer questions et quiz. Hors jalon : filtres (US-006), médias (US-016), `PATCH` des questions (US-007, Q3 : le formulaire d'Angular envoie un `PUT` complet).
+2. **Tranches hub (Q10)**, dans cet ordre : 1 `fix(questions): refuse to delete a question that belongs to a quiz` (US-008 CA-43, 44 ; US-005 CA-44 ; `QUESTION_IN_GAME`, #177) ; 2 `feat(quizzes): update a quiz name and its questions` (US-008 CA-27 à 35) ; 3 `feat(quizzes): delete a quiz with its finished games` (US-008 CA-36 à 42, US-010 CA-52). **Smoke : non** pour les trois (prouvé sur une vraie base SQLite, le hub assemblé, `src/index.test.ts`). **Dépendances** : 1 avant 2 (le cas `QUESTION_IN_GAME` devient atteignable avec 2). Côté Angular : sa tranche 4 après hub 1, sa tranche 7 après hub 2, sa tranche 8 après hub 3.
+3. **Dettes du jalon** (`DEBTS.md`) : pas de garde hub sur le `PUT` d'une question ou d'un quiz de la partie active (#176) ; cascade plutôt que `SET NULL` (#175) ; sync d'une partie plus ancienne après suppression (#178) ; lignes US-007, filtres et `QUIZ_IN_USE` reformulées ; `NO_MORE_QUESTIONS` reformulée (#179). Les dettes que les tranches 1 à 3 solderont (suppression sans garde, `T_QUIZ_QUESTION_QQN` sans cascade et `500`, futur `PUT` de quiz) restent ouvertes, avec la tranche qui les soldera. `limit=100` et les filtres d'Angular ne vont pas dans le `DEBTS.md` du hub.
+4. **Ménage hors jalon** : la dette « le pong d'un ESP32 n'est prouvé par aucun test (#164) » est soldée (supprimée) : le smoke de la tranche 7 de `JALON-partie-reelle-fiable.md` (buzzer réel gardé plus de 2 minutes) est validé par Olivier le 2026-12-05.
+5. Aucun CA n'est supprimé ni renuméroté ; un seul est ajouté, US-005 CA-44a (#177).
+
+- **Écartées** : le jalon « plusieurs vrais buzzers » (un seul CrowPanel ; réouverture : un deuxième buzzer physique) ; livrer aussi les filtres (inutiles à quelques dizaines de questions) et les médias (le firmware ne joue aucun son) ; un smoke par tranche (ce que la base réelle et le hub assemblé prouvent n'en demande pas) ; l'ordre numérique (CA-27 avant CA-43 : le `PUT` rendrait atteignable un `500` que la garde n'aurait pas encore fermé).
+
+**Conséquences.**
+- Nouveau `docs/specs/JALON-preparer-ses-quiz.md` ; US-005, US-008, US-010, US-019 et `error-codes.md` amendés (#175 à #179).
+- Condition de réouverture : un besoin de filtrer (plusieurs dizaines de quiz, des centaines de questions) ; un son joué par le firmware ; un besoin de modifier un seul champ d'une question.
+- À challenger : (a) aucun smoke ; (b) le port qui lit `T_GAME_ANSWER_GAA` depuis `questions/` est à trancher à la porte 1 de la tranche 1 (`npm run layers`).
+
+---
+
+## #175 — docs(specs): frame the quiz preparation milestone on the hub — les parties terminées supprimées avec leur quiz
+
+*US-008 CA-37 et CA-39 précisés, US-010 CA-52 (encadré). Q6 du cadrage. #117 et #157 sont prolongées.*
+
+**Contexte.** US-008 CA-39 veut `204` pour un quiz que ne portent que des parties `COMPLETED` ou `IN_ERROR`, sans dire ce que deviennent ces parties. `T_GAME_GAM.GAM_QUIZ_ID` référence `T_QUIZ_QUZ` sans `ON DELETE`, et `better-sqlite3` applique les clés étrangères : un `DELETE` du quiz seul lèverait (`500`). CA-37 promet « en cascade » les liaisons de `T_QUIZ_QUESTION_QQN`, que la DDL ne déclare pas en cascade (dette de la section `spec`). US-013 (résultats d'une partie terminée) n'est pas livrée : une partie terminée n'a aucune valeur durable lisible par REST.
+
+**Décision.** Sur choix d'Olivier (2026-12-05, Q6), recommandation de l'agent.
+1. Supprimer un quiz que ne portent que des parties `COMPLETED` ou `IN_ERROR` supprime ces parties avec lui ; leurs participants et leurs réponses partent par l'`ON DELETE CASCADE` déjà déclaré sur `T_GAME_PARTICIPANT_GPA` et `T_GAME_ANSWER_GAA` (#157).
+2. La cascade est faite **par le code**, dans une seule transaction (garde `QUIZ_IN_USE`, parties, liaisons, quiz) : ni migration ni `ON DELETE` ajouté au schéma. Les liaisons de CA-37 sont supprimées de même.
+3. Confirmation côté Angular : « Supprimer le quiz et ses N parties terminées ? » ; le hub ne compte rien (#179).
+
+- **Écartées** : `ON DELETE SET NULL` sur `GAM_QUIZ_ID` (une migration de la colonne `NOT NULL`, et des parties orphelines que rien ne lit) ; `ON DELETE CASCADE` dans la DDL (une base existante n'est pas migrée par `CREATE TABLE IF NOT EXISTS`) ; refuser le `DELETE` tant qu'une partie terminée existe (l'admin devrait supprimer chaque partie à la main) ; un quiz « archivé » (un état de plus, aucune lecture ne le demande).
+
+**Conséquences.**
+- US-008 CA-37 et CA-39 précisés, US-010 encadré avant CA-52 (renvoi CA-31 corrigé en CA-38 et CA-39).
+- Les réponses des parties supprimées partent : leurs questions redeviennent supprimables (#177).
+- Condition de réouverture : la livraison d'US-013 (un historique des résultats à garder), qui peut demander `SET NULL` ou un archivage (`DEBTS.md`).
+- À challenger : (a) une suppression de quiz détruit des scores sans autre trace que la confirmation d'Angular.
+
+---
+
+## #176 — docs(specs): frame the quiz preparation milestone on the hub — pas de garde hub sur l'édition de la partie active
+
+*Q7 du cadrage. US-005 (PUT), US-008 CA-27 à 35. #140 (h) et #151 sont prolongées.*
+
+**Contexte.** Le pilote relit la question de la partie active à chaque pas (titre, propositions, correction, validation SPEED, sync), par son rang dans la liste courante du quiz (`RepositoryQuizQuestions.questionAt`). Un `PUT` d'une question (déjà livré) ou du quiz (tranche 2) de la partie active change donc ce que la partie joue. Angular désactive les liens d'édition pendant une partie (guards).
+
+**Décision.** Sur choix d'Olivier (2026-12-05, Q7), recommandation de l'agent : aucune garde au hub. Le `DELETE` reste gardé (`QUIZ_IN_USE`, `QUESTION_IN_QUIZ`) ; la dette porte en pratique sur les deux `PUT` (question et quiz de la partie active). Effets, relevés dans le code au HEAD `aa7293a` (constats reportés d'office) :
+1. Un `PUT` du quiz actif qui réordonne la liste peut faire sauter ou répéter des questions ; entre le titre et la correction, il change la question en cours (titre, propositions, bonne réponse, points relus).
+2. Un `PUT` qui réduit le quiz sous l'indice courant : en `OPEN`, `trigger_title` répond `NO_MORE_QUESTIONS` (la dette « codé, inatteignable », #151, devient fausse) ; en `QUESTION_TITLE` ou `QUESTION_OPEN`, la relecture lève `NotFoundError` : `trigger_choices`, `trigger_correction` ou la validation d'une SPEED ferment la socket de l'admin en `1011` (#140 point 11), le sync de l'admin d'une MCQ en `QUESTION_OPEN` échoue de même (`1011` à l'authentification), et l'expiration du chrono d'une SPEED est rapportée sans fermeture.
+3. **Supprimer la question retirée ne mène pas à `1011`** : le pilote ne lit jamais une question par son identifiant, seulement par son rang dans la liste courante. Après un `PUT` qui la retire, la question n'est plus lue ; sa suppression est refusée si elle a des réponses enregistrées (`QUESTION_IN_GAME`, #177), acceptée sinon (question pas encore jouée, ou SPEED close sans gagnant), sans effet sur la partie. Le cas `1011` décrit ci-dessus n'est atteint que par la liste raccourcie.
+
+- **Écartées** : une garde `409` sur le `PUT` d'une question ou d'un quiz de la partie active (un seul admin, Angular suffit, YAGNI) ; figer la question à la révélation (dette existante « question relue à la correction »).
+
+**Conséquences.**
+- `DEBTS.md` : dette nouvelle (réouverture : un second client d'administration ou un appel direct à l'API) ; la dette `NO_MORE_QUESTIONS` est reformulée.
+- À challenger : (a) le `1011` d'une liste raccourcie en pleine question, que seul un appel direct produit.
+
+---
+
+## #177 — docs(specs): frame the quiz preparation milestone on the hub — une question jouée ne se supprime pas
+
+*US-005 CA-44 précisé, CA-44a ajouté ; `error-codes.md` (`QUESTION_IN_GAME`) ; US-008 CA-44 et garde. Interview de cette session, décision A.*
+
+**Contexte.** `T_GAME_ANSWER_GAA.GAA_QUESTION_ID` référence `T_QUESTION_QST` sans cascade. Avec le `PUT` d'un quiz (tranche 2), une question peut ne plus appartenir à aucun quiz tout en ayant des réponses enregistrées dans une partie : `QUESTION_IN_QUIZ` ne la protège plus, et son `DELETE` lèverait la clé étrangère (`500`).
+
+**Décision.** Sur choix d'Olivier (2026-12-05, interview), recommandation de l'agent.
+1. `DELETE /api/v1/questions/:id` d'une question hors de tout quiz qui a au moins une ligne dans `T_GAME_ANSWER_GAA` répond `409 QUESTION_IN_GAME`, message `Cannot delete this question: it was played in a game.` (libellé de l'agent, du modèle de `QUESTION_IN_QUIZ`) ; rien n'est supprimé, les scores passés restent intacts.
+2. Contrôle jugé après `QUESTION_IN_QUIZ` (qui suit le `404`), avant la suppression. Livré dans la tranche 1, avant le `PUT` du quiz.
+3. Pour débloquer : supprimer le quiz (cascade, #175) ou la partie (`DELETE /api/v1/games/:id`, #157).
+4. Constat reporté d'office : une MCQ corrigée écrit une ligne par participant, une SPEED close n'écrit que celle de son gagnant ; une SPEED close sans gagnant n'a aucune ligne et se supprime une fois hors de tout quiz (aucun score n'en dépend).
+
+- **Écartées** : supprimer les réponses avec la question (scores passés faussés en silence) ; `ON DELETE SET NULL` sur `GAA_QUESTION_ID` (migration, colonne `NOT NULL`) ; réutiliser `QUESTION_IN_QUIZ` (le message mentirait : la question n'est dans aucun quiz) ; ne rien faire (`500`).
+
+**Conséquences.**
+- US-005 CA-44a ajouté sans renuméroter (précédent : US-004 CA-25a) ; `QUESTION_IN_GAME` au catalogue ; la constante est à ajouter à `src/common/error-codes.ts` par la tranche 1.
+- À signaler côté Angular : un nouveau `409` à afficher à la suppression d'une question.
+- Condition de réouverture : US-013 (un historique qui ne doit plus dépendre des questions) ; un besoin de purger une question jouée sans supprimer sa partie.
+- À challenger : (a) le libellé ; (b) le `409` (et non `403` comme `QUIZ_IN_USE`) : même famille que `QUESTION_IN_QUIZ`.
+
+---
+
+## #178 — docs(specs): frame the quiz preparation milestone on the hub — le sync après la suppression d'un quiz
+
+*US-019 (précisions du jalon). Interview de cette session, décision B. #161 et #169 sont prolongées.*
+
+**Contexte.** Le sync d'une partie terminée (#161, #169) lit la dernière partie (`ORDER BY GAM_CREATED_AT DESC, GAM_ID DESC LIMIT 1`) quand aucune partie active n'existe. La cascade (#175) peut supprimer cette dernière partie : le sync lit alors une partie plus ancienne, comme après `DELETE /api/v1/games/:id` (#157).
+
+**Décision.** Sur choix d'Olivier (2026-12-05, interview), recommandation de l'agent : comportement actuel, **aucun code**. Après la suppression, sans partie active, l'admin reçoit à son authentification et sur `request_game_state` le sync de la plus récente partie terminée restante, ou rien s'il n'en reste aucune. Aucun message n'est poussé à la suppression.
+
+- **Écartées** : ne plus synchroniser une partie terminée après une suppression (un état « oublié » à tenir en base ou en mémoire) ; pousser un message de suppression (aucun client ne l'attend).
+
+**Conséquences.**
+- Une ligne dans US-019 ; une dette dans `DEBTS.md`.
+- Condition de réouverture : un client qui doit ne plus voir de classement après la suppression.
+
+---
+
+## #179 — docs(specs): frame the quiz preparation milestone on the hub — les constats reportés d'office
+
+*US-008 (blocs « Modification », « Suppression » et « Suppression d'une question — constats reportés »), US-005, US-010. Applique #1, #26, #30, #82, #93, #99, #117, #124, #157 et #159.*
+
+**Contexte.** Le CDC d'US-008 ne fixe ni l'ordre des contrôles du `PUT` et du `DELETE`, ni la réponse d'une cascade, ni l'identité d'un `PUT` identique, ni l'atomicité. Aucun de ces cas n'est joué par le maître ni par les buzzers.
+
+**Décision.** Constats reportés d'office, sur le brief de la session ; ils sont écrits dans US-008.
+1. `QUIZ_IN_USE` reste en `403` (CA-38, CA-52, #117), seulement si la partie active (`PENDING` comprise) porte ce quiz ; rien n'est alors supprimé.
+2. `DELETE` d'un quiz : `204` sans corps, même avec cascade ; pas de compteur.
+3. « N parties terminées » de la confirmation d'Angular : le hub ne change pas ; Angular compte par `GET /api/v1/games` (`quiz_id`, `status`, #159), qui n'a pas de filtre par quiz.
+4. Atomicité : le `PUT` (nom, `last_updated_at`, liaisons supprimées puis réinsérées) et le `DELETE` (garde, parties, liaisons, quiz) chacun dans une seule transaction.
+5. Ordre du `PUT` : `429`, `401`, `403` ; `415` ; JSON illisible (corps natif de Fastify) ; `:id` mal formé `INVALID_UUID`, `/` final compris (#93) ; corps non objet `INVALID_BODY` ; `id` du corps mal formé, non chaîne ou `null` `INVALID_UUID`, puis différent de l'URL `ID_MISMATCH` (#30) ; champ mal typé ; champ manquant (`null` = manquant) ; champ inconnu (seuls `id`, `name`, `question_ids`) ; forme du nom ; moins de 10 questions ; doublon ; forme des identifiants ; quiz inconnu `404 NOT_FOUND` ; question inconnue `404 QUESTION_NOT_FOUND` ; requête identique `200` sans écriture ; nom pris par un autre quiz `409 QUIZ_ALREADY_EXISTS`. Relu contre #99 (chemin, corps non objet, `id` du corps, type, manquant, inconnu, forme, `404`, identique, `409`), #124 et le code du `POST` (`quiz-route.ts`, `default-quiz-service.ts`) : concordant. Le rang du quiz inconnu avant la question inconnue est un choix de l'agent (comme #26).
+6. CA-28 : `question_ids` reste obligatoire (`PUT` complet).
+7. CA-31 : identité = nom normalisé à la casse près + liste ordonnée ; un changement de casse de son propre nom est une écriture sans `409` ; `last_updated_at` = horloge à chaque écriture, `created_at` inchangé ; réponse au format de la création, avec `question_count`.
+8. Ordre du `DELETE` d'un quiz : `429`, `401`, `403`, `:id` mal formé `400`, `404`, `403 QUIZ_IN_USE`, `204` ; corps et `Content-Type` ignorés (CA-42, #82) ; `Content-Type` présent et vide → `415` (dette existante, comme les questions et les parties).
+9. `DELETE` d'une question : ordre actuel, puis `409 QUESTION_IN_QUIZ` après le `404`, puis `409 QUESTION_IN_GAME` ; une question d'un quiz dont toutes les parties sont terminées répond `409 QUESTION_IN_QUIZ`.
+10. `Allow` de `/api/v1/quizzes/:id` : `GET, PUT` après la tranche 2, `GET, PUT, DELETE` après la tranche 3.
+11. La dette de #176 porte sur les deux `PUT` ; ses effets sont écrits dans #176 (sauts, répétitions, `NO_MORE_QUESTIONS` atteignable, `1011` par une liste raccourcie, et non par la suppression d'une question retirée).
+12. Filtres `name` (CA-18) et `question_summary` (CA-19) déjà livrés au hub (#125, PR #285) : la ligne du `DEBTS.md` qui les repoussait est périmée sur ce point ; la dette des filtres ne concerne qu'Angular.
+13. Un `PUT` d'un quiz qui a des parties terminées ne touche pas ces parties.
+
+- **Écartées** : la question inconnue avant le quiz inconnu (révélerait l'existence des questions avant de dire que le quiz n'existe pas ; s'écarte de #26) ; un corps `{ deleted_games }` au `DELETE` (CA-36 dit `204` sans corps) ; un filtre `quiz_id` sur `GET /api/v1/games` (aucune tranche, Angular peut compter) ; l'identité du `PUT` insensible à la casse comme celle des thèmes (le changement de casse voulu par l'admin serait ignoré en `200`).
+
+**Conséquences.**
+- Les tranches 2 et 3 figent ces rangs par des tests d'ordre ; les rangs du `PUT` repris du `POST` gardent ses messages.
+- Condition de réouverture : un client qui lit l'ordre, un compteur de parties supprimées, ou une identité insensible à la casse.
+- À challenger : (a) le rang quiz inconnu avant question inconnue (choix de l'agent) ; (b) l'identité du `PUT` est sensible à la casse, alors que celle du `PUT` des thèmes ne l'est pas (`localeCompare` en `sensitivity: 'base'`, `default-theme-service.ts`) : un `PUT` de thème qui ne change que la casse répond `200` sans écriture ; (c) le `1011` de #176 reformule l'hypothèse du brief (« question retirée puis supprimée »).
