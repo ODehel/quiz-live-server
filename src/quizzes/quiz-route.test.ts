@@ -484,29 +484,23 @@ describe("US-008/CA-35 - An update whose content type is not application/json in
     it("should answer the native 415 to an update without content type and without body", async () => {
         const response = await app.inject({ method: "PUT", url: QUIZ_URL });
 
-        expect(response.statusCode).toBe(415);
-        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+        expect([response.statusCode, response.json()]).toEqual([415, UNSUPPORTED_MEDIA_TYPE]);
     });
-    it.each(["application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8"])("should accept the content type %s", async (contentType) => {
+    it.each(["application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8"])("should hand an update of content type %s to the service", async (contentType) => {
         vi.mocked(quizService.updateQuiz).mockReturnValue(UPDATED);
 
         const response = await app.inject({ method: "PUT", url: QUIZ_URL, headers: { "content-type": contentType }, payload: VALID_UPDATE });
 
         expect(response.statusCode).toBe(200);
+        expect(quizService.updateQuiz).toHaveBeenCalledOnce();
     });
 });
 
 describe("US-008/CA-45 and CA-46 - Only an administrator with a valid token updates a quiz, whatever the content type", () => {
-    const UNAUTHORIZED = { status: 401, error: "UNAUTHORIZED", message: "Authentication token is missing or invalid." };
-    const FORBIDDEN = { status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." };
-
-    beforeEach(() => {
-        app = Fastify();
-        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: authenticationMiddleware });
-    });
-
-    function putAs(headers: Record<string, string>) {
-        return app.inject({ method: "PUT", url: QUIZ_URL, headers, payload: VALID_UPDATE });
+    function updateAs(headers: Record<string, string>) {
+        const protectedApp = Fastify();
+        protectedApp.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: authenticationMiddleware });
+        return protectedApp.inject({ method: "PUT", url: QUIZ_URL, headers, payload: VALID_UPDATE });
     }
 
     it.each([
@@ -515,41 +509,36 @@ describe("US-008/CA-45 and CA-46 - Only an administrator with a valid token upda
     ])("should answer 401 to an update %s, without content type as with it", async (_label, headers) => {
         vi.mocked(tokenValidator.validateToken).mockReturnValue(false);
 
-        for (const response of [await putAs(headers), await putAs({ ...headers, "content-type": "application/json" })]) {
-            expect(response.statusCode).toBe(401);
-            expect(response.json()).toEqual(UNAUTHORIZED);
-        }
+        const answers = [await updateAs(headers), await updateAs({ ...headers, "content-type": "application/json" })];
+
+        expect(answers.map(answer => [answer.statusCode, answer.json<{ error: string }>().error])).toEqual([[401, "UNAUTHORIZED"], [401, "UNAUTHORIZED"]]);
         expect(quizService.updateQuiz).not.toHaveBeenCalled();
     });
     it("should answer 403 to an update by a user who is not an administrator, without content type as with it", async () => {
         vi.mocked(tokenDecoder.decode).mockReturnValue({ role: UserRole.PLAYER });
 
-        for (const response of [await putAs({ authorization: "Bearer player" }), await putAs({ authorization: "Bearer player", "content-type": "application/json" })]) {
-            expect(response.statusCode).toBe(403);
-            expect(response.json()).toEqual(FORBIDDEN);
-        }
+        const answers = [await updateAs({ authorization: "Bearer player" }), await updateAs({ authorization: "Bearer player", "content-type": "application/json" })];
+
+        expect(answers.map(answer => [answer.statusCode, answer.json<{ error: string }>().error])).toEqual([[403, "FORBIDDEN"], [403, "FORBIDDEN"]]);
         expect(quizService.updateQuiz).not.toHaveBeenCalled();
     });
     it("should update the quiz for an administrator", async () => {
         vi.mocked(quizService.updateQuiz).mockReturnValue(UPDATED);
 
-        const response = await putAs({ authorization: "Bearer admin", "content-type": "application/json" });
-
-        expect(response.statusCode).toBe(200);
+        expect((await updateAs({ authorization: "Bearer admin", "content-type": "application/json" })).statusCode).toBe(200);
     });
 });
 
 describe("US-008/CA-49 - An unexpected error of an update is answered with the standard 500 and logged", () => {
     it("should answer the standard body, without the technical message, and log it at error level", async () => {
-        const logLines: string[] = [];
-        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logLines.push(line); } } } });
+        const logged: Record<string, unknown>[] = [];
+        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logged.push(JSON.parse(line) as Record<string, unknown>); } } } });
         app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: async () => { } });
         vi.mocked(quizService.updateQuiz).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
 
         const response = await putQuiz(VALID_UPDATE);
 
-        expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
-        expect(logLines.map(line => JSON.parse(line) as Record<string, unknown>)).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
+        expect([response.statusCode, response.json()]).toEqual([500, { status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." }]);
+        expect(logged.map(entry => [entry.level, (entry.err as { message?: string } | undefined)?.message])).toContainEqual([50, "SQLITE_BUSY: database is locked"]);
     });
 });

@@ -433,11 +433,13 @@ describe("US-008/CA-45, CA-46, CA-35 and CA-47 - The update of a quiz is protect
         server = buildServer(3);
         await server.start();
 
-        const answered = [await updateQuiz(QUIZ_ID, {}), await updateQuiz(QUIZ_ID, {}), await updateQuiz(QUIZ_ID, {})];
+        const statuses: number[] = [];
+        for (let attempt = 0; attempt < 3; attempt++) {
+            statuses.push((await updateQuiz(QUIZ_ID, {})).statusCode);
+        }
         const refused = await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: questionIds });
 
-        expect(answered.map(response => response.statusCode)).toEqual([400, 400, 400]);
-        expect(refused.statusCode).toBe(429);
+        expect([...statuses, refused.statusCode]).toEqual([400, 400, 400, 429]);
         expect(refused.headers["retry-after"]).toBe("60");
     });
 });
