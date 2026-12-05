@@ -43,4 +43,15 @@ describe("Token expiry warning", () => {
         expect(reporter.tokenExpiringSoon).toHaveBeenCalledExactlyOnceWith({ username: "quiz_buzzer_01", role: "buzzer", expiresIn: 300 });
         expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
     });
+
+    it("US-021/CA-1 schedules the warning at the expiry minus 300 seconds, sends nothing before it and the warning when the timer expires", () => {
+        start(3600);
+
+        expect(scheduled.map(timer => timer.delayMs)).toEqual([3_300_000]);
+        expect(send).not.toHaveBeenCalled();
+        nowMs += 3_300_000;
+        scheduled[0].callback();
+
+        expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
+    });
 });
