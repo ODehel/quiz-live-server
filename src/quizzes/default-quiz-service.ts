@@ -12,6 +12,7 @@ import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
 import { QuizGames } from "./quiz-games.interface";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizListItem } from "./quiz-list-item.interface";
 import { QuizRepository } from "./quiz-repository.interface";
 import { QuizService } from "./quiz-service.interface";
@@ -70,6 +71,7 @@ export class DefaultQuizService implements QuizService {
     deleteQuiz(id: string): void {
         this.getQuizById(id);
         this.transaction.run(() => {
+            this.rejectQuizOfActiveGame(id);
             this.quizGames.deleteFinishedOf(id);
             this.quizRepository.delete(id);
         });
@@ -135,6 +137,12 @@ export class DefaultQuizService implements QuizService {
         const unknownId = questionIds.find(id => !this.questionExistenceChecker.exists(id));
         if (unknownId !== undefined) {
             throw new QuestionNotFoundError(unknownId);
+        }
+    }
+
+    private rejectQuizOfActiveGame(quizId: string): void {
+        if (this.quizGames.hasActiveGameOf(quizId)) {
+            throw new QuizInUseError();
         }
     }
 
