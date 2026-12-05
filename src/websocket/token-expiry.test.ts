@@ -1,0 +1,44 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WebSocket } from "ws";
+import { DrivenScheduler } from "../test-support/driven-scheduler";
+import { startTokenExpiry } from "./token-expiry";
+import { WsEventReporter } from "./ws-event-reporter.interface";
+
+type ExpiringSocket = Parameters<typeof startTokenExpiry>[0];
+
+const AUTHENTICATED_AT_MS = Date.UTC(2026, 11, 5, 15, 0, 0);
+
+// US-021 CA-5 to CA-9: the expiry of the token of one connection, on a scheduler and a clock that the test drives.
+describe("Token expiry", () => {
+    let scheduler: DrivenScheduler;
+    let clockMs: number;
+    let state: number;
+    let calls: string[];
+    let socket: ExpiringSocket;
+    let reporter: Pick<WsEventReporter, "internalError">;
+
+    beforeEach(() => {
+        scheduler = new DrivenScheduler();
+        clockMs = AUTHENTICATED_AT_MS;
+        state = WebSocket.OPEN;
+        calls = [];
+        socket = {
+            send: vi.fn((data: string) => calls.push(`send ${data}`)),
+            close: vi.fn((code: number, reason: string) => calls.push(`close ${code} ${reason}`)),
+            get readyState() { return state; }
+        } as unknown as ExpiringSocket;
+        reporter = { internalError: vi.fn() };
+    });
+
+    function expireIn(secondsLeft: number) {
+        const expiration = AUTHENTICATED_AT_MS / 1000 + secondsLeft;
+        return startTokenExpiry(socket, scheduler, { now: () => new Date(clockMs) }, reporter, { username: "quiz_buzzer_02", role: "buzzer", ip: "192.168.1.51", expiration });
+    }
+
+    it("US-021/CA-5 schedules one timer at the expiry of the token, exp - now, and sends nothing before it", () => {
+        expireIn(3600);
+
+        expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([3_600_000]);
+        expect(calls).toEqual([]);
+    });
+});
