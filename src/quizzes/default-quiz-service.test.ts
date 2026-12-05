@@ -285,3 +285,27 @@ describe("US-008/CA-29 - DefaultQuizService.updateQuiz(id, input) applies the ru
         expect(attempt).toThrow(message);
     });
 });
+
+describe("US-008/CA-29 - DefaultQuizService.updateQuiz(id, input) requires every question to exist", () => {
+    beforeEach(() => {
+        vi.mocked(quizRepository.getById).mockReturnValue(STORED);
+    });
+
+    it("should name the first unknown question of the list, in the order given, and write nothing", () => {
+        const unknown = [QUESTION_IDS[6], QUESTION_IDS[3]];
+        vi.mocked(questionExistenceChecker.exists).mockImplementation(id => !unknown.includes(id));
+
+        const update = () => service.updateQuiz(QUIZ_ID, { name: "Culture générale", question_ids: QUESTION_IDS });
+
+        expect(update).toThrow(QuestionNotFoundError);
+        expect(update).toThrow(expect.objectContaining({ questionId: QUESTION_IDS[3] }));
+        expect(quizRepository.update).not.toHaveBeenCalled();
+    });
+    it("should look every question of the new list up, and not those of the stored quiz", () => {
+        const reversed = [...QUESTION_IDS].reverse();
+
+        service.updateQuiz(QUIZ_ID, { name: "Culture générale", question_ids: reversed });
+
+        expect(vi.mocked(questionExistenceChecker.exists).mock.calls.map(([questionId]) => questionId)).toEqual(reversed);
+    });
+});
