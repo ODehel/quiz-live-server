@@ -50,7 +50,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved'>;
     const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -119,6 +119,7 @@ describe("WebSocket", () => {
             serverFull: vi.fn(),
             heartbeatTimeout: vi.fn(),
             tokenExpiringSoon: vi.fn(),
+            tokenRefreshed: vi.fn(),
             internalError: vi.fn(),
             authenticated: vi.fn(),
             disconnected: vi.fn(),
@@ -1273,6 +1274,16 @@ describe("WebSocket", () => {
         await expectIgnored(UserRole.ADMIN, raw, "unknown_type");
     });
     it.each([
+        [UserRole.ADMIN, '{"type":"auth_refresh"}'],
+        [UserRole.PLAYER, '{"type":"auth_refresh"}'],
+        [UserRole.PLAYER, '{"type":"auth_refresh","token":42}'],
+        [UserRole.ADMIN, '{"type":"auth_refresh","token":null}'],
+        [UserRole.PLAYER, '{"type":"auth_refresh","token":["token-B"]}'],
+        [UserRole.ADMIN, '{"type":"auth_refresh","value":"token-A"}']
+    ])("US-021/CA-16 and CA-17 (deferred, #165) ignores as a malformed message, and keeps the connection, an auth_refresh sent by the role %s as %s", async (role, raw) => {
+        await expectIgnored(role, raw, "invalid_message");
+    });
+    it.each([
         "trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer"
     ])("reports an ignored message when a buzzer sends the control message %s", async (type) => {
         await expectIgnored(UserRole.PLAYER, JSON.stringify({ type }), "not_permitted_for_role");
@@ -1537,6 +1548,18 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.authenticated).toHaveBeenCalledOnce();
         expect(registry.admin()).toBeUndefined();
         closeAll(barrier.client);
+    });
+    it("US-021/CA-10 ignores, as a message not permitted for a role not known yet, the auth_refresh of an admin whose authentication is not over, and renews nothing", async () => {
+        const { reading, admin } = await authenticateAdminWhileReading();
+
+        admin.client.send(JSON.stringify({ type: "auth_refresh", token: "token-A+renewed" }));
+
+        await vi.waitFor(() => expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role"));
+        reading.resolve(undefined);
+        await vi.waitFor(() => expect(mockWsEventReporter.authenticated).toHaveBeenCalledOnce());
+        expect(admin.messages.map(message => message.type)).toEqual(["auth_success", "buzzer_connected"]);
+        expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
+        admin.client.close();
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_title", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2151,6 +2174,138 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.tokenExpiringSoon).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer", expiresIn: 300 });
         client.close();
     });
+    it("US-021/CA-10 and CA-11 answers a buzzer that sends auth_refresh with a token of its subject by auth_success, with its username, its role and the lifetime of the new token", async () => {
+        const { client, messages } = await authenticateThenRenew();
+
+        expect(messages[1]).toEqual({ type: "auth_success", username: "user of token-B", role: "buzzer", expires_in: RENEWED_LIFETIME_SECONDS });
+        client.close();
+    });
+    it("US-021/CA-11 cancels the token warning of the connection and schedules a new one 300 seconds before the expiry of the new token", async () => {
+        const cancels = spyOnCancels(TOKEN_WARNING_DELAY_MS);
+
+        const { client } = await authenticateThenRenew();
+
+        expect(cancels).toHaveLength(1);
+        expect(cancels[0]).toHaveBeenCalledOnce();
+        expect(allDelaysScheduled()).toContain(RENEWED_WARNING_DELAY_MS);
+        client.close();
+    });
+    it("US-021/CA-4 and CA-11 cancels the token warning started by the refresh, and not the one it replaced again, when the client closes the connection", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const replacedWarning = spyOnCancels(TOKEN_WARNING_DELAY_MS);
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        const renewedWarning = spyOnCancels(RENEWED_WARNING_DELAY_MS);
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+        await vi.waitFor(() => expect(messages).toHaveLength(2));
+
+        client.close();
+
+        await vi.waitFor(() => expect(renewedWarning[0]).toHaveBeenCalledOnce());
+        expect(renewedWarning).toHaveLength(1);
+        expect(replacedWarning[0]).toHaveBeenCalledOnce();
+    });
+    it("US-021/CA-11 reports the token renewed with the username and the role of the connection, once", async () => {
+        const { client } = await authenticateThenRenew();
+
+        expect(mockWsEventReporter.tokenRefreshed).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer" });
+        client.close();
+    });
+    // The buzzer sends an auth_refresh with the token: it is answered by the error alone, then the connection is closed as given and its slot is freed.
+    async function expectRefreshRefused(token: string, error: object, close: { code: number, reason: string }) {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        const closing = closeOf(client);
+
+        client.send(JSON.stringify({ type: "auth_refresh", token }));
+
+        await expect(closing).resolves.toEqual(close);
+        expect(messages).toEqual([expect.objectContaining({ type: "auth_success" }), error]);
+        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+    }
+    it("US-021/CA-14 answers an auth_refresh whose token already expired by an error TOKEN_EXPIRED, then closes the connection in 4002 and frees its slot", () =>
+        expectRefreshRefused("token-B+stale", { type: "error", code: "TOKEN_EXPIRED", message: "The provided token has already expired." }, { code: 4002, reason: "Token expired." }));
+    it("US-021/CA-15 answers an auth_refresh whose token is invalid by an error TOKEN_INVALID, then closes the connection in 4001 and frees its slot", () =>
+        expectRefreshRefused("token-B+forged", { type: "error", code: "TOKEN_INVALID", message: "The provided token is invalid." }, { code: 4001, reason: "Invalid token." }));
+    it("US-021/CA-12 answers an auth_refresh whose token has another subject by an error TOKEN_MISMATCH, then closes the connection in 4001 and frees its slot", () =>
+        expectRefreshRefused("token-C", { type: "error", code: "TOKEN_MISMATCH", message: "Token identity does not match the current session." }, { code: 4001, reason: "Invalid token." }));
+    it("US-019/CA-17 and US-021/CA-11 sends a buzzer of a game in progress nothing but auth_success when it renews its token, reads nothing of the game again, and tells the admin nothing", async () => {
+        acceptRenewableTokens({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const adminTypes = collectTypes(admin);
+        const { client: buzzer, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success", "game_resumed"]));
+        await vi.waitFor(() => expect(adminTypes).toEqual(["buzzer_connected"]));
+
+        buzzer.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+        await vi.waitFor(() => expect(messages).toHaveLength(3));
+        // The hub reads the frames of a socket in order: the answers to these requests tell that nothing more was sent to the buzzer and to the admin before them.
+        await Promise.all([requestGameState(buzzer), requestGameState(admin)]);
+
+        expect(messages.map(message => message.type)).toEqual(["auth_success", "game_resumed", "auth_success", "game_state_sync"]);
+        expect(adminTypes).toEqual(["buzzer_connected", "game_state_sync"]);
+        expect(gamePilot.resumptionOf).toHaveBeenCalledOnce();
+        expect(mockParticipantResolver.resolve).toHaveBeenCalledTimes(2);
+        expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2);
+        closeAll(admin, buzzer);
+    });
+    it("US-021/CA-10 and CA-11 sends the admin of a game in progress nothing but auth_success, with its role, when it renews its token, and reads the state of the game only once for its authentication", async () => {
+        acceptRenewableTokens({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.adminGameState).mockResolvedValue({ game_id: "g1", status: "OPEN", question_index: 0, quiz_id: "q1", participants: [] });
+        const { client, messages } = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync", "buzzer_connected"]));
+
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-A+renewed" }));
+        await vi.waitFor(() => expect(messages).toHaveLength(4));
+        expect(gamePilot.adminGameState).toHaveBeenCalledOnce();
+        // The hub reads the frames of a socket in order: the answer to this request tells that nothing more was sent to the admin before it.
+        await requestGameState(client);
+
+        expect(messages[3]).toEqual({ type: "auth_success", username: "user of token-A", role: "admin", expires_in: RENEWED_LIFETIME_SECONDS });
+        expect(messages.slice(4).map(message => message.type)).toEqual(["game_state_sync"]);
+        client.close();
+    });
+    it("US-021/CA-19 neither cancels nor restarts the heartbeat of a connection that renews its token", async () => {
+        const cancels = spyOnCancels(HEARTBEAT_INTERVAL_MS);
+
+        const { client } = await authenticateThenRenew();
+
+        expect(heartbeatsScheduled()).toBe(1);
+        expect(cancels).toHaveLength(1);
+        expect(cancels[0]).not.toHaveBeenCalled();
+        client.close();
+    });
+    it.each([
+        ["TOKEN_EXPIRED", "token-C+stale", "The provided token has already expired.", { code: 4002, reason: "Token expired." }],
+        ["TOKEN_INVALID", "token-C+forged", "The provided token is invalid.", { code: 4001, reason: "Invalid token." }]
+    ])("US-021/CA-12, CA-14 and CA-15 (order decided, #172) refuses with %s, and not with TOKEN_MISMATCH, an auth_refresh whose token has another subject but would be refused with %s anyway", (code, token, message, close) =>
+        expectRefreshRefused(token, { type: "error", code, message }, close));
+    it("US-021/CA-21 reports an internal error, closes the connection in 1011 and frees its slot, with nothing sent, when the processing of an auth_refresh throws", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        mockExpirationExtractor.extract = vi.fn().mockImplementation(() => { throw new Error("the token cannot be read"); });
+        const closing = closeOf(client);
+
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+        expect(messages.map(message => message.type)).toEqual(["auth_success"]);
+        expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+    });
+    it("US-021/CA-1 and the précisions du jalon sends token_expiring_soon right after the auth_success of a refresh whose new token has 300 seconds left, and not before it", async () => {
+        const { client, messages } = await authenticateThenRenew("token-B+short", 3);
+
+        expect(messages.slice(1)).toEqual([
+            { type: "auth_success", username: "user of token-B", role: "buzzer", expires_in: SHORT_LIFETIME_SECONDS },
+            { type: "token_expiring_soon", expires_in: 300 }
+        ]);
+        client.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2422,6 +2577,23 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(gamePilot.adminGameState).toHaveBeenCalled());
         return { reading, admin };
     }
+    // The buzzer of token-B authenticates, then renews its token with the given one (a longer one by default); resolves with its client and its messages once the answer to the renewal is received.
+    async function authenticateThenRenew(renewal = "token-B+renewed", messagesExpected = 2) {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        client.send(JSON.stringify({ type: "auth_refresh", token: renewal }));
+        await vi.waitFor(() => expect(messages).toHaveLength(messagesExpected));
+        return { client, messages };
+    }
+    // The tokens of the roles are accepted, and so is the same token with a "+renewed" suffix: it has the subject of the token and a longer lifetime, as a token issued again for the same account.
+    // With a "+short" suffix it lasts 300 seconds. With a "+stale" suffix the token has the subject of the token and is expired; with a "+forged" suffix its signature is invalid.
+    function acceptRenewableTokens(roles: Record<string, UserRole>) {
+        acceptAnyToken(roles);
+        mockTokenValidator.inspectToken = vi.fn().mockImplementation((token: string) => token.endsWith("+stale") ? { valid: false, reason: "expired" } : { valid: !token.endsWith("+forged"), reason: token.endsWith("+forged") ? "invalid" : "valid" });
+        mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token.split("+")[0]);
+        mockExpirationExtractor.extract = vi.fn().mockImplementation((token: string) => FROZEN_NOW_SECONDS + (token.endsWith("+renewed") ? RENEWED_LIFETIME_SECONDS : token.endsWith("+short") ? SHORT_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS));
+    }
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
@@ -2440,6 +2612,9 @@ const QUESTION_OPEN_MESSAGE = { type: "question_open", ...QUESTION_OPEN };
 const AUTH_TIMEOUT_MS = 60_000;
 const FROZEN_NOW_SECONDS = new Date("2026-04-02T14:32:07").getTime() / 1000;
 const TOKEN_LIFETIME_SECONDS = 3600;
+const RENEWED_LIFETIME_SECONDS = 7200;
+const SHORT_LIFETIME_SECONDS = 300;
+const RENEWED_WARNING_DELAY_MS = (RENEWED_LIFETIME_SECONDS - 300) * 1000;
 // The delay of the warning that a token of the default lifetime gets: 300 seconds before it expires.
 const TOKEN_WARNING_DELAY_MS = (TOKEN_LIFETIME_SECONDS - 300) * 1000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
@@ -2550,6 +2725,14 @@ function connectRefused(port: number, token: string): Promise<{ code: number, re
         const client = new WebSocket(`ws://localhost:${port}/ws`);
         client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
         client.once('message', () => reject(new Error("expected close, but received a message")));
+        client.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+        client.once('error', reject);
+    });
+}
+
+// Resolves with the close code and reason the client sees; rejects if the connection errors.
+function closeOf(client: WebSocket): Promise<{ code: number, reason: string }> {
+    return new Promise((resolve, reject) => {
         client.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
         client.once('error', reject);
     });

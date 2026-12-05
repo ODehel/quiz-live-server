@@ -56,6 +56,11 @@ describe("Pino websocket event reporter", () => {
         expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "WEBSOCKET_TOKEN_EXPIRING_SOON", username: "quiz_buzzer_01", role: "buzzer", expires_in: 300 });
     });
 
+    it("US-021/CA-11 reports a token renewed on a connection, as information, with the username and the role of the client", () => {
+        reporter.tokenRefreshed({ username: "quiz_buzzer_01", role: "buzzer" });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "WEBSOCKET_TOKEN_REFRESHED", username: "quiz_buzzer_01", role: "buzzer" });
+    });
+
     it.each([
         [true, 1],
         [false, 0],

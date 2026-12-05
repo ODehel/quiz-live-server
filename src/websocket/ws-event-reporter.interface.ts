@@ -42,6 +42,12 @@ export interface TokenExpiringSoon {
     expiresIn: number;
 }
 
+// A token renewed on an open connection: who it is, as the registry knows it.
+export interface TokenRefreshed {
+    username: string;
+    role: string;
+}
+
 export interface WsEventReporter {
     connected(clientIp: string): void;
     tokenExpired(clientIp: string): void;
@@ -51,6 +57,7 @@ export interface WsEventReporter {
     internalError(clientIp: string): void;
     heartbeatTimeout(timeout: HeartbeatTimeout): void;
     tokenExpiringSoon(warning: TokenExpiringSoon): void;
+    tokenRefreshed(refresh: TokenRefreshed): void;
     authenticated(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     disconnected(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     rateLimited(clientIp: string): void;
