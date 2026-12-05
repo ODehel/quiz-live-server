@@ -20,16 +20,21 @@ export function startTokenExpiry(
         next = scheduler.schedule(check, Math.min(untilExpiry(), MAX_TIMER_DELAY_MS));
     };
     const check = () => {
-        if (untilExpiry() > 0) {
-            arm();
-            return;
+        // A timer has no caller to catch what the expiry throws: the failure is reported, the process stays up.
+        try {
+            if (untilExpiry() > 0) {
+                arm();
+                return;
+            }
+            if (socket.readyState !== WebSocket.OPEN) {
+                return;
+            }
+            socket.send(JSON.stringify({ type: "token_expired" }));
+            socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
+            reporter.connectionExpired({ username: holder.username, role: holder.role });
+        } catch {
+            reporter.internalError(holder.ip);
         }
-        if (socket.readyState !== WebSocket.OPEN) {
-            return;
-        }
-        socket.send(JSON.stringify({ type: "token_expired" }));
-        socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
-        reporter.connectionExpired({ username: holder.username, role: holder.role });
     };
     check();
     return { cancel: () => next?.cancel() };
