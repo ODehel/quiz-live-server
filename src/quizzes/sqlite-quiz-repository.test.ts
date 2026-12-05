@@ -134,11 +134,10 @@ describe("US-008/CA-43 - SqliteQuizRepository.containsQuestion(questionId) tells
         });
     });
 
-    it("should answer true for a question linked to a quiz, whatever its place", () => {
+    it("should answer true for every question linked to a quiz, whatever its place", () => {
         repository.insert(quizOf());
 
-        expect(repository.containsQuestion(QUESTION_IDS[0])).toBe(true);
-        expect(repository.containsQuestion(QUESTION_IDS[9])).toBe(true);
+        expect(QUESTION_IDS.map(id => repository.containsQuestion(id))).toEqual(QUESTION_IDS.map(() => true));
     });
     it("should answer false for a question that no quiz holds, even when other quizzes exist", () => {
         repository.insert(quizOf());
@@ -146,7 +145,7 @@ describe("US-008/CA-43 - SqliteQuizRepository.containsQuestion(questionId) tells
         expect(repository.containsQuestion(OUTSIDE_QUESTION_ID)).toBe(false);
     });
     it("should answer false when there is no quiz", () => {
-        expect(repository.containsQuestion(QUESTION_IDS[0])).toBe(false);
+        expect(QUESTION_IDS.some(id => repository.containsQuestion(id))).toBe(false);
     });
 });
 
