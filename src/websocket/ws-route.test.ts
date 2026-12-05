@@ -2297,6 +2297,15 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
         await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
     });
+    it("US-021/CA-1 and the précisions du jalon sends token_expiring_soon right after the auth_success of a refresh whose new token has 300 seconds left, and not before it", async () => {
+        const { client, messages } = await authenticateThenRenew("token-B+short", 3);
+
+        expect(messages.slice(1)).toEqual([
+            { type: "auth_success", username: "user of token-B", role: "buzzer", expires_in: SHORT_LIFETIME_SECONDS },
+            { type: "token_expiring_soon", expires_in: 300 }
+        ]);
+        client.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2568,22 +2577,22 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(gamePilot.adminGameState).toHaveBeenCalled());
         return { reading, admin };
     }
-    // The buzzer of token-B authenticates, then renews its token with a longer one; resolves with its client and its messages once the answer to the renewal is received.
-    async function authenticateThenRenew() {
+    // The buzzer of token-B authenticates, then renews its token with the given one (a longer one by default); resolves with its client and its messages once the answer to the renewal is received.
+    async function authenticateThenRenew(renewal = "token-B+renewed", messagesExpected = 2) {
         acceptRenewableTokens({ "token-B": UserRole.PLAYER });
         const { client, messages } = authenticateLogging(port, "token-B");
         await vi.waitFor(() => expect(messages).toHaveLength(1));
-        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
-        await vi.waitFor(() => expect(messages).toHaveLength(2));
+        client.send(JSON.stringify({ type: "auth_refresh", token: renewal }));
+        await vi.waitFor(() => expect(messages).toHaveLength(messagesExpected));
         return { client, messages };
     }
     // The tokens of the roles are accepted, and so is the same token with a "+renewed" suffix: it has the subject of the token and a longer lifetime, as a token issued again for the same account.
-    // With a "+stale" suffix the token has the subject of the token and is expired; with a "+forged" suffix its signature is invalid.
+    // With a "+short" suffix it lasts 300 seconds. With a "+stale" suffix the token has the subject of the token and is expired; with a "+forged" suffix its signature is invalid.
     function acceptRenewableTokens(roles: Record<string, UserRole>) {
         acceptAnyToken(roles);
         mockTokenValidator.inspectToken = vi.fn().mockImplementation((token: string) => token.endsWith("+stale") ? { valid: false, reason: "expired" } : { valid: !token.endsWith("+forged"), reason: token.endsWith("+forged") ? "invalid" : "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token.split("+")[0]);
-        mockExpirationExtractor.extract = vi.fn().mockImplementation((token: string) => FROZEN_NOW_SECONDS + (token.endsWith("+renewed") ? RENEWED_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS));
+        mockExpirationExtractor.extract = vi.fn().mockImplementation((token: string) => FROZEN_NOW_SECONDS + (token.endsWith("+renewed") ? RENEWED_LIFETIME_SECONDS : token.endsWith("+short") ? SHORT_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS));
     }
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
@@ -2604,6 +2613,7 @@ const AUTH_TIMEOUT_MS = 60_000;
 const FROZEN_NOW_SECONDS = new Date("2026-04-02T14:32:07").getTime() / 1000;
 const TOKEN_LIFETIME_SECONDS = 3600;
 const RENEWED_LIFETIME_SECONDS = 7200;
+const SHORT_LIFETIME_SECONDS = 300;
 const RENEWED_WARNING_DELAY_MS = (RENEWED_LIFETIME_SECONDS - 300) * 1000;
 // The delay of the warning that a token of the default lifetime gets: 300 seconds before it expires.
 const TOKEN_WARNING_DELAY_MS = (TOKEN_LIFETIME_SECONDS - 300) * 1000;
