@@ -33,6 +33,7 @@ import { ConnectionRegistry } from './websocket/connection-registry';
 import { QuestionRouteConfiguration } from './questions/question-route-configuration.interface';
 import { DefaultQuestionService } from './questions/default-question-service';
 import { ThemeRepositoryExistenceChecker } from './questions/theme-repository-existence-checker';
+import { RepositoriesQuestionUsage } from './questions/repositories-question-usage';
 import { SqliteQuestionRepository } from './questions/sqlite-question-repository';
 import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.interface';
 import { DefaultQuizService } from './quizzes/default-quiz-service';
@@ -115,7 +116,7 @@ function createServer(): QuizServer {
     };
     const questionRouteConfiguration: QuestionRouteConfiguration = {
         ...adminProtection,
-        questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator()),
+        questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), new RepositoriesQuestionUsage(quizRepository, gameRepository)),
         uuidValidator: new UuidFormatValidator()
     };
     const quizRouteConfiguration: QuizRouteConfiguration = {
