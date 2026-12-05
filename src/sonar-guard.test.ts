@@ -89,12 +89,12 @@ describe('where the analysis runs', () => {
     const SECRET = 'SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}';
 
     it('is a step after the tests with coverage, whose failure fails nothing, skipped for a fork', () => {
-        const position = positionOf('uses: SonarSource/sonarqube-scan-action@v7');
+        const position = positionOf('uses: SonarSource/sonarqube-scan-action@v8');
         expect(steps()[position]).toEqual([
             'Analyse with SonarQube Cloud',
             "if: steps.sonar-token.outputs.present == 'true' && github.event.pull_request.head.repo.fork != true",
             'continue-on-error: true',
-            'uses: SonarSource/sonarqube-scan-action@v7',
+            'uses: SonarSource/sonarqube-scan-action@v8',
             'env:',
             SECRET
         ]);
@@ -105,7 +105,7 @@ describe('where the analysis runs', () => {
         const check = steps()[positionOf('id: sonar-token')] ?? [];
         expect(check.slice(0, 4)).toEqual(['SonarQube Cloud token available', 'id: sonar-token', 'env:', SECRET]);
         expect(check.join('\n')).not.toMatch(/exit [1-9]/);
-        expect(positionOf('id: sonar-token')).toBe(positionOf('uses: SonarSource/sonarqube-scan-action@v7') - 1);
+        expect(positionOf('id: sonar-token')).toBe(positionOf('uses: SonarSource/sonarqube-scan-action@v8') - 1);
     });
 
     it('hands the token to those two steps only', () => {
