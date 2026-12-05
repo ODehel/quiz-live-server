@@ -102,4 +102,18 @@ describe("Token expiry", () => {
         expect(calls).toEqual([]);
         expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([2_147_483_647, fortyDays * 1000 - 2_147_483_647]);
     });
+
+    it.each([0, -60])("US-021/CA-5 to CA-7 sends token_expired and closes the connection at once, without a timer, when the token has %s seconds left", secondsLeft => {
+        expireIn(secondsLeft);
+
+        expect(calls).toEqual([`send ${EXPIRED}`, "close 4002 Token expired."]);
+        expect(scheduler.timers).toHaveLength(0);
+    });
+
+    it("US-021/CA-5 waits one second, and closes nothing yet, when the token has one second left: the border is on the expiry itself", () => {
+        expireIn(1);
+
+        expect(calls).toEqual([]);
+        expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([1000]);
+    });
 });
