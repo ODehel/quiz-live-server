@@ -1,5 +1,5 @@
-import { FastifyInstance, FastifyReply } from "fastify";
-import { ID_MISMATCH, INTERNAL_SERVER_ERROR, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, VALIDATION_ERROR } from "../common/error-codes";
+import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { ID_MISMATCH, INTERNAL_SERVER_ERROR, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, QUIZ_IN_USE, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal, isJsonObject } from "../common/find-body-refusal";
 import { NotFoundError } from "../common/not-found-error";
 import { ErrorBody, sendErrorBody } from "../common/send-error-body";
@@ -10,6 +10,7 @@ import { CreateQuizInput } from "./create-quiz-input.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
 import { ValidationError } from "./validation-error";
 
@@ -65,6 +66,21 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
         }
     });
 
+    // The delete does not read its body, whatever the content type announced (decision #82): a parser that drops it is given for JSON, and one for any other type.
+    app.register((instance) => {
+        instance.addContentTypeParser('application/json', BODY_READ_AS_TEXT, dropBody);
+        instance.addContentTypeParser('*', BODY_READ_AS_TEXT, dropBody);
+        instance.delete('/api/v1/quizzes/:id', async (request, reply) => {
+            const { id } = request.params as { id: string };
+            try {
+                quizService.deleteQuiz(id);
+                reply.status(204).send();
+            } catch (error) {
+                sendError(error, reply);
+            }
+        });
+    });
+
     function sendError(error: unknown, reply: FastifyReply) {
         if (error instanceof ValidationError) {
             sendErrorBody(reply, { status: 400, error: VALIDATION_ERROR, message: error.message });
@@ -74,6 +90,8 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             sendErrorBody(reply, { status: 404, error: QUESTION_NOT_FOUND, message: `Question not found: ${error.questionId}.` });
         } else if (error instanceof QuizAlreadyExistsError) {
             sendErrorBody(reply, { status: 409, error: QUIZ_ALREADY_EXISTS, message: 'A quiz with this name already exists.' });
+        } else if (error instanceof QuizInUseError) {
+            sendErrorBody(reply, { status: 403, error: QUIZ_IN_USE, message: 'Cannot delete this quiz: it is referenced by an active game.' });
         } else if (error instanceof NotFoundError) {
             sendErrorBody(reply, { status: 404, error: NOT_FOUND, message: 'The requested quiz was not found.' });
         } else {
@@ -87,6 +105,13 @@ const BODY_FIELDS: BodyField[] = [
     { name: 'name', expected: 'a string', accepts: value => typeof value === 'string' },
     { name: 'question_ids', expected: 'an array', accepts: Array.isArray }
 ];
+
+// The body of a request that drops it is still read to the end, as text (the parser must consume what it ignores).
+const BODY_READ_AS_TEXT = { parseAs: 'string' } as const;
+
+function dropBody(_request: FastifyRequest, _body: string, done: (error: Error | null, body?: unknown) => void): void {
+    done(null, null);
+}
 
 const INVALID_UUID_MESSAGE = 'The provided ID is not a valid UUID.';
 
