@@ -49,6 +49,7 @@ export class DefaultQuizService implements QuizService {
         if (this.isRepeatedBy(stored, name, input.question_ids)) {
             return this.summarise(stored);
         }
+        this.rejectTakenName(name, stored.id);
 
         const quiz: Quiz = {
             id: stored.id,
