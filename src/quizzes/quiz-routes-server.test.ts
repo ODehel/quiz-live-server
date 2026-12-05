@@ -31,6 +31,7 @@ const ADMIN = { authorization: "Bearer admin", "content-type": "application/json
 
 let database: Database.Database;
 let questionIds: string[];
+let spareQuestionIds: string[];
 let now: string;
 let nextQuizId: string;
 let server: QuizServer;
@@ -63,9 +64,11 @@ beforeEach(async () => {
     themeRepository.insert({ id: THEME_ID, name: "Géographie", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: null });
     const questionService = new DefaultQuestionService({ now: () => new Date() }, new Uuidv7Generator(), new SqliteQuestionRepository(database),
         new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), unusedQuestionUsage());
-    questionIds = Array.from({ length: 10 }, (_, index) => questionService.createQuestion({
-        type: "SPEED", theme_id: THEME_ID, title: `Quelle est la capitale numéro ${index}`, correct_answer: "Paris", level: 1, time_limit: 30, points: 10
+    const createSpeedQuestions = (first: number, count: number) => Array.from({ length: count }, (_, index) => questionService.createQuestion({
+        type: "SPEED", theme_id: THEME_ID, title: `Quelle est la capitale numéro ${first + index}`, correct_answer: "Paris", level: 1, time_limit: 30, points: 10
     }).id);
+    questionIds = createSpeedQuestions(0, 10);
+    spareQuestionIds = createSpeedQuestions(10, 2);
     tokenValidator = { validateToken: vi.fn((token: string) => token !== "invalid"), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn((token: string) => ({ role: token === "admin" ? UserRole.ADMIN : UserRole.PLAYER })) };
     server = buildServer(1000);
@@ -276,5 +279,74 @@ describe("US-008/CA-47 - The creation of a quiz is counted by the rate limit on 
         expect(answered.map(response => response.statusCode)).toEqual([200, 200, 200]);
         expect(refused.statusCode).toBe(429);
         expect(refused.headers["retry-after"]).toBe("60");
+    });
+});
+
+function updateQuiz(id: string, body: Record<string, unknown>, headers: Record<string, string> = ADMIN) {
+    return server.inject({ method: "PUT", url: `/api/v1/quizzes/${id}`, headers, payload: JSON.stringify(body) });
+}
+
+// Everything that the quizzes hold, to prove that a refused update leaves it as it was.
+function readQuizTables() {
+    return {
+        quizzes: database.prepare("SELECT * FROM T_QUIZ_QUZ ORDER BY QUZ_ID").all(),
+        links: database.prepare("SELECT * FROM T_QUIZ_QUESTION_QQN ORDER BY QQN_QUIZ_ID, QQN_ORDER").all()
+    };
+}
+
+describe("US-008/CA-27, CA-30, CA-11 and CA-28 - A quiz is updated with its new name and its new ordered questions on the assembled server", () => {
+    beforeEach(async () => {
+        await createQuiz("Culture générale", questionIds);
+        now = "2026-11-29T08:00:00Z";
+    });
+
+    it("answers 200 with the quiz in the format of the creation, then keeps the new questions in the order of the request and the others out", async () => {
+        const replaced = [spareQuestionIds[0] as string, ...[...questionIds].reverse().slice(0, 9)];
+
+        const response = await updateQuiz(QUIZ_ID, { name: "Culture générale révisée", question_ids: replaced });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ id: QUIZ_ID, name: "Culture générale révisée", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-29T08:00:00.000Z" });
+        expect(database.prepare("SELECT QQN_QUESTION_ID FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ? ORDER BY QQN_ORDER").pluck().all(QUIZ_ID)).toEqual(replaced);
+        expect((await server.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ_ID}`, headers: ADMIN })).json()).toEqual({
+            id: QUIZ_ID, name: "Culture générale révisée", question_ids: replaced, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-29T08:00:00.000Z"
+        });
+    });
+    it("answers 200 to a new name with the same questions, the id of the quiz written in the body being allowed", async () => {
+        const response = await updateQuiz(QUIZ_ID, { id: QUIZ_ID, name: "Culture générale bis", question_ids: questionIds });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({ name: "Culture générale bis", question_count: 10, last_updated_at: "2026-11-29T08:00:00.000Z" });
+    });
+    it("normalizes the name and answers 200 to a name that only differs from its own by the case, without clashing with itself", async () => {
+        const response = await updateQuiz(QUIZ_ID, { name: "  CULTURE   générale ", question_ids: questionIds });
+
+        expect(response.statusCode).toBe(200);
+        expect(database.prepare("SELECT QUZ_NAME FROM T_QUIZ_QUZ").pluck().all()).toEqual(["CULTURE générale"]);
+    });
+});
+
+describe("US-008/CA-31 - An update that repeats the quiz changes nothing on the assembled server", () => {
+    it("answers 200 with the quiz as it is and writes nothing, the last update date of a quiz never updated staying null", async () => {
+        await createQuiz("Culture générale", questionIds);
+        const before = readQuizTables();
+        now = "2026-11-29T08:00:00Z";
+
+        const response = await updateQuiz(QUIZ_ID, { name: "  Culture   générale ", question_ids: questionIds });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ id: QUIZ_ID, name: "Culture générale", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null });
+        expect(readQuizTables()).toEqual(before);
+    });
+    it("keeps the date of the last real update when the same request comes again later", async () => {
+        await createQuiz("Culture générale", questionIds);
+        now = "2026-11-29T08:00:00Z";
+        await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: questionIds });
+        now = "2026-11-30T09:00:00Z";
+
+        const response = await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: questionIds });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({ created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-29T08:00:00.000Z" });
     });
 });
