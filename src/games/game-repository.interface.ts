@@ -9,6 +9,8 @@ export interface GameRepository {
     delete(id: string): boolean;
     // The games of the page, the latest created first (the greatest id first among those created at the same instant), whatever their status.
     getAll(page: number, limit: number): Game[];
+    // Whether the game that is neither COMPLETED nor IN_ERROR is a game of the quiz.
+    hasActiveGameOf(quizId: string): boolean;
     // Whether at least one answer is recorded for the question, in any game.
     hasAnswerFor(questionId: string): boolean;
     // Every game stored, whatever its status.
