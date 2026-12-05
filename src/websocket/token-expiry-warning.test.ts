@@ -54,4 +54,30 @@ describe("Token expiry warning", () => {
 
         expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
     });
+
+    it("US-021/Précisions schedules the timer again, instead of warning, when a timer expires with more than 300 seconds left, and warns when 300 are left", () => {
+        start(3600);
+
+        nowMs += 3_299_000;
+        scheduled[0].callback();
+        expect(send).not.toHaveBeenCalled();
+        expect(scheduled.map(timer => timer.delayMs)).toEqual([3_300_000, 1000]);
+        nowMs += 1000;
+        scheduled[1].callback();
+
+        expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
+        expect(scheduled).toHaveLength(2);
+    });
+
+    it("US-021/Précisions caps the delay of a timer at the ceiling of setTimeout, 2^31-1 milliseconds, and schedules the rest when it expires", () => {
+        const fortyDays = 40 * 24 * 3600;
+        start(fortyDays);
+
+        expect(scheduled.map(timer => timer.delayMs)).toEqual([2_147_483_647]);
+        nowMs += 2_147_483_647;
+        scheduled[0].callback();
+
+        expect(send).not.toHaveBeenCalled();
+        expect(scheduled.map(timer => timer.delayMs)).toEqual([2_147_483_647, fortyDays * 1000 - 300_000 - 2_147_483_647]);
+    });
 });
