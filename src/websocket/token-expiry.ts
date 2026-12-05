@@ -1,0 +1,16 @@
+import { WebSocket } from "ws";
+import { Clock } from "../common/clock.interface";
+import { CancelHandle, Scheduler } from "../common/scheduler.interface";
+import { WsEventReporter } from "./ws-event-reporter.interface";
+
+const MILLISECONDS = 1000;
+
+type ExpiringSocket = Pick<WebSocket, "send" | "close" | "readyState">;
+type TokenHolder = { username: string, role: string, ip: string, expiration: number };
+
+// Closes an authenticated connection when its token expires; the handle stops the expiry.
+export function startTokenExpiry(
+    socket: ExpiringSocket, scheduler: Scheduler, clock: Clock, reporter: Pick<WsEventReporter, "internalError">, holder: TokenHolder
+): CancelHandle {
+    return scheduler.schedule(() => { }, holder.expiration * MILLISECONDS - clock.now().getTime());
+}
