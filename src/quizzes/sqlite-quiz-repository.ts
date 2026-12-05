@@ -31,6 +31,13 @@ export class SqliteQuizRepository implements QuizRepository {
         })();
     }
 
+    delete(id: string): void {
+        this.db.transaction(() => {
+            this.db.prepare("DELETE FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ?").run(id);
+            this.db.prepare("DELETE FROM T_QUIZ_QUZ WHERE QUZ_ID = ?").run(id);
+        })();
+    }
+
     isNameTaken(name: string, exceptQuizId: string): boolean {
         const count = this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE QUZ_NAME = ? COLLATE NOCASE AND QUZ_ID != ?").pluck().get(name, exceptQuizId) as number;
         return count > 0;
