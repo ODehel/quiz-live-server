@@ -65,6 +65,11 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             return;
         }
 
+        if (typeof request.body !== 'object' || request.body === null || Array.isArray(request.body)) {
+            sendErrorBody(reply, { status: 400, error: INVALID_BODY, message: 'Request body must be a JSON object.' });
+            return;
+        }
+
         const { name, question_ids } = request.body as CreateQuizInput;
         try {
             reply.status(200).send(quizService.updateQuiz(id, { name, question_ids }));
