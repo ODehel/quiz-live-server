@@ -2220,6 +2220,8 @@ describe("WebSocket", () => {
     }
     it("US-021/CA-14 answers an auth_refresh whose token already expired by an error TOKEN_EXPIRED, then closes the connection in 4002 and frees its slot", () =>
         expectRefreshRefused("token-B+stale", { type: "error", code: "TOKEN_EXPIRED", message: "The provided token has already expired." }, { code: 4002, reason: "Token expired." }));
+    it("US-021/CA-15 answers an auth_refresh whose token is invalid by an error TOKEN_INVALID, then closes the connection in 4001 and frees its slot", () =>
+        expectRefreshRefused("token-B+forged", { type: "error", code: "TOKEN_INVALID", message: "The provided token is invalid." }, { code: 4001, reason: "Invalid token." }));
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2492,10 +2494,10 @@ describe("WebSocket", () => {
         return { reading, admin };
     }
     // The tokens of the roles are accepted, and so is the same token with a "+renewed" suffix: it has the subject of the token and a longer lifetime, as a token issued again for the same account.
-    // With a "+stale" suffix the token has the subject of the token and is expired.
+    // With a "+stale" suffix the token has the subject of the token and is expired; with a "+forged" suffix its signature is invalid.
     function acceptRenewableTokens(roles: Record<string, UserRole>) {
         acceptAnyToken(roles);
-        mockTokenValidator.inspectToken = vi.fn().mockImplementation((token: string) => token.endsWith("+stale") ? { valid: false, reason: "expired" } : { valid: true, reason: "valid" });
+        mockTokenValidator.inspectToken = vi.fn().mockImplementation((token: string) => token.endsWith("+stale") ? { valid: false, reason: "expired" } : { valid: !token.endsWith("+forged"), reason: token.endsWith("+forged") ? "invalid" : "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token.split("+")[0]);
         mockExpirationExtractor.extract = vi.fn().mockImplementation((token: string) => FROZEN_NOW_SECONDS + (token.endsWith("+renewed") ? RENEWED_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS));
     }
