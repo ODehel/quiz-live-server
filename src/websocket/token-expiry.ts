@@ -14,6 +14,9 @@ export function startTokenExpiry(
     socket: ExpiringSocket, scheduler: Scheduler, clock: Clock, reporter: Pick<WsEventReporter, "connectionExpired" | "internalError">, holder: TokenHolder
 ): CancelHandle {
     return scheduler.schedule(() => {
+        if (socket.readyState !== WebSocket.OPEN) {
+            return;
+        }
         socket.send(JSON.stringify({ type: "token_expired" }));
         socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
         reporter.connectionExpired({ username: holder.username, role: holder.role });
