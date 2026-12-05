@@ -2,16 +2,15 @@ import { RawData, WebSocket } from "ws";
 import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { GameResumption, GameState } from "../games/game-pilot.interface";
-import { TOKEN_EXPIRED, TOKEN_INVALID, TOKEN_MISMATCH } from "../common/error-codes";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
 import { startTokenExpiryWarning } from "./token-expiry-warning";
 import { rawDataToString } from "./raw-data-to-string";
+import { refuseRenewal } from "./token-refresh";
+import { WS_CLOSE_INVALID_TOKEN, WS_CLOSE_TOKEN_EXPIRED } from "./ws-close-codes";
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 
-const WS_CLOSE_INVALID_TOKEN = { code: 4001, reason: "Invalid token." } as const;
-const WS_CLOSE_TOKEN_EXPIRED = { code: 4002, reason: "Token expired." } as const;
 const WS_CLOSE_AUTH_TIMEOUT = { code: 4003, reason: "Authentication timeout." } as const;
 const WS_CLOSE_SESSION_REPLACED = { code: 4004, reason: "Session replaced." } as const;
 const WS_CLOSE_SERVER_FULL = { code: 4005, reason: "Server is full." } as const;
@@ -109,25 +108,15 @@ export class ConnectionSession {
         this.announceAllAnswered();
     }
 
-    // The client renews the token of its connection.
+    // The client renews the token of its connection: the token is refused, with an error and the closing of the connection, or the connection goes on.
     refresh(token: string): void {
+        const refusal = refuseRenewal(token, this.#subject, this.config);
+        if (refusal !== undefined) {
+            this.socket.send(JSON.stringify(refusal.error));
+            this.socket.close(refusal.close.code, refusal.close.reason);
+            return;
+        }
         const { expirationExtractor, clock, scheduler, wsEventReporter } = this.config;
-        const inspection = this.config.tokenValidator.inspectToken(token);
-        if (inspection.reason === "expired") {
-            this.socket.send(JSON.stringify({ type: "error", code: TOKEN_EXPIRED, message: "The provided token has already expired." }));
-            this.socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
-            return;
-        }
-        if (!inspection.valid) {
-            this.socket.send(JSON.stringify({ type: "error", code: TOKEN_INVALID, message: "The provided token is invalid." }));
-            this.socket.close(WS_CLOSE_INVALID_TOKEN.code, WS_CLOSE_INVALID_TOKEN.reason);
-            return;
-        }
-        if (this.config.subjectExtractor.extract(token) !== this.#subject) {
-            this.socket.send(JSON.stringify({ type: "error", code: TOKEN_MISMATCH, message: "Token identity does not match the current session." }));
-            this.socket.close(WS_CLOSE_INVALID_TOKEN.code, WS_CLOSE_INVALID_TOKEN.reason);
-            return;
-        }
         const expiration = expirationExtractor.extract(token);
         const role = toRoleLabel(this.#role as UserRole);
         this.#tokenExpiryWarning?.cancel();
