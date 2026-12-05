@@ -16,6 +16,8 @@ import { UnknownFieldsError } from "./unknown-fields-error";
 import { ThemeExistenceChecker } from "./theme-existence-checker.interface";
 import { NotFoundError } from "../common/not-found-error";
 import { Pagination } from "../common/pagination.interface";
+import { QuestionUsage } from "./question-usage.interface";
+import { QuestionInQuizError } from "./question-in-quiz-error";
 
 let clock: Clock;
 let uuidGenerator: UuidGenerator;
@@ -23,6 +25,7 @@ let questionRepository: QuestionRepository;
 let defaultQuestionService: DefaultQuestionService;
 let themeExistenceChecker: ThemeExistenceChecker;
 let uuidValidator: UuidValidator;
+let questionUsage: QuestionUsage;
 
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-04-08T13:32:00Z")) };
@@ -38,8 +41,9 @@ beforeEach(() => {
     };
     themeExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     uuidValidator = { validate: vi.fn().mockReturnValue(true) };
+    questionUsage = { isInQuiz: vi.fn().mockReturnValue(false), hasAnswers: vi.fn().mockReturnValue(false) };
     defaultQuestionService = new DefaultQuestionService(
-        clock, uuidGenerator, questionRepository, themeExistenceChecker, uuidValidator
+        clock, uuidGenerator, questionRepository, themeExistenceChecker, uuidValidator, questionUsage
     );
 });
 
@@ -714,6 +718,25 @@ describe("US-005/CA-44 - When the service is asked to delete an existing questio
         defaultQuestionService.deleteQuestion(id);
 
         expect(questionRepository.delete).toHaveBeenCalledWith(id);
+    });
+});
+
+describe("US-008/CA-43 - When the service is asked to delete a question that belongs to a quiz", () => {
+    const id = "019d6cdd-30db-7437-ac57-5826c0695222";
+
+    beforeEach(() => {
+        questionRepository.getById = vi.fn().mockReturnValue({ id: id, type: "SPEED" });
+        questionUsage.isInQuiz = vi.fn().mockImplementation((questionId: string) => questionId === id);
+    });
+
+    it("should reject with a QuestionInQuizError", () => {
+        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow(QuestionInQuizError);
+    });
+
+    it("should not ask the repository to delete anything", () => {
+        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow();
+
+        expect(questionRepository.delete).not.toHaveBeenCalled();
     });
 });
 
