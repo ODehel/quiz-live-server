@@ -7,6 +7,7 @@ import { WsEventReporter } from "./ws-event-reporter.interface";
 type ExpiringSocket = Parameters<typeof startTokenExpiry>[0];
 
 const AUTHENTICATED_AT_MS = Date.UTC(2026, 11, 5, 15, 0, 0);
+const EXPIRED = JSON.stringify({ type: "token_expired" });
 
 // US-021 CA-5 to CA-9: the expiry of the token of one connection, on a scheduler and a clock that the test drives.
 describe("Token expiry", () => {
@@ -40,5 +41,14 @@ describe("Token expiry", () => {
 
         expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([3_600_000]);
         expect(calls).toEqual([]);
+    });
+
+    it("US-021/CA-6 and CA-7 sends token_expired when the timer expires, then closes the connection at once in 4002 \"Token expired.\"", () => {
+        expireIn(3600);
+        clockMs += 3_600_000;
+
+        scheduler.timer(0).callback();
+
+        expect(calls).toEqual([`send ${EXPIRED}`, "close 4002 Token expired."]);
     });
 });
