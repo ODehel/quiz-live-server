@@ -58,6 +58,16 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
         }
     });
 
+    app.put('/api/v1/quizzes/:id', async (request, reply) => {
+        const { id } = request.params as { id: string };
+        const { name, question_ids } = request.body as CreateQuizInput;
+        try {
+            reply.status(200).send(quizService.updateQuiz(id, { name, question_ids }));
+        } catch (error) {
+            sendError(error, reply);
+        }
+    });
+
     function sendError(error: unknown, reply: FastifyReply) {
         if (error instanceof ValidationError) {
             sendErrorBody(reply, { status: 400, error: VALIDATION_ERROR, message: error.message });
