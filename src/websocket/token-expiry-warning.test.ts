@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WebSocket } from "ws";
 import { Scheduler } from "../common/scheduler.interface";
 import { startTokenExpiryWarning } from "./token-expiry-warning";
 import { WsEventReporter } from "./ws-event-reporter.interface";
@@ -13,6 +14,8 @@ const WARNING = JSON.stringify({ type: "token_expiring_soon", expires_in: 300 })
 describe("Token expiry warning", () => {
     let socket: WarningSocket;
     let send: ReturnType<typeof vi.fn>;
+    let close: ReturnType<typeof vi.fn>;
+    let readyState: number;
     let reporter: Pick<WsEventReporter, "tokenExpiringSoon" | "internalError">;
     let scheduled: { callback: () => void, delayMs: number, cancel: () => void }[];
     let scheduler: Scheduler;
@@ -20,7 +23,9 @@ describe("Token expiry warning", () => {
 
     beforeEach(() => {
         send = vi.fn();
-        socket = { send } as unknown as WarningSocket;
+        close = vi.fn();
+        readyState = WebSocket.OPEN;
+        socket = { send, close, get readyState() { return readyState; } } as unknown as WarningSocket;
         reporter = { tokenExpiringSoon: vi.fn(), internalError: vi.fn() };
         scheduled = [];
         nowMs = NOW_MS;
@@ -88,5 +93,55 @@ describe("Token expiry warning", () => {
 
         expect(send).not.toHaveBeenCalled();
         expect(scheduled.map(timer => timer.delayMs)).toEqual([2_147_483_647, fortyDays * 1000 - 300_000 - 2_147_483_647]);
+    });
+
+    it.each([
+        ["still connecting", WebSocket.CONNECTING],
+        ["closing", WebSocket.CLOSING],
+        ["closed", WebSocket.CLOSED]
+    ])("US-021/CA-4 sends and reports nothing right after the authentication when the connection is %s", (_state, state) => {
+        readyState = state;
+
+        start(300);
+
+        expect(send).not.toHaveBeenCalled();
+        expect(reporter.tokenExpiringSoon).not.toHaveBeenCalled();
+        expect(reporter.internalError).not.toHaveBeenCalled();
+    });
+
+    it("US-021/CA-4 sends and reports nothing when the timer expires on a connection that is no longer open", () => {
+        start(3600);
+        readyState = WebSocket.CLOSED;
+        nowMs += 3_300_000;
+
+        timer(0).callback();
+
+        expect(send).not.toHaveBeenCalled();
+        expect(reporter.tokenExpiringSoon).not.toHaveBeenCalled();
+        expect(reporter.internalError).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["right after the authentication", 300, 0],
+        ["when the timer expires", 3600, 3_300_000]
+    ])("US-021/Précisions reports an internal error, without closing the connection and without a log of the warning, when the send throws %s", (_when, secondsLeft, wait) => {
+        send.mockImplementation(() => { throw new Error("socket broken"); });
+        start(secondsLeft);
+        nowMs += wait;
+        scheduled.forEach(expiring => expiring.callback());
+
+        expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith("192.168.1.50");
+        expect(reporter.tokenExpiringSoon).not.toHaveBeenCalled();
+        expect(close).not.toHaveBeenCalled();
+    });
+
+    it("US-021/Précisions reports an internal error, without closing the connection, when the log of the warning throws", () => {
+        vi.mocked(reporter.tokenExpiringSoon).mockImplementation(() => { throw new Error("logger broken"); });
+
+        start(300);
+
+        expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
+        expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith("192.168.1.50");
+        expect(close).not.toHaveBeenCalled();
     });
 });
