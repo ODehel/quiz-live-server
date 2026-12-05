@@ -121,6 +121,7 @@ export class ConnectionSession {
             expires_in: Math.floor(expiration - clock.now().getTime() / 1000)
         }));
         this.#tokenExpiryWarning = startTokenExpiryWarning(this.socket, scheduler, clock, wsEventReporter, { username: this.#username as string, role, ip: this.ip, expiration });
+        wsEventReporter.tokenRefreshed({ username: this.#username as string, role });
     }
 
     // Registers the connection; false, with nothing sent, when the socket closed meanwhile, and false once the socket is closed in 4005 when the server is full.
