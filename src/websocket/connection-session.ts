@@ -5,6 +5,7 @@ import { GameResumption, GameState } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
+import { startTokenExpiry } from "./token-expiry";
 import { startTokenExpiryWarning } from "./token-expiry-warning";
 import { rawDataToString } from "./raw-data-to-string";
 import { refuseRenewal } from "./token-refresh";
@@ -141,6 +142,13 @@ export class ConnectionSession {
         });
     }
 
+    private startTokenExpiry(participant: Pick<Participant, "username" | "role">, expiration: number): CancelHandle {
+        const { scheduler, clock, wsEventReporter } = this.config;
+        return startTokenExpiry(this.socket, scheduler, clock, wsEventReporter, {
+            username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration
+        });
+    }
+
     // Registers the connection; false, with nothing sent, when the socket closed meanwhile, and false once the socket is closed in 4005 when the server is full.
     private admit(sub: string, participant: Participant): boolean {
         if (this.socket.readyState !== WebSocket.OPEN) {
@@ -187,6 +195,7 @@ export class ConnectionSession {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
         this.#tokenExpiryWarning = this.startTokenExpiryWarning(participant, expiration);
+        this.startTokenExpiry(participant, expiration);
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
