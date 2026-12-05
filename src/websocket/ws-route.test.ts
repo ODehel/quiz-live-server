@@ -2267,6 +2267,22 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2);
         closeAll(admin, buzzer);
     });
+    it("US-021/CA-10 and CA-11 sends the admin of a game in progress nothing but auth_success, with its role, when it renews its token, and reads the state of the game only once for its authentication", async () => {
+        acceptRenewableTokens({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.adminGameState).mockResolvedValue({ game_id: "g1", status: "OPEN", question_index: 0, quiz_id: "q1", participants: [] });
+        const { client, messages } = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync", "buzzer_connected"]));
+
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-A+renewed" }));
+        await vi.waitFor(() => expect(messages).toHaveLength(4));
+        expect(gamePilot.adminGameState).toHaveBeenCalledOnce();
+        // The hub reads the frames of a socket in order: the answer to this request tells that nothing more was sent to the admin before it.
+        await requestGameState(client);
+
+        expect(messages[3]).toEqual({ type: "auth_success", username: "user of token-A", role: "admin", expires_in: RENEWED_LIFETIME_SECONDS });
+        expect(messages.slice(4).map(message => message.type)).toEqual(["game_state_sync"]);
+        client.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
