@@ -437,4 +437,12 @@ describe("US-008/CA-32 - The id in the body of an update must be well formed and
         await expectPutRefusal('{"id":"pas-un-uuid","name":42}', INVALID_UUID);
         await expectPutRefusal(`{"id":"${OTHER_ID}","name":42}`, ID_MISMATCH);
     });
+    it("should accept the id of the path in the body and not hand it to the service", async () => {
+        vi.mocked(quizService.updateQuiz).mockReturnValue(UPDATED);
+
+        const response = await putQuiz(withId(`"${CREATED.id}"`));
+
+        expect(response.statusCode).toBe(200);
+        expect(quizService.updateQuiz).toHaveBeenCalledExactlyOnceWith(CREATED.id, { name: VALID_NAME, question_ids: QUESTION_IDS });
+    });
 });
