@@ -29,6 +29,14 @@ function parseObject(raw: string): { type?: unknown, value?: unknown, token?: un
     }
 }
 
+// An auth_refresh is open to both roles, but only to a connection that is registered: its role is known.
+function classifyAuthRefresh(token: unknown, role: UserRole | undefined): IncomingMessageVerdict {
+    if (typeof token !== "string") {
+        return { kind: "ignored", reason: "invalid_message" };
+    }
+    return role === undefined ? { kind: "ignored", reason: "not_permitted_for_role" } : { kind: "auth_refresh", token };
+}
+
 export function classifyIncomingMessage(raw: string, role: UserRole | undefined): IncomingMessageVerdict {
     const message = parseObject(raw);
     if (message === null) {
@@ -38,7 +46,7 @@ export function classifyIncomingMessage(raw: string, role: UserRole | undefined)
         return { kind: "request_game_state" };
     }
     if (message.type === "auth_refresh") {
-        return typeof message.token === "string" ? { kind: "auth_refresh", token: message.token } : { kind: "ignored", reason: "invalid_message" };
+        return classifyAuthRefresh(message.token, role);
     }
     const type = message.type;
     const sender = typeof type === "string" ? SENDER_BY_TYPE.get(type) : undefined;
