@@ -111,7 +111,11 @@ export class ConnectionSession {
     }
 
     // The client renews the token of its connection: the token is refused, with an error and the closing of the connection, or the connection goes on.
+    // A renewal read on a connection already closing, such as one whose token just expired, is ignored (US-021, race between token_expired and auth_refresh).
     refresh(token: string): void {
+        if (this.socket.readyState !== WebSocket.OPEN) {
+            return;
+        }
         const refusal = refuseRenewal(token, this.#subject, this.config);
         if (refusal !== undefined) {
             this.socket.send(JSON.stringify(refusal.error));
