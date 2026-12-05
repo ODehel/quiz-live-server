@@ -14,6 +14,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
 const CREATED: CreatedQuiz = { id: "019d92d2-e1f6-7d05-9803-3948dbc4c416", name: "Culture générale", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
@@ -28,7 +29,7 @@ beforeEach(() => {
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
-    app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: async () => { } });
+    app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: async () => { } });
 });
 
 function postQuiz(payload: string): Promise<LightMyRequestResponse> {
@@ -73,7 +74,7 @@ describe("US-008/CA-49 - An unexpected error is answered with the standard 500 a
     beforeEach(() => {
         logLines = [];
         app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logLines.push(line); } } } });
-        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: async () => { } });
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: async () => { } });
         vi.mocked(quizService.createQuiz).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
     });
 
@@ -216,7 +217,7 @@ describe("US-008/CA-45 and CA-46 - Only an administrator with a valid token crea
 
     beforeEach(() => {
         app = Fastify();
-        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: authenticationMiddleware });
     });
 
     it.each([
@@ -382,5 +383,27 @@ describe("US-008/CA-29 and CA-33 - The refusals of the service are answered to a
 
         expect(response.statusCode).toBe(status);
         expect(response.json()).toEqual(body);
+    });
+});
+
+const INVALID_UUID = { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." };
+const VALID_UPDATE = JSON.stringify({ name: "Culture générale révisée", question_ids: QUESTION_IDS });
+
+describe("US-008/CA-34 - An update whose id in the path is malformed is refused with INVALID_UUID before the body is read", () => {
+    it.each([
+        "/api/v1/quizzes/pas-un-uuid",
+        "/api/v1/quizzes/019d6cdd-30db-7437-ac57-5826c069522",
+        "/api/v1/quizzes/"
+    ])("should answer 400 INVALID_UUID to %s without calling the service", async (url) => {
+        const response = await putQuiz(VALID_UPDATE, url);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual(INVALID_UUID);
+        expect(quizService.updateQuiz).not.toHaveBeenCalled();
+    });
+    it("should judge the id of the path before a body that is not an object", async () => {
+        const response = await putQuiz("[]", "/api/v1/quizzes/pas-un-uuid");
+
+        expect(response.json()).toEqual(INVALID_UUID);
     });
 });
