@@ -1497,6 +1497,48 @@ describe('hub token expiry warning (US-021)', () => {
     }, TEST_TIMEOUT_MS)
 })
 
+// US-021/CA-5 to CA-7 on the real process (JALON-partie-reelle-fiable.md, tranche 10): a hub started with JWT_EXPIRATION=1 gives a token valid until the end of the
+// second that follows its issue at the most, so the real hub closes a real client about one second after its authentication. An authentication that comes after the
+// expiry is refused in 4002 without auth_success (US-009): that attempt proves nothing and the client logs in again, a few times at the most. The test runs on real
+// timers and under load: it waits for the closing, whatever the time it takes, and counts on no order of arrival but the one of the frames of its own socket.
+describe('hub token expiry (US-021)', () => {
+    interface Session { messages: { type: string }[], close: { code: number, reason: string } }
+
+    // A real login of the buzzer of the seed, then a real WebSocket that authenticates with its token; resolves with all it received once it is closed.
+    async function sessionUntilClosed(port: number): Promise<Session> {
+        const login = await fetch('http://127.0.0.1:' + port + '/api/v1/token', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'quiz_buzzer_01', password: 'a-buzzer-password-1' })
+        })
+        const { token } = await login.json() as { token: string }
+        const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+        const messages: { type: string }[] = []
+        socket.on('message', data => messages.push(JSON.parse(rawDataToString(data)) as { type: string }))
+        socket.once('open', () => socket.send(JSON.stringify({ type: 'auth', token })))
+        return await new Promise<Session>((resolve, reject) => {
+            socket.once('close', (code, reason) => resolve({ messages, close: { code, reason: reason.toString() } }))
+            socket.once('error', reject)
+        })
+    }
+
+    it('US-021/CA-5 to CA-7 sends token_expired to a buzzer authenticated with a token of 1 second, then closes it in 4002, and logs WEBSOCKET_TOKEN_EXPIRED', async () => {
+        const databasePath = join(workDirectory, 'hub.db')
+        seedAccounts(databasePath)
+        const port = await freePort()
+        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath, JWT_EXPIRATION: '1' })
+        await waitUntilListening(hub, port)
+
+        let session = await sessionUntilClosed(port)
+        for (let attempt = 1; attempt < 10 && session.messages[0]?.type !== 'auth_success'; attempt++) {
+            session = await sessionUntilClosed(port)
+        }
+
+        expect(session.messages[0]).toEqual(expect.objectContaining({ type: 'auth_success' }))
+        expect(session.messages.at(-1)).toEqual({ type: 'token_expired' })
+        expect(session.close).toEqual({ code: 4002, reason: 'Token expired.' })
+        await vi.waitFor(() => expect(hub.standardOutput()).toContain('WEBSOCKET_TOKEN_EXPIRED'), { timeout: WAIT_MS, interval: 50 })
+    }, TEST_TIMEOUT_MS)
+})
+
 // US-003/CA-1 and CA-2 on the real process: a real `POST /api/v1/token` answers the type of the token ("Bearer") and a token that is
 // signed with HS256 and with the JWT_SECRET of the environment of the hub, which no other secret verifies. The secret differs from the
 // default of startHub, so that a generator wired to another secret (the default one included) cannot pass. The claims (CA-3) and the
