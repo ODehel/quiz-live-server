@@ -2221,30 +2221,35 @@ describe("WebSocket", () => {
         expect(messages[1]).toEqual({ type: "auth_success", username: "user of token-B", role: "buzzer", expires_in: RENEWED_LIFETIME_SECONDS });
         client.close();
     });
-    it("US-021/CA-11 cancels the token warning of the connection and schedules a new one 300 seconds before the expiry of the new token", async () => {
-        const cancels = spyOnCancels(TOKEN_WARNING_DELAY_MS);
+    // The two timers of a token, each with its delay for a token of the default lifetime and for the renewed one: a refresh replaces both (US-021 CA-11).
+    const TOKEN_TIMERS = [
+        ["US-021/CA-4 and CA-11", "token warning", "300 seconds before", TOKEN_WARNING_DELAY_MS, RENEWED_WARNING_DELAY_MS],
+        ["US-021/CA-9 and CA-11", "token expiry", "at", TOKEN_EXPIRY_DELAY_MS, RENEWED_LIFETIME_SECONDS * 1000]
+    ] as const;
+    it.each(TOKEN_TIMERS)("%s cancels the %s of the connection and schedules a new one %s the expiry of the new token", async (_criteria, _timer, _when, delayMs, renewedDelayMs) => {
+        const cancels = spyOnCancels(delayMs);
 
         const { client } = await authenticateThenRenew();
 
         expect(cancels).toHaveLength(1);
         expect(cancels[0]).toHaveBeenCalledOnce();
-        expect(allDelaysScheduled()).toContain(RENEWED_WARNING_DELAY_MS);
+        expect(allDelaysScheduled()).toContain(renewedDelayMs);
         client.close();
     });
-    it("US-021/CA-4 and CA-11 cancels the token warning started by the refresh, and not the one it replaced again, when the client closes the connection", async () => {
+    it.each(TOKEN_TIMERS)("%s cancels the %s started by the refresh, and not the one it replaced again, when the client closes the connection", async (_criteria, _timer, _when, delayMs, renewedDelayMs) => {
         acceptRenewableTokens({ "token-B": UserRole.PLAYER });
-        const replacedWarning = spyOnCancels(TOKEN_WARNING_DELAY_MS);
+        const replacedTimer = spyOnCancels(delayMs);
         const { client, messages } = authenticateLogging(port, "token-B");
         await vi.waitFor(() => expect(messages).toHaveLength(1));
-        const renewedWarning = spyOnCancels(RENEWED_WARNING_DELAY_MS);
+        const renewedTimer = spyOnCancels(renewedDelayMs);
         client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
         await vi.waitFor(() => expect(messages).toHaveLength(2));
 
         client.close();
 
-        await vi.waitFor(() => expect(renewedWarning[0]).toHaveBeenCalledOnce());
-        expect(renewedWarning).toHaveLength(1);
-        expect(replacedWarning[0]).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(renewedTimer[0]).toHaveBeenCalledOnce());
+        expect(renewedTimer).toHaveLength(1);
+        expect(replacedTimer[0]).toHaveBeenCalledOnce();
     });
     it("US-021/CA-11 reports the token renewed with the username and the role of the connection, once", async () => {
         const { client } = await authenticateThenRenew();
