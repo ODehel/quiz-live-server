@@ -2,7 +2,7 @@ import { RawData, WebSocket } from "ws";
 import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { GameResumption, GameState } from "../games/game-pilot.interface";
-import { TOKEN_EXPIRED } from "../common/error-codes";
+import { TOKEN_EXPIRED, TOKEN_INVALID } from "../common/error-codes";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
@@ -112,9 +112,15 @@ export class ConnectionSession {
     // The client renews the token of its connection.
     refresh(token: string): void {
         const { expirationExtractor, clock, scheduler, wsEventReporter } = this.config;
-        if (this.config.tokenValidator.inspectToken(token).reason === "expired") {
+        const inspection = this.config.tokenValidator.inspectToken(token);
+        if (inspection.reason === "expired") {
             this.socket.send(JSON.stringify({ type: "error", code: TOKEN_EXPIRED, message: "The provided token has already expired." }));
             this.socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
+            return;
+        }
+        if (!inspection.valid) {
+            this.socket.send(JSON.stringify({ type: "error", code: TOKEN_INVALID, message: "The provided token is invalid." }));
+            this.socket.close(WS_CLOSE_INVALID_TOKEN.code, WS_CLOSE_INVALID_TOKEN.reason);
             return;
         }
         const expiration = expirationExtractor.extract(token);
