@@ -171,6 +171,7 @@ describe("US-008/CA-4 - DefaultQuizService.createQuiz(input) refuses a name alre
 
         expect(() => service.createQuiz({ name: "  Culture   générale ", question_ids: QUESTION_IDS })).toThrow(QuizAlreadyExistsError);
         expect(quizRepository.insert).not.toHaveBeenCalled();
+        expect(quizRepository.isNameTaken).toHaveBeenCalledExactlyOnceWith("Culture générale", QUIZ_ID);
     });
 });
 
