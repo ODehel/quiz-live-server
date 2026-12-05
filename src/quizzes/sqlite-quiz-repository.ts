@@ -25,10 +25,12 @@ export class SqliteQuizRepository implements QuizRepository {
     }
 
     update(quiz: Quiz): void {
-        this.db.prepare("UPDATE T_QUIZ_QUZ SET QUZ_NAME = ?, QUZ_LAST_UPDATED_AT = ? WHERE QUZ_ID = ?").run(quiz.name, quiz.last_updated_at, quiz.id);
-        this.db.prepare("DELETE FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ?").run(quiz.id);
-        const insertLink = this.db.prepare("INSERT INTO T_QUIZ_QUESTION_QQN (QQN_QUIZ_ID, QQN_QUESTION_ID, QQN_ORDER) VALUES (?, ?, ?)");
-        quiz.question_ids.forEach((questionId, order) => insertLink.run(quiz.id, questionId, order));
+        this.db.transaction(() => {
+            this.db.prepare("UPDATE T_QUIZ_QUZ SET QUZ_NAME = ?, QUZ_LAST_UPDATED_AT = ? WHERE QUZ_ID = ?").run(quiz.name, quiz.last_updated_at, quiz.id);
+            this.db.prepare("DELETE FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ?").run(quiz.id);
+            const insertLink = this.db.prepare("INSERT INTO T_QUIZ_QUESTION_QQN (QQN_QUIZ_ID, QQN_QUESTION_ID, QQN_ORDER) VALUES (?, ?, ?)");
+            quiz.question_ids.forEach((questionId, order) => insertLink.run(quiz.id, questionId, order));
+        })();
     }
 
     isNameTaken(name: string): boolean {
