@@ -2246,6 +2246,27 @@ describe("WebSocket", () => {
         expectRefreshRefused("token-B+forged", { type: "error", code: "TOKEN_INVALID", message: "The provided token is invalid." }, { code: 4001, reason: "Invalid token." }));
     it("US-021/CA-12 answers an auth_refresh whose token has another subject by an error TOKEN_MISMATCH, then closes the connection in 4001 and frees its slot", () =>
         expectRefreshRefused("token-C", { type: "error", code: "TOKEN_MISMATCH", message: "Token identity does not match the current session." }, { code: 4001, reason: "Invalid token." }));
+    it("US-019/CA-17 and US-021/CA-11 sends a buzzer of a game in progress nothing but auth_success when it renews its token, reads nothing of the game again, and tells the admin nothing", async () => {
+        acceptRenewableTokens({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const adminTypes = collectTypes(admin);
+        const { client: buzzer, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success", "game_resumed"]));
+        await vi.waitFor(() => expect(adminTypes).toEqual(["buzzer_connected"]));
+
+        buzzer.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+        await vi.waitFor(() => expect(messages).toHaveLength(3));
+        // The hub reads the frames of a socket in order: the answers to these requests tell that nothing more was sent to the buzzer and to the admin before them.
+        await Promise.all([requestGameState(buzzer), requestGameState(admin)]);
+
+        expect(messages.map(message => message.type)).toEqual(["auth_success", "game_resumed", "auth_success", "game_state_sync"]);
+        expect(adminTypes).toEqual(["buzzer_connected", "game_state_sync"]);
+        expect(gamePilot.resumptionOf).toHaveBeenCalledOnce();
+        expect(mockParticipantResolver.resolve).toHaveBeenCalledTimes(2);
+        expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2);
+        closeAll(admin, buzzer);
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
