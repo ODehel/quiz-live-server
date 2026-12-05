@@ -18,6 +18,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { Pagination } from "../common/pagination.interface";
 import { QuestionUsage } from "./question-usage.interface";
 import { QuestionInQuizError } from "./question-in-quiz-error";
+import { QuestionInGameError } from "./question-in-game-error";
 
 let clock: Clock;
 let uuidGenerator: UuidGenerator;
@@ -737,6 +738,31 @@ describe("US-008/CA-43 - When the service is asked to delete a question that bel
         expect(() => defaultQuestionService.deleteQuestion(id)).toThrow();
 
         expect(questionRepository.delete).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-005/CA-44a - When the service is asked to delete a question outside every quiz that has recorded answers", () => {
+    const id = "019d6cdd-30db-7437-ac57-5826c0695222";
+
+    beforeEach(() => {
+        questionRepository.getById = vi.fn().mockReturnValue({ id: id, type: "MCQ" });
+        questionUsage.hasAnswers = vi.fn().mockImplementation((questionId: string) => questionId === id);
+    });
+
+    it("should reject with a QuestionInGameError", () => {
+        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow(QuestionInGameError);
+    });
+
+    it("should not ask the repository to delete anything", () => {
+        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow();
+
+        expect(questionRepository.delete).not.toHaveBeenCalled();
+    });
+
+    it("should reject with a QuestionInQuizError first when the question also belongs to a quiz", () => {
+        questionUsage.isInQuiz = vi.fn().mockReturnValue(true);
+
+        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow(QuestionInQuizError);
     });
 });
 
