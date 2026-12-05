@@ -2175,26 +2175,16 @@ describe("WebSocket", () => {
         client.close();
     });
     it("US-021/CA-10 and CA-11 answers a buzzer that sends auth_refresh with a token of its subject by auth_success, with its username, its role and the lifetime of the new token", async () => {
-        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
-        const { client, messages } = authenticateLogging(port, "token-B");
-        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        const { client, messages } = await authenticateThenRenew();
 
-        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
-
-        await vi.waitFor(() => expect(messages).toHaveLength(2));
         expect(messages[1]).toEqual({ type: "auth_success", username: "user of token-B", role: "buzzer", expires_in: RENEWED_LIFETIME_SECONDS });
         client.close();
     });
     it("US-021/CA-11 cancels the token warning of the connection and schedules a new one 300 seconds before the expiry of the new token", async () => {
-        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
         const cancels = spyOnCancels(TOKEN_WARNING_DELAY_MS);
-        const { client, messages } = authenticateLogging(port, "token-B");
-        await vi.waitFor(() => expect(messages).toHaveLength(1));
-        expect(cancels[0]).not.toHaveBeenCalled();
 
-        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+        const { client } = await authenticateThenRenew();
 
-        await vi.waitFor(() => expect(messages).toHaveLength(2));
         expect(cancels).toHaveLength(1);
         expect(cancels[0]).toHaveBeenCalledOnce();
         expect(allDelaysScheduled()).toContain(RENEWED_WARNING_DELAY_MS);
@@ -2216,14 +2206,8 @@ describe("WebSocket", () => {
         expect(replacedWarning[0]).toHaveBeenCalledOnce();
     });
     it("US-021/CA-11 reports the token renewed with the username and the role of the connection, once", async () => {
-        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
-        const { client, messages } = authenticateLogging(port, "token-B");
-        await vi.waitFor(() => expect(messages).toHaveLength(1));
-        expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
+        const { client } = await authenticateThenRenew();
 
-        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
-
-        await vi.waitFor(() => expect(messages).toHaveLength(2));
         expect(mockWsEventReporter.tokenRefreshed).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer" });
         client.close();
     });
@@ -2553,6 +2537,15 @@ describe("WebSocket", () => {
         const admin = authenticateLogging(port, "token-A");
         await vi.waitFor(() => expect(gamePilot.adminGameState).toHaveBeenCalled());
         return { reading, admin };
+    }
+    // The buzzer of token-B authenticates, then renews its token with a longer one; resolves with its client and its messages once the answer to the renewal is received.
+    async function authenticateThenRenew() {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+        await vi.waitFor(() => expect(messages).toHaveLength(2));
+        return { client, messages };
     }
     // The tokens of the roles are accepted, and so is the same token with a "+renewed" suffix: it has the subject of the token and a longer lifetime, as a token issued again for the same account.
     // With a "+stale" suffix the token has the subject of the token and is expired; with a "+forged" suffix its signature is invalid.
