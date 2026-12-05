@@ -42,6 +42,7 @@ export class ConnectionSession {
     private readonly authenticationDelay: CancelHandle;
     #heartbeat: CancelHandle | undefined;
     #tokenExpiryWarning: CancelHandle | undefined;
+    #tokenExpiry: CancelHandle | undefined;
 
     constructor(
         private readonly socket: WebSocket,
@@ -149,6 +150,12 @@ export class ConnectionSession {
         });
     }
 
+    // The two timers of the token, its warning and its expiry, stop together; the heartbeat is not theirs (US-021 CA-19).
+    private cancelTokenTimers(): void {
+        this.#tokenExpiryWarning?.cancel();
+        this.#tokenExpiry?.cancel();
+    }
+
     // Registers the connection; false, with nothing sent, when the socket closed meanwhile, and false once the socket is closed in 4005 when the server is full.
     private admit(sub: string, participant: Participant): boolean {
         if (this.socket.readyState !== WebSocket.OPEN) {
@@ -195,7 +202,7 @@ export class ConnectionSession {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
         this.#tokenExpiryWarning = this.startTokenExpiryWarning(participant, expiration);
-        this.startTokenExpiry(participant, expiration);
+        this.#tokenExpiry = this.startTokenExpiry(participant, expiration);
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
@@ -209,11 +216,11 @@ export class ConnectionSession {
         wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
     }
 
-    // The heartbeat and the token warning stop, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection, unless a newer one
-    // replaced it, and the admin left is told that a buzzer left.
+    // The heartbeat, the token warning and the token expiry stop, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection,
+    // unless a newer one replaced it, and the admin left is told that a buzzer left.
     close(): void {
         this.#heartbeat?.cancel();
-        this.#tokenExpiryWarning?.cancel();
+        this.cancelTokenTimers();
         if (this.#subject === undefined) {
             return;
         }
