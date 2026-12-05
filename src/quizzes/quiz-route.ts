@@ -12,7 +12,7 @@ import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
 import { ValidationError } from "./validation-error";
 
 export default async function quizRoute(app: FastifyInstance, options: QuizRouteConfiguration) {
-    const { quizService, tokenValidator, tokenDecoder, middleware } = options;
+    const { quizService, uuidValidator, tokenValidator, tokenDecoder, middleware } = options;
 
     await middleware(app, { tokenValidator: tokenValidator, tokenDecoder: tokenDecoder });
 
@@ -60,6 +60,11 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
 
     app.put('/api/v1/quizzes/:id', async (request, reply) => {
         const { id } = request.params as { id: string };
+        if (!uuidValidator.validate(id)) {
+            sendErrorBody(reply, { status: 400, error: INVALID_UUID, message: INVALID_UUID_MESSAGE });
+            return;
+        }
+
         const { name, question_ids } = request.body as CreateQuizInput;
         try {
             reply.status(200).send(quizService.updateQuiz(id, { name, question_ids }));
@@ -72,7 +77,7 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
         if (error instanceof ValidationError) {
             sendErrorBody(reply, { status: 400, error: VALIDATION_ERROR, message: error.message });
         } else if (error instanceof InvalidUuidError) {
-            sendErrorBody(reply, { status: 400, error: INVALID_UUID, message: 'The provided ID is not a valid UUID.' });
+            sendErrorBody(reply, { status: 400, error: INVALID_UUID, message: INVALID_UUID_MESSAGE });
         } else if (error instanceof QuestionNotFoundError) {
             sendErrorBody(reply, { status: 404, error: QUESTION_NOT_FOUND, message: `Question not found: ${error.questionId}.` });
         } else if (error instanceof QuizAlreadyExistsError) {
@@ -87,6 +92,8 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
 }
 
 const FIELDS = ['name', 'question_ids'];
+
+const INVALID_UUID_MESSAGE = 'The provided ID is not a valid UUID.';
 
 // A name that is absent, or given more than once, filters nothing.
 function readName(name: unknown): string {

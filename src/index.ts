@@ -121,6 +121,7 @@ function createServer(): QuizServer {
     };
     const quizRouteConfiguration: QuizRouteConfiguration = {
         ...adminProtection,
+        uuidValidator: new UuidFormatValidator(),
         quizService: new DefaultQuizService(clock, new Uuidv7Generator(), quizRepository, new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
     };
     const gameRouteConfiguration: GameRouteConfiguration = {

@@ -42,6 +42,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
     const protection = { tokenValidator, tokenDecoder, middleware: authenticationMiddleware };
     const quizRouteConfiguration: QuizRouteConfiguration = {
         ...protection,
+        uuidValidator: new UuidFormatValidator(),
         quizService: new DefaultQuizService({ now: () => new Date(now) }, { generate: () => nextQuizId }, new SqliteQuizRepository(database),
             new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
     };
@@ -234,11 +235,11 @@ describe("US-008/CA-45, CA-46 and CA-48 - The quiz resource is protected and nam
 
         expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
     });
-    it.each(["POST", "PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow GET to an administrator's %s on a quiz, the only method served on it for now", async (method) => {
+    it.each(["POST", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow GET, PUT to an administrator's %s on a quiz, the methods served on it for now", async (method) => {
         const response = await server.inject({ method, url: `/api/v1/quizzes/${QUIZ_ID}`, headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("GET");
+        expect(response.headers["allow"]).toBe("GET, PUT");
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
     });
     it.each(["PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with the methods the resource supports to an administrator's %s", async (method) => {

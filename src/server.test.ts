@@ -183,6 +183,7 @@ const mockQuizRouteConfiguration: QuizRouteConfiguration = {
 	tokenValidator: mockTokenValidator,
 	tokenDecoder: mockTokenDecoder,
 	quizService: mockQuizService,
+	uuidValidator: new UuidFormatValidator(),
 	middleware: mockMiddleware
 }
 

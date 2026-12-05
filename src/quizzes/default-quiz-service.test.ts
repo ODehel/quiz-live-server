@@ -256,7 +256,7 @@ describe("US-008/CA-27, CA-30 and CA-11 - DefaultQuizService.updateQuiz(id, inpu
 describe("US-008/CA-29 - DefaultQuizService.updateQuiz(id, input) applies the rules of the creation before it looks the quiz up", () => {
     const NAME_RULES = "Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.";
     const NINE = QUESTION_IDS.slice(0, 9);
-    const WITH_DUPLICATE = [...QUESTION_IDS.slice(0, 9), QUESTION_IDS[0]];
+    const WITH_DUPLICATE = [...QUESTION_IDS.slice(0, 9), ...QUESTION_IDS.slice(0, 1)];
     const WITH_MALFORMED = [...QUESTION_IDS.slice(0, 9), "pas-un-uuid"];
 
     function update(name: string, questionIds: string[]) {
@@ -279,7 +279,7 @@ describe("US-008/CA-29 - DefaultQuizService.updateQuiz(id, input) applies the ru
     });
     it.each([
         ["the form of the name before the number of questions", update("culture", NINE), NAME_RULES],
-        ["the number of questions before the duplicates", update("Culture générale", [...NINE.slice(0, 8), NINE[0]]), "Quiz question_ids must contain at least 10 entries."],
+        ["the number of questions before the duplicates", update("Culture générale", [...NINE.slice(0, 8), ...NINE.slice(0, 1)]), "Quiz question_ids must contain at least 10 entries."],
         ["the duplicates before the form of the ids", update("Culture générale", [...WITH_MALFORMED.slice(0, 8), "pas-un-uuid", "pas-un-uuid"]), "Quiz question_ids must not contain duplicates."]
     ])("should judge %s", (_label, attempt, message) => {
         expect(attempt).toThrow(message);
@@ -345,7 +345,7 @@ describe("US-008/CA-31 - DefaultQuizService.updateQuiz(id, input) leaves a quiz 
 
 describe("US-008/CA-31 - DefaultQuizService.updateQuiz(id, input) writes whatever differs from the stored quiz", () => {
     const EXTRA_ID = "019d6c17-1c08-7161-9358-fe4a116fb310";
-    const SWAPPED = [QUESTION_IDS[1], QUESTION_IDS[0], ...QUESTION_IDS.slice(2)];
+    const SWAPPED = [...QUESTION_IDS.slice(1, 2), ...QUESTION_IDS.slice(0, 1), ...QUESTION_IDS.slice(2)];
 
     beforeEach(() => {
         vi.mocked(quizRepository.getById).mockReturnValue(STORED);
