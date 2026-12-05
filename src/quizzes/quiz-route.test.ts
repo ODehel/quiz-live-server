@@ -421,3 +421,20 @@ describe("US-008/CA-29 - An update whose body is valid JSON but not an object is
         await expectPutRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
     });
 });
+
+describe("US-008/CA-32 - The id in the body of an update must be well formed and the one of the path", () => {
+    const OTHER_ID = "018e4f5a-0000-0000-0000-000000000000";
+    const withId = (id: string) => `{"id":${id},"name":"${VALID_NAME}","question_ids":${JSON.stringify(QUESTION_IDS)}}`;
+    const ID_MISMATCH = { status: 400, error: "ID_MISMATCH", message: "The ID in the request body does not match the URL parameter." };
+
+    it.each(['"pas-un-uuid"', "null", "42", "true", `["${CREATED.id}"]`, `{"id":"${CREATED.id}"}`, '""'])("should answer 400 INVALID_UUID to the id %s without calling the service", async (id) => {
+        await expectPutRefusal(withId(id), INVALID_UUID);
+    });
+    it("should answer 400 ID_MISMATCH to a well formed id that is not the one of the path", async () => {
+        await expectPutRefusal(withId(`"${OTHER_ID}"`), ID_MISMATCH);
+    });
+    it("should judge the id of the body before the type of the name", async () => {
+        await expectPutRefusal('{"id":"pas-un-uuid","name":42}', INVALID_UUID);
+        await expectPutRefusal(`{"id":"${OTHER_ID}","name":42}`, ID_MISMATCH);
+    });
+});
