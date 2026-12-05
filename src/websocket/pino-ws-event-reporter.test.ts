@@ -61,6 +61,11 @@ describe("Pino websocket event reporter", () => {
         expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "WEBSOCKET_TOKEN_REFRESHED", username: "quiz_buzzer_01", role: "buzzer" });
     });
 
+    it("US-021/CA-7 reports a connection closed because its token expired, as a warning, with the username and the role of the client", () => {
+        reporter.connectionExpired({ username: "quiz_buzzer_01", role: "buzzer" });
+        expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "WEBSOCKET_TOKEN_EXPIRED", username: "quiz_buzzer_01", role: "buzzer" });
+    });
+
     it.each([
         [true, 1],
         [false, 0],
