@@ -14,6 +14,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
 const CREATED: CreatedQuiz = { id: "019d92d2-e1f6-7d05-9803-3948dbc4c416", name: "Culture générale", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
@@ -24,11 +25,11 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    quizService = { createQuiz: vi.fn().mockReturnValue(CREATED), getQuizById: vi.fn(), getAll: vi.fn() };
+    quizService = { createQuiz: vi.fn().mockReturnValue(CREATED), updateQuiz: vi.fn(), getQuizById: vi.fn(), getAll: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
-    app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: async () => { } });
+    app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: async () => { } });
 });
 
 function postQuiz(payload: string): Promise<LightMyRequestResponse> {
@@ -73,7 +74,7 @@ describe("US-008/CA-49 - An unexpected error is answered with the standard 500 a
     beforeEach(() => {
         logLines = [];
         app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logLines.push(line); } } } });
-        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: async () => { } });
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: async () => { } });
         vi.mocked(quizService.createQuiz).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
     });
 
@@ -216,7 +217,7 @@ describe("US-008/CA-45 and CA-46 - Only an administrator with a valid token crea
 
     beforeEach(() => {
         app = Fastify();
-        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: authenticationMiddleware });
     });
 
     it.each([
@@ -338,5 +339,206 @@ describe("US-008/CA-24 - Read a quiz", () => {
 
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+    });
+});
+
+const UPDATED: CreatedQuiz = { ...CREATED, name: "Culture générale révisée", last_updated_at: "2026-11-29T08:00:00.000Z" };
+const QUIZ_URL = `/api/v1/quizzes/${CREATED.id}`;
+
+function putQuiz(payload: string, url = QUIZ_URL): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "PUT", url, headers: { "content-type": "application/json" }, payload });
+}
+
+describe("US-008/CA-27 - Update a quiz", () => {
+    beforeEach(() => {
+        vi.mocked(quizService.updateQuiz).mockReturnValue(UPDATED);
+    });
+
+    it("should answer 200 with the quiz updated by the service", async () => {
+        const response = await putQuiz(JSON.stringify({ name: "Culture générale révisée", question_ids: QUESTION_IDS }));
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(UPDATED);
+    });
+    it("should hand the id of the path, the name and the question ids of the body to the service", async () => {
+        await putQuiz(JSON.stringify({ name: "Culture générale révisée", question_ids: QUESTION_IDS }));
+
+        expect(quizService.updateQuiz).toHaveBeenCalledExactlyOnceWith(CREATED.id, { name: "Culture générale révisée", question_ids: QUESTION_IDS });
+    });
+});
+
+describe("US-008/CA-29 and CA-33 - The refusals of the service are answered to an update with their code", () => {
+    const UNKNOWN_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb399";
+
+    it.each([
+        ["a validation error", new ValidationError("Quiz name is wrong."), 400, { status: 400, error: "VALIDATION_ERROR", message: "Quiz name is wrong." }],
+        ["a malformed question id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
+        ["an unknown quiz", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested quiz was not found." }],
+        ["an unknown question", new QuestionNotFoundError(UNKNOWN_QUESTION_ID), 404, { status: 404, error: "QUESTION_NOT_FOUND", message: `Question not found: ${UNKNOWN_QUESTION_ID}.` }],
+        ["a name already taken", new QuizAlreadyExistsError(), 409, { status: 409, error: "QUIZ_ALREADY_EXISTS", message: "A quiz with this name already exists." }]
+    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
+        vi.mocked(quizService.updateQuiz).mockImplementation(() => { throw error; });
+
+        const response = await putQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(body);
+    });
+});
+
+const INVALID_UUID = { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." };
+const VALID_UPDATE = JSON.stringify({ name: "Culture générale révisée", question_ids: QUESTION_IDS });
+
+describe("US-008/CA-34 - An update whose id in the path is malformed is refused with INVALID_UUID before the body is read", () => {
+    it.each([
+        "/api/v1/quizzes/pas-un-uuid",
+        "/api/v1/quizzes/019d6cdd-30db-7437-ac57-5826c069522",
+        "/api/v1/quizzes/"
+    ])("should answer 400 INVALID_UUID to %s without calling the service", async (url) => {
+        const response = await putQuiz(VALID_UPDATE, url);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual(INVALID_UUID);
+        expect(quizService.updateQuiz).not.toHaveBeenCalled();
+    });
+    it("should judge the id of the path before a body that is not an object", async () => {
+        const response = await putQuiz("[]", "/api/v1/quizzes/pas-un-uuid");
+
+        expect(response.json()).toEqual(INVALID_UUID);
+    });
+});
+
+async function expectPutRefusal(payload: string, body: { status: number, error: string, message: string }) {
+    const response = await putQuiz(payload);
+
+    expect(response.statusCode).toBe(body.status);
+    expect(response.json()).toEqual(body);
+    expect(quizService.updateQuiz).not.toHaveBeenCalled();
+}
+
+describe("US-008/CA-29 - An update whose body is valid JSON but not an object is refused with INVALID_BODY", () => {
+    it.each(["null", "[]", `["${VALID_NAME}"]`, `"${VALID_NAME}"`, "42", "true"])("should answer 400 INVALID_BODY for %s without calling the service", async (payload) => {
+        await expectPutRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
+    });
+});
+
+describe("US-008/CA-32 - The id in the body of an update must be well formed and the one of the path", () => {
+    const OTHER_ID = "018e4f5a-0000-0000-0000-000000000000";
+    const withId = (id: string) => `{"id":${id},"name":"${VALID_NAME}","question_ids":${JSON.stringify(QUESTION_IDS)}}`;
+    const ID_MISMATCH = { status: 400, error: "ID_MISMATCH", message: "The ID in the request body does not match the URL parameter." };
+
+    it.each(['"pas-un-uuid"', "null", "42", "true", `["${CREATED.id}"]`, `{"id":"${CREATED.id}"}`, '""'])("should answer 400 INVALID_UUID to the id %s without calling the service", async (id) => {
+        await expectPutRefusal(withId(id), INVALID_UUID);
+    });
+    it("should answer 400 ID_MISMATCH to a well formed id that is not the one of the path", async () => {
+        await expectPutRefusal(withId(`"${OTHER_ID}"`), ID_MISMATCH);
+    });
+    it("should judge the id of the body before the type of the name", async () => {
+        await expectPutRefusal('{"id":"pas-un-uuid","name":42}', INVALID_UUID);
+        await expectPutRefusal(`{"id":"${OTHER_ID}","name":42}`, ID_MISMATCH);
+    });
+    it("should accept the id of the path in the body and not hand it to the service", async () => {
+        vi.mocked(quizService.updateQuiz).mockReturnValue(UPDATED);
+
+        const response = await putQuiz(withId(`"${CREATED.id}"`));
+
+        expect(response.statusCode).toBe(200);
+        expect(quizService.updateQuiz).toHaveBeenCalledExactlyOnceWith(CREATED.id, { name: VALID_NAME, question_ids: QUESTION_IDS });
+    });
+});
+
+describe("US-008/CA-29 - The fields of an update are judged like those of a creation, the id of the body being allowed", () => {
+    const IDS = JSON.stringify(QUESTION_IDS);
+    const refusal = (error: string, message: string) => ({ status: 400, error, message });
+
+    it.each([
+        ["a name that is not a string", `{"name":42,"question_ids":${IDS}}`, NAME_NOT_A_STRING],
+        ["question_ids that are not an array", `{"name":"${VALID_NAME}","question_ids":"x"}`, IDS_NOT_AN_ARRAY],
+        ["a mistyped name before mistyped question_ids", '{"name":42,"question_ids":"x"}', NAME_NOT_A_STRING],
+        ["a mistyped name before missing question_ids", '{"name":42}', NAME_NOT_A_STRING],
+        ["mistyped question_ids before a missing name", '{"question_ids":"x"}', IDS_NOT_AN_ARRAY],
+        ["a mistyped field before an unknown field", '{"name":42,"extra":true}', NAME_NOT_A_STRING],
+        ["a missing name", `{"question_ids":${IDS}}`, NAME_REQUIRED],
+        ["a null name, which is a missing one", `{"name":null,"question_ids":${IDS}}`, NAME_REQUIRED],
+        ["missing question_ids", `{"name":"${VALID_NAME}"}`, IDS_REQUIRED],
+        ["null question_ids, which are missing ones", `{"name":"${VALID_NAME}","question_ids":null}`, IDS_REQUIRED],
+        ["a missing name before missing question_ids", "{}", NAME_REQUIRED],
+        ["a missing field before an unknown field", `{"name":"${VALID_NAME}","extra":true}`, IDS_REQUIRED],
+        ["an unknown field", `{"name":"${VALID_NAME}","question_ids":${IDS},"difficulty":3}`, refusal("UNKNOWN_FIELDS", "Unknown field(s): difficulty.")],
+        ["every unknown field, in the order of the body", `{"zeta":1,"id":"${CREATED.id}","name":"${VALID_NAME}","alpha":2,"question_ids":${IDS}}`, refusal("UNKNOWN_FIELDS", "Unknown field(s): zeta, alpha.")],
+        ["an unknown field before the form of the name, which only the service judges", `{"name":"m","question_ids":${IDS},"extra":true}`, refusal("UNKNOWN_FIELDS", "Unknown field(s): extra.")]
+    ])("should refuse %s without calling the service", async (_label, payload, body) => {
+        await expectPutRefusal(payload, body);
+    });
+});
+
+describe("US-008/CA-35 - An update whose content type is not application/json in utf-8 is refused with 415 before anything else about the request is judged", () => {
+    it.each(["text/plain", "application/xml", "application/x-www-form-urlencoded", "application/json; charset=latin1", "Application/JSON; CHARSET=ISO-8859-1", ""])(
+        "should answer the native 415 to the content type %j, even when the id of the path is malformed", async (contentType) => {
+            const response = await app.inject({ method: "PUT", url: "/api/v1/quizzes/pas-un-uuid", headers: { "content-type": contentType }, payload: VALID_UPDATE });
+
+            expect(response.statusCode).toBe(415);
+            expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+            expect(quizService.updateQuiz).not.toHaveBeenCalled();
+        });
+    it("should answer the native 415 to an update without content type and without body", async () => {
+        const response = await app.inject({ method: "PUT", url: QUIZ_URL });
+
+        expect([response.statusCode, response.json()]).toEqual([415, UNSUPPORTED_MEDIA_TYPE]);
+    });
+    it.each(["application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8"])("should hand an update of content type %s to the service", async (contentType) => {
+        vi.mocked(quizService.updateQuiz).mockReturnValue(UPDATED);
+
+        const response = await app.inject({ method: "PUT", url: QUIZ_URL, headers: { "content-type": contentType }, payload: VALID_UPDATE });
+
+        expect(response.statusCode).toBe(200);
+        expect(quizService.updateQuiz).toHaveBeenCalledOnce();
+    });
+});
+
+describe("US-008/CA-45 and CA-46 - Only an administrator with a valid token updates a quiz, whatever the content type", () => {
+    function updateAs(headers: Record<string, string>) {
+        const protectedApp = Fastify();
+        protectedApp.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: authenticationMiddleware });
+        return protectedApp.inject({ method: "PUT", url: QUIZ_URL, headers, payload: VALID_UPDATE });
+    }
+
+    it.each([
+        ["without token", {}],
+        ["with a token that is not valid", { authorization: "Bearer invalid" }]
+    ])("should answer 401 to an update %s, without content type as with it", async (_label, headers) => {
+        vi.mocked(tokenValidator.validateToken).mockReturnValue(false);
+
+        const answers = [await updateAs(headers), await updateAs({ ...headers, "content-type": "application/json" })];
+
+        expect(answers.map(answer => [answer.statusCode, answer.json<{ error: string }>().error])).toEqual([[401, "UNAUTHORIZED"], [401, "UNAUTHORIZED"]]);
+        expect(quizService.updateQuiz).not.toHaveBeenCalled();
+    });
+    it("should answer 403 to an update by a user who is not an administrator, without content type as with it", async () => {
+        vi.mocked(tokenDecoder.decode).mockReturnValue({ role: UserRole.PLAYER });
+
+        const answers = [await updateAs({ authorization: "Bearer player" }), await updateAs({ authorization: "Bearer player", "content-type": "application/json" })];
+
+        expect(answers.map(answer => [answer.statusCode, answer.json<{ error: string }>().error])).toEqual([[403, "FORBIDDEN"], [403, "FORBIDDEN"]]);
+        expect(quizService.updateQuiz).not.toHaveBeenCalled();
+    });
+    it("should update the quiz for an administrator", async () => {
+        vi.mocked(quizService.updateQuiz).mockReturnValue(UPDATED);
+
+        expect((await updateAs({ authorization: "Bearer admin", "content-type": "application/json" })).statusCode).toBe(200);
+    });
+});
+
+describe("US-008/CA-49 - An unexpected error of an update is answered with the standard 500 and logged", () => {
+    it("should answer the standard body, without the technical message, and log it at error level", async () => {
+        const logged: Record<string, unknown>[] = [];
+        app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logged.push(JSON.parse(line) as Record<string, unknown>); } } } });
+        app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: async () => { } });
+        vi.mocked(quizService.updateQuiz).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+
+        const response = await putQuiz(VALID_UPDATE);
+
+        expect([response.statusCode, response.json()]).toEqual([500, { status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." }]);
+        expect(logged.map(entry => [entry.level, (entry.err as { message?: string } | undefined)?.message])).toContainEqual([50, "SQLITE_BUSY: database is locked"]);
     });
 });

@@ -7,6 +7,7 @@ import { SqliteQuestionRepository } from "../questions/sqlite-question-repositor
 
 const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
 const QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa399";
+const ANOTHER_QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa3cc";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
 
 const NO_QUESTION = { MCQ: 0, SPEED: 0 };
@@ -76,22 +77,27 @@ describe("US-008/CA-1 - SqliteQuizRepository.insert(quiz) writes all or nothing"
 
 describe("US-008/CA-4 - SqliteQuizRepository.isNameTaken(name)", () => {
     it("should say that no name is taken when there is no quiz", () => {
-        expect(repository.isNameTaken("Culture générale")).toBe(false);
+        expect(repository.isNameTaken("Culture générale", ANOTHER_QUIZ_ID)).toBe(false);
     });
     it("should say that the name of a stored quiz is taken", () => {
         repository.insert(quizOf());
 
-        expect(repository.isNameTaken("Culture générale")).toBe(true);
+        expect(repository.isNameTaken("Culture générale", ANOTHER_QUIZ_ID)).toBe(true);
     });
     it("should say that the name of a stored quiz is taken whatever the case of its ASCII letters", () => {
         repository.insert(quizOf());
 
-        expect(repository.isNameTaken("CULTURE générale")).toBe(true);
+        expect(repository.isNameTaken("CULTURE générale", ANOTHER_QUIZ_ID)).toBe(true);
     });
     it("should say that another name is not taken", () => {
         repository.insert(quizOf());
 
-        expect(repository.isNameTaken("Culture générale bis")).toBe(false);
+        expect(repository.isNameTaken("Culture générale bis", ANOTHER_QUIZ_ID)).toBe(false);
+    });
+    it("should say that the name of a stored quiz is not taken by another quiz when the quiz asked about is that one, whatever the case of its ASCII letters", () => {
+        repository.insert(quizOf());
+
+        expect([repository.isNameTaken("Culture générale", QUIZ_ID), repository.isNameTaken("CULTURE générale", QUIZ_ID)]).toEqual([false, false]);
     });
 });
 
@@ -121,6 +127,58 @@ describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
         repository.insert(quizOf({ id: otherQuizId, name: "Autre quiz", question_ids: [...QUESTION_IDS].reverse() }));
 
         expect(repository.getById(QUIZ_ID)?.question_ids).toEqual(QUESTION_IDS);
+    });
+});
+
+describe("US-008/CA-27, CA-30 and CA-31 - SqliteQuizRepository.update(quiz)", () => {
+    const OTHER_QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa3cc";
+    const UPDATED_AT = "2026-11-29T08:00:00.000Z";
+
+    it("should replace the name and the last update date of the quiz and keep its creation date", () => {
+        repository.insert(quizOf());
+
+        repository.update(quizOf({ name: "Culture générale révisée", last_updated_at: UPDATED_AT }));
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf({ name: "Culture générale révisée", last_updated_at: UPDATED_AT }));
+    });
+    it("should replace the questions by the new list, in the order of the array and not in the order of their ids", () => {
+        const reordered = [...QUESTION_IDS.slice(5), ...QUESTION_IDS.slice(0, 4).reverse()];
+        repository.insert(quizOf());
+
+        repository.update(quizOf({ question_ids: reordered, last_updated_at: UPDATED_AT }));
+
+        expect(repository.getById(QUIZ_ID)?.question_ids).toEqual(reordered);
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUESTION_QQN").pluck().get()).toBe(9);
+    });
+    it("should leave the other quizzes as they are", () => {
+        const other = quizOf({ id: OTHER_QUIZ_ID, name: "Autre quiz", question_ids: [...QUESTION_IDS].reverse() });
+        repository.insert(quizOf());
+        repository.insert(other);
+
+        repository.update(quizOf({ name: "Culture générale révisée", question_ids: QUESTION_IDS.slice(0, 10), last_updated_at: UPDATED_AT }));
+
+        expect(repository.getById(OTHER_QUIZ_ID)).toEqual(other);
+    });
+});
+
+describe("US-008/atomicity - SqliteQuizRepository.update(quiz) writes in a single transaction", () => {
+    const UNKNOWN_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb399";
+
+    it("should leave the name, the last update date and the questions of the quiz as they were when the last link cannot be written", () => {
+        repository.insert(quizOf());
+        const withUnknownLast = [...QUESTION_IDS.slice(0, 9).reverse(), UNKNOWN_QUESTION_ID];
+
+        expect(() => repository.update(quizOf({ name: "Culture générale révisée", question_ids: withUnknownLast, last_updated_at: "2026-11-29T08:00:00.000Z" }))).toThrow(/FOREIGN KEY/);
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf());
+    });
+    it("should leave the questions of the quiz as they were when its new name is taken by another quiz", () => {
+        repository.insert(quizOf());
+        repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3cc", name: "Autre quiz" }));
+
+        expect(() => repository.update(quizOf({ name: "AUTRE quiz", question_ids: [...QUESTION_IDS].reverse() }))).toThrow(/UNIQUE/);
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf());
     });
 });
 

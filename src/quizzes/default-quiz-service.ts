@@ -24,15 +24,13 @@ export class DefaultQuizService implements QuizService {
     }
 
     createQuiz(input: CreateQuizInput): CreatedQuiz {
-        const name = this.formatName(input.name);
-        this.rejectTooFewQuestions(input.question_ids);
-        this.rejectDuplicates(input.question_ids);
-        this.rejectMalformedIds(input.question_ids);
+        const name = this.validate(input);
         this.rejectUnknownQuestion(input.question_ids);
-        this.rejectTakenName(name);
+        const id = this.uuidGenerator.generate();
+        this.rejectTakenName(name, id);
 
         const quiz: Quiz = {
-            id: this.uuidGenerator.generate(),
+            id: id,
             name: name,
             question_ids: input.question_ids,
             created_at: this.clock.now().toISOString(),
@@ -41,7 +39,29 @@ export class DefaultQuizService implements QuizService {
 
         this.quizRepository.insert(quiz);
 
-        return { id: quiz.id, name: quiz.name, question_count: quiz.question_ids.length, created_at: quiz.created_at, last_updated_at: quiz.last_updated_at };
+        return this.summarise(quiz);
+    }
+
+    updateQuiz(id: string, input: CreateQuizInput): CreatedQuiz {
+        const name = this.validate(input);
+        const stored = this.getQuizById(id);
+        this.rejectUnknownQuestion(input.question_ids);
+        if (this.isRepeatedBy(stored, name, input.question_ids)) {
+            return this.summarise(stored);
+        }
+        this.rejectTakenName(name, stored.id);
+
+        const quiz: Quiz = {
+            id: stored.id,
+            name: name,
+            question_ids: input.question_ids,
+            created_at: stored.created_at,
+            last_updated_at: this.clock.now().toISOString()
+        };
+
+        this.quizRepository.update(quiz);
+
+        return this.summarise(quiz);
     }
 
     getQuizById(id: string): Quiz {
@@ -55,6 +75,24 @@ export class DefaultQuizService implements QuizService {
 
     getAll(page: number, limit: number, name: string): Pagination<QuizListItem> {
         return paginate({ getAll: (pageAsked, limitAsked) => this.quizRepository.getAll(pageAsked, limitAsked, name), count: () => this.quizRepository.count(name) }, page, limit);
+    }
+
+    // The rules of a quiz name and of its questions, in the order of the creation (ranks 8 to 11 of the POST, 10 to 13 of the PUT).
+    private validate(input: CreateQuizInput): string {
+        const name = this.formatName(input.name);
+        this.rejectTooFewQuestions(input.question_ids);
+        this.rejectDuplicates(input.question_ids);
+        this.rejectMalformedIds(input.question_ids);
+        return name;
+    }
+
+    // Same name, to the case, and same questions in the same order, as received.
+    private isRepeatedBy(stored: Quiz, name: string, questionIds: string[]): boolean {
+        return stored.name === name && stored.question_ids.length === questionIds.length && stored.question_ids.every((id, rank) => id === questionIds[rank]);
+    }
+
+    private summarise(quiz: Quiz): CreatedQuiz {
+        return { id: quiz.id, name: quiz.name, question_count: quiz.question_ids.length, created_at: quiz.created_at, last_updated_at: quiz.last_updated_at };
     }
 
     private rejectTooFewQuestions(questionIds: string[]): void {
@@ -89,8 +127,8 @@ export class DefaultQuizService implements QuizService {
         }
     }
 
-    private rejectTakenName(name: string): void {
-        if (this.quizRepository.isNameTaken(name)) {
+    private rejectTakenName(name: string, quizId: string): void {
+        if (this.quizRepository.isNameTaken(name, quizId)) {
             throw new QuizAlreadyExistsError();
         }
     }

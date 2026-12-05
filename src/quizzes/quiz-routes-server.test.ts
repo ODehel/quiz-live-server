@@ -21,6 +21,7 @@ import { DefaultQuestionService } from "../questions/default-question-service";
 import { ThemeRepositoryExistenceChecker } from "../questions/theme-repository-existence-checker";
 import { Uuidv7Generator } from "../infrastructure/uuidv7-generator";
 import { SqliteQuizRepository } from "./sqlite-quiz-repository";
+import { SqliteGameRepository } from "../games/sqlite-game-repository";
 import { QuestionRepositoryExistenceChecker } from "./question-repository-existence-checker";
 import { DefaultQuizService } from "./default-quiz-service";
 
@@ -31,6 +32,7 @@ const ADMIN = { authorization: "Bearer admin", "content-type": "application/json
 
 let database: Database.Database;
 let questionIds: string[];
+let spareQuestionIds: string[];
 let now: string;
 let nextQuizId: string;
 let server: QuizServer;
@@ -42,6 +44,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
     const protection = { tokenValidator, tokenDecoder, middleware: authenticationMiddleware };
     const quizRouteConfiguration: QuizRouteConfiguration = {
         ...protection,
+        uuidValidator: new UuidFormatValidator(),
         quizService: new DefaultQuizService({ now: () => new Date(now) }, { generate: () => nextQuizId }, new SqliteQuizRepository(database),
             new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
     };
@@ -62,9 +65,11 @@ beforeEach(async () => {
     themeRepository.insert({ id: THEME_ID, name: "Géographie", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: null });
     const questionService = new DefaultQuestionService({ now: () => new Date() }, new Uuidv7Generator(), new SqliteQuestionRepository(database),
         new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), unusedQuestionUsage());
-    questionIds = Array.from({ length: 10 }, (_, index) => questionService.createQuestion({
-        type: "SPEED", theme_id: THEME_ID, title: `Quelle est la capitale numéro ${index}`, correct_answer: "Paris", level: 1, time_limit: 30, points: 10
+    const createSpeedQuestions = (first: number, count: number) => Array.from({ length: count }, (_, index) => questionService.createQuestion({
+        type: "SPEED", theme_id: THEME_ID, title: `Quelle est la capitale numéro ${first + index}`, correct_answer: "Paris", level: 1, time_limit: 30, points: 10
     }).id);
+    questionIds = createSpeedQuestions(0, 10);
+    spareQuestionIds = createSpeedQuestions(10, 2);
     tokenValidator = { validateToken: vi.fn((token: string) => token !== "invalid"), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn((token: string) => ({ role: token === "admin" ? UserRole.ADMIN : UserRole.PLAYER })) };
     server = buildServer(1000);
@@ -96,6 +101,7 @@ describe("US-008/CA-1, CA-9, CA-10 and CA-11 - A quiz is created from its ordere
 describe("US-008/CA-4 - A quiz name already taken is refused on the assembled server", () => {
     it("answers 409 QUIZ_ALREADY_EXISTS to the same name written in another case, and keeps a single quiz", async () => {
         await createQuiz("Culture générale", questionIds);
+        nextQuizId = "019d6cdd-30db-7437-ac57-5826c0695333";
 
         const response = await createQuiz("CULTURE générale", questionIds);
 
@@ -233,11 +239,11 @@ describe("US-008/CA-45, CA-46 and CA-48 - The quiz resource is protected and nam
 
         expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
     });
-    it.each(["POST", "PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow GET to an administrator's %s on a quiz, the only method served on it for now", async (method) => {
+    it.each(["POST", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with Allow GET, PUT to an administrator's %s on a quiz, the methods served on it for now", async (method) => {
         const response = await server.inject({ method, url: `/api/v1/quizzes/${QUIZ_ID}`, headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("GET");
+        expect(response.headers["allow"]).toBe("GET, PUT");
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
     });
     it.each(["PUT", "PATCH", "DELETE"] as const)("answers 405 METHOD_NOT_ALLOWED with the methods the resource supports to an administrator's %s", async (method) => {
@@ -274,5 +280,189 @@ describe("US-008/CA-47 - The creation of a quiz is counted by the rate limit on 
         expect(answered.map(response => response.statusCode)).toEqual([200, 200, 200]);
         expect(refused.statusCode).toBe(429);
         expect(refused.headers["retry-after"]).toBe("60");
+    });
+});
+
+function updateQuiz(id: string, body: Record<string, unknown>, headers: Record<string, string> = ADMIN) {
+    return server.inject({ method: "PUT", url: `/api/v1/quizzes/${id}`, headers, payload: JSON.stringify(body) });
+}
+
+// Everything that the quizzes hold, to prove that a refused update leaves it as it was.
+function readQuizTables() {
+    return {
+        quizzes: database.prepare("SELECT * FROM T_QUIZ_QUZ ORDER BY QUZ_ID").all(),
+        links: database.prepare("SELECT * FROM T_QUIZ_QUESTION_QQN ORDER BY QQN_QUIZ_ID, QQN_ORDER").all()
+    };
+}
+
+describe("US-008/CA-27, CA-30, CA-11 and CA-28 - A quiz is updated with its new name and its new ordered questions on the assembled server", () => {
+    beforeEach(async () => {
+        await createQuiz("Culture générale", questionIds);
+        now = "2026-11-29T08:00:00Z";
+    });
+
+    it("answers 200 with the quiz in the format of the creation, then keeps the new questions in the order of the request and the others out", async () => {
+        const replaced = [spareQuestionIds[0] as string, ...[...questionIds].reverse().slice(0, 9)];
+
+        const response = await updateQuiz(QUIZ_ID, { name: "Culture générale révisée", question_ids: replaced });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ id: QUIZ_ID, name: "Culture générale révisée", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-29T08:00:00.000Z" });
+        expect(database.prepare("SELECT QQN_QUESTION_ID FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ? ORDER BY QQN_ORDER").pluck().all(QUIZ_ID)).toEqual(replaced);
+        expect((await server.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ_ID}`, headers: ADMIN })).json()).toEqual({
+            id: QUIZ_ID, name: "Culture générale révisée", question_ids: replaced, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-29T08:00:00.000Z"
+        });
+    });
+    it("answers 200 to a new name with the same questions, the id of the quiz written in the body being allowed", async () => {
+        const response = await updateQuiz(QUIZ_ID, { id: QUIZ_ID, name: "Culture générale bis", question_ids: questionIds });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({ name: "Culture générale bis", question_count: 10, last_updated_at: "2026-11-29T08:00:00.000Z" });
+    });
+    it("normalizes the name and answers 200 to a name that only differs from its own by the case, without clashing with itself", async () => {
+        const response = await updateQuiz(QUIZ_ID, { name: "  CULTURE   générale ", question_ids: questionIds });
+
+        expect(response.statusCode).toBe(200);
+        expect(database.prepare("SELECT QUZ_NAME FROM T_QUIZ_QUZ").pluck().all()).toEqual(["CULTURE générale"]);
+    });
+});
+
+describe("US-008/CA-31 - An update that repeats the quiz changes nothing on the assembled server", () => {
+    it("answers 200 with the quiz as it is and writes nothing, the last update date of a quiz never updated staying null", async () => {
+        await createQuiz("Culture générale", questionIds);
+        const before = readQuizTables();
+        now = "2026-11-29T08:00:00Z";
+
+        const response = await updateQuiz(QUIZ_ID, { name: "  Culture   générale ", question_ids: questionIds });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ id: QUIZ_ID, name: "Culture générale", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null });
+        expect(readQuizTables()).toEqual(before);
+    });
+    it("keeps the date of the last real update when the same request comes again later", async () => {
+        await createQuiz("Culture générale", questionIds);
+        now = "2026-11-29T08:00:00Z";
+        await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: questionIds });
+        now = "2026-11-30T09:00:00Z";
+
+        const response = await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: questionIds });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({ created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-29T08:00:00.000Z" });
+    });
+});
+
+describe("US-008/CA-4, CA-8, CA-29 and CA-33 - A refused update leaves every quiz as it was on the assembled server", () => {
+    const UNKNOWN_QUESTION_ID = "018e4f5a-0000-0000-0000-000000000000";
+    const UNKNOWN_QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695999";
+    const NAME_RULES = "Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.";
+
+    beforeEach(async () => {
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T09:00:00Z", "Histoire de France", [...questionIds].reverse());
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+        now = "2026-11-29T08:00:00Z";
+    });
+
+    function expectRefusal(response: Awaited<ReturnType<typeof updateQuiz>>, status: number, error: string, message: string) {
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual({ status, error, message });
+    }
+
+    it("answers 409 QUIZ_ALREADY_EXISTS to the name of another quiz written in another case, and writes nothing", async () => {
+        const before = readQuizTables();
+
+        expectRefusal(await updateQuiz(QUIZ_ID, { name: "HISTOIRE de France", question_ids: [...questionIds].reverse() }), 409, "QUIZ_ALREADY_EXISTS", "A quiz with this name already exists.");
+
+        expect(readQuizTables()).toEqual(before);
+    });
+    it("answers 404 QUESTION_NOT_FOUND naming the first unknown id, the id of the example of the CDC included, and writes nothing", async () => {
+        const before = readQuizTables();
+
+        expectRefusal(await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: [...questionIds.slice(0, 8), UNKNOWN_QUESTION_ID, ...spareQuestionIds.slice(0, 1)] }),
+            404, "QUESTION_NOT_FOUND", `Question not found: ${UNKNOWN_QUESTION_ID}.`);
+
+        expect(readQuizTables()).toEqual(before);
+    });
+    it("answers 404 NOT_FOUND for the quiz, before it judges the questions, to the id of no quiz", async () => {
+        expectRefusal(await updateQuiz(UNKNOWN_QUIZ_ID, { name: "Culture générale bis", question_ids: [UNKNOWN_QUESTION_ID, ...questionIds.slice(1)] }),
+            404, "NOT_FOUND", "The requested quiz was not found.");
+    });
+    it.each([
+        ["a name of the wrong form", () => ({ name: "culture", question_ids: questionIds }), 400, "VALIDATION_ERROR", NAME_RULES],
+        ["fewer than 10 questions", () => ({ name: "Culture générale bis", question_ids: questionIds.slice(0, 9) }), 400, "VALIDATION_ERROR", "Quiz question_ids must contain at least 10 entries."],
+        ["a question twice", () => ({ name: "Culture générale bis", question_ids: [...questionIds.slice(0, 9), ...questionIds.slice(0, 1)] }), 400, "VALIDATION_ERROR", "Quiz question_ids must not contain duplicates."],
+        ["an id that is not well formed", () => ({ name: "Culture générale bis", question_ids: [...questionIds.slice(0, 9), "pas-un-uuid"] }), 400, "INVALID_UUID", "The provided ID is not a valid UUID."],
+        ["a field that is not one of the quiz", () => ({ name: "Culture générale bis", question_ids: questionIds, difficulty: 3 }), 400, "UNKNOWN_FIELDS", "Unknown field(s): difficulty."],
+        ["an id in the body that is not the one of the path", () => ({ id: OTHER_QUIZ_ID, name: "Culture générale bis", question_ids: questionIds }), 400, "ID_MISMATCH", "The ID in the request body does not match the URL parameter."]
+    ])("answers its code to %s, and writes nothing", async (_label, bodyOf, status, error, message) => {
+        const before = readQuizTables();
+
+        expectRefusal(await updateQuiz(QUIZ_ID, bodyOf()), status, error, message);
+
+        expect(readQuizTables()).toEqual(before);
+    });
+    it.each(["pas-un-uuid", "019d6cdd-30db-7437-ac57-5826c069522", ""])("answers 400 INVALID_UUID to the id %j in the path, which is not well formed, the empty one of /api/v1/quizzes/ included", async (id) => {
+        expectRefusal(await updateQuiz(id, { name: "Culture générale bis", question_ids: questionIds }), 400, "INVALID_UUID", "The provided ID is not a valid UUID.");
+    });
+});
+
+describe("US-008/CA-45, CA-46, CA-35 and CA-47 - The update of a quiz is protected, typed and counted on the assembled server", () => {
+    beforeEach(async () => {
+        await createQuiz("Culture générale", questionIds);
+    });
+
+    it("answers 401 without a valid token and 403 to a token that is not an administrator's, with or without content type", async () => {
+        const body = { name: "Culture générale bis", question_ids: questionIds };
+        const answers = [
+            await updateQuiz(QUIZ_ID, body, {}), await updateQuiz(QUIZ_ID, body, { "content-type": "application/json" }),
+            await updateQuiz(QUIZ_ID, body, { authorization: "Bearer invalid" }), await updateQuiz(QUIZ_ID, body, { authorization: "Bearer player" })
+        ];
+
+        expect(answers.map(response => response.statusCode)).toEqual([401, 401, 401, 403]);
+        expect(database.prepare("SELECT QUZ_NAME FROM T_QUIZ_QUZ").pluck().all()).toEqual(["Culture générale"]);
+    });
+    it("answers the native 415 to an update that is not application/json, and writes nothing", async () => {
+        const response = await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: questionIds }, { authorization: "Bearer admin", "content-type": "text/plain" });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toMatchObject({ code: "FST_ERR_CTP_INVALID_MEDIA_TYPE" });
+        expect(database.prepare("SELECT QUZ_NAME FROM T_QUIZ_QUZ").pluck().all()).toEqual(["Culture générale"]);
+    });
+    it("counts the updates: answers 429 to the PUT that passes the limit", async () => {
+        await server.stop();
+        server = buildServer(3);
+        await server.start();
+
+        const statuses: number[] = [];
+        for (let attempt = 0; attempt < 3; attempt++) {
+            statuses.push((await updateQuiz(QUIZ_ID, {})).statusCode);
+        }
+        const refused = await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: questionIds });
+
+        expect([...statuses, refused.statusCode]).toEqual([400, 400, 400, 429]);
+        expect(refused.headers["retry-after"]).toBe("60");
+    });
+});
+
+describe("US-008/decision 179 - An update of a quiz does not touch the games that hold it", () => {
+    function readGameTables() {
+        return ["T_GAME_GAM", "T_GAME_PARTICIPANT_GPA", "T_GAME_ANSWER_GAA"].map(table => database.prepare(`SELECT * FROM ${table}`).all());
+    }
+
+    it("keeps a finished game, its participants and its recorded answers, whatever the quiz becomes", async () => {
+        await createQuiz("Culture générale", questionIds);
+        new SqliteGameRepository(database).insertIfNoActiveGame({
+            id: "019d6cdd-30db-7437-ac57-5826c0697001", quiz_id: QUIZ_ID, status: "COMPLETED", created_at: "2026-11-28T11:00:00.000Z", last_updated_at: "2026-11-28T12:00:00.000Z",
+            participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }]
+        });
+        database.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT)
+            VALUES ('019d6cdd-30db-7437-ac57-5826c0697002', '019d6cdd-30db-7437-ac57-5826c0697001', ?, 1, 'Paris', 1200, 10, 10, '2026-11-28T11:05:00.000Z')`).run(questionIds[0]);
+        const before = readGameTables();
+        now = "2026-11-29T08:00:00Z";
+
+        const response = await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: [...questionIds.slice(1), ...spareQuestionIds.slice(0, 1)] });
+
+        expect(response.statusCode).toBe(200);
+        expect(readGameTables()).toEqual(before);
     });
 });

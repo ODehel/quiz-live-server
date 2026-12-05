@@ -3358,3 +3358,25 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 **Conséquences.**
 - Une dette dans `DEBTS.md` : deux méthodes de dépôt qu'un seul consommateur utilise.
 - Condition de réouverture : un troisième consommateur d'un de ces dépôts, ou une garde qui doit se faire dans la même transaction que la suppression (aujourd'hui sans objet : `better-sqlite3` est synchrone et le hub un seul processus).
+
+---
+
+## #181 — feat(quizzes): update a quiz name and its questions — le chemin jugé à la route, l'identité du `PUT` au service et un seul `isNameTaken` pour la création et la modification
+
+*Tranche 2 de `JALON-preparer-ses-quiz.md`. Applique #179 (rangs, identité, horodatages, atomicité) ; les choix ci-dessous ne sont pas observables, sauf le texte d'`ID_MISMATCH`. #103 et #124 sont prolongées.*
+
+**Contexte.** #179 fixe les rangs 1 à 18 du `PUT /api/v1/quizzes/:id`, mais pas leur répartition entre la route, le service et le dépôt. Le rang 4 (`:id` du chemin) précède les rangs 5 à 9 (corps), qui sont des contrôles de route, et suit les rangs 10 à 13, qui sont ceux du `POST` au service.
+
+**Décision.** Choix de l'agent.
+1. **Route** (`quiz-route.ts`) : `QuizRouteConfiguration` reçoit `uuidValidator`, branché par `src/index.ts`, comme `QuestionRouteConfiguration`. `findUpdateRefusal` juge dans l'ordre le chemin (rang 4), le corps non objet (5), l'`id` du corps puis `ID_MISMATCH` (6), puis les champs (7 à 9) par `findBodyRefusal` sur le corps privé de son `id`. Le `POST` passe lui aussi par `findBodyRefusal` (même ordre #10 et #101, mêmes messages, tests inchangés) ; `isJsonObject` en est exporté. `ID_MISMATCH` reprend le texte des thèmes et des questions.
+2. **Service** : `updateQuiz(id, input)` suit les rangs 10 à 17 dans cet ordre (`validate` partagé avec `createQuiz`, quiz inconnu, question inconnue, identité, nom pris), puis écrit. La forme de l'`:id` est jugée une seconde fois par `getQuizById` (même validateur) : un contrôle de plus, sans effet observable, qui évite un `updateQuiz` sans garde pour un autre appelant. Identité : `stored.name === name` (casse comprise) et listes d'identifiants égales terme à terme.
+3. **Dépôt** : `update(quiz)` écrit le nom, `last_updated_at`, supprime les liaisons et les réinsère dans une seule transaction (`insertLinks` partagé avec `insert`). `isNameTaken(name, exceptQuizId)` remplace `isNameTaken(name)` : une seule requête pour la création et la modification ; `createQuiz` passe l'identifiant qu'il vient de générer, que nul quiz ne porte.
+4. Aucune migration, aucun `PRAGMA` ; `Allow` reste dérivé du catalogue des routes (`GET, PUT`).
+
+- **Écartées** : juger le chemin au service seul (le rang 4 ne passerait plus avant le rang 5, jugé à la route) ; un `isNameTakenByAnother` à côté d'`isNameTaken` (deux requêtes à une clause près) ; un `exceptQuizId` optionnel (deux chemins de requête) ; relire le quiz après l'écriture pour répondre (la réponse se compose de ce qui vient d'être écrit) ; une garde sur la partie active (#176).
+
+**Conséquences.**
+- `DEBTS.md` : la ligne du `PUT` de quiz de « `PUT` des questions, body casté sans schéma » et celle d'US-008 sont soldées pour le `PUT` ; `createQuiz` et `updateQuiz` partagent la dette de signature trop large ; `NO_MORE_QUESTIONS` est atteignable depuis cette tranche (#176, sans garde).
+- US-008 : `Allow` de `/api/v1/quizzes/:id` vaut `GET, PUT` ; le texte d'`ID_MISMATCH` est écrit. Aucun CA n'est ajouté, retiré ni renuméroté.
+- Condition de réouverture : un `DELETE` de quiz (tranche 3 : `Allow` passe à `GET, PUT, DELETE`) ; un troisième appelant de `isNameTaken`.
+- À challenger : (a) `createQuiz` passe un identifiant à `isNameTaken` qu'aucune règle n'exige : un générateur qui rendrait deux fois le même identifiant ferait lever la clé primaire au lieu de `409` (les tests du serveur assemblé, qui figeaient l'identifiant, ont dû en changer) ; (b) la forme de l'`:id` jugée à la route et au service ; (c) l'identité sensible à la casse du `PUT` (#179 b) ; (d) un `uuidValidator` qui accepterait tout n'est pas tué au hub réel (le service répond le même `INVALID_UUID`), seul l'ordre du chemin avant le corps le distingue, prouvé à la route.

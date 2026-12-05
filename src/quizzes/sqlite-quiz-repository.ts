@@ -19,13 +19,20 @@ export class SqliteQuizRepository implements QuizRepository {
         this.db.transaction(() => {
             this.db.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT, QUZ_LAST_UPDATED_AT) VALUES (?, ?, ?, ?)")
                 .run(quiz.id, quiz.name, quiz.created_at, quiz.last_updated_at);
-            const insertLink = this.db.prepare("INSERT INTO T_QUIZ_QUESTION_QQN (QQN_QUIZ_ID, QQN_QUESTION_ID, QQN_ORDER) VALUES (?, ?, ?)");
-            quiz.question_ids.forEach((questionId, order) => insertLink.run(quiz.id, questionId, order));
+            this.insertLinks(quiz);
         })();
     }
 
-    isNameTaken(name: string): boolean {
-        const count = this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE QUZ_NAME = ? COLLATE NOCASE").pluck().get(name) as number;
+    update(quiz: Quiz): void {
+        this.db.transaction(() => {
+            this.db.prepare("UPDATE T_QUIZ_QUZ SET QUZ_NAME = ?, QUZ_LAST_UPDATED_AT = ? WHERE QUZ_ID = ?").run(quiz.name, quiz.last_updated_at, quiz.id);
+            this.db.prepare("DELETE FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ?").run(quiz.id);
+            this.insertLinks(quiz);
+        })();
+    }
+
+    isNameTaken(name: string, exceptQuizId: string): boolean {
+        const count = this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE QUZ_NAME = ? COLLATE NOCASE AND QUZ_ID != ?").pluck().get(name, exceptQuizId) as number;
         return count > 0;
     }
 
@@ -51,6 +58,11 @@ export class SqliteQuizRepository implements QuizRepository {
         }
         const questionIds = this.db.prepare("SELECT QQN_QUESTION_ID FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ? ORDER BY QQN_ORDER").pluck().all(id) as string[];
         return { ...row, question_ids: questionIds };
+    }
+
+    private insertLinks(quiz: Quiz): void {
+        const insertLink = this.db.prepare("INSERT INTO T_QUIZ_QUESTION_QQN (QQN_QUIZ_ID, QQN_QUESTION_ID, QQN_ORDER) VALUES (?, ?, ?)");
+        quiz.question_ids.forEach((questionId, order) => insertLink.run(quiz.id, questionId, order));
     }
 
     private summariseQuestions(quizId: string): QuestionSummary {
