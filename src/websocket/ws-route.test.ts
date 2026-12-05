@@ -2205,18 +2205,21 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.tokenRefreshed).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer" });
         client.close();
     });
-    it("US-021/CA-14 answers an auth_refresh whose token already expired by an error TOKEN_EXPIRED, then closes the connection in 4002 and frees its slot", async () => {
+    // The buzzer sends an auth_refresh with the token: it is answered by the error alone, then the connection is closed as given and its slot is freed.
+    async function expectRefreshRefused(token: string, error: object, close: { code: number, reason: string }) {
         acceptRenewableTokens({ "token-B": UserRole.PLAYER });
         const { client, messages } = authenticateLogging(port, "token-B");
         await vi.waitFor(() => expect(messages).toHaveLength(1));
         const closing = closeOf(client);
 
-        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+stale" }));
+        client.send(JSON.stringify({ type: "auth_refresh", token }));
 
-        await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
-        expect(messages).toEqual([expect.objectContaining({ type: "auth_success" }), { type: "error", code: "TOKEN_EXPIRED", message: "The provided token has already expired." }]);
+        await expect(closing).resolves.toEqual(close);
+        expect(messages).toEqual([expect.objectContaining({ type: "auth_success" }), error]);
         await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
-    });
+    }
+    it("US-021/CA-14 answers an auth_refresh whose token already expired by an error TOKEN_EXPIRED, then closes the connection in 4002 and frees its slot", () =>
+        expectRefreshRefused("token-B+stale", { type: "error", code: "TOKEN_EXPIRED", message: "The provided token has already expired." }, { code: 4002, reason: "Token expired." }));
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
