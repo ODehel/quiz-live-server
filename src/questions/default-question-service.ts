@@ -10,6 +10,7 @@ import { CreateSpeedInput } from "./create-speed-input.interface";
 import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { UuidValidator } from "../common/uuid-validator.interface";
+import { QuestionInGameError } from "./question-in-game-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionUsage } from "./question-usage.interface";
 import { QuestionRepository } from "./question-repository.interface";
@@ -136,6 +137,10 @@ export class DefaultQuestionService implements QuestionService {
 
         if (this.questionUsage.isInQuiz(id)) {
             throw new QuestionInQuizError();
+        }
+
+        if (this.questionUsage.hasAnswers(id)) {
+            throw new QuestionInGameError();
         }
 
         this.questionRepository.delete(id);
