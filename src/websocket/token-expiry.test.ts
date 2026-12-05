@@ -76,4 +76,18 @@ describe("Token expiry", () => {
         expect(reporter.connectionExpired).not.toHaveBeenCalled();
         expect(reporter.internalError).not.toHaveBeenCalled();
     });
+
+    it("US-021/Précisions schedules the timer again, and closes nothing, when a timer expires while the token is still valid, then closes when it expires", () => {
+        expireIn(3600);
+        clockMs += 3_599_000;
+
+        scheduler.timer(0).callback();
+        expect(calls).toEqual([]);
+        expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([3_600_000, 1000]);
+        clockMs += 1000;
+        scheduler.timer(1).callback();
+
+        expect(calls).toEqual([`send ${EXPIRED}`, "close 4002 Token expired."]);
+        expect(scheduler.timers).toHaveLength(2);
+    });
 });
