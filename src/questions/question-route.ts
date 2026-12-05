@@ -16,6 +16,12 @@ import { sendErrorBody } from "../common/send-error-body";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import Ajv from "ajv";
 
+const CONFLICT_RESPONSES = [
+    { type: ConflictError, body: { error: 'QUESTION_ALREADY_EXISTS', message: 'A question with this title already exists.' } },
+    { type: QuestionInQuizError, body: { error: 'QUESTION_IN_QUIZ', message: 'Cannot delete this question: it belongs to one or more quizzes.' } },
+    { type: QuestionInGameError, body: { error: 'QUESTION_IN_GAME', message: 'Cannot delete this question: it was played in a game.' } }
+];
+
 type SchemaViolation = { keyword: string, instancePath: string, params: { missingProperty?: string, additionalProperty?: string } };
 
 export default async function questionRoute(app: FastifyInstance, options: QuestionRouteConfiguration) {
@@ -222,6 +228,8 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
     }
 
     function sendError(error: unknown, reply: FastifyReply) {
+        const conflict = CONFLICT_RESPONSES.find(({ type }) => error instanceof type);
+
         if (error instanceof InvalidThemeError) {
             sendErrorBody(reply, {
                 status: 400,
@@ -250,24 +258,8 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
                 error: 'TYPE_CHANGE_NOT_ALLOWED',
                 message: 'The type of an existing question cannot be changed.'
             });
-        } else if (error instanceof ConflictError) {
-            sendErrorBody(reply, {
-                status: 409,
-                error: 'QUESTION_ALREADY_EXISTS',
-                message: 'A question with this title already exists.'
-            });
-        } else if (error instanceof QuestionInQuizError) {
-            sendErrorBody(reply, {
-                status: 409,
-                error: 'QUESTION_IN_QUIZ',
-                message: 'Cannot delete this question: it belongs to one or more quizzes.'
-            });
-        } else if (error instanceof QuestionInGameError) {
-            sendErrorBody(reply, {
-                status: 409,
-                error: 'QUESTION_IN_GAME',
-                message: 'Cannot delete this question: it was played in a game.'
-            });
+        } else if (conflict !== undefined) {
+            sendErrorBody(reply, { status: 409, ...conflict.body });
         } else {
             reply.log.error(error);
             sendErrorBody(reply, {
