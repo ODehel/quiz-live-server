@@ -342,3 +342,25 @@ describe("US-008/CA-31 - DefaultQuizService.updateQuiz(id, input) leaves a quiz 
         expect(quizRepository.update).not.toHaveBeenCalled();
     });
 });
+
+describe("US-008/CA-31 - DefaultQuizService.updateQuiz(id, input) writes whatever differs from the stored quiz", () => {
+    const EXTRA_ID = "019d6c17-1c08-7161-9358-fe4a116fb310";
+    const SWAPPED = [QUESTION_IDS[1], QUESTION_IDS[0], ...QUESTION_IDS.slice(2)];
+
+    beforeEach(() => {
+        vi.mocked(quizRepository.getById).mockReturnValue(STORED);
+    });
+
+    it.each([
+        ["the name in another case, which is a change and not a clash of the quiz with itself", "CULTURE générale", QUESTION_IDS],
+        ["the same name and the same questions in another order", "Culture générale", SWAPPED],
+        ["the same name and a question replaced", "Culture générale", [...QUESTION_IDS.slice(0, 9), EXTRA_ID]],
+        ["the same name and a question added at the end", "Culture générale", [...QUESTION_IDS, EXTRA_ID]],
+        ["a new name and the same questions", "Culture générale révisée", QUESTION_IDS]
+    ])("should write %s, with the current date as last update", (_label, name, questionIds) => {
+        const updated = service.updateQuiz(QUIZ_ID, { name, question_ids: questionIds });
+
+        expect(quizRepository.update).toHaveBeenCalledExactlyOnceWith({ ...STORED, name, question_ids: questionIds, last_updated_at: "2026-11-28T10:00:00.000Z" });
+        expect(updated).toEqual({ id: QUIZ_ID, name, question_count: questionIds.length, created_at: "2026-11-27T08:00:00.000Z", last_updated_at: "2026-11-28T10:00:00.000Z" });
+    });
+});
