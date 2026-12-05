@@ -5,6 +5,7 @@ import { GameResumption, GameState } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
+import { startTokenExpiry } from "./token-expiry";
 import { startTokenExpiryWarning } from "./token-expiry-warning";
 import { rawDataToString } from "./raw-data-to-string";
 import { refuseRenewal } from "./token-refresh";
@@ -41,6 +42,7 @@ export class ConnectionSession {
     private readonly authenticationDelay: CancelHandle;
     #heartbeat: CancelHandle | undefined;
     #tokenExpiryWarning: CancelHandle | undefined;
+    #tokenExpiry: CancelHandle | undefined;
 
     constructor(
         private readonly socket: WebSocket,
@@ -109,7 +111,11 @@ export class ConnectionSession {
     }
 
     // The client renews the token of its connection: the token is refused, with an error and the closing of the connection, or the connection goes on.
+    // A renewal read on a connection already closing, such as one whose token just expired, is ignored (US-021, race between token_expired and auth_refresh).
     refresh(token: string): void {
+        if (this.socket.readyState !== WebSocket.OPEN) {
+            return;
+        }
         const refusal = refuseRenewal(token, this.#subject, this.config);
         if (refusal !== undefined) {
             this.socket.send(JSON.stringify(refusal.error));
@@ -118,9 +124,9 @@ export class ConnectionSession {
         }
         const participant = { username: this.#username as string, role: this.#role as UserRole };
         const expiration = this.config.expirationExtractor.extract(token);
-        this.#tokenExpiryWarning?.cancel();
+        this.cancelTokenTimers();
         this.sendAuthSuccess(participant, expiration);
-        this.#tokenExpiryWarning = this.startTokenExpiryWarning(participant, expiration);
+        this.startTokenTimers(participant, expiration);
         this.config.wsEventReporter.tokenRefreshed({ username: participant.username, role: toRoleLabel(participant.role) });
     }
 
@@ -134,11 +140,18 @@ export class ConnectionSession {
         }));
     }
 
-    private startTokenExpiryWarning(participant: Pick<Participant, "username" | "role">, expiration: number): CancelHandle {
+    // The two timers of the token, its warning and its expiry, start together on the same expiration (US-021 CA-5, CA-11).
+    private startTokenTimers(participant: Pick<Participant, "username" | "role">, expiration: number): void {
         const { scheduler, clock, wsEventReporter } = this.config;
-        return startTokenExpiryWarning(this.socket, scheduler, clock, wsEventReporter, {
-            username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration
-        });
+        const holder = { username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration };
+        this.#tokenExpiryWarning = startTokenExpiryWarning(this.socket, scheduler, clock, wsEventReporter, holder);
+        this.#tokenExpiry = startTokenExpiry(this.socket, scheduler, clock, wsEventReporter, holder);
+    }
+
+    // The two timers of the token, its warning and its expiry, stop together; the heartbeat is not theirs (US-021 CA-19).
+    private cancelTokenTimers(): void {
+        this.#tokenExpiryWarning?.cancel();
+        this.#tokenExpiry?.cancel();
     }
 
     // Registers the connection; false, with nothing sent, when the socket closed meanwhile, and false once the socket is closed in 4005 when the server is full.
@@ -186,7 +199,7 @@ export class ConnectionSession {
         this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
-        this.#tokenExpiryWarning = this.startTokenExpiryWarning(participant, expiration);
+        this.startTokenTimers(participant, expiration);
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
@@ -200,11 +213,11 @@ export class ConnectionSession {
         wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
     }
 
-    // The heartbeat and the token warning stop, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection, unless a newer one
-    // replaced it, and the admin left is told that a buzzer left.
+    // The heartbeat, the token warning and the token expiry stop, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection,
+    // unless a newer one replaced it, and the admin left is told that a buzzer left.
     close(): void {
         this.#heartbeat?.cancel();
-        this.#tokenExpiryWarning?.cancel();
+        this.cancelTokenTimers();
         if (this.#subject === undefined) {
             return;
         }
