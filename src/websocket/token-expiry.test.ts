@@ -16,7 +16,7 @@ describe("Token expiry", () => {
     let state: number;
     let calls: string[];
     let socket: ExpiringSocket;
-    let reporter: Pick<WsEventReporter, "internalError">;
+    let reporter: Pick<WsEventReporter, "connectionExpired" | "internalError">;
 
     beforeEach(() => {
         scheduler = new DrivenScheduler();
@@ -28,7 +28,7 @@ describe("Token expiry", () => {
             close: vi.fn((code: number, reason: string) => calls.push(`close ${code} ${reason}`)),
             get readyState() { return state; }
         } as unknown as ExpiringSocket;
-        reporter = { internalError: vi.fn() };
+        reporter = { connectionExpired: vi.fn(), internalError: vi.fn() };
     });
 
     function expireIn(secondsLeft: number) {
@@ -50,5 +50,15 @@ describe("Token expiry", () => {
         scheduler.timer(0).callback();
 
         expect(calls).toEqual([`send ${EXPIRED}`, "close 4002 Token expired."]);
+    });
+
+    it("US-021/CA-7 reports the connection that it closed, with the username and the role, once and only when the timer expires", () => {
+        expireIn(3600);
+        expect(reporter.connectionExpired).not.toHaveBeenCalled();
+        clockMs += 3_600_000;
+
+        scheduler.timer(0).callback();
+
+        expect(reporter.connectionExpired).toHaveBeenCalledExactlyOnceWith({ username: "quiz_buzzer_02", role: "buzzer" });
     });
 });
