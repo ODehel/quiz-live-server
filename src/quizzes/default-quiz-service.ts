@@ -46,6 +46,9 @@ export class DefaultQuizService implements QuizService {
         const name = this.validate(input);
         const stored = this.getQuizById(id);
         this.rejectUnknownQuestion(input.question_ids);
+        if (this.isRepeatedBy(stored, name, input.question_ids)) {
+            return this.summarise(stored);
+        }
 
         const quiz: Quiz = {
             id: stored.id,
@@ -80,6 +83,11 @@ export class DefaultQuizService implements QuizService {
         this.rejectDuplicates(input.question_ids);
         this.rejectMalformedIds(input.question_ids);
         return name;
+    }
+
+    // Same name, to the case, and same questions in the same order, as received.
+    private isRepeatedBy(stored: Quiz, name: string, questionIds: string[]): boolean {
+        return stored.name === name && stored.question_ids.length === questionIds.length && stored.question_ids.every((id, rank) => id === questionIds[rank]);
     }
 
     private summarise(quiz: Quiz): CreatedQuiz {
