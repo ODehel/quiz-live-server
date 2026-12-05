@@ -323,3 +323,22 @@ describe("US-008/CA-33 - DefaultQuizService.updateQuiz(id, input) refuses an id 
         expect(quizRepository.update).not.toHaveBeenCalled();
     });
 });
+
+describe("US-008/CA-31 - DefaultQuizService.updateQuiz(id, input) leaves a quiz that the request repeats as it is", () => {
+    const UPDATED_BEFORE: Quiz = { ...STORED, last_updated_at: "2026-11-27T09:00:00.000Z" };
+    const UNCHANGED = { id: QUIZ_ID, name: "Culture générale", question_count: 10, created_at: "2026-11-27T08:00:00.000Z", last_updated_at: "2026-11-27T09:00:00.000Z" };
+
+    beforeEach(() => {
+        vi.mocked(quizRepository.getById).mockReturnValue(UPDATED_BEFORE);
+    });
+
+    it.each([
+        ["the same name and the same questions", "Culture générale"],
+        ["the same name once normalized and the same questions", "  Culture   générale "]
+    ])("should return the stored quiz in the format of the creation, with its last update date, and write nothing, for %s", (_label, name) => {
+        const updated = service.updateQuiz(QUIZ_ID, { name, question_ids: [...QUESTION_IDS] });
+
+        expect(updated).toEqual(UNCHANGED);
+        expect(quizRepository.update).not.toHaveBeenCalled();
+    });
+});
