@@ -47,6 +47,9 @@ export class DefaultQuizService implements QuizService {
 
     updateQuiz(id: string, input: CreateQuizInput): CreatedQuiz {
         const name = this.formatName(input.name);
+        this.rejectTooFewQuestions(input.question_ids);
+        this.rejectDuplicates(input.question_ids);
+        this.rejectMalformedIds(input.question_ids);
         const stored = this.getQuizById(id);
 
         const quiz: Quiz = {
