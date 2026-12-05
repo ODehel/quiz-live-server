@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { JwtAuthenticationService } from "./authentication/jwt-authentication-service";
 import { JwtGenerator } from "./authentication/jwt-generator";
 import { BcryptHasher } from "./infrastructure/bcrypt-hasher";
+import { SqliteTransaction } from "./infrastructure/sqlite-transaction";
 import { SystemClock } from "./infrastructure/system-clock";
 import { OsNetwork } from "./infrastructure/os-network";
 import { ProcessUptime } from "./infrastructure/process-uptime";
@@ -122,7 +123,7 @@ function createServer(): QuizServer {
     const quizRouteConfiguration: QuizRouteConfiguration = {
         ...adminProtection,
         uuidValidator: new UuidFormatValidator(),
-        quizService: new DefaultQuizService(clock, new Uuidv7Generator(), quizRepository, new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
+        quizService: new DefaultQuizService(clock, new Uuidv7Generator(), quizRepository, new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator(), gameRepository, new SqliteTransaction(database))
     };
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,

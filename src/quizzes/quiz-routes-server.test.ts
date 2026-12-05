@@ -19,6 +19,7 @@ import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { DefaultQuestionService } from "../questions/default-question-service";
 import { ThemeRepositoryExistenceChecker } from "../questions/theme-repository-existence-checker";
+import { SqliteTransaction } from "../infrastructure/sqlite-transaction";
 import { Uuidv7Generator } from "../infrastructure/uuidv7-generator";
 import { SqliteQuizRepository } from "./sqlite-quiz-repository";
 import { SqliteGameRepository } from "../games/sqlite-game-repository";
@@ -46,7 +47,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
         ...protection,
         uuidValidator: new UuidFormatValidator(),
         quizService: new DefaultQuizService({ now: () => new Date(now) }, { generate: () => nextQuizId }, new SqliteQuizRepository(database),
-            new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator())
+            new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator(), new SqliteGameRepository(database), new SqliteTransaction(database))
     };
     const configuration: QuizServerConfiguration = {
         clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: 'test', port: 0,

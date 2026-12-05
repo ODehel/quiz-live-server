@@ -25,7 +25,7 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    quizService = { createQuiz: vi.fn().mockReturnValue(CREATED), updateQuiz: vi.fn(), getQuizById: vi.fn(), getAll: vi.fn() };
+    quizService = { createQuiz: vi.fn().mockReturnValue(CREATED), updateQuiz: vi.fn(), deleteQuiz: vi.fn(), getQuizById: vi.fn(), getAll: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();

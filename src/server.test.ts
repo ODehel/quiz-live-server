@@ -170,6 +170,7 @@ const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {
 const mockQuizService: QuizService = {
 	createQuiz: vi.fn(),
 	updateQuiz: vi.fn(),
+	deleteQuiz: vi.fn(),
 	getQuizById: vi.fn(),
 	getAll: vi.fn()
 }
