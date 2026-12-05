@@ -2267,6 +2267,16 @@ describe("WebSocket", () => {
         expect(messages.slice(4).map(message => message.type)).toEqual(["game_state_sync"]);
         client.close();
     });
+    it("US-021/CA-19 neither cancels nor restarts the heartbeat of a connection that renews its token", async () => {
+        const cancels = spyOnCancels(HEARTBEAT_INTERVAL_MS);
+
+        const { client } = await authenticateThenRenew();
+
+        expect(heartbeatsScheduled()).toBe(1);
+        expect(cancels).toHaveLength(1);
+        expect(cancels[0]).not.toHaveBeenCalled();
+        client.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
