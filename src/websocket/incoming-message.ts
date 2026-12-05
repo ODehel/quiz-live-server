@@ -38,7 +38,7 @@ export function classifyIncomingMessage(raw: string, role: UserRole | undefined)
         return { kind: "request_game_state" };
     }
     if (message.type === "auth_refresh") {
-        return { kind: "auth_refresh", token: message.token as string };
+        return typeof message.token === "string" ? { kind: "auth_refresh", token: message.token } : { kind: "ignored", reason: "invalid_message" };
     }
     const type = message.type;
     const sender = typeof type === "string" ? SENDER_BY_TYPE.get(type) : undefined;
