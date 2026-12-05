@@ -124,6 +124,37 @@ describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
     });
 });
 
+describe("US-008/CA-27, CA-30 and CA-31 - SqliteQuizRepository.update(quiz)", () => {
+    const OTHER_QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa3cc";
+    const UPDATED_AT = "2026-11-29T08:00:00.000Z";
+
+    it("should replace the name and the last update date of the quiz and keep its creation date", () => {
+        repository.insert(quizOf());
+
+        repository.update(quizOf({ name: "Culture générale révisée", last_updated_at: UPDATED_AT }));
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf({ name: "Culture générale révisée", last_updated_at: UPDATED_AT }));
+    });
+    it("should replace the questions by the new list, in the order of the array and not in the order of their ids", () => {
+        const reordered = [...QUESTION_IDS.slice(5), ...QUESTION_IDS.slice(0, 4).reverse()];
+        repository.insert(quizOf());
+
+        repository.update(quizOf({ question_ids: reordered, last_updated_at: UPDATED_AT }));
+
+        expect(repository.getById(QUIZ_ID)?.question_ids).toEqual(reordered);
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUESTION_QQN").pluck().get()).toBe(9);
+    });
+    it("should leave the other quizzes as they are", () => {
+        const other = quizOf({ id: OTHER_QUIZ_ID, name: "Autre quiz", question_ids: [...QUESTION_IDS].reverse() });
+        repository.insert(quizOf());
+        repository.insert(other);
+
+        repository.update(quizOf({ name: "Culture générale révisée", question_ids: QUESTION_IDS.slice(0, 10), last_updated_at: UPDATED_AT }));
+
+        expect(repository.getById(OTHER_QUIZ_ID)).toEqual(other);
+    });
+});
+
 describe("US-008/CA-43 - SqliteQuizRepository.containsQuestion(questionId) tells whether a quiz holds a question", () => {
     const OUTSIDE_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb398";
 
