@@ -602,13 +602,10 @@ describe("US-008/CA-45, CA-46 and CA-47 - The deletion of a quiz is protected an
         server = buildServer(3);
         await server.start();
 
-        const statuses: number[] = [];
-        for (let attempt = 0; attempt < 3; attempt++) {
-            statuses.push((await deleteQuiz("pas-un-uuid")).statusCode);
-        }
+        const answered = await Promise.all([1, 2, 3].map(() => deleteQuiz("pas-un-uuid")));
         const refused = await deleteQuiz(QUIZ_ID);
 
-        expect([...statuses, refused.statusCode]).toEqual([400, 400, 400, 429]);
+        expect([...answered.map(response => response.statusCode), refused.statusCode]).toEqual([400, 400, 400, 429]);
         expect(refused.headers["retry-after"]).toBe("60");
         expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUZ").pluck().get()).toBe(1);
     });
