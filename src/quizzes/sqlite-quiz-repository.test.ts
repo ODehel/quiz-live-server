@@ -93,6 +93,11 @@ describe("US-008/CA-4 - SqliteQuizRepository.isNameTaken(name)", () => {
 
         expect(repository.isNameTaken("Culture générale bis")).toBe(false);
     });
+    it("should say that the name of a stored quiz is not taken by another quiz when the quiz asked about is that one, whatever the case of its ASCII letters", () => {
+        repository.insert(quizOf());
+
+        expect([repository.isNameTaken("Culture générale", QUIZ_ID), repository.isNameTaken("CULTURE générale", QUIZ_ID)]).toEqual([false, false]);
+    });
 });
 
 describe("US-008/schema - the name of a quiz is unique whatever the case of its ASCII letters", () => {
