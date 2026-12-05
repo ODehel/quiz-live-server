@@ -309,3 +309,17 @@ describe("US-008/CA-29 - DefaultQuizService.updateQuiz(id, input) requires every
         expect(vi.mocked(questionExistenceChecker.exists).mock.calls.map(([questionId]) => questionId)).toEqual(reversed);
     });
 });
+
+describe("US-008/CA-33 - DefaultQuizService.updateQuiz(id, input) refuses an id that is not the id of a quiz", () => {
+    it("should refuse it with a not found error, before looking any question up, and write nothing", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue(undefined);
+        vi.mocked(questionExistenceChecker.exists).mockReturnValue(false);
+
+        const update = () => service.updateQuiz(QUIZ_ID, { name: "Culture générale", question_ids: QUESTION_IDS });
+
+        expect(update).toThrow(NotFoundError);
+        expect(quizRepository.getById).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
+        expect(questionExistenceChecker.exists).not.toHaveBeenCalled();
+        expect(quizRepository.update).not.toHaveBeenCalled();
+    });
+});
