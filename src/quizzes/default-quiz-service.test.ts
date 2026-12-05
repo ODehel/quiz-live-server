@@ -11,6 +11,7 @@ import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
 import { QuizListItem } from "./quiz-list-item.interface";
+import { Quiz } from "./quiz.interface";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
@@ -24,7 +25,7 @@ let service: DefaultQuizService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(QUIZ_ID) };
-    quizRepository = { insert: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false), getById: vi.fn(), getAll: vi.fn(), containsQuestion: vi.fn(), count: vi.fn() };
+    quizRepository = { insert: vi.fn(), update: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false), getById: vi.fn(), getAll: vi.fn(), containsQuestion: vi.fn(), count: vi.fn() };
     questionExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     service = new DefaultQuizService(clock, uuidGenerator, quizRepository, questionExistenceChecker, new UuidFormatValidator());
 });
@@ -209,5 +210,44 @@ describe("US-008/CA-24 to CA-26 - DefaultQuizService.getQuizById(id)", () => {
 
         expect(service.getQuizById(QUIZ_ID)).toEqual(quiz);
         expect(quizRepository.getById).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
+    });
+});
+
+const STORED: Quiz = { id: QUIZ_ID, name: "Culture générale", question_ids: QUESTION_IDS, created_at: "2026-11-27T08:00:00.000Z", last_updated_at: null };
+
+describe("US-008/CA-27, CA-30 and CA-11 - DefaultQuizService.updateQuiz(id, input)", () => {
+    beforeEach(() => {
+        vi.mocked(quizRepository.getById).mockReturnValue(STORED);
+    });
+
+    it("should return the quiz in the format of the creation, with the new name, the number of questions, the stored creation date and the current date as last update", () => {
+        const updated = service.updateQuiz(QUIZ_ID, { name: "Culture générale révisée", question_ids: QUESTION_IDS });
+
+        expect(updated).toEqual({
+            id: QUIZ_ID,
+            name: "Culture générale révisée",
+            question_count: 10,
+            created_at: "2026-11-27T08:00:00.000Z",
+            last_updated_at: "2026-11-28T10:00:00.000Z"
+        });
+    });
+    it("should hand the quiz, with the questions in the order given, to the repository", () => {
+        const reversed = [...QUESTION_IDS].reverse();
+
+        service.updateQuiz(QUIZ_ID, { name: "Culture générale", question_ids: reversed });
+
+        expect(quizRepository.update).toHaveBeenCalledExactlyOnceWith({
+            id: QUIZ_ID,
+            name: "Culture générale",
+            question_ids: reversed,
+            created_at: "2026-11-27T08:00:00.000Z",
+            last_updated_at: "2026-11-28T10:00:00.000Z"
+        });
+    });
+    it("should normalize the name, in the returned quiz and in the stored one", () => {
+        const updated = service.updateQuiz(QUIZ_ID, { name: "  Mon   quiz  ", question_ids: QUESTION_IDS });
+
+        expect(updated.name).toBe("Mon quiz");
+        expect(quizRepository.update).toHaveBeenCalledWith(expect.objectContaining({ name: "Mon quiz" }));
     });
 });
