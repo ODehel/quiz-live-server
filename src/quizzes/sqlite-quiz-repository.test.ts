@@ -155,6 +155,19 @@ describe("US-008/CA-27, CA-30 and CA-31 - SqliteQuizRepository.update(quiz)", ()
     });
 });
 
+describe("US-008/atomicity - SqliteQuizRepository.update(quiz) writes in a single transaction", () => {
+    const UNKNOWN_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb399";
+
+    it("should leave the name, the last update date and the questions of the quiz as they were when the last link cannot be written", () => {
+        repository.insert(quizOf());
+        const withUnknownLast = [...QUESTION_IDS.slice(0, 9).reverse(), UNKNOWN_QUESTION_ID];
+
+        expect(() => repository.update(quizOf({ name: "Culture générale révisée", question_ids: withUnknownLast, last_updated_at: "2026-11-29T08:00:00.000Z" }))).toThrow(/FOREIGN KEY/);
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf());
+    });
+});
+
 describe("US-008/CA-43 - SqliteQuizRepository.containsQuestion(questionId) tells whether a quiz holds a question", () => {
     const OUTSIDE_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb398";
 
