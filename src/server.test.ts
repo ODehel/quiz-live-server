@@ -403,7 +403,8 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 			{ generate: vi.fn() }, // la création n'est pas l'objet de ce test
 			questionRepository,
 			{ exists: vi.fn() },
-			{ validate: vi.fn() }
+			{ validate: vi.fn() },
+			{ isInQuiz: vi.fn(), hasAnswers: vi.fn() }
 		)
 		const listingRouteConfiguration: QuestionRouteConfiguration = {
 			uuidValidator: new UuidFormatValidator(),
@@ -450,7 +451,8 @@ describe('US-005/CA-8 - A malformed theme_id is refused with INVALID_UUID on the
 			{ generate: vi.fn() },
 			questionRepository,
 			{ exists: vi.fn().mockReturnValue(true) },
-			new UuidFormatValidator()
+			new UuidFormatValidator(),
+			{ isInQuiz: vi.fn().mockReturnValue(false), hasAnswers: vi.fn().mockReturnValue(false) }
 		)
 		const realRouteConfiguration: QuestionRouteConfiguration = {
 			uuidValidator: new UuidFormatValidator(),
@@ -502,7 +504,8 @@ describe('US-005/CA-35 - An unknown theme_id is refused with INVALID_THEME on PU
 			{ generate: vi.fn() },
 			questionRepository,
 			new ThemeRepositoryExistenceChecker(themeRepository),
-			new UuidFormatValidator()
+			new UuidFormatValidator(),
+			{ isInQuiz: vi.fn().mockReturnValue(false), hasAnswers: vi.fn().mockReturnValue(false) }
 		)
 		const realRouteConfiguration: QuestionRouteConfiguration = {
 			uuidValidator: new UuidFormatValidator(),
@@ -554,7 +557,8 @@ describe('US-005/CA-37 - A PUT carrying the stored data leaves the question unto
 			{ generate: vi.fn() },
 			questionRepository,
 			new ThemeRepositoryExistenceChecker(themeRepository),
-			new UuidFormatValidator()
+			new UuidFormatValidator(),
+			{ isInQuiz: vi.fn().mockReturnValue(false), hasAnswers: vi.fn().mockReturnValue(false) }
 		)
 		const realRouteConfiguration: QuestionRouteConfiguration = {
 			uuidValidator: new UuidFormatValidator(),

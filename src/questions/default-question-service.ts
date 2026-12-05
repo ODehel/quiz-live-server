@@ -10,6 +10,8 @@ import { CreateSpeedInput } from "./create-speed-input.interface";
 import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { UuidValidator } from "../common/uuid-validator.interface";
+import { QuestionInQuizError } from "./question-in-quiz-error";
+import { QuestionUsage } from "./question-usage.interface";
 import { QuestionRepository } from "./question-repository.interface";
 import { QuestionService } from "./question-service.interface";
 import { Question } from "./question.interface";
@@ -28,7 +30,7 @@ const UPDATE_REQUIRED_MCQ_FIELDS = ["theme_id", "title", "choices", "correct_ans
 export type CreateQuestionInput = CreateMcqInput | CreateSpeedInput;
 
 export class DefaultQuestionService implements QuestionService {
-    constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private questionRepository: QuestionRepository, private themeExistenceChecker: ThemeExistenceChecker, private uuidValidator: UuidValidator) {
+    constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private questionRepository: QuestionRepository, private themeExistenceChecker: ThemeExistenceChecker, private uuidValidator: UuidValidator, private questionUsage: QuestionUsage) {
     }
 
     createQuestion(input: CreateQuestionInput): Question {
@@ -131,6 +133,10 @@ export class DefaultQuestionService implements QuestionService {
 
     deleteQuestion(id: string): void {
         this.getExistingQuestion(id);
+
+        if (this.questionUsage.isInQuiz(id)) {
+            throw new QuestionInQuizError();
+        }
 
         this.questionRepository.delete(id);
     }
