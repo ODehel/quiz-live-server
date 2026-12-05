@@ -13,12 +13,23 @@ type TokenHolder = ConnectionExpired & { ip: string, expiration: number };
 export function startTokenExpiry(
     socket: ExpiringSocket, scheduler: Scheduler, clock: Clock, reporter: Pick<WsEventReporter, "connectionExpired" | "internalError">, holder: TokenHolder
 ): CancelHandle {
-    return scheduler.schedule(() => {
+    const untilExpiry = () => holder.expiration * MILLISECONDS - clock.now().getTime();
+    let next: CancelHandle | undefined;
+    const arm = () => {
+        next = scheduler.schedule(check, untilExpiry());
+    };
+    const check = () => {
+        if (untilExpiry() > 0) {
+            arm();
+            return;
+        }
         if (socket.readyState !== WebSocket.OPEN) {
             return;
         }
         socket.send(JSON.stringify({ type: "token_expired" }));
         socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
         reporter.connectionExpired({ username: holder.username, role: holder.role });
-    }, holder.expiration * MILLISECONDS - clock.now().getTime());
+    };
+    arm();
+    return { cancel: () => next?.cancel() };
 }
