@@ -31,6 +31,6 @@ export function startTokenExpiry(
         socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
         reporter.connectionExpired({ username: holder.username, role: holder.role });
     };
-    arm();
+    check();
     return { cancel: () => next?.cancel() };
 }
