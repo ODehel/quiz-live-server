@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyReply } from "fastify";
-import { INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
+import { ID_MISMATCH, INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
 import { sendErrorBody } from "../common/send-error-body";
 import { sendPage } from "../common/send-page";
@@ -70,7 +70,17 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             return;
         }
 
-        const { name, question_ids } = request.body as CreateQuizInput;
+        const body = request.body as Record<string, unknown>;
+        if ('id' in body && (typeof body.id !== 'string' || !uuidValidator.validate(body.id))) {
+            sendErrorBody(reply, { status: 400, error: INVALID_UUID, message: INVALID_UUID_MESSAGE });
+            return;
+        }
+        if ('id' in body && body.id !== id) {
+            sendErrorBody(reply, { status: 400, error: ID_MISMATCH, message: 'The ID in the request body does not match the URL parameter.' });
+            return;
+        }
+
+        const { name, question_ids } = body as unknown as CreateQuizInput;
         try {
             reply.status(200).send(quizService.updateQuiz(id, { name, question_ids }));
         } catch (error) {
