@@ -129,4 +129,30 @@ describe("Token expiry", () => {
 
         expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith("192.168.1.51");
     });
+
+    it("US-021/CA-9 cancels the timer when the expiry is stopped before it expires", () => {
+        const expiry = expireIn(3600);
+
+        expiry.cancel();
+
+        expect(scheduler.timer(0).cancel).toHaveBeenCalledOnce();
+    });
+
+    it("US-021/CA-9 cancels the timer to come, and no other, when the expiry is stopped after a timer scheduled it again", () => {
+        const expiry = expireIn(3600);
+        clockMs += 3_599_000;
+        scheduler.timer(0).callback();
+
+        expiry.cancel();
+
+        expect(scheduler.timer(1).cancel).toHaveBeenCalledOnce();
+        expect(scheduler.timer(0).cancel).not.toHaveBeenCalled();
+    });
+
+    it("US-021/CA-9 stops nothing, and throws nothing, when the expiry is stopped after it closed the connection at once", () => {
+        const expiry = expireIn(0);
+
+        expect(() => expiry.cancel()).not.toThrow();
+        expect(scheduler.timers).toHaveLength(0);
+    });
 });
