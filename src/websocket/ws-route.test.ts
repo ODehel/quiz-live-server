@@ -2205,6 +2205,18 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.tokenRefreshed).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer" });
         client.close();
     });
+    it("US-021/CA-14 answers an auth_refresh whose token already expired by an error TOKEN_EXPIRED, then closes the connection in 4002 and frees its slot", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        const closing = closeOf(client);
+
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+stale" }));
+
+        await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
+        expect(messages).toEqual([expect.objectContaining({ type: "auth_success" }), { type: "error", code: "TOKEN_EXPIRED", message: "The provided token has already expired." }]);
+        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2477,8 +2489,10 @@ describe("WebSocket", () => {
         return { reading, admin };
     }
     // The tokens of the roles are accepted, and so is the same token with a "+renewed" suffix: it has the subject of the token and a longer lifetime, as a token issued again for the same account.
+    // With a "+stale" suffix the token has the subject of the token and is expired.
     function acceptRenewableTokens(roles: Record<string, UserRole>) {
         acceptAnyToken(roles);
+        mockTokenValidator.inspectToken = vi.fn().mockImplementation((token: string) => token.endsWith("+stale") ? { valid: false, reason: "expired" } : { valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token.split("+")[0]);
         mockExpirationExtractor.extract = vi.fn().mockImplementation((token: string) => FROZEN_NOW_SECONDS + (token.endsWith("+renewed") ? RENEWED_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS));
     }
@@ -2612,6 +2626,14 @@ function connectRefused(port: number, token: string): Promise<{ code: number, re
         const client = new WebSocket(`ws://localhost:${port}/ws`);
         client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
         client.once('message', () => reject(new Error("expected close, but received a message")));
+        client.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+        client.once('error', reject);
+    });
+}
+
+// Resolves with the close code and reason the client sees; rejects if the connection errors.
+function closeOf(client: WebSocket): Promise<{ code: number, reason: string }> {
+    return new Promise((resolve, reject) => {
         client.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
         client.once('error', reject);
     });
