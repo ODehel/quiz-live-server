@@ -155,4 +155,33 @@ describe("Token expiry warning", () => {
         expect(timer(1).cancel).toHaveBeenCalledOnce();
         expect(timer(0).cancel).not.toHaveBeenCalled();
     });
+
+    it.each([299, 1, 0, -60])("US-021/CA-1 sends the warning at once, without a timer, and says 300 seconds left, when the token has %s seconds left", secondsLeft => {
+        start(secondsLeft);
+
+        expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
+        expect(scheduled).toHaveLength(0);
+    });
+
+    it("US-021/CA-1 waits one second, and sends nothing yet, when the token has 301 seconds left: the border is on the 300 seconds", () => {
+        start(301);
+
+        expect(send).not.toHaveBeenCalled();
+        expect(scheduled.map(expiring => expiring.delayMs)).toEqual([1000]);
+    });
+
+    it("US-021/CA-4 cancels the timer when the warning is stopped before it expires", () => {
+        const warning = start(3600);
+
+        warning.cancel();
+
+        expect(timer(0).cancel).toHaveBeenCalledOnce();
+    });
+
+    it("US-021/CA-4 stops nothing when the warning is stopped after it was sent", () => {
+        const warning = start(300);
+
+        expect(() => warning.cancel()).not.toThrow();
+        expect(scheduled).toHaveLength(0);
+    });
 });

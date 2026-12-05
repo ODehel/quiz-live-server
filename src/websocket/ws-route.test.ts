@@ -2146,6 +2146,68 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
         expect(cancels).toHaveLength(1);
     });
+    it("US-021/CA-3 sends token_expiring_soon to the connection whose timer expired, and to no other connection", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const adminMessages = collectTypes(admin);
+        const { client: first, messages: firstMessages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(firstMessages).toHaveLength(1));
+        const { client: second, messages: secondMessages } = authenticateLogging(port, "token-C");
+        await vi.waitFor(() => expect(secondMessages).toHaveLength(1));
+
+        mockClock.now = () => new Date((FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS - 300) * 1000);
+        tokenWarningCallbacks()[2]?.();
+
+        await vi.waitFor(() => expect(secondMessages.map(message => message.type)).toEqual(["auth_success", "token_expiring_soon"]));
+        // The hub reads the frames of a socket in order: the answer to this request tells that nothing was sent to the others before it.
+        await Promise.all([admin, first].map(client => requestGameState(client)));
+        expect(firstMessages.map(message => message.type)).not.toContain("token_expiring_soon");
+        expect(adminMessages).not.toContain("token_expiring_soon");
+        closeAll(admin, first, second);
+    });
+    it("US-021/CA-1 reports the warning that it sent with the username and the role of the connection, 300 seconds left", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        mockExpirationExtractor.extract = vi.fn().mockReturnValue(FROZEN_NOW_SECONDS + 10);
+        const { client, messages } = authenticateLogging(port, "token-B");
+
+        await vi.waitFor(() => expect(messages).toHaveLength(2));
+
+        expect(mockWsEventReporter.tokenExpiringSoon).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer", expiresIn: 300 });
+        client.close();
+    });
+    it("US-021/CA-1 starts no token warning for a connection that has not authenticated", async () => {
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        await new Promise<void>(resolve => client.once("open", () => resolve()));
+        await vi.waitFor(() => expect(mockWsEventReporter.connected).toHaveBeenCalledOnce());
+
+        expect(allDelaysScheduled()).toEqual([AUTH_TIMEOUT_MS]);
+        client.close();
+    });
+    it.each([
+        ["an invalid token", () => { acceptAnyToken({}); mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "invalid" }); }, 4001],
+        ["an expired token", () => { acceptAnyToken({}); mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "expired" }); }, 4002],
+        ["a subject that no participant has", () => { acceptAnyToken({}); mockParticipantResolver.resolve = vi.fn().mockResolvedValue(null); }, 4001]
+    ])("US-021/CA-1 starts no token warning, and sends none, for a connection that is refused for %s", async (_cause, arrange, code) => {
+        arrange();
+        mockExpirationExtractor.extract = vi.fn().mockReturnValue(FROZEN_NOW_SECONDS + 10);
+
+        const refused = await connectRefused(port, "token-D");
+
+        expect(refused.code).toBe(code);
+        expect(allDelaysScheduled().filter(delayMs => delayMs !== AUTH_TIMEOUT_MS)).toEqual([]);
+        expect(mockWsEventReporter.tokenExpiringSoon).not.toHaveBeenCalled();
+    });
+    it("US-021/CA-1 sends no token warning to a buzzer refused because the server is full, and the buzzer admitted keeps its own", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
+        mockWsRouteConfiguration.maxConnections = 1;
+        const { client } = await connectAuthenticated(port, "token-B");
+
+        const refused = await connectRefused(port, "token-D");
+
+        expect(refused.code).toBe(4005);
+        expect(allDelaysScheduled().filter(delayMs => delayMs === TOKEN_WARNING_DELAY_MS)).toHaveLength(1);
+        client.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
