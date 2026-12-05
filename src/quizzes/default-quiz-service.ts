@@ -24,7 +24,7 @@ const MIN_QUESTIONS = 10;
 export class DefaultQuizService implements QuizService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private quizRepository: QuizRepository,
         private questionExistenceChecker: QuestionExistenceChecker, private uuidValidator: UuidValidator,
-        private quizGames: QuizGames, private transaction: Transaction) {
+        private readonly quizGames: QuizGames, private readonly transaction: Transaction) {
     }
 
     createQuiz(input: CreateQuizInput): CreatedQuiz {
