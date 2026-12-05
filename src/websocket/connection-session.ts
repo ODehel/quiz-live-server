@@ -116,18 +116,29 @@ export class ConnectionSession {
             this.socket.close(refusal.close.code, refusal.close.reason);
             return;
         }
-        const { expirationExtractor, clock, scheduler, wsEventReporter } = this.config;
-        const expiration = expirationExtractor.extract(token);
-        const role = toRoleLabel(this.#role as UserRole);
+        const participant = { username: this.#username as string, role: this.#role as UserRole };
+        const expiration = this.config.expirationExtractor.extract(token);
         this.#tokenExpiryWarning?.cancel();
+        this.sendAuthSuccess(participant, expiration);
+        this.#tokenExpiryWarning = this.startTokenExpiryWarning(participant, expiration);
+        this.config.wsEventReporter.tokenRefreshed({ username: participant.username, role: toRoleLabel(participant.role) });
+    }
+
+    // The same message tells a client that it is authenticated and that its token is renewed: who it is, and the seconds its token still lasts.
+    private sendAuthSuccess(participant: Pick<Participant, "username" | "role">, expiration: number): void {
         this.socket.send(JSON.stringify({
             type: "auth_success",
-            username: this.#username,
-            role,
-            expires_in: Math.floor(expiration - clock.now().getTime() / 1000)
+            username: participant.username,
+            role: toRoleLabel(participant.role),
+            expires_in: Math.floor(expiration - this.config.clock.now().getTime() / 1000)
         }));
-        this.#tokenExpiryWarning = startTokenExpiryWarning(this.socket, scheduler, clock, wsEventReporter, { username: this.#username as string, role, ip: this.ip, expiration });
-        wsEventReporter.tokenRefreshed({ username: this.#username as string, role });
+    }
+
+    private startTokenExpiryWarning(participant: Pick<Participant, "username" | "role">, expiration: number): CancelHandle {
+        const { scheduler, clock, wsEventReporter } = this.config;
+        return startTokenExpiryWarning(this.socket, scheduler, clock, wsEventReporter, {
+            username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration
+        });
     }
 
     // Registers the connection; false, with nothing sent, when the socket closed meanwhile, and false once the socket is closed in 4005 when the server is full.
@@ -169,22 +180,13 @@ export class ConnectionSession {
     }
 
     private announce(participant: Participant, token: string, gameState: GameState | undefined, resumption: GameResumption | undefined): void {
-        const { registry, expirationExtractor, clock, wsEventReporter, maxConnections } = this.config;
+        const { registry, expirationExtractor, wsEventReporter, maxConnections } = this.config;
         const expiration = expirationExtractor.extract(token);
-        const now = clock.now().getTime() / 1000;
-        const expiresIn = Math.floor(expiration - now);
-        this.socket.send(JSON.stringify({
-            type: "auth_success",
-            username: participant.username,
-            role: toRoleLabel(participant.role),
-            expires_in: expiresIn
-        }));
+        this.sendAuthSuccess(participant, expiration);
         this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
-        this.#tokenExpiryWarning = startTokenExpiryWarning(this.socket, this.config.scheduler, clock, wsEventReporter, {
-            username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration
-        });
+        this.#tokenExpiryWarning = this.startTokenExpiryWarning(participant, expiration);
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
