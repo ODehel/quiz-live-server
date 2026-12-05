@@ -1936,6 +1936,30 @@ describe('hub quizzes (US-008)', () => {
         expect([unknown.status, (await unknown.json() as { error: string }).error]).toEqual([404, 'QUESTION_NOT_FOUND'])
     }, TEST_TIMEOUT_MS)
 
+    it('US-008/CA-27, CA-31, CA-32, CA-33 and CA-34 updates a quiz of the hub with a new name and another question, and refuses a malformed id, an id that is not the quiz\'s, a repeated name taken by another quiz and an unknown quiz', async () => {
+        const request = await startQuizzesHub()
+        const questionIds = await createQuestions(request, Array<QuestionType>(11).fill('MCQ'), 30)
+        const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds.slice(0, 10) })).json() as { id: string }
+        await request('POST', '/api/v1/quizzes', { name: 'Histoire de France', question_ids: questionIds.slice(1) })
+        const replaced = [...questionIds.slice(1, 10).reverse(), questionIds[10] ?? '']
+
+        const updated = await request('PUT', '/api/v1/quizzes/' + quiz.id, { name: 'Culture générale bis', question_ids: replaced })
+        const read = await request('GET', '/api/v1/quizzes/' + quiz.id)
+        const malformed = await request('PUT', '/api/v1/quizzes/pas-un-uuid', { name: 'Culture générale bis', question_ids: replaced })
+        const mismatch = await request('PUT', '/api/v1/quizzes/' + quiz.id, { id: '018e4f5a-0000-0000-0000-000000000000', name: 'Culture générale bis', question_ids: replaced })
+        const taken = await request('PUT', '/api/v1/quizzes/' + quiz.id, { name: 'HISTOIRE de France', question_ids: replaced })
+        const unknown = await request('PUT', '/api/v1/quizzes/018e4f5a-0000-0000-0000-000000000000', { name: 'Culture générale bis', question_ids: replaced })
+
+        expect([updated.status, await updated.json()]).toEqual([200, {
+            id: quiz.id, name: 'Culture générale bis', question_count: 10, created_at: expect.any(String) as unknown, last_updated_at: expect.any(String) as unknown
+        }])
+        expect([read.status, (await read.json() as { question_ids: string[] }).question_ids]).toEqual([200, replaced])
+        expect([malformed.status, (await malformed.json() as { error: string }).error]).toEqual([400, 'INVALID_UUID'])
+        expect([mismatch.status, (await mismatch.json() as { error: string }).error]).toEqual([400, 'ID_MISMATCH'])
+        expect([taken.status, (await taken.json() as { error: string }).error]).toEqual([409, 'QUIZ_ALREADY_EXISTS'])
+        expect([unknown.status, (await unknown.json() as { error: string }).error]).toEqual([404, 'NOT_FOUND'])
+    }, TEST_TIMEOUT_MS)
+
     it('US-008/CA-47 answers the 4th POST /api/v1/quizzes of a minute from the same address with 429 RATE_LIMIT_EXCEEDED and Retry-After 60 when MAX_REQUESTS_PER_MINUTE is 3', async () => {
         const send = await startHubRequestingAsAdmin({ MAX_REQUESTS_PER_MINUTE: '3' }, { method: 'POST', path: '/api/v1/quizzes', hasBody: true })
 
@@ -1947,7 +1971,7 @@ describe('hub quizzes (US-008)', () => {
 
 // US-008/CA-43 and CA-44, US-005/CA-44 and CA-44a on the real process: index.ts wires the quiz repository and the game repository of the hub (one database,
 // foreign keys active) to the deletion of a question. The rules are proved by src/questions/; here the real API creates the questions and the quiz, and a
-// question that nothing in the API can retire from a quiz yet is played by writing its answer in the database the way a game leaves it.
+// question is played by writing its answer in the database the way a game leaves it (the update of a quiz retires questions from it).
 describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-44a)', () => {
     const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'Paris', 3100, '2026-11-29T10:00:32.000Z')"
 
@@ -2003,6 +2027,25 @@ describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-4
         expect(await errorOf(refused)).toEqual([409, { status: 409, error: 'QUESTION_IN_GAME', message: 'Cannot delete this question: it was played in a game.' }])
         expect(kept.status).toBe(200)
         expect(deleted.status).toBe(204)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-008/CA-27 and US-005/CA-44a lets a question retired from its quiz by an update be deleted when it was not played, and refuses with QUESTION_IN_GAME when it was', async () => {
+        const { port, token } = await startHubForAdmin({})
+        const request = requestAs(port, token)
+        const ids = await createQuestions(request, Array<QuestionType>(12).fill('MCQ'), 30)
+        const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: ids.slice(0, 10) })).json() as { id: string }
+        const game = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
+        playQuestion(game.id, ids[0] ?? '')
+
+        const updated = await request('PUT', '/api/v1/quizzes/' + quiz.id, { name: 'Culture générale', question_ids: [...ids.slice(2, 10), ...ids.slice(10)] })
+        const playedRefused = await request('DELETE', '/api/v1/questions/' + ids[0])
+        const unplayedDeleted = await request('DELETE', '/api/v1/questions/' + ids[1])
+        const stillInQuiz = await request('DELETE', '/api/v1/questions/' + ids[2])
+
+        expect(updated.status).toBe(200)
+        expect(await errorOf(playedRefused)).toEqual([409, { status: 409, error: 'QUESTION_IN_GAME', message: 'Cannot delete this question: it was played in a game.' }])
+        expect(unplayedDeleted.status).toBe(204)
+        expect((await stillInQuiz.json() as { error: string }).error).toBe('QUESTION_IN_QUIZ')
     }, TEST_TIMEOUT_MS)
 
     it('US-008/CA-43 judges QUESTION_IN_QUIZ before QUESTION_IN_GAME, and NOT_FOUND before both', async () => {
