@@ -2177,6 +2177,21 @@ describe("WebSocket", () => {
         expect(allDelaysScheduled()).toContain(RENEWED_WARNING_DELAY_MS);
         client.close();
     });
+    it("US-021/CA-4 and CA-11 cancels the token warning started by the refresh, and not the one it replaced again, when the client closes the connection", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const replacedWarning = spyOnCancels(TOKEN_WARNING_DELAY_MS);
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        const renewedWarning = spyOnCancels(RENEWED_WARNING_DELAY_MS);
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+        await vi.waitFor(() => expect(messages).toHaveLength(2));
+
+        client.close();
+
+        await vi.waitFor(() => expect(renewedWarning[0]).toHaveBeenCalledOnce());
+        expect(renewedWarning).toHaveLength(1);
+        expect(replacedWarning[0]).toHaveBeenCalledOnce();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
