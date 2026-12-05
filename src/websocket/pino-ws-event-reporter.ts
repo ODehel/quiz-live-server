@@ -1,4 +1,4 @@
-import { HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, ReceivedBuzz, SavedScores, WsEventReporter } from "./ws-event-reporter.interface";
+import { HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, ReceivedBuzz, SavedScores, TokenExpiringSoon, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
 
 export class PinoWsEventReporter implements WsEventReporter {
@@ -31,6 +31,10 @@ export class PinoWsEventReporter implements WsEventReporter {
 
     heartbeatTimeout(timeout: HeartbeatTimeout): void {
         this.logger.warn({ event: "WEBSOCKET_HEARTBEAT_TIMEOUT", username: timeout.username, role: timeout.role, ip: timeout.ip, missed_pings: timeout.missedPings });
+    }
+
+    tokenExpiringSoon(warning: TokenExpiringSoon): void {
+        this.logger.info({ event: "WEBSOCKET_TOKEN_EXPIRING_SOON", username: warning.username, role: warning.role, expires_in: warning.expiresIn });
     }
 
     authenticated(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void {

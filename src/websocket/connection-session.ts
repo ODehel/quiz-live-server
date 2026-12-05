@@ -5,6 +5,7 @@ import { GameResumption, GameState } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
+import { startTokenExpiryWarning } from "./token-expiry-warning";
 import { rawDataToString } from "./raw-data-to-string";
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 
@@ -39,6 +40,7 @@ export class ConnectionSession {
     #role: UserRole | undefined;
     private readonly authenticationDelay: CancelHandle;
     #heartbeat: CancelHandle | undefined;
+    #tokenExpiryWarning: CancelHandle | undefined;
 
     constructor(
         private readonly socket: WebSocket,
@@ -158,6 +160,9 @@ export class ConnectionSession {
         this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
+        this.#tokenExpiryWarning = startTokenExpiryWarning(this.socket, this.config.scheduler, clock, wsEventReporter, {
+            username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration
+        });
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
@@ -171,10 +176,11 @@ export class ConnectionSession {
         wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
     }
 
-    // The heartbeat stops, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection, unless a newer one
+    // The heartbeat and the token warning stop, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection, unless a newer one
     // replaced it, and the admin left is told that a buzzer left.
     close(): void {
         this.#heartbeat?.cancel();
+        this.#tokenExpiryWarning?.cancel();
         if (this.#subject === undefined) {
             return;
         }

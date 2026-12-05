@@ -51,6 +51,11 @@ describe("Pino websocket event reporter", () => {
         expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "WEBSOCKET_HEARTBEAT_TIMEOUT", username: "quiz_buzzer_01", role: "buzzer", ip: clientIp, missed_pings: 3 });
     });
 
+    it("US-021/CA-2 reports a warning sent to a client before its token expires, as information, with its username, role and the seconds left", () => {
+        reporter.tokenExpiringSoon({ username: "quiz_buzzer_01", role: "buzzer", expiresIn: 300 });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "WEBSOCKET_TOKEN_EXPIRING_SOON", username: "quiz_buzzer_01", role: "buzzer", expires_in: 300 });
+    });
+
     it.each([
         [true, 1],
         [false, 0],

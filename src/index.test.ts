@@ -1467,6 +1467,36 @@ describe('hub token lifetime (JWT_EXPIRATION)', () => {
     }, TEST_TIMEOUT_MS)
 })
 
+// US-021/CA-1 and CA-2 on the real process (decision #165): a hub started with JWT_EXPIRATION=301 gives a token that has 300 seconds left about one second
+// after it is issued, so the real hub warns a real client about one second after its authentication (at once if the authentication is later than that). The test
+// runs on real timers and under load: it waits for the warning, whatever the time it takes, and counts on no order of arrival but its own listener's.
+describe('hub token expiry warning (US-021)', () => {
+    it('US-021/CA-1 and CA-2 sends token_expiring_soon with 300 seconds left to a buzzer authenticated with a token of 301 seconds', async () => {
+        const databasePath = join(workDirectory, 'hub.db')
+        seedAccounts(databasePath)
+        const port = await freePort()
+        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath, JWT_EXPIRATION: '301' })
+        await waitUntilListening(hub, port)
+        const login = await fetch('http://127.0.0.1:' + port + '/api/v1/token', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'quiz_buzzer_01', password: 'a-buzzer-password-1' })
+        })
+        const { token } = await login.json() as { token: string }
+        const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+        const warnings: object[] = []
+        socket.on('message', data => {
+            const message = JSON.parse(rawDataToString(data)) as { type: string }
+            if (message.type === 'token_expiring_soon') warnings.push(message)
+        })
+        socket.once('open', () => socket.send(JSON.stringify({ type: 'auth', token })))
+        try {
+            await vi.waitFor(() => expect(warnings).toEqual([{ type: 'token_expiring_soon', expires_in: 300 }]), { timeout: 20_000, interval: 50 })
+            await vi.waitFor(() => expect(hub.standardOutput()).toContain('WEBSOCKET_TOKEN_EXPIRING_SOON'), { timeout: 20_000, interval: 50 })
+        } finally {
+            socket.close()
+        }
+    }, TEST_TIMEOUT_MS)
+})
+
 // US-003/CA-1 and CA-2 on the real process: a real `POST /api/v1/token` answers the type of the token ("Bearer") and a token that is
 // signed with HS256 and with the JWT_SECRET of the environment of the hub, which no other secret verifies. The secret differs from the
 // default of startHub, so that a generator wired to another secret (the default one included) cannot pass. The claims (CA-3) and the

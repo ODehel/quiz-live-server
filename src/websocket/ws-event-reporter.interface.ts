@@ -35,6 +35,13 @@ export interface HeartbeatTimeout {
     missedPings: number;
 }
 
+// A warning sent to a client that its token expires soon: who it is, as the registry knows it, and the seconds it was told were left.
+export interface TokenExpiringSoon {
+    username: string;
+    role: string;
+    expiresIn: number;
+}
+
 export interface WsEventReporter {
     connected(clientIp: string): void;
     tokenExpired(clientIp: string): void;
@@ -43,6 +50,7 @@ export interface WsEventReporter {
     serverFull(clientIp: string): void;
     internalError(clientIp: string): void;
     heartbeatTimeout(timeout: HeartbeatTimeout): void;
+    tokenExpiringSoon(warning: TokenExpiringSoon): void;
     authenticated(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     disconnected(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     rateLimited(clientIp: string): void;
