@@ -2222,6 +2222,8 @@ describe("WebSocket", () => {
         expectRefreshRefused("token-B+stale", { type: "error", code: "TOKEN_EXPIRED", message: "The provided token has already expired." }, { code: 4002, reason: "Token expired." }));
     it("US-021/CA-15 answers an auth_refresh whose token is invalid by an error TOKEN_INVALID, then closes the connection in 4001 and frees its slot", () =>
         expectRefreshRefused("token-B+forged", { type: "error", code: "TOKEN_INVALID", message: "The provided token is invalid." }, { code: 4001, reason: "Invalid token." }));
+    it("US-021/CA-12 answers an auth_refresh whose token has another subject by an error TOKEN_MISMATCH, then closes the connection in 4001 and frees its slot", () =>
+        expectRefreshRefused("token-C", { type: "error", code: "TOKEN_MISMATCH", message: "Token identity does not match the current session." }, { code: 4001, reason: "Invalid token." }));
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
