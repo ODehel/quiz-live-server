@@ -3,6 +3,8 @@ import { Quiz } from "./quiz.interface";
 
 export interface QuizRepository {
     insert(quiz: Quiz): void;
+    // Replaces the name, the last update date and the ordered questions of the stored quiz, all or nothing.
+    update(quiz: Quiz): void;
     // Whether a quiz other than the one given holds the name, whatever the case of its ASCII letters.
     isNameTaken(name: string, exceptQuizId: string): boolean;
     getById(id: string): Quiz | undefined;

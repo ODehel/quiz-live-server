@@ -6,6 +6,7 @@ import { Quiz } from "./quiz.interface";
 
 export interface QuizService {
     createQuiz(input: CreateQuizInput): CreatedQuiz;
+    updateQuiz(id: string, input: CreateQuizInput): CreatedQuiz;
     getQuizById(id: string): Quiz;
     getAll(page: number, limit: number, name: string): Pagination<QuizListItem>;
 }

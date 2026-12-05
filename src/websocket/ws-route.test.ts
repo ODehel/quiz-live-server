@@ -186,7 +186,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         const mockQuizRouteConfiguration: QuizRouteConfiguration = {
-            quizService: { createQuiz: vi.fn(), getQuizById: vi.fn(), getAll: vi.fn() },
+            quizService: { createQuiz: vi.fn(), updateQuiz: vi.fn(), getQuizById: vi.fn(), getAll: vi.fn() },
             tokenValidator: mockTokenValidator,
             tokenDecoder: mockTokenDecoder,
             middleware: mockMiddleware
