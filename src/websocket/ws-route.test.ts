@@ -2048,10 +2048,11 @@ describe("WebSocket", () => {
         expect(tokenWarningsScheduled()).toBe(heartbeatsOfOthers);
         closeAll(...others);
     });
-    // The timers of a connection that end with it: the heartbeat (US-015) and the token warning (US-021), two cycles that start and stop together and know nothing of each other.
+    // The timers of a connection that end with it: the heartbeat (US-015), the token warning and the token expiry (US-021), cycles that start and stop together and know nothing of each other.
     const CONNECTION_TIMERS = [
         ["US-015/CA-3 and CA-11", "heartbeat", HEARTBEAT_INTERVAL_MS],
-        ["US-021/CA-4 and CA-19", "token warning", TOKEN_WARNING_DELAY_MS]
+        ["US-021/CA-4 and CA-19", "token warning", TOKEN_WARNING_DELAY_MS],
+        ["US-021/CA-9 and CA-19", "token expiry", TOKEN_EXPIRY_DELAY_MS]
     ] as const;
     it.each(CONNECTION_TIMERS)("%s cancels the %s of a connection that its client closes", async (_criteria, _timer, delayMs) => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
