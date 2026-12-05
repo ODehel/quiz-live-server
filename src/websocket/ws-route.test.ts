@@ -101,7 +101,7 @@ describe("WebSocket", () => {
             resolve: vi.fn()
         };
         mockExpirationExtractor = {
-            extract: vi.fn()
+            extract: vi.fn().mockReturnValue(FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS)
         };
         mockTokenGenerator = {
             generateToken: () => {
@@ -2094,6 +2094,18 @@ describe("WebSocket", () => {
         expect(adminMessages).not.toContain("token_expiring_soon");
         closeAll(admin, buzzer);
     });
+    it("US-021/CA-1 and CA-2 schedules the warning of a token 300 seconds before it expires, and sends token_expiring_soon to the buzzer when the timer expires", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success"]));
+        expect(allDelaysScheduled()).toEqual([AUTH_TIMEOUT_MS, HEARTBEAT_INTERVAL_MS, TOKEN_WARNING_DELAY_MS]);
+
+        tokenWarningCallbacks().at(-1)?.();
+
+        await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success", "token_expiring_soon"]));
+        expect(messages[1]).toEqual({ type: "token_expiring_soon", expires_in: 300 });
+        client.close();
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2317,13 +2329,17 @@ describe("WebSocket", () => {
     function heartbeatsScheduled(): number {
         return allDelaysScheduled().filter(delayMs => delayMs === HEARTBEAT_INTERVAL_MS).length;
     }
+    // The callbacks of the token warnings handed to the scheduler so far, in the order of the calls.
+    function tokenWarningCallbacks(): (() => void)[] {
+        return vi.mocked(mockScheduler.schedule).mock.calls.filter(([, delayMs]) => delayMs === TOKEN_WARNING_DELAY_MS).map(([callback]) => callback);
+    }
     // The delay of every callback handed to the scheduler so far, in the order of the calls.
     function allDelaysScheduled(): unknown[] {
         return vi.mocked(mockScheduler.schedule).mock.calls.map(([, delayMs]) => delayMs);
     }
-    // The same, but the heartbeats: the questions and the authentication have delays of their own, which no question shares with the interval of a heartbeat.
+    // The same, but the heartbeats and the token warnings: the questions and the authentication have delays of their own, which no question shares with them.
     function delaysScheduled(): unknown[] {
-        return allDelaysScheduled().filter(delayMs => delayMs !== HEARTBEAT_INTERVAL_MS);
+        return allDelaysScheduled().filter(delayMs => delayMs !== HEARTBEAT_INTERVAL_MS && delayMs !== TOKEN_WARNING_DELAY_MS);
     }
     // A client of the given role authenticates and sends the raw text; resolves with the types received up to its game_state_sync.
     async function sendAsAuthenticated(role: UserRole, raw: string): Promise<string[]> {
@@ -2368,6 +2384,9 @@ const QUESTION_OPEN = { question_index: 2, question_type: "SPEED" as const, titl
 const QUESTION_OPEN_MESSAGE = { type: "question_open", ...QUESTION_OPEN };
 const AUTH_TIMEOUT_MS = 60_000;
 const FROZEN_NOW_SECONDS = new Date("2026-04-02T14:32:07").getTime() / 1000;
+const TOKEN_LIFETIME_SECONDS = 3600;
+// The delay of the warning that a token of the default lifetime gets: 300 seconds before it expires.
+const TOKEN_WARNING_DELAY_MS = (TOKEN_LIFETIME_SECONDS - 300) * 1000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 20 };
