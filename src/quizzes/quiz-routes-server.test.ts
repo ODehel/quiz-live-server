@@ -21,6 +21,7 @@ import { DefaultQuestionService } from "../questions/default-question-service";
 import { ThemeRepositoryExistenceChecker } from "../questions/theme-repository-existence-checker";
 import { Uuidv7Generator } from "../infrastructure/uuidv7-generator";
 import { SqliteQuizRepository } from "./sqlite-quiz-repository";
+import { SqliteGameRepository } from "../games/sqlite-game-repository";
 import { QuestionRepositoryExistenceChecker } from "./question-repository-existence-checker";
 import { DefaultQuizService } from "./default-quiz-service";
 
@@ -362,7 +363,7 @@ describe("US-008/CA-4, CA-8, CA-29 and CA-33 - A refused update leaves every qui
         now = "2026-11-29T08:00:00Z";
     });
 
-    async function expectRefusal(response: Awaited<ReturnType<typeof updateQuiz>>, status: number, error: string, message: string) {
+    function expectRefusal(response: Awaited<ReturnType<typeof updateQuiz>>, status: number, error: string, message: string) {
         expect(response.statusCode).toBe(status);
         expect(response.json()).toEqual({ status, error, message });
     }
@@ -370,20 +371,20 @@ describe("US-008/CA-4, CA-8, CA-29 and CA-33 - A refused update leaves every qui
     it("answers 409 QUIZ_ALREADY_EXISTS to the name of another quiz written in another case, and writes nothing", async () => {
         const before = readQuizTables();
 
-        await expectRefusal(await updateQuiz(QUIZ_ID, { name: "HISTOIRE de France", question_ids: [...questionIds].reverse() }), 409, "QUIZ_ALREADY_EXISTS", "A quiz with this name already exists.");
+        expectRefusal(await updateQuiz(QUIZ_ID, { name: "HISTOIRE de France", question_ids: [...questionIds].reverse() }), 409, "QUIZ_ALREADY_EXISTS", "A quiz with this name already exists.");
 
         expect(readQuizTables()).toEqual(before);
     });
     it("answers 404 QUESTION_NOT_FOUND naming the first unknown id, the id of the example of the CDC included, and writes nothing", async () => {
         const before = readQuizTables();
 
-        await expectRefusal(await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: [...questionIds.slice(0, 8), UNKNOWN_QUESTION_ID, ...spareQuestionIds.slice(0, 1)] }),
+        expectRefusal(await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: [...questionIds.slice(0, 8), UNKNOWN_QUESTION_ID, ...spareQuestionIds.slice(0, 1)] }),
             404, "QUESTION_NOT_FOUND", `Question not found: ${UNKNOWN_QUESTION_ID}.`);
 
         expect(readQuizTables()).toEqual(before);
     });
     it("answers 404 NOT_FOUND for the quiz, before it judges the questions, to the id of no quiz", async () => {
-        await expectRefusal(await updateQuiz(UNKNOWN_QUIZ_ID, { name: "Culture générale bis", question_ids: [UNKNOWN_QUESTION_ID, ...questionIds.slice(1)] }),
+        expectRefusal(await updateQuiz(UNKNOWN_QUIZ_ID, { name: "Culture générale bis", question_ids: [UNKNOWN_QUESTION_ID, ...questionIds.slice(1)] }),
             404, "NOT_FOUND", "The requested quiz was not found.");
     });
     it.each([
@@ -396,11 +397,70 @@ describe("US-008/CA-4, CA-8, CA-29 and CA-33 - A refused update leaves every qui
     ])("answers its code to %s, and writes nothing", async (_label, bodyOf, status, error, message) => {
         const before = readQuizTables();
 
-        await expectRefusal(await updateQuiz(QUIZ_ID, bodyOf()), status, error, message);
+        expectRefusal(await updateQuiz(QUIZ_ID, bodyOf()), status, error, message);
 
         expect(readQuizTables()).toEqual(before);
     });
     it.each(["pas-un-uuid", "019d6cdd-30db-7437-ac57-5826c069522", ""])("answers 400 INVALID_UUID to the id %j in the path, which is not well formed, the empty one of /api/v1/quizzes/ included", async (id) => {
-        await expectRefusal(await updateQuiz(id, { name: "Culture générale bis", question_ids: questionIds }), 400, "INVALID_UUID", "The provided ID is not a valid UUID.");
+        expectRefusal(await updateQuiz(id, { name: "Culture générale bis", question_ids: questionIds }), 400, "INVALID_UUID", "The provided ID is not a valid UUID.");
+    });
+});
+
+describe("US-008/CA-45, CA-46, CA-35 and CA-47 - The update of a quiz is protected, typed and counted on the assembled server", () => {
+    beforeEach(async () => {
+        await createQuiz("Culture générale", questionIds);
+    });
+
+    it("answers 401 without a valid token and 403 to a token that is not an administrator's, with or without content type", async () => {
+        const body = { name: "Culture générale bis", question_ids: questionIds };
+        const answers = [
+            await updateQuiz(QUIZ_ID, body, {}), await updateQuiz(QUIZ_ID, body, { "content-type": "application/json" }),
+            await updateQuiz(QUIZ_ID, body, { authorization: "Bearer invalid" }), await updateQuiz(QUIZ_ID, body, { authorization: "Bearer player" })
+        ];
+
+        expect(answers.map(response => response.statusCode)).toEqual([401, 401, 401, 403]);
+        expect(database.prepare("SELECT QUZ_NAME FROM T_QUIZ_QUZ").pluck().all()).toEqual(["Culture générale"]);
+    });
+    it("answers the native 415 to an update that is not application/json, and writes nothing", async () => {
+        const response = await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: questionIds }, { authorization: "Bearer admin", "content-type": "text/plain" });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toMatchObject({ code: "FST_ERR_CTP_INVALID_MEDIA_TYPE" });
+        expect(database.prepare("SELECT QUZ_NAME FROM T_QUIZ_QUZ").pluck().all()).toEqual(["Culture générale"]);
+    });
+    it("counts the updates: answers 429 to the PUT that passes the limit", async () => {
+        await server.stop();
+        server = buildServer(3);
+        await server.start();
+
+        const answered = [await updateQuiz(QUIZ_ID, {}), await updateQuiz(QUIZ_ID, {}), await updateQuiz(QUIZ_ID, {})];
+        const refused = await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: questionIds });
+
+        expect(answered.map(response => response.statusCode)).toEqual([400, 400, 400]);
+        expect(refused.statusCode).toBe(429);
+        expect(refused.headers["retry-after"]).toBe("60");
+    });
+});
+
+describe("US-008/decision 179 - An update of a quiz does not touch the games that hold it", () => {
+    function readGameTables() {
+        return ["T_GAME_GAM", "T_GAME_PARTICIPANT_GPA", "T_GAME_ANSWER_GAA"].map(table => database.prepare(`SELECT * FROM ${table}`).all());
+    }
+
+    it("keeps a finished game, its participants and its recorded answers, whatever the quiz becomes", async () => {
+        await createQuiz("Culture générale", questionIds);
+        new SqliteGameRepository(database).insertIfNoActiveGame({
+            id: "019d6cdd-30db-7437-ac57-5826c0697001", quiz_id: QUIZ_ID, status: "COMPLETED", created_at: "2026-11-28T11:00:00.000Z", last_updated_at: "2026-11-28T12:00:00.000Z",
+            participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }]
+        });
+        database.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT)
+            VALUES ('019d6cdd-30db-7437-ac57-5826c0697002', '019d6cdd-30db-7437-ac57-5826c0697001', ?, 1, 'Paris', 1200, 10, 10, '2026-11-28T11:05:00.000Z')`).run(questionIds[0]);
+        const before = readGameTables();
+        now = "2026-11-29T08:00:00Z";
+
+        const response = await updateQuiz(QUIZ_ID, { name: "Culture générale bis", question_ids: [...questionIds.slice(1), ...spareQuestionIds.slice(0, 1)] });
+
+        expect(response.statusCode).toBe(200);
+        expect(readGameTables()).toEqual(before);
     });
 });
