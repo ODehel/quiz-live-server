@@ -14,7 +14,7 @@ import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
 import { ValidationError } from "./validation-error";
 
 export default async function quizRoute(app: FastifyInstance, options: QuizRouteConfiguration) {
-    const { quizService, uuidValidator, tokenValidator, tokenDecoder, middleware } = options;
+    const { quizService, tokenValidator, tokenDecoder, middleware } = options;
 
     await middleware(app, { tokenValidator: tokenValidator, tokenDecoder: tokenDecoder });
 
@@ -51,7 +51,7 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
 
     app.put('/api/v1/quizzes/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         const { id } = request.params as { id: string };
-        const refusal = findUpdateRefusal(request.body, id, uuidValidator);
+        const refusal = findUpdateRefusal(request.body, id, options.uuidValidator);
         if (refusal !== undefined) {
             sendErrorBody(reply, refusal);
             return;
