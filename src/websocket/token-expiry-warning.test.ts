@@ -144,4 +144,15 @@ describe("Token expiry warning", () => {
         expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith("192.168.1.50");
         expect(close).not.toHaveBeenCalled();
     });
+
+    it("US-021/CA-4 cancels the timer to come, and no other, when the warning is stopped after a timer scheduled it again", () => {
+        const warning = start(3600);
+        nowMs += 3_299_000;
+        timer(0).callback();
+
+        warning.cancel();
+
+        expect(timer(1).cancel).toHaveBeenCalledOnce();
+        expect(timer(0).cancel).not.toHaveBeenCalled();
+    });
 });

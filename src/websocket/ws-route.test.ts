@@ -2108,6 +2108,44 @@ describe("WebSocket", () => {
         expect(messages[1]).toEqual({ type: "token_expiring_soon", expires_in: 300 });
         client.close();
     });
+    it("US-021/CA-4 cancels the token warning of a connection that its client closes", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const cancels = spyOnTokenWarningCancels();
+        const { client } = await connectAuthenticated(port, "token-B");
+        expect(cancels[0]).not.toHaveBeenCalled();
+
+        client.close();
+
+        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
+        expect(cancels).toHaveLength(1);
+    });
+    it.each([
+        ["a second buzzer of the same subject replaces a buzzer", "token-B", UserRole.PLAYER],
+        ["a second admin replaces the admin", "token-A", UserRole.ADMIN]
+    ])("US-021/CA-4 cancels the token warning of the socket that is replaced in 4004 when %s, and keeps the one of the newcomer", async (_replacement, token, role) => {
+        acceptAnyToken({ [token]: role });
+        const cancels = spyOnTokenWarningCancels();
+        const { client: first } = await connectAuthenticated(port, token);
+        const replaced = new Promise<number>(resolve => first.once("close", code => resolve(code)));
+
+        const { client: second } = await connectAuthenticated(port, token);
+
+        await expect(replaced).resolves.toBe(4004);
+        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
+        expect(cancels[1]).not.toHaveBeenCalled();
+        second.close();
+    });
+    it("US-021/CA-19 cancels the token warning of a connection that the heartbeat closes, the two cycles being independent of each other", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const cancels = spyOnTokenWarningCancels();
+        const { client } = await connectAuthenticated(port, "token-B", { autoPong: false });
+        const closing = new Promise<void>(resolve => client.once("close", () => resolve()));
+        [1, 2, 3, 4].forEach(() => tickLastHeartbeat());
+        await closing;
+
+        await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
+        expect(cancels).toHaveLength(1);
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2314,6 +2352,19 @@ describe("WebSocket", () => {
         const cancels: ReturnType<typeof vi.fn>[] = [];
         vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => {
             if (delayMs !== HEARTBEAT_INTERVAL_MS) {
+                return { cancel: () => { } };
+            }
+            const cancel = vi.fn();
+            cancels.push(cancel);
+            return { cancel };
+        });
+        return cancels;
+    }
+    // The scheduler hands out one cancel spy per token warning timer, in the order of the timers; the other timers cancel nothing.
+    function spyOnTokenWarningCancels(): ReturnType<typeof vi.fn>[] {
+        const cancels: ReturnType<typeof vi.fn>[] = [];
+        vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => {
+            if (delayMs !== TOKEN_WARNING_DELAY_MS) {
                 return { cancel: () => { } };
             }
             const cancel = vi.fn();
