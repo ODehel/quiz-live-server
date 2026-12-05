@@ -2101,6 +2101,7 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success"]));
         expect(allDelaysScheduled()).toEqual([AUTH_TIMEOUT_MS, HEARTBEAT_INTERVAL_MS, TOKEN_WARNING_DELAY_MS]);
 
+        mockClock.now = () => new Date((FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS - 300) * 1000);
         tokenWarningCallbacks().at(-1)?.();
 
         await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success", "token_expiring_soon"]));

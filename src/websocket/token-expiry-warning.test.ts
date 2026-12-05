@@ -33,6 +33,15 @@ describe("Token expiry warning", () => {
         };
     });
 
+    // The timer handed to the scheduler as the index-th call, which the test lets expire.
+    function timer(index: number) {
+        const found = scheduled[index];
+        if (found === undefined) {
+            throw new Error(`no timer was scheduled as call ${index}`);
+        }
+        return found;
+    }
+
     function start(secondsLeft: number) {
         return startTokenExpiryWarning(socket, scheduler, { now: () => new Date(nowMs) }, reporter, { ...HOLDER, expiration: NOW_SECONDS + secondsLeft });
     }
@@ -50,7 +59,7 @@ describe("Token expiry warning", () => {
         expect(scheduled.map(timer => timer.delayMs)).toEqual([3_300_000]);
         expect(send).not.toHaveBeenCalled();
         nowMs += 3_300_000;
-        scheduled[0].callback();
+        timer(0).callback();
 
         expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
     });
@@ -59,11 +68,11 @@ describe("Token expiry warning", () => {
         start(3600);
 
         nowMs += 3_299_000;
-        scheduled[0].callback();
+        timer(0).callback();
         expect(send).not.toHaveBeenCalled();
         expect(scheduled.map(timer => timer.delayMs)).toEqual([3_300_000, 1000]);
         nowMs += 1000;
-        scheduled[1].callback();
+        timer(1).callback();
 
         expect(send).toHaveBeenCalledExactlyOnceWith(WARNING);
         expect(scheduled).toHaveLength(2);
@@ -75,7 +84,7 @@ describe("Token expiry warning", () => {
 
         expect(scheduled.map(timer => timer.delayMs)).toEqual([2_147_483_647]);
         nowMs += 2_147_483_647;
-        scheduled[0].callback();
+        timer(0).callback();
 
         expect(send).not.toHaveBeenCalled();
         expect(scheduled.map(timer => timer.delayMs)).toEqual([2_147_483_647, fortyDays * 1000 - 300_000 - 2_147_483_647]);
