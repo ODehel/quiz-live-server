@@ -378,4 +378,16 @@ describe("US-008/CA-4 and CA-29 - DefaultQuizService.updateQuiz(id, input) refus
         expect(quizRepository.isNameTaken).toHaveBeenCalledExactlyOnceWith("Culture révisée", QUIZ_ID);
         expect(quizRepository.update).not.toHaveBeenCalled();
     });
+    it("should judge the questions before the name", () => {
+        vi.mocked(questionExistenceChecker.exists).mockReturnValue(false);
+
+        expect(() => service.updateQuiz(QUIZ_ID, { name: "Culture révisée", question_ids: QUESTION_IDS })).toThrow(QuestionNotFoundError);
+        expect(quizRepository.isNameTaken).not.toHaveBeenCalled();
+    });
+    it("should not ask about the name of a request that repeats the stored quiz", () => {
+        const updated = service.updateQuiz(QUIZ_ID, { name: "Culture générale", question_ids: QUESTION_IDS });
+
+        expect(updated.id).toBe(QUIZ_ID);
+        expect(quizRepository.isNameTaken).not.toHaveBeenCalled();
+    });
 });
