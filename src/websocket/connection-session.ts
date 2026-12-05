@@ -120,9 +120,10 @@ export class ConnectionSession {
         }
         const participant = { username: this.#username as string, role: this.#role as UserRole };
         const expiration = this.config.expirationExtractor.extract(token);
-        this.#tokenExpiryWarning?.cancel();
+        this.cancelTokenTimers();
         this.sendAuthSuccess(participant, expiration);
         this.#tokenExpiryWarning = this.startTokenExpiryWarning(participant, expiration);
+        this.#tokenExpiry = this.startTokenExpiry(participant, expiration);
         this.config.wsEventReporter.tokenRefreshed({ username: participant.username, role: toRoleLabel(participant.role) });
     }
 
