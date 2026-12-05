@@ -29,3 +29,4 @@ export const TOKEN_EXPIRED = 'TOKEN_EXPIRED';
 export const TOKEN_INVALID = 'TOKEN_INVALID';
 export const QUESTION_IN_QUIZ = 'QUESTION_IN_QUIZ';
 export const QUESTION_IN_GAME = 'QUESTION_IN_GAME';
+export const QUIZ_IN_USE = 'QUIZ_IN_USE';

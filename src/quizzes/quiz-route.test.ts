@@ -14,7 +14,9 @@ import { NotFoundError } from "../common/not-found-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizInUseError } from "./quiz-in-use-error";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
 
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
 const CREATED: CreatedQuiz = { id: "019d92d2-e1f6-7d05-9803-3948dbc4c416", name: "Culture générale", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
@@ -25,7 +27,7 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    quizService = { createQuiz: vi.fn().mockReturnValue(CREATED), updateQuiz: vi.fn(), getQuizById: vi.fn(), getAll: vi.fn() };
+    quizService = { createQuiz: vi.fn().mockReturnValue(CREATED), updateQuiz: vi.fn(), deleteQuiz: vi.fn(), getQuizById: vi.fn(), getAll: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
@@ -540,5 +542,71 @@ describe("US-008/CA-49 - An unexpected error of an update is answered with the s
 
         expect([response.statusCode, response.json()]).toEqual([500, { status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." }]);
         expect(logged.map(entry => [entry.level, (entry.err as { message?: string } | undefined)?.message])).toContainEqual([50, "SQLITE_BUSY: database is locked"]);
+    });
+});
+
+function deleteQuiz(id: string, init: { headers?: Record<string, string>, payload?: string } = {}): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "DELETE", url: `/api/v1/quizzes/${id}`, ...init });
+}
+
+describe("US-008/CA-36 - DELETE /api/v1/quizzes/:id answers 204 once the quiz is deleted", () => {
+    it("should answer 204 with no body, the service asked to delete the quiz of the id of the path", async () => {
+        const response = await deleteQuiz(CREATED.id);
+
+        expect(response.statusCode).toBe(204);
+        expect(response.body).toBe("");
+        expect(quizService.deleteQuiz).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
+
+describe("US-008/CA-42 - DELETE /api/v1/quizzes/:id ignores its body and its content type", () => {
+    it.each(IGNORED_REQUEST_BODIES)("should delete the quiz and answer 204 with %s, and read nothing of it", async (_label, init) => {
+        const response = await deleteQuiz(CREATED.id, init);
+
+        expect(response.statusCode).toBe(204);
+        expect(quizService.deleteQuiz).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
+
+describe("US-008/CA-38, CA-40 and CA-41 - The refusals of the service are answered to a deletion with their code", () => {
+    it.each([
+        ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
+        ["an unknown quiz", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested quiz was not found." }],
+        ["a quiz that the active game carries", new QuizInUseError(), 403, { status: 403, error: "QUIZ_IN_USE", message: "Cannot delete this quiz: it is referenced by an active game." }]
+    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
+        vi.mocked(quizService.deleteQuiz).mockImplementation(() => { throw error; });
+
+        const response = await deleteQuiz(CREATED.id);
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(body);
+    });
+});
+
+// The routes served again with a logger that keeps the lines it writes; the lines are filled as the requests are answered.
+function serveLoggingTo(lines: Record<string, unknown>[]): void {
+    app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { lines.push(JSON.parse(line) as Record<string, unknown>); } } } });
+    app.register(quizRoute, { quizService, tokenValidator, tokenDecoder, uuidValidator: new UuidFormatValidator(), middleware: async () => { } });
+}
+
+function expectStandard500(response: LightMyRequestResponse): void {
+    expect([response.statusCode, response.json()]).toEqual([500, { status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." }]);
+}
+
+// The level and the message of the error of each line logged.
+function errorsLogged(lines: Record<string, unknown>[]): unknown[][] {
+    return lines.map(entry => [entry.level, (entry.err as { message?: string } | undefined)?.message]);
+}
+
+describe("US-008/CA-49 - An unexpected error of a deletion is answered with the standard 500 and logged", () => {
+    it("should answer the standard body, without the technical message, and log it at error level", async () => {
+        const logged: Record<string, unknown>[] = [];
+        serveLoggingTo(logged);
+        vi.mocked(quizService.deleteQuiz).mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
+
+        const response = await deleteQuiz(CREATED.id);
+
+        expectStandard500(response);
+        expect(errorsLogged(logged)).toContainEqual([50, "SQLITE_BUSY: database is locked"]);
     });
 });

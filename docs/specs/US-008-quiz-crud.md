@@ -153,7 +153,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - `QQN_ORDER` vaut le rang de l'identifiant dans le tableau, à partir de 0.
 - `question_ids` n'a pas de maximum ; l'existence se vérifie une question à la fois.
 - Le quiz et ses liaisons s'écrivent dans une seule transaction : un échec ne laisse aucune ligne.
-- `Allow` de `/api/v1/quizzes` : `GET, POST` depuis la lecture de la liste (CA-15, CA-48). Celui de `/api/v1/quizzes/:id` est `GET, PUT` depuis la tranche 2 de `JALON-preparer-ses-quiz.md` (CA-27 à CA-35, décisions #179 et #181) ; `GET, PUT, DELETE` après la tranche 3 (CA-36 à CA-42) : le tableau « Headers `Allow` par ressource » donne la cible.
+- `Allow` de `/api/v1/quizzes` : `GET, POST` depuis la lecture de la liste (CA-15, CA-48). Celui de `/api/v1/quizzes/:id` est `GET, PUT, DELETE` depuis la tranche 3 de `JALON-preparer-ses-quiz.md` (CA-27 à CA-42, décisions #179, #181 et #182) : le tableau « Headers `Allow` par ressource » le donne.
 
 ### Lecture — constats reportés (décision #125)
 
@@ -210,7 +210,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - **Atomicité** : le nom, `last_updated_at`, la suppression des liaisons et leur réinsertion s'écrivent dans une seule transaction : un échec ne laisse aucune ligne changée.
 - **Parties terminées** : un `PUT` ne touche pas les parties (terminées ou non) qui portent le quiz ; leurs réponses et leurs scores restent.
 - **Partie active** : aucune garde (décision #176) ; un `PUT` du quiz de la partie active change ce que le pilote lira ensuite (`DEBTS.md`).
-- `Allow` de `/api/v1/quizzes/:id` : `GET, PUT` après cette tranche, `GET, PUT, DELETE` après celle du `DELETE`.
+- `Allow` de `/api/v1/quizzes/:id` : `GET, PUT` après cette tranche ; `GET, PUT, DELETE` depuis celle du `DELETE` (#182).
 
 ### Suppression — constats reportés (décision #179)
 
@@ -233,7 +233,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - **Corps ignoré (CA-42, #82)** : ni le corps ni le `Content-Type` ne sont lus. Un `Content-Type` présent mais vide répond pourtant `415`, comme le `DELETE` d'une question et celui d'une partie (dette existante, `DEBTS.md`).
 - **Aucun message WebSocket** ; le sync de l'admin montre ensuite la plus récente partie terminée restante (décision #178, US-019).
 - **Questions libérées** : les questions du quiz ne sont pas supprimées ; elles redeviennent supprimables si aucun autre quiz ne les porte et si aucune autre partie n'a de réponse pour elles (US-005 CA-44a).
-- `Allow` de `/api/v1/quizzes/:id` : `GET, PUT, DELETE` après cette tranche (tableau « Headers `Allow` par ressource »).
+- `Allow` de `/api/v1/quizzes/:id` : `GET, PUT, DELETE` depuis cette tranche (#182, tableau « Headers `Allow` par ressource »).
 
 ### Suppression d'une question — constats reportés (décisions #177 et #179)
 

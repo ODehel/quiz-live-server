@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyReply } from "fastify";
-import { ID_MISMATCH, INTERNAL_SERVER_ERROR, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, VALIDATION_ERROR } from "../common/error-codes";
+import { ID_MISMATCH, INTERNAL_SERVER_ERROR, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, QUIZ_IN_USE, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal, isJsonObject } from "../common/find-body-refusal";
+import { ignoreRequestBody } from "../common/ignore-request-body";
 import { NotFoundError } from "../common/not-found-error";
 import { ErrorBody, sendErrorBody } from "../common/send-error-body";
 import { UuidValidator } from "../common/uuid-validator.interface";
@@ -10,6 +11,7 @@ import { CreateQuizInput } from "./create-quiz-input.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
 import { ValidationError } from "./validation-error";
 
@@ -27,6 +29,19 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
         } catch (error) {
             sendError(error, reply);
         }
+    });
+
+    app.register((instance) => {
+        ignoreRequestBody(instance);
+        instance.delete('/api/v1/quizzes/:id', async (request, reply) => {
+            const { id } = request.params as { id: string };
+            try {
+                quizService.deleteQuiz(id);
+                reply.status(204).send();
+            } catch (error) {
+                sendError(error, reply);
+            }
+        });
     });
 
     app.get('/api/v1/quizzes', async (request, reply) => {
@@ -74,6 +89,8 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             sendErrorBody(reply, { status: 404, error: QUESTION_NOT_FOUND, message: `Question not found: ${error.questionId}.` });
         } else if (error instanceof QuizAlreadyExistsError) {
             sendErrorBody(reply, { status: 409, error: QUIZ_ALREADY_EXISTS, message: 'A quiz with this name already exists.' });
+        } else if (error instanceof QuizInUseError) {
+            sendErrorBody(reply, { status: 403, error: QUIZ_IN_USE, message: 'Cannot delete this quiz: it is referenced by an active game.' });
         } else if (error instanceof NotFoundError) {
             sendErrorBody(reply, { status: 404, error: NOT_FOUND, message: 'The requested quiz was not found.' });
         } else {

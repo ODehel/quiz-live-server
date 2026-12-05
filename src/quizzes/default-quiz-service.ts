@@ -1,4 +1,5 @@
 import { Clock } from "../common/clock.interface";
+import { Transaction } from "../common/transaction.interface";
 import { NotFoundError } from "../common/not-found-error";
 import { paginate } from "../common/paginate";
 import { Pagination } from "../common/pagination.interface";
@@ -9,7 +10,9 @@ import { CreatedQuiz } from "./created-quiz.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
+import { QuizGames } from "./quiz-games.interface";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizListItem } from "./quiz-list-item.interface";
 import { QuizRepository } from "./quiz-repository.interface";
 import { QuizService } from "./quiz-service.interface";
@@ -20,7 +23,8 @@ const MIN_QUESTIONS = 10;
 
 export class DefaultQuizService implements QuizService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private quizRepository: QuizRepository,
-        private questionExistenceChecker: QuestionExistenceChecker, private uuidValidator: UuidValidator) {
+        private questionExistenceChecker: QuestionExistenceChecker, private uuidValidator: UuidValidator,
+        private readonly quizGames: QuizGames, private readonly transaction: Transaction) {
     }
 
     createQuiz(input: CreateQuizInput): CreatedQuiz {
@@ -62,6 +66,15 @@ export class DefaultQuizService implements QuizService {
         this.quizRepository.update(quiz);
 
         return this.summarise(quiz);
+    }
+
+    deleteQuiz(id: string): void {
+        this.getQuizById(id);
+        this.transaction.run(() => {
+            this.rejectQuizOfActiveGame(id);
+            this.quizGames.deleteFinishedOf(id);
+            this.quizRepository.delete(id);
+        });
     }
 
     getQuizById(id: string): Quiz {
@@ -124,6 +137,12 @@ export class DefaultQuizService implements QuizService {
         const unknownId = questionIds.find(id => !this.questionExistenceChecker.exists(id));
         if (unknownId !== undefined) {
             throw new QuestionNotFoundError(unknownId);
+        }
+    }
+
+    private rejectQuizOfActiveGame(quizId: string): void {
+        if (this.quizGames.hasActiveGameOf(quizId)) {
+            throw new QuizInUseError();
         }
     }
 
