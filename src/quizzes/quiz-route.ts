@@ -49,7 +49,7 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
         }
     });
 
-    app.put('/api/v1/quizzes/:id', async (request, reply) => {
+    app.put('/api/v1/quizzes/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         const { id } = request.params as { id: string };
         const refusal = findUpdateRefusal(request.body, id, uuidValidator);
         if (refusal !== undefined) {
