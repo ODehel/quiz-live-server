@@ -471,3 +471,27 @@ describe("US-008/CA-29 - The fields of an update are judged like those of a crea
         await expectPutRefusal(payload, body);
     });
 });
+
+describe("US-008/CA-35 - An update whose content type is not application/json in utf-8 is refused with 415 before anything else about the request is judged", () => {
+    it.each(["text/plain", "application/xml", "application/x-www-form-urlencoded", "application/json; charset=latin1", "Application/JSON; CHARSET=ISO-8859-1", ""])(
+        "should answer the native 415 to the content type %j, even when the id of the path is malformed", async (contentType) => {
+            const response = await app.inject({ method: "PUT", url: "/api/v1/quizzes/pas-un-uuid", headers: { "content-type": contentType }, payload: VALID_UPDATE });
+
+            expect(response.statusCode).toBe(415);
+            expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+            expect(quizService.updateQuiz).not.toHaveBeenCalled();
+        });
+    it("should answer the native 415 to an update without content type and without body", async () => {
+        const response = await app.inject({ method: "PUT", url: QUIZ_URL });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+    });
+    it.each(["application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8"])("should accept the content type %s", async (contentType) => {
+        vi.mocked(quizService.updateQuiz).mockReturnValue(UPDATED);
+
+        const response = await app.inject({ method: "PUT", url: QUIZ_URL, headers: { "content-type": contentType }, payload: VALID_UPDATE });
+
+        expect(response.statusCode).toBe(200);
+    });
+});
