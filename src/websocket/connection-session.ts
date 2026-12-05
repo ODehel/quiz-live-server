@@ -122,8 +122,7 @@ export class ConnectionSession {
         const expiration = this.config.expirationExtractor.extract(token);
         this.cancelTokenTimers();
         this.sendAuthSuccess(participant, expiration);
-        this.#tokenExpiryWarning = this.startTokenExpiryWarning(participant, expiration);
-        this.#tokenExpiry = this.startTokenExpiry(participant, expiration);
+        this.startTokenTimers(participant, expiration);
         this.config.wsEventReporter.tokenRefreshed({ username: participant.username, role: toRoleLabel(participant.role) });
     }
 
@@ -137,18 +136,12 @@ export class ConnectionSession {
         }));
     }
 
-    private startTokenExpiryWarning(participant: Pick<Participant, "username" | "role">, expiration: number): CancelHandle {
+    // The two timers of the token, its warning and its expiry, start together on the same expiration (US-021 CA-5, CA-11).
+    private startTokenTimers(participant: Pick<Participant, "username" | "role">, expiration: number): void {
         const { scheduler, clock, wsEventReporter } = this.config;
-        return startTokenExpiryWarning(this.socket, scheduler, clock, wsEventReporter, {
-            username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration
-        });
-    }
-
-    private startTokenExpiry(participant: Pick<Participant, "username" | "role">, expiration: number): CancelHandle {
-        const { scheduler, clock, wsEventReporter } = this.config;
-        return startTokenExpiry(this.socket, scheduler, clock, wsEventReporter, {
-            username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration
-        });
+        const holder = { username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration };
+        this.#tokenExpiryWarning = startTokenExpiryWarning(this.socket, scheduler, clock, wsEventReporter, holder);
+        this.#tokenExpiry = startTokenExpiry(this.socket, scheduler, clock, wsEventReporter, holder);
     }
 
     // The two timers of the token, its warning and its expiry, stop together; the heartbeat is not theirs (US-021 CA-19).
@@ -202,8 +195,7 @@ export class ConnectionSession {
         this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
-        this.#tokenExpiryWarning = this.startTokenExpiryWarning(participant, expiration);
-        this.#tokenExpiry = this.startTokenExpiry(participant, expiration);
+        this.startTokenTimers(participant, expiration);
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
