@@ -2080,6 +2080,20 @@ describe("WebSocket", () => {
         expect(registry.admin()).toBeDefined();
         admin.close();
     });
+    it("US-021/CA-1 sends token_expiring_soon to a buzzer right after auth_success, without a timer, when its token has 300 seconds left, and to nobody else", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const adminMessages = collectTypes(admin);
+        mockExpirationExtractor.extract = vi.fn().mockReturnValue(FROZEN_NOW_SECONDS + 300);
+        const { client: buzzer, messages } = authenticateLogging(port, "token-B");
+
+        await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success", "token_expiring_soon"]));
+        expect(messages[1]).toEqual({ type: "token_expiring_soon", expires_in: 300 });
+        expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
+        await vi.waitFor(() => expect(adminMessages).toContain("buzzer_connected"));
+        expect(adminMessages).not.toContain("token_expiring_soon");
+        closeAll(admin, buzzer);
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -2353,6 +2367,7 @@ const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
 const QUESTION_OPEN = { question_index: 2, question_type: "SPEED" as const, title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15 };
 const QUESTION_OPEN_MESSAGE = { type: "question_open", ...QUESTION_OPEN };
 const AUTH_TIMEOUT_MS = 60_000;
+const FROZEN_NOW_SECONDS = new Date("2026-04-02T14:32:07").getTime() / 1000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUESTION_CHOICES = { question_index: 2, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], started_at: "2026-11-29T10:00:00.000Z", time_limit: 20 };
