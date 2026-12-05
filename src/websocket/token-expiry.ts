@@ -4,6 +4,7 @@ import { CancelHandle, Scheduler } from "../common/scheduler.interface";
 import { WS_CLOSE_TOKEN_EXPIRED } from "./ws-close-codes";
 import { ConnectionExpired, WsEventReporter } from "./ws-event-reporter.interface";
 
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 const MILLISECONDS = 1000;
 
 type ExpiringSocket = Pick<WebSocket, "send" | "close" | "readyState">;
@@ -16,7 +17,7 @@ export function startTokenExpiry(
     const untilExpiry = () => holder.expiration * MILLISECONDS - clock.now().getTime();
     let next: CancelHandle | undefined;
     const arm = () => {
-        next = scheduler.schedule(check, untilExpiry());
+        next = scheduler.schedule(check, Math.min(untilExpiry(), MAX_TIMER_DELAY_MS));
     };
     const check = () => {
         if (untilExpiry() > 0) {
