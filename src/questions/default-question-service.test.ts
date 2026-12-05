@@ -782,6 +782,11 @@ describe("US-005/CA-45 - When the service is asked to delete a question by an un
 
         expect(questionRepository.delete).not.toHaveBeenCalled();
     });
+    it("should not look at the usage of a question that does not exist", () => {
+        questionUsage.isInQuiz = vi.fn().mockReturnValue(true);
+
+        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow(NotFoundError);
+    });
 });
 
 describe("US-005/CA-011 - When the service creates a SPEED question with choices", () => {
