@@ -48,6 +48,12 @@ export interface TokenRefreshed {
     role: string;
 }
 
+// A connection closed because its token expired: who it is, as the registry knows it.
+export interface ConnectionExpired {
+    username: string;
+    role: string;
+}
+
 export interface WsEventReporter {
     connected(clientIp: string): void;
     tokenExpired(clientIp: string): void;
@@ -58,6 +64,7 @@ export interface WsEventReporter {
     heartbeatTimeout(timeout: HeartbeatTimeout): void;
     tokenExpiringSoon(warning: TokenExpiringSoon): void;
     tokenRefreshed(refresh: TokenRefreshed): void;
+    connectionExpired(expiry: ConnectionExpired): void;
     authenticated(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     disconnected(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
     rateLimited(clientIp: string): void;
