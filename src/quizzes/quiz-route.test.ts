@@ -407,3 +407,17 @@ describe("US-008/CA-34 - An update whose id in the path is malformed is refused 
         expect(response.json()).toEqual(INVALID_UUID);
     });
 });
+
+async function expectPutRefusal(payload: string, body: { status: number, error: string, message: string }) {
+    const response = await putQuiz(payload);
+
+    expect(response.statusCode).toBe(body.status);
+    expect(response.json()).toEqual(body);
+    expect(quizService.updateQuiz).not.toHaveBeenCalled();
+}
+
+describe("US-008/CA-29 - An update whose body is valid JSON but not an object is refused with INVALID_BODY", () => {
+    it.each(["null", "[]", `["${VALID_NAME}"]`, `"${VALID_NAME}"`, "42", "true"])("should answer 400 INVALID_BODY for %s without calling the service", async (payload) => {
+        await expectPutRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
+    });
+});
