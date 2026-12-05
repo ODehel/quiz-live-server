@@ -3339,3 +3339,22 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - Les tranches 2 et 3 figent ces rangs par des tests d'ordre ; les rangs du `PUT` repris du `POST` gardent ses messages.
 - Condition de réouverture : un client qui lit l'ordre, un compteur de parties supprimées, ou une identité insensible à la casse.
 - À challenger : (a) le rang quiz inconnu avant question inconnue (choix de l'agent) ; (b) l'identité du `PUT` est sensible à la casse, alors que celle du `PUT` des thèmes ne l'est pas (`localeCompare` en `sensitivity: 'base'`, `default-theme-service.ts`) : un `PUT` de thème qui ne change que la casse répond `200` sans écriture ; (c) le `1011` de #176 reformule l'hypothèse du brief (« question retirée puis supprimée »).
+
+---
+
+## #180 — fix(questions): refuse to delete a question that belongs to a quiz — la garde lit les dépôts de quiz et de partie par un port de `questions/`
+
+*Tranche 1 de `JALON-preparer-ses-quiz.md`. Applique #177 ; non observable (aucun CA ne la décrit). #103 est prolongée.*
+
+**Contexte.** La garde de `QUESTION_IN_QUIZ` lit `T_QUIZ_QUESTION_QQN` et celle de `QUESTION_IN_GAME` lit `T_GAME_ANSWER_GAA`, deux tables des dossiers `quizzes/` et `games/`. Le jalon laisse à la porte 1 le choix entre un import direct et un port injecté depuis `src/index.ts`.
+
+**Décision.** Choix de l'agent, sur le modèle de `ThemeRepositoryExistenceChecker`.
+1. `questions/` déclare le port `QuestionUsage` (`isInQuiz`, `hasAnswers`), que `DefaultQuestionService` consulte dans l'ordre de #177 : `404`, puis `QUESTION_IN_QUIZ`, puis `QUESTION_IN_GAME`, puis la suppression.
+2. `RepositoriesQuestionUsage` (dans `questions/`) l'adapte à `QuizRepository.containsQuestion` et `GameRepository.hasAnswerFor`, deux méthodes ajoutées aux interfaces de dépôt et implémentées par les dépôts SQLite (une requête `EXISTS` chacune). `npm run layers` accepte l'import des interfaces d'une autre fonctionnalité (seuls ses fichiers concrets sont interdits) ; `src/index.ts` assemble l'adaptateur.
+3. Aucun `PRAGMA`, aucune migration, aucun `ON DELETE` : la garde passe avant le `DELETE`, la clé étrangère ne lève plus.
+
+- **Écartées** : une requête SQL dans le dépôt des questions sur les tables d'un autre dossier (couple `questions/` aux schémas de `quizzes/` et de `games/`) ; attraper l'erreur de clé étrangère et la traduire (deux causes indiscernables sans lire le message de SQLite) ; deux interfaces de dépôt de plus, une par méthode (YAGNI tant qu'aucun deuxième consommateur n'existe, dette dans `DEBTS.md`).
+
+**Conséquences.**
+- Une dette dans `DEBTS.md` : deux méthodes de dépôt qu'un seul consommateur utilise.
+- Condition de réouverture : un troisième consommateur d'un de ces dépôts, ou une garde qui doit se faire dans la même transaction que la suppression (aujourd'hui sans objet : `better-sqlite3` est synchrone et le hub un seul processus).

@@ -1945,6 +1945,79 @@ describe('hub quizzes (US-008)', () => {
     }, TEST_TIMEOUT_MS)
 })
 
+// US-008/CA-43 and CA-44, US-005/CA-44 and CA-44a on the real process: index.ts wires the quiz repository and the game repository of the hub (one database,
+// foreign keys active) to the deletion of a question. The rules are proved by src/questions/; here the real API creates the questions and the quiz, and a
+// question that nothing in the API can retire from a quiz yet is played by writing its answer in the database the way a game leaves it.
+describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-44a)', () => {
+    const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'Paris', 3100, '2026-11-29T10:00:32.000Z')"
+
+    // Eleven questions of the real API, the first ten in a quiz: the last one belongs to no quiz.
+    async function startWithAQuizOfTenOfElevenQuestions(): Promise<{ request: HubRequest, inQuiz: string, outside: string, quizId: string }> {
+        const { port, token } = await startHubForAdmin({})
+        const request = requestAs(port, token)
+        const ids = await createQuestions(request, Array<QuestionType>(11).fill('MCQ'), 30)
+        const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: ids.slice(0, 10) })).json() as { id: string }
+        return { request, inQuiz: ids[0] ?? '', outside: ids[10] ?? '', quizId: quiz.id }
+    }
+
+    async function errorOf(response: Response): Promise<unknown> {
+        return [response.status, await response.json()]
+    }
+
+    function playQuestion(gameId: string, questionId: string): void {
+        const database = new Database(join(workDirectory, 'hub.db'))
+        database.prepare(ANSWER_OF_A_GAME).run(gameId, questionId)
+        database.close()
+    }
+
+    it('US-008/CA-43 refuses with 409 QUESTION_IN_QUIZ to delete a question that belongs to a quiz, and keeps it', async () => {
+        const { request, inQuiz } = await startWithAQuizOfTenOfElevenQuestions()
+
+        const refused = await request('DELETE', '/api/v1/questions/' + inQuiz)
+        const kept = await request('GET', '/api/v1/questions/' + inQuiz)
+
+        expect(await errorOf(refused)).toEqual([409, { status: 409, error: 'QUESTION_IN_QUIZ', message: 'Cannot delete this question: it belongs to one or more quizzes.' }])
+        expect(kept.status).toBe(200)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-008/CA-44 and US-005/CA-44 deletes with 204 and no body a question that belongs to no quiz and has no recorded answer', async () => {
+        const { request, outside } = await startWithAQuizOfTenOfElevenQuestions()
+
+        const deleted = await request('DELETE', '/api/v1/questions/' + outside)
+        const gone = await request('GET', '/api/v1/questions/' + outside)
+
+        expect([deleted.status, await deleted.text()]).toEqual([204, ''])
+        expect(gone.status).toBe(404)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-005/CA-44a refuses with 409 QUESTION_IN_GAME to delete a question outside every quiz that has a recorded answer, keeps it, and deletes it once its game is deleted', async () => {
+        const { request, outside, quizId } = await startWithAQuizOfTenOfElevenQuestions()
+        const game = await (await request('POST', '/api/v1/games', { quiz_id: quizId, participants: ['Alice', 'Bob'] })).json() as { id: string }
+        playQuestion(game.id, outside)
+
+        const refused = await request('DELETE', '/api/v1/questions/' + outside)
+        const kept = await request('GET', '/api/v1/questions/' + outside)
+        await request('DELETE', '/api/v1/games/' + game.id)
+        const deleted = await request('DELETE', '/api/v1/questions/' + outside)
+
+        expect(await errorOf(refused)).toEqual([409, { status: 409, error: 'QUESTION_IN_GAME', message: 'Cannot delete this question: it was played in a game.' }])
+        expect(kept.status).toBe(200)
+        expect(deleted.status).toBe(204)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-008/CA-43 judges QUESTION_IN_QUIZ before QUESTION_IN_GAME, and NOT_FOUND before both', async () => {
+        const { request, inQuiz, quizId } = await startWithAQuizOfTenOfElevenQuestions()
+        const game = await (await request('POST', '/api/v1/games', { quiz_id: quizId, participants: ['Alice', 'Bob'] })).json() as { id: string }
+        playQuestion(game.id, inQuiz)
+
+        const playedAndInQuiz = await request('DELETE', '/api/v1/questions/' + inQuiz)
+        const unknown = await request('DELETE', '/api/v1/questions/018e4f5a-0000-0000-0000-000000000000')
+
+        expect([playedAndInQuiz.status, (await playedAndInQuiz.json() as { error: string }).error]).toEqual([409, 'QUESTION_IN_QUIZ'])
+        expect([unknown.status, (await unknown.json() as { error: string }).error]).toEqual([404, 'NOT_FOUND'])
+    }, TEST_TIMEOUT_MS)
+})
+
 // US-010/CA-1, CA-6, CA-7, CA-19, CA-20, CA-59, CA-60 and CA-65 to CA-68 on the real process: index.ts wires the game route to the real service and repositories of the hub (the same
 // database as the quizzes). The rules are proved by the tests of src/games/; here the hub is seeded, the administrator logs in, a quiz is
 // created from questions created by the real API, then a game is created for it and a second one is refused while the first is active; the game created is read back by its id; buzzers connect to the WebSocket of the hub, then the game is started and takes them in the order of their connection (the registry of the WebSocket route and the one the game reads are the same).

@@ -6,13 +6,22 @@ import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { ValidationError } from "./validation-error";
 import { ConflictError } from "./conflict-error";
+import { QuestionInQuizError } from "./question-in-quiz-error";
+import { QuestionInGameError } from "./question-in-game-error";
 import { TypeChangeNotAllowedError } from "./type-change-not-allowed-error";
 import { UnknownFieldsError } from "./unknown-fields-error";
 import { sendPage } from "../common/send-page";
+import { QUESTION_IN_GAME, QUESTION_IN_QUIZ } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
 import { sendErrorBody } from "../common/send-error-body";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import Ajv from "ajv";
+
+const CONFLICT_RESPONSES = [
+    { type: ConflictError, body: { error: 'QUESTION_ALREADY_EXISTS', message: 'A question with this title already exists.' } },
+    { type: QuestionInQuizError, body: { error: QUESTION_IN_QUIZ, message: 'Cannot delete this question: it belongs to one or more quizzes.' } },
+    { type: QuestionInGameError, body: { error: QUESTION_IN_GAME, message: 'Cannot delete this question: it was played in a game.' } }
+];
 
 type SchemaViolation = { keyword: string, instancePath: string, params: { missingProperty?: string, additionalProperty?: string } };
 
@@ -220,6 +229,8 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
     }
 
     function sendError(error: unknown, reply: FastifyReply) {
+        const conflict = CONFLICT_RESPONSES.find(({ type }) => error instanceof type);
+
         if (error instanceof InvalidThemeError) {
             sendErrorBody(reply, {
                 status: 400,
@@ -248,12 +259,8 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
                 error: 'TYPE_CHANGE_NOT_ALLOWED',
                 message: 'The type of an existing question cannot be changed.'
             });
-        } else if (error instanceof ConflictError) {
-            sendErrorBody(reply, {
-                status: 409,
-                error: 'QUESTION_ALREADY_EXISTS',
-                message: 'A question with this title already exists.'
-            });
+        } else if (conflict !== undefined) {
+            sendErrorBody(reply, { status: 409, ...conflict.body });
         } else {
             reply.log.error(error);
             sendErrorBody(reply, {

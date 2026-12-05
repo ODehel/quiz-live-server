@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { unusedQuestionUsage } from "../test-support/question-usage-stub";
 import Database from "better-sqlite3";
 import { QuizServer } from "../quiz-server";
 import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
@@ -60,7 +61,7 @@ beforeEach(async () => {
     const themeRepository = new SqliteThemeRepository(database);
     themeRepository.insert({ id: THEME_ID, name: "Géographie", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: null });
     const questionService = new DefaultQuestionService({ now: () => new Date() }, new Uuidv7Generator(), new SqliteQuestionRepository(database),
-        new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator());
+        new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), unusedQuestionUsage());
     questionIds = Array.from({ length: 10 }, (_, index) => questionService.createQuestion({
         type: "SPEED", theme_id: THEME_ID, title: `Quelle est la capitale numéro ${index}`, correct_answer: "Paris", level: 1, time_limit: 30, points: 10
     }).id);

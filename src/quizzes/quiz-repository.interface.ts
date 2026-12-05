@@ -6,5 +6,7 @@ export interface QuizRepository {
     isNameTaken(name: string): boolean;
     getById(id: string): Quiz | undefined;
     getAll(page: number, limit: number, name: string): QuizListItem[];
+    // Whether at least one quiz holds the question.
+    containsQuestion(questionId: string): boolean;
     count(name: string): number;
 }

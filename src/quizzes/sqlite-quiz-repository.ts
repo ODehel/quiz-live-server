@@ -29,6 +29,10 @@ export class SqliteQuizRepository implements QuizRepository {
         return count > 0;
     }
 
+    containsQuestion(questionId: string): boolean {
+        return this.db.prepare("SELECT EXISTS (SELECT 1 FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUESTION_ID = ?)").pluck().get(questionId) === 1;
+    }
+
     count(name: string): number {
         return this.db.prepare(`SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE ${NAME_CONTAINS_TEXT}`).pluck().get(name) as number;
     }
