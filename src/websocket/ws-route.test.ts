@@ -2216,6 +2216,18 @@ describe("WebSocket", () => {
         expect(answer).toEqual(expect.objectContaining({ type: "auth_success", username: "user of token-C" }));
         newcomer.close();
     });
+    it("US-021/CA-8 frees at once the slot of an admin whose token expired: the registry has no admin left and reports it", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const closing = closeOf(admin);
+        mockClock.now = () => new Date((FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS) * 1000);
+
+        tokenExpiryCallbacks()[0]?.();
+
+        await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
+        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledExactlyOnceWith({ buzzersConnected: 0, adminConnected: false, buzzersMax: mockWsRouteConfiguration.maxConnections }));
+        expect(registry.admin()).toBeUndefined();
+    });
     it("US-021 (race between token_expired and auth_refresh) ignores an auth_refresh that arrives once the expiry of the token closed the connection: no auth_success, no report, no timer started again", async () => {
         const { client, messages, closing } = await authenticateRenewable();
         mockClock.now = () => new Date((FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS) * 1000);
