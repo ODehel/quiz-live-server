@@ -2282,6 +2282,21 @@ describe("WebSocket", () => {
         ["TOKEN_INVALID", "token-C+forged", "The provided token is invalid.", { code: 4001, reason: "Invalid token." }]
     ])("US-021/CA-12, CA-14 and CA-15 (order decided, #172) refuses with %s, and not with TOKEN_MISMATCH, an auth_refresh whose token has another subject but would be refused with %s anyway", (code, token, message, close) =>
         expectRefreshRefused(token, { type: "error", code, message }, close));
+    it("US-021/CA-21 reports an internal error, closes the connection in 1011 and frees its slot, with nothing sent, when the processing of an auth_refresh throws", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        mockExpirationExtractor.extract = vi.fn().mockImplementation(() => { throw new Error("the token cannot be read"); });
+        const closing = closeOf(client);
+
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+
+        await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+        expect(messages.map(message => message.type)).toEqual(["auth_success"]);
+        expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+    });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
