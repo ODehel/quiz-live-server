@@ -75,7 +75,7 @@ export function buildHub(parts: HubParts): QuizServer {
         tokenDecoder: { decode: (token: string) => ({ role: roles[token] ?? UserRole.PLAYER }) },
         middleware: authenticationMiddleware
     };
-    const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "authenticated", "disconnected",
+    const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "tokenRefreshed", "authenticated", "disconnected",
         "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
     return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
         adminProtection as unknown as ThemeRouteConfiguration, {

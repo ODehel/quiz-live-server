@@ -50,7 +50,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved'>;
     const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -119,6 +119,7 @@ describe("WebSocket", () => {
             serverFull: vi.fn(),
             heartbeatTimeout: vi.fn(),
             tokenExpiringSoon: vi.fn(),
+            tokenRefreshed: vi.fn(),
             internalError: vi.fn(),
             authenticated: vi.fn(),
             disconnected: vi.fn(),
@@ -2191,6 +2192,18 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(renewedWarning[0]).toHaveBeenCalledOnce());
         expect(renewedWarning).toHaveLength(1);
         expect(replacedWarning[0]).toHaveBeenCalledOnce();
+    });
+    it("US-021/CA-11 reports the token renewed with the username and the role of the connection, once", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(1));
+        expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
+
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+
+        await vi.waitFor(() => expect(messages).toHaveLength(2));
+        expect(mockWsEventReporter.tokenRefreshed).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer" });
+        client.close();
     });
     // The pilot throws on the message of the admin: its socket is closed with 1011 and an internal error is reported.
     async function expectAdminClosedOnInternalError(type: string) {
