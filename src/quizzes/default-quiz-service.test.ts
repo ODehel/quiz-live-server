@@ -37,7 +37,7 @@ beforeEach(() => {
     calls = [];
     vi.mocked(quizRepository.delete).mockImplementation(() => { calls.push("delete the quiz"); });
     quizGames = { hasActiveGameOf: vi.fn().mockReturnValue(false), deleteFinishedOf: vi.fn(() => { calls.push("delete the finished games"); }) };
-    transaction = { run: vi.fn(work => { calls.push("begin"); const answer = work(); calls.push("commit"); return answer; }) };
+    transaction = { run: <T>(work: () => T): T => { calls.push("begin"); const answer = work(); calls.push("commit"); return answer; } };
     service = new DefaultQuizService(clock, uuidGenerator, quizRepository, questionExistenceChecker, new UuidFormatValidator(), quizGames, transaction);
 });
 
