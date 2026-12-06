@@ -45,6 +45,8 @@ import { DefaultGameService } from './games/default-game-service';
 import { SqliteGameRepository } from './games/sqlite-game-repository';
 import { QuizRepositoryExistenceChecker } from './games/quiz-repository-existence-checker';
 import { ConnectionRegistryConnectedBuzzers } from './games/connection-registry-connected-buzzers';
+import { ConnectionRegistryGameStartAnnouncer } from './games/connection-registry-game-start-announcer';
+import { QuizRepositoryQuizSummaries } from './games/quiz-repository-quiz-summaries';
 import { DefaultGamePilot } from './games/default-game-pilot';
 import { UserRepositoryBuzzerUsernames } from './games/user-repository-buzzer-usernames';
 import { RepositoryQuizQuestions } from './games/repository-quiz-questions';
@@ -128,7 +130,8 @@ function createServer(): QuizServer {
     const gameUuidValidator = new UuidFormatValidator();
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
-        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), gameUuidValidator, connectedBuzzers, gamePilot),
+        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), gameUuidValidator, connectedBuzzers, gamePilot,
+            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry)),
         uuidValidator: gameUuidValidator
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration);

@@ -617,6 +617,6 @@ describe("US-019/CA-17 - A buzzer that the hub refuses is sent no game_resumed, 
 
         expect(await closing).toBe(4005);
         expect(received).toEqual([]);
-        expect(alice.inbox.map(message => message.type)).toEqual(["auth_success"]);
+        expect(alice.inbox.map(message => message.type)).toEqual(["auth_success", "game_started"]);
     });
 });
