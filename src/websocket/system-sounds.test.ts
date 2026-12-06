@@ -134,7 +134,8 @@ describe("US-018/CA-9 - A buzzer that cannot be sent a system sound neither fail
     });
 
     it("should report what is thrown as text when it is not an error", () => {
-        connect("A", UserRole.PLAYER, vi.fn(() => { throw "closed"; }));
+        const throwText = (): never => { throw "closed" as unknown; };
+        connect("A", UserRole.PLAYER, vi.fn(throwText));
 
         sounds.toBuzzers("GAME_END");
 
