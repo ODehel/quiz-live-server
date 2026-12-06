@@ -1832,19 +1832,20 @@ describe("WebSocket", () => {
         expect(gamePilot.correctQuestion).toHaveBeenCalledOnce();
         expect(mockWsEventReporter.scoresSaved).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, question_index: 2, participants_count: 3 });
     });
-    it("US-011/CA-25 sends each buzzer connected of a participant its own question_result, and nothing to a buzzer that is no participant of the game", async () => {
+    it("US-011/CA-25, US-018/CA-4 sends each buzzer connected of a participant its own question_result then CORRECT_ANSWER, and nothing to a buzzer that is no participant of the game", async () => {
         const { buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B, BOB_ON_A_BUZZER_GONE, CHARLIE_WITHOUT_BUZZER] }));
 
         expect(buzzerMessages).toEqual([
-            [{ type: "question_result", correct_answer: "A", player_answer: "A", correct: true, points_earned: 10, cumulative_score: 45 }, GAME_STATE_SYNC],
+            [{ type: "question_result", correct_answer: "A", player_answer: "A", correct: true, points_earned: 10, cumulative_score: 45 }, playSound("CORRECT_ANSWER"), GAME_STATE_SYNC],
             [GAME_STATE_SYNC]
         ]);
     });
-    it("US-011/CA-25 sends a connected buzzer whose participant gave no answer a null answer, no right answer, 0 point and the score it had", async () => {
+    it("US-011/CA-25, US-018/CA-5 sends a connected buzzer whose participant gave no answer a null answer, no right answer, 0 point and the score it had, then WRONG_ANSWER", async () => {
         const { buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B, { ...CHARLIE_WITHOUT_BUZZER, participant_order: 2, buzzer_sub: "token-C" }] }));
 
         expect(buzzerMessages[1]).toEqual([
             { type: "question_result", correct_answer: "A", player_answer: null, correct: false, points_earned: 0, cumulative_score: 15 },
+            playSound("WRONG_ANSWER"),
             GAME_STATE_SYNC
         ]);
     });
