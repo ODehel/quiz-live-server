@@ -33,14 +33,14 @@ Comme pour les jalons précédents : les US sont livrées par **tranches** (une 
 
 ## 2. Décisions du jalon
 
-Q1 à Q7 tranchées par Olivier au cadrage du 2026-12-06 ; les trois choix de contrat de cette session (#184, #185, #187) sur la recommandation de l'agent à défaut de réponse contraire d'Olivier. Détail, options écartées et conditions de réouverture : `docs/decisions/DECISIONS.md`.
+Q1 à Q7 tranchées par Olivier au cadrage du 2026-12-06 ; #186 par Olivier (2026-12-06) ; les deux autres choix de contrat de cette session (#184, #185) sur la recommandation de l'agent à défaut de réponse contraire d'Olivier. Détail, options écartées et conditions de réouverture : `docs/decisions/DECISIONS.md`.
 
 | # | Décision | Specs modifiées |
 |---|---|---|
 | #183 | `game_started` : message du hub à tous les buzzers connectés au `POST /start`, après l'assignation ; il n'enchaîne pas sur la première question et n'est jamais rejoué | US-010 CA-61, CA-69, format |
 | #184 | `game_started` porte `quiz_name`, `question_count`, `player_count` ; `player_count` = nombre de participants de la partie | US-010 CA-69, format |
 | #185 | `intermediate_ranking` à la demande du maître, seulement entre deux questions (`OPEN`, `QUESTION_CLOSED`) ; ailleurs `INVALID_STATE` | US-014 CA-1, 2, 4, 13 |
-| #186 | Le classement des buzzers porte `participant_order` par ligne et `your_participant_order` (celui du buzzer, `null` sans siège) ; la liste est celle d'Angular | US-014 CA-3, 10, 12, format |
+| #186 | Chaque ligne du classement porte `participant_order` et `buzzer_username` (le buzzer assigné, `null` sans buzzer) : un buzzer reconnaît sa ligne par son `username` ; le message est identique pour tous (choix d'Olivier, 2026-12-06) | US-014 CA-3, 10, 12, format |
 | #187 | `PATCH /games/:id` livre le statut seul vers `COMPLETED` ; participants et `quiz_id` repoussés (`400 UNKNOWN_FIELDS` d'ici là) ; aucune notification WebSocket | US-010 CA-36, 42, 43 |
 | #188 | Ordre des tranches, smokes et repoussés | ce document |
 

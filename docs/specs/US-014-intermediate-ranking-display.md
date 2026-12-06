@@ -12,7 +12,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 > **je veux** afficher le classement à tout moment de la partie (même au milieu d'une question),
 > **afin de** montrer la progression aux participants et créer de la dynamique dans l'animation.
 
-> **Amendée le 2026-12-06** (`JALON-ambiance-de-partie.md`, décisions #185 et #186) : le maître déclenche le classement **entre deux questions seulement** (`OPEN`, `QUESTION_CLOSED`) ; chaque buzzer reçoit en plus l'ordre de son participant. Les CA-1, 2, 3, 4, 10, 12 et 13 sont réécrits ; CA-15 est repoussé ; aucun CA n'est renuméroté.
+> **Amendée le 2026-12-06** (`JALON-ambiance-de-partie.md`, décisions #185 et #186) : le maître déclenche le classement **entre deux questions seulement** (`OPEN`, `QUESTION_CLOSED`) ; chaque ligne porte le `buzzer_username` du buzzer assigné, pour que chaque buzzer reconnaisse la sienne. Les CA-1, 2, 3, 4, 10, 12 et 13 sont réécrits ; CA-15 est repoussé ; aucun CA n'est renuméroté.
 
 ---
 
@@ -26,7 +26,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-1 | Le maître du jeu envoie `trigger_intermediate_ranking` depuis Angular en état `OPEN` (avant une question) ou `QUESTION_CLOSED` (une question corrigée, avant la suivante) | Le serveur calcule le classement intermédiaire basé sur les scores cumulés à ce jour (question précédente terminée), diffuse `intermediate_ranking` à tous les buzzers et à Angular |
 | CA-2 | **Réécrit (décision #185).** Le maître du jeu envoie `trigger_intermediate_ranking` en état `QUESTION_TITLE`, `QUESTION_OPEN` ou `QUESTION_BUZZED` (une question est en cours) | Le serveur envoie `error` à Angular avec code `INVALID_STATE` ; rien n'est diffusé, la question continue (un buzzer armé n'est jamais interrompu) |
-| CA-3 | Le message `intermediate_ranking` contient le classement complet (rang, nom, score cumulé, temps total, ordre du participant), dans l'ordre de VISION.md | Données cohérentes avec les scores persistés en base. Le `participant_order` est porté par chaque ligne de ce message seulement : `game_completed` et `question_result_summary` ne le portent pas (décision #186) |
+| CA-3 | Le message `intermediate_ranking` contient le classement complet (rang, nom, score cumulé, temps total, ordre du participant, `buzzer_username`), dans l'ordre de VISION.md | Données cohérentes avec les scores persistés en base. `participant_order` et `buzzer_username` sont portés par chaque ligne de ce message seulement : `game_completed` et `question_result_summary` ne les portent pas (décision #186). `buzzer_username` est le username du buzzer assigné au participant (US-010 CA-65, CA-68), `null` pour un participant sans buzzer (CA-66) ; il reste porté si ce buzzer est déconnecté |
 | CA-4 | `trigger_intermediate_ranking` reçu alors que la partie est en état `PENDING`, `COMPLETED`, ou `IN_ERROR`, ou qu'aucune partie n'est active (décision #185) | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 | CA-5 | `trigger_intermediate_ranking` reçu alors qu'aucune question n'a encore été jouée (aucune persistance en base) | Le serveur envoie un classement complet incluant tous les participants avec `cumulative_score: 0` et `total_time_ms: 0` pour chacun |
 
@@ -45,7 +45,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-10 | Le message `intermediate_ranking` est diffusé à **tous les buzzers connectés**, avec ou sans participant dans la partie | Tous les buzzers connectés reçoivent le classement ; un buzzer non connecté ne reçoit rien et rien n'est rejoué |
 | CA-11 | Le message `intermediate_ranking` est également envoyé à **Angular** | Le maître du jeu voit le classement qu'il vient de déclencher |
-| CA-12 | **Réécrit (décision #186).** La liste `ranking` est identique pour les buzzers et Angular. Chaque buzzer reçoit en plus `your_participant_order`, l'ordre du participant auquel le hub l'a assigné (US-010 CA-65), `null` pour un buzzer sans siège (CA-66, CA-67) ; Angular ne reçoit pas ce champ | Un buzzer reconnaît sa ligne par `participant_order`, y compris après une reconnexion |
+| CA-12 | **Réécrit (décision #186).** Le contenu du message est identique pour les buzzers et Angular, `buzzer_username` compris | Un buzzer compare le `buzzer_username` de chaque ligne au `username` de son `auth_success` (US-009 CA-6) pour reconnaître la sienne ; un buzzer sans siège ne la trouve nulle part ; fonctionne après une reconnexion |
 | CA-13 | La diffusion du classement **ne provoque aucune transition d'état** | La partie reste dans l'état où elle était (`OPEN` ou `QUESTION_CLOSED`) ; le maître enchaîne par `trigger_title` ou `trigger_next_question` comme avant |
 
 ### Persistance et reprise
@@ -87,17 +87,17 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 
 **Diffusion — Serveur → Buzzers + Angular**
 
-Le message d'un buzzer porte `your_participant_order` (ci-dessous : le buzzer d'Alice) ; celui d'Angular est le même sans ce champ.
+Le même message part aux buzzers et à Angular. Chaque ligne porte `participant_order` et `buzzer_username` (ci-dessous : Alice a le buzzer `quiz_buzzer_01`).
 
 ```json
 {
   "type": "intermediate_ranking",
-  "your_participant_order": 1,
   "ranking": [
     {
       "rank": 1,
       "participant_name": "Alice",
       "participant_order": 1,
+      "buzzer_username": "quiz_buzzer_01",
       "cumulative_score": 45,
       "total_time_ms": 8300
     },
@@ -105,6 +105,7 @@ Le message d'un buzzer porte `your_participant_order` (ci-dessous : le buzzer d'
       "rank": 2,
       "participant_name": "Charlie",
       "participant_order": 3,
+      "buzzer_username": "quiz_buzzer_03",
       "cumulative_score": 30,
       "total_time_ms": 45000
     },
@@ -112,6 +113,7 @@ Le message d'un buzzer porte `your_participant_order` (ci-dessous : le buzzer d'
       "rank": 3,
       "participant_name": "Bob",
       "participant_order": 2,
+      "buzzer_username": "quiz_buzzer_02",
       "cumulative_score": 25,
       "total_time_ms": 12400
     }
@@ -204,5 +206,5 @@ Cette US **n'ajoute aucun état** à la machine à états. La transition d'état
 |---|---|---|
 | 1.0 | 2026-03-26 | Version initiale — complète la feature mentionnée dans VISION.md |
 | 1.1 | 2026-03-26 | Correction post-relecture : reformulation CA-2 (diffusion parallèle), suppression état mémoire (CA-8), CA-5 tranché (classement complet avec scores à 0), correction nommage table GPT→GPA, ajout `participant_order`, ajout CA-16 logging, renumérotation CA |
-| 1.2 | 2026-12-06 | Jalon « ambiance de partie » : déclenchement entre deux questions seulement (CA-1, 2, 4, 13), `participant_order` par ligne et `your_participant_order` par buzzer (CA-3, 10, 12), CA-15 repoussé, gabarit JavaScript remplacé |
+| 1.2 | 2026-12-06 | Jalon « ambiance de partie » : déclenchement entre deux questions seulement (CA-1, 2, 4, 13), `participant_order` et `buzzer_username` par ligne (CA-3, 10, 12), CA-15 repoussé, gabarit JavaScript remplacé |
 

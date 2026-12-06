@@ -3461,20 +3461,20 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 
 ---
 
-## #186 — docs(specs): frame the game ambiance milestone on the hub — chaque buzzer reconnaît sa ligne : `participant_order` par ligne et `your_participant_order`
+## #186 — docs(specs): frame the game ambiance milestone on the hub — chaque ligne du classement porte `buzzer_username`
 
-*US-014 CA-3, 10, 12 et format. #136 est prolongée.*
+*US-014 CA-3, 10, 12 et format. #136 et #118 sont prolongées.*
 
-**Contexte.** Le cadrage (Q6) veut un podium plus la ligne du buzzer s'il est hors podium. Or aucun message ne dit au buzzer quel participant il est : noms libres (US-010 CA-9), buzzers assignés par ordre de connexion (CA-65), `game_resumed` sans nom (US-019 CA-18). `RankedParticipant` (`ranking.ts`) ne porte pas `participant_order`, contrairement au format d'US-014 CA-3.
+**Contexte.** Le cadrage (Q6) veut un podium plus la ligne du buzzer s'il est hors podium. Or aucun message ne dit au buzzer quel participant il est : noms libres (US-010 CA-9), buzzers assignés par ordre de connexion (CA-65), `game_resumed` sans nom (US-019 CA-18). `RankedParticipant` (`ranking.ts`) ne porte pas `participant_order`, contrairement au format d'US-014 CA-3. Le hub sait déjà, par participant, le `username` du buzzer assigné (`buzzer_username`, US-010 CA-68, `game_state_sync` US-019 CA-14) ; le buzzer connaît son `username` par `auth_success` (US-009 CA-6).
 
-**Décision.** Choix de l'agent faute de réponse contraire d'Olivier. Chaque ligne de `intermediate_ranking` porte `participant_order` (comme US-014 CA-3) ; chaque buzzer connecté reçoit en plus `your_participant_order`, l'ordre de son participant, `null` sans siège. Angular reçoit la même liste sans ce champ. Le champ est calculé à l'émission : il vaut aussi après une reconnexion. `game_completed` et `question_result_summary` ne changent pas (lot B).
+**Décision.** Choix d'Olivier (2026-12-06, carte de la session de cadrage firmware : « `buzzer_username` par ligne »), qui remplace la recommandation de l'agent (`your_participant_order` par buzzer). Chaque ligne de `intermediate_ranking` porte `participant_order` (US-014 CA-3) et `buzzer_username`, le username du buzzer assigné au participant, `null` pour un participant sans buzzer. Le message est **identique** pour les buzzers et Angular (CA-12 retrouve son sens d'origine). Un buzzer reconnaît sa ligne en comparant `buzzer_username` à son `username`, y compris après une reconnexion. `game_completed` et `question_result_summary` ne changent pas (lot B).
 
-- **Écartées** : le nom du participant dans `game_started` (perdu à la reconnexion, le hub ne le rejoue pas) ; le seul podium sans la ligne du buzzer (le cadrage la veut) ; `participant_order` ajouté à `RankedParticipant` (changerait `game_completed` et le résumé, hors jalon).
+- **Écartées** : `your_participant_order` par buzzer (recommandation de l'agent : un envoi par buzzer, un message différent de celui d'Angular) ; le nom du participant dans `game_started` (perdu à la reconnexion, le hub ne le rejoue pas) ; le seul podium sans la ligne du buzzer ; `participant_order` ajouté à `RankedParticipant` (changerait `game_completed` et le résumé, hors jalon).
 
 **Conséquences.**
-- Le firmware (US-FW-017, US-FW-009 CA-2) lit `your_participant_order` : son constat « reconnaissance de la ligne du joueur » est soldé côté contrat.
-- `DEBTS.md` : `participant_order` dans `game_completed` et `question_result_summary`, au lot B.
-- À challenger : le message des buzzers n'est plus identique à celui d'Angular (CA-12 réécrit) ; un envoi par buzzer au lieu d'une diffusion.
+- Le firmware (US-FW-017, US-FW-009 CA-2) lit `buzzer_username` : son constat « reconnaissance de la ligne du joueur » est soldé côté contrat.
+- `DEBTS.md` : les usernames des autres joueurs sont visibles de chaque buzzer ; `participant_order` et `buzzer_username` dans `game_completed` et `question_result_summary`, au lot B.
+- À challenger : le hub résout un username par participant à chaque classement (`BuzzerUsernames.usernameOf`, déjà utilisé par le sync) ; un buzzer assigné puis déconnecté garde sa ligne.
 
 ---
 
