@@ -284,6 +284,17 @@ describe("US-010/CA-69 - DefaultGameService.startGame(id) announces the start wi
         expect(quizSummaries.summaryOf).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
         expect(gameStartAnnouncer.announce).toHaveBeenCalledExactlyOnceWith({ quiz_name: "Culture générale", question_count: 10, player_count: 3 });
     });
+    it("should announce after the start is written, so that a buzzer is never told of a start that failed", () => {
+        service.startGame(GAME_ID);
+
+        expect(vi.mocked(gameRepository.start).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(gameStartAnnouncer.announce).mock.invocationCallOrder[0] as number);
+    });
+    it("should announce nothing when the write of the start fails", () => {
+        vi.mocked(gameRepository.start).mockImplementation(() => { throw new Error("database failure"); });
+
+        expect(() => service.startGame(GAME_ID)).toThrow("database failure");
+        expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
+    });
 });
 
 describe("US-010/CA-64 - DefaultGameService.startGame(id) judges the form of the id", () => {
@@ -292,6 +303,7 @@ describe("US-010/CA-64 - DefaultGameService.startGame(id) judges the form of the
         expect(gameRepository.getById).not.toHaveBeenCalled();
         expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
         expect(gameRepository.start).not.toHaveBeenCalled();
+        expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
     });
 });
 
@@ -303,6 +315,7 @@ describe("US-010/CA-63 - DefaultGameService.startGame(id) refuses a game that do
         expect(gameRepository.getById).toHaveBeenCalledExactlyOnceWith("018e4f5a-0000-0000-0000-000000000000");
         expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
         expect(gameRepository.start).not.toHaveBeenCalled();
+        expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
     });
 });
 
@@ -314,6 +327,7 @@ describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is
         expect(() => service.startGame(GAME_ID)).toThrow(`Cannot transition from ${status} to OPEN.`);
         expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
         expect(gameRepository.start).not.toHaveBeenCalled();
+        expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
     });
 });
 
