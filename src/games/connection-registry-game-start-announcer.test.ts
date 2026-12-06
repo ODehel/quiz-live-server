@@ -3,12 +3,13 @@ import { WebSocket } from "ws";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
 import { SystemSounds } from "../websocket/system-sounds";
+import { WsEventReporter } from "../websocket/ws-event-reporter.interface";
 import { ConnectionRegistryGameStartAnnouncer } from "./connection-registry-game-start-announcer";
 
 const ANNOUNCEMENT = { quiz_name: "Culture générale", question_count: 10, player_count: 4 };
 
 let registry: ConnectionRegistry;
-let reporter: { systemSoundSent: ReturnType<typeof vi.fn>; systemSoundNoTargets: ReturnType<typeof vi.fn>; systemSoundSendFailed: ReturnType<typeof vi.fn> };
+let reporter: Pick<WsEventReporter, "systemSoundSent" | "systemSoundNoTargets" | "systemSoundSendFailed">;
 let announcer: ConnectionRegistryGameStartAnnouncer;
 
 beforeEach(() => {

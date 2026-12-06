@@ -28,6 +28,7 @@ import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
 import { rawDataToString } from "../websocket/raw-data-to-string";
 import { WsConnectionPolicy } from "../websocket/ws-connection-policy";
+import { SystemSounds } from "../websocket/system-sounds";
 import { WsEventReporter } from "../websocket/ws-event-reporter.interface";
 
 export interface HubMessage {
@@ -79,6 +80,7 @@ export function buildHub(parts: HubParts): QuizServer {
     };
     const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "tokenRefreshed", "connectionExpired", "authenticated", "disconnected",
         "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved", "intermediateRankingRequested", "systemSoundSent", "systemSoundNoTargets", "systemSoundSendFailed"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
+    const systemSounds = new SystemSounds(registry, wsEventReporter);
     return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
         adminProtection as unknown as ThemeRouteConfiguration, {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
@@ -87,7 +89,7 @@ export function buildHub(parts: HubParts): QuizServer {
         }, adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
             ...adminProtection,
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,
-                new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry)),
+                new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
             uuidValidator: new UuidFormatValidator()
         });
 }

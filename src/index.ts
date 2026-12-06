@@ -28,6 +28,7 @@ import { JwtSubjectExtractor } from './authentication/jwt-subject-extractor';
 import { UserRepositoryParticipantResolver } from './authentication/user-repository-participant-resolver';
 import { JwtExpirationExtractor } from './authentication/jwt-expiration-extractor';
 import { PinoWsEventReporter } from './websocket/pino-ws-event-reporter';
+import { SystemSounds } from './websocket/system-sounds';
 import pino from 'pino';
 import { WsConnectionPolicy } from './websocket/ws-connection-policy';
 import { ConnectionRegistry } from './websocket/connection-registry';
@@ -77,6 +78,8 @@ function createServer(): QuizServer {
     const clock = new SystemClock();
     const registry = new ConnectionRegistry(clock);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
+    const wsEventReporter = new PinoWsEventReporter(pino());
+    const systemSounds = new SystemSounds(registry, wsEventReporter);
 
     const quizServerConfiguration: QuizServerConfiguration = {
         clock: clock,
@@ -113,7 +116,7 @@ function createServer(): QuizServer {
         participantResolver: new UserRepositoryParticipantResolver(userRepository),
         expirationExtractor: new JwtExpirationExtractor(),
         clock: clock,
-        wsEventReporter: new PinoWsEventReporter(pino()),
+        wsEventReporter,
         wsConnectionPolicy: new WsConnectionPolicy(),
         maxConnections: 10
     };
@@ -131,7 +134,7 @@ function createServer(): QuizServer {
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
         gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), gameUuidValidator, connectedBuzzers, gamePilot,
-            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry)),
+            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
         uuidValidator: gameUuidValidator
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration);
