@@ -30,7 +30,7 @@ let service: DefaultGameService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
-    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), delete: vi.fn(), getAll: vi.fn(), deleteFinishedOf: vi.fn(), hasActiveGameOf: vi.fn(), hasAnswerFor: vi.fn(), count: vi.fn() };
+    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), transition: vi.fn(), delete: vi.fn(), getAll: vi.fn(), deleteFinishedOf: vi.fn(), hasActiveGameOf: vi.fn(), hasAnswerFor: vi.fn(), count: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
     gameMemory = { forgetGame: vi.fn() };
@@ -293,6 +293,58 @@ describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is
         expect(() => service.startGame(GAME_ID)).toThrow(`Cannot transition from ${status} to OPEN.`);
         expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
         expect(gameRepository.start).not.toHaveBeenCalled();
+    });
+});
+
+const OPEN_GAME: Game = { ...PENDING_GAME, status: "OPEN", last_updated_at: "2026-11-28T09:30:00.000Z" };
+
+describe("US-010/CA-36 - DefaultGameService.updateGame(id, input) completes an OPEN game", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+    });
+
+    it("should return the game COMPLETED, with the current date as last update date and the other fields of the game", () => {
+        const game = service.updateGame(GAME_ID, { status: "COMPLETED" });
+
+        expect(game).toEqual({ ...OPEN_GAME, status: "COMPLETED", last_updated_at: "2026-11-28T10:00:00.000Z" });
+    });
+    it("should hand the id, the status COMPLETED and the current date to the repository", () => {
+        service.updateGame(GAME_ID, { status: "COMPLETED" });
+
+        expect(gameRepository.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "COMPLETED", "2026-11-28T10:00:00.000Z");
+    });
+});
+
+describe("US-010/CA-25 to CA-29, CA-36 and CA-42 - DefaultGameService.updateGame(id, input) refuses the transitions the machine does not have", () => {
+    it.each<GameStatus>(["PENDING", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "COMPLETED", "IN_ERROR"])("should refuse to complete a %s game with INVALID_TRANSITION, and write nothing", (status) => {
+        vi.mocked(gameRepository.getById).mockReturnValue({ ...OPEN_GAME, status });
+
+        expect(() => service.updateGame(GAME_ID, { status: "COMPLETED" })).toThrow(InvalidTransitionError);
+        expect(() => service.updateGame(GAME_ID, { status: "COMPLETED" })).toThrow(`Cannot transition from ${status} to COMPLETED.`);
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+    it.each<[GameStatus, string]>([["PENDING", "OPEN"], ["OPEN", "OPEN"], ["OPEN", "IN_ERROR"], ["OPEN", "PENDING"], ["COMPLETED", "OPEN"], ["IN_ERROR", "IN_ERROR"]])("should refuse to move a %s game to %s with INVALID_TRANSITION, and write nothing", (status, target) => {
+        vi.mocked(gameRepository.getById).mockReturnValue({ ...OPEN_GAME, status });
+
+        expect(() => service.updateGame(GAME_ID, { status: target })).toThrow(`Cannot transition from ${status} to ${target}.`);
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-45 - DefaultGameService.updateGame(id, input) judges the form of the id", () => {
+    it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, and neither read nor write", (id) => {
+        expect(() => service.updateGame(id, { status: "COMPLETED" })).toThrow(InvalidUuidError);
+        expect(gameRepository.getById).not.toHaveBeenCalled();
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-44 - DefaultGameService.updateGame(id, input) refuses a game that does not exist", () => {
+    it("should refuse an unknown id with NOT_FOUND, and write nothing", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(undefined);
+
+        expect(() => service.updateGame(GAME_ID, { status: "COMPLETED" })).toThrow(NotFoundError);
+        expect(gameRepository.transition).not.toHaveBeenCalled();
     });
 });
 
