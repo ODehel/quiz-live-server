@@ -128,6 +128,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const move = config.gamePilot.moveToNextQuestion();
             if (move.kind === "completed") {
                 sendToBuzzersAnd(socket, { type: "game_completed", ranking: move.ranking });
+                systemSounds.toBuzzers("GAME_END");
             } else if (move.kind === "invalid_state") {
                 refuseControl();
             }
