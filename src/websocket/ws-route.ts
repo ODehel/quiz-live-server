@@ -180,10 +180,13 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
         };
         const sendResults = (correction: CorrectedQuestion) => {
-            correction.results.forEach(result => sendToBuzzerOf(result.buzzer_sub, {
-                type: "question_result", correct_answer: correction.correct_answer, player_answer: result.answer, correct: result.correct,
-                points_earned: result.points_earned, cumulative_score: result.cumulative_score
-            }));
+            correction.results.forEach(result => {
+                sendToBuzzerOf(result.buzzer_sub, {
+                    type: "question_result", correct_answer: correction.correct_answer, player_answer: result.answer, correct: result.correct,
+                    points_earned: result.points_earned, cumulative_score: result.cumulative_score
+                });
+                systemSounds.toBuzzer(result.buzzer_sub, result.correct ? "CORRECT_ANSWER" : "WRONG_ANSWER");
+            });
             socket.send(JSON.stringify({
                 type: "question_result_summary", correct_answer: correction.correct_answer,
                 results: correction.results.map(result => ({
