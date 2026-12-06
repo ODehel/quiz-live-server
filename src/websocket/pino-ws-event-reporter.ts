@@ -1,4 +1,4 @@
-import { ClientIdentity, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, ReceivedBuzz, SavedScores, TokenExpiringSoon, WsEventReporter } from "./ws-event-reporter.interface";
+import { ClientIdentity, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, TokenExpiringSoon, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
 
 export class PinoWsEventReporter implements WsEventReporter {
@@ -85,6 +85,10 @@ export class PinoWsEventReporter implements WsEventReporter {
 
     scoresSaved(scores: SavedScores): void {
         this.logger.info({ event: "GAME_QUESTION_SCORES_SAVED", game_id: scores.game_id, question_index: scores.question_index, participants_count: scores.participants_count });
+    }
+
+    intermediateRankingRequested(ranking: RequestedIntermediateRanking): void {
+        this.logger.info({ event: "GAME_INTERMEDIATE_RANKING_REQUESTED", game_id: ranking.game_id, game_status: ranking.game_status, ranking_size: ranking.ranking_size });
     }
 
     private reportIgnored(event: string, ignored: IgnoredAnswer | IgnoredBuzz): void {

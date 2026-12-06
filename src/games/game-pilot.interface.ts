@@ -170,6 +170,17 @@ export interface GameResumption {
     status: GameStatus;
 }
 
+// A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
+interface IntermediateRankingRow extends RankedParticipant {
+    participant_order: number;
+    buzzer_username: string | null;
+}
+
+// The ranking of every participant from the scores saved, with the game it is of and its status; refused unless the game is between two questions (OPEN, QUESTION_CLOSED).
+export type IntermediateRankingOutcome =
+    | { kind: "ranked", game_id: string, game_status: GameStatus, ranking: IntermediateRankingRow[] }
+    | { kind: "invalid_state" };
+
 export interface GamePilot {
     // The state of the game in progress now.
     gameState(): Promise<GameState | undefined>;
@@ -199,4 +210,6 @@ export interface GamePilot {
     correctQuestion(): QuestionCorrection;
     // Opens the next question of the quiz: the game goes back to OPEN with the next question index.
     moveToNextQuestion(): NextQuestionMove;
+    // The ranking of the game between two questions, read from the scores saved: nothing is written and the status of the game does not change.
+    intermediateRanking(): Promise<IntermediateRankingOutcome>;
 }

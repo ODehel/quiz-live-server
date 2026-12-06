@@ -3,11 +3,11 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
-import { RankedParticipant, rankParticipants, Standing } from "./ranking";
+import { placeParticipants, RankedParticipant, rankParticipants, Standing } from "./ranking";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { speedResultOf } from "./speed-result";
 import { Buzz, SpeedQuestion } from "./speed-question";
@@ -64,9 +64,14 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return {
             game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
             participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
-                order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
+                order, name, cumulative_score: score, buzzer_username: await this.usernameOfBuzzer(buzzer_sub)
             })))
         };
+    }
+
+    // The username of the buzzer assigned to a participant, null when it has none.
+    private async usernameOfBuzzer(sub: string | null): Promise<string | null> {
+        return sub === null ? null : this.buzzerUsernames.usernameOf(sub);
     }
 
     // What the hub remembers of the question that is open; nothing when no question is open, or when the hub did not open it (it was restarted since).
@@ -240,6 +245,20 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const ranking = rankingOf(this.games.participantScores(game.id));
         this.games.transition(game.id, "COMPLETED", this.clock.now().toISOString());
         return { kind: "completed", ranking };
+    }
+
+    async intermediateRanking(): Promise<IntermediateRankingOutcome> {
+        const game = this.games.getActive();
+        if (game?.status !== "OPEN" && game?.status !== "QUESTION_CLOSED") {
+            return { kind: "invalid_state" };
+        }
+        const placed = placeParticipants(this.games.participantScores(game.id).map(score => ({ ...standingOf(score), buzzer_sub: score.buzzer_sub })));
+        const ranking = await Promise.all(placed.map(async ({ standing, rank }) => ({
+            rank, participant_name: standing.participant_name, participant_order: standing.participant_order,
+            buzzer_username: await this.usernameOfBuzzer(standing.buzzer_sub),
+            cumulative_score: standing.cumulative_score, total_time_ms: standing.total_time_ms
+        })));
+        return { kind: "ranked", game_id: game.id, game_status: game.status, ranking };
     }
 
     // The active game when it is QUESTION_BUZZED, with the SPEED question this hub knows and the buzz that holds it; undefined when the game is in another status or

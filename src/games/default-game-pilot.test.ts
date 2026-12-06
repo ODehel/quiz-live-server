@@ -1652,3 +1652,71 @@ describe("US-019/CA-17, CA-18 and CA-19 - DefaultGamePilot.resumptionOf(sub) is 
         expect(buzzerUsernames.usernameOf).not.toHaveBeenCalled();
     });
 });
+
+describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
+    const STANDINGS = [
+        { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
+        { order: 2, name: "Bob", buzzer_sub: null, score: 30, total_time_ms: 11000 },
+        { order: 3, name: "Carl", buzzer_sub: "sub-3", score: 15, total_time_ms: 8000 },
+        { order: 4, name: "Dana", buzzer_sub: "sub-4", score: 15, total_time_ms: 6000 }
+    ];
+
+    beforeEach(() => {
+        vi.mocked(buzzerUsernames.usernameOf).mockImplementation(sub => Promise.resolve(`quiz_buzzer_${sub.slice(-1)}`));
+    });
+
+    it.each<GameStatus>(["OPEN", "QUESTION_CLOSED"])("should rank every participant, with its order and the username of its buzzer, when the game is %s", async (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+        vi.mocked(games.participantScores).mockReturnValue(STANDINGS);
+
+        await expect(pilot.intermediateRanking()).resolves.toEqual({
+            kind: "ranked", game_id: GAME_ID, game_status: status,
+            ranking: [
+                { rank: 1, participant_name: "Bob", participant_order: 2, buzzer_username: null, cumulative_score: 30, total_time_ms: 11000 },
+                { rank: 2, participant_name: "Dana", participant_order: 4, buzzer_username: "quiz_buzzer_4", cumulative_score: 15, total_time_ms: 6000 },
+                { rank: 3, participant_name: "Alice", participant_order: 1, buzzer_username: "quiz_buzzer_1", cumulative_score: 15, total_time_ms: 8000 },
+                { rank: 3, participant_name: "Carl", participant_order: 3, buzzer_username: "quiz_buzzer_3", cumulative_score: 15, total_time_ms: 8000 }
+            ]
+        });
+        expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+    });
+
+    it("should rank every participant at 0 points and 0 ms when no question was played", async () => {
+        vi.mocked(games.participantScores).mockReturnValue([{ order: 1, name: "Alice", buzzer_sub: "sub-1", score: 0, total_time_ms: 0 }, { order: 2, name: "Bob", buzzer_sub: null, score: 0, total_time_ms: 0 }]);
+
+        const outcome = await pilot.intermediateRanking();
+
+        expect(outcome).toMatchObject({ kind: "ranked", ranking: [
+            { rank: 1, participant_name: "Alice", cumulative_score: 0, total_time_ms: 0 }, { rank: 1, participant_name: "Bob", cumulative_score: 0, total_time_ms: 0 }
+        ] });
+    });
+});
+
+describe("US-014/CA-2 and CA-4 - DefaultGamePilot.intermediateRanking() refuses a game that is not between two questions", () => {
+    it.each<GameStatus>(["PENDING", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "COMPLETED", "IN_ERROR"])("should refuse the ranking of a game whose status is %s, read and write nothing", async (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        await expect(pilot.intermediateRanking()).resolves.toEqual({ kind: "invalid_state" });
+        expect(games.participantScores).not.toHaveBeenCalled();
+        expect(games.transition).not.toHaveBeenCalled();
+    });
+
+    it("should refuse the ranking when there is no active game", async () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        await expect(pilot.intermediateRanking()).resolves.toEqual({ kind: "invalid_state" });
+        expect(games.participantScores).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-014/CA-13 - DefaultGamePilot.intermediateRanking() changes nothing of the game", () => {
+    it("should write nothing", async () => {
+        vi.mocked(games.participantScores).mockReturnValue([]);
+
+        await pilot.intermediateRanking();
+
+        expect(games.transition).not.toHaveBeenCalled();
+        expect(games.moveToQuestion).not.toHaveBeenCalled();
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+    });
+});

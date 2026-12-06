@@ -128,7 +128,8 @@ const mockWsEventReporter: WsEventReporter = {
 	answerIgnored: vi.fn(),
 	buzzIgnored: vi.fn(),
 	buzzReceived: vi.fn(),
-	scoresSaved: vi.fn()
+	scoresSaved: vi.fn(),
+	intermediateRankingRequested: vi.fn()
 };
 const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
 
@@ -147,7 +148,7 @@ const mockThemeRouteConfiguration: ThemeRouteConfiguration = {
 
 const mockWsRouteConfiguration: WsRouteConfiguration = {
 	registry: new ConnectionRegistry(mockClock),
-	gamePilot: { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn(), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn() },
+	gamePilot: { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn(), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn() },
 	tokenValidator: mockTokenValidator,
 	scheduler: mockScheduler,
 	subjectExtractor: mockSubjectExtractor,

@@ -50,7 +50,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested'>;
     const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -129,7 +129,8 @@ describe("WebSocket", () => {
             answerIgnored: vi.fn(),
             buzzIgnored: vi.fn(),
             buzzReceived: vi.fn(),
-            scoresSaved: vi.fn()
+            scoresSaved: vi.fn(),
+            intermediateRankingRequested: vi.fn()
         }
         mockThemeService = {
             createTheme: vi.fn(),
@@ -164,7 +165,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn() };
+        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
             gamePilot,
@@ -1289,13 +1290,14 @@ describe("WebSocket", () => {
         await expectIgnored(role, raw, "invalid_message");
     });
     it.each([
-        "trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer"
+        "trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer", "trigger_intermediate_ranking"
     ])("reports an ignored message when a buzzer sends the control message %s", async (type) => {
         await expectIgnored(UserRole.PLAYER, JSON.stringify({ type }), "not_permitted_for_role");
         expect(gamePilot.announceTitle).not.toHaveBeenCalled();
         expect(gamePilot.revealChoices).not.toHaveBeenCalled();
         expect(gamePilot.correctQuestion).not.toHaveBeenCalled();
         expect(gamePilot.moveToNextQuestion).not.toHaveBeenCalled();
+        expect(gamePilot.intermediateRanking).not.toHaveBeenCalled();
     });
     it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
@@ -1950,6 +1952,29 @@ describe("WebSocket", () => {
         await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
+    it("US-014/CA-1, CA-10, CA-11 and CA-12 sends the same intermediate_ranking to the admin and to every buzzer connected when the pilot ranks the game", async () => {
+        const { adminMessages, buzzerMessages } = await triggerIntermediateRankingWithTwoBuzzers({ kind: "ranked", game_id: GAME_ID, game_status: "QUESTION_CLOSED", ranking: INTERMEDIATE_RANKING });
+
+        const intermediateRanking = { type: "intermediate_ranking", ranking: INTERMEDIATE_RANKING };
+        expect(adminMessages).toEqual([intermediateRanking, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[intermediateRanking, GAME_STATE_SYNC], [intermediateRanking, GAME_STATE_SYNC]]);
+    });
+    it("US-014/CA-16 reports the request with the game, its status and the size of the ranking when the pilot ranks the game", async () => {
+        await triggerIntermediateRankingWithTwoBuzzers({ kind: "ranked", game_id: GAME_ID, game_status: "OPEN", ranking: INTERMEDIATE_RANKING });
+
+        expect(mockWsEventReporter.intermediateRankingRequested).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, game_status: "OPEN", ranking_size: 2 });
+    });
+    it("US-014/CA-2 and CA-4 sends an INVALID_STATE error to the admin alone, and reports no request, when the pilot refuses the ranking", async () => {
+        const outcome = await triggerIntermediateRankingWithTwoBuzzers({ kind: "invalid_state" });
+
+        expectRefusedToTheAdminAlone(outcome);
+        expect(mockWsEventReporter.intermediateRankingRequested).not.toHaveBeenCalled();
+    });
+    it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on trigger_intermediate_ranking", async () => {
+        vi.mocked(gamePilot.intermediateRanking).mockRejectedValue(new Error("the username cannot be read"));
+
+        await expectAdminClosedOnInternalError("trigger_intermediate_ranking");
+    });
     it("US-012/CA-27 reports the scores saved, the winner's row alone, when the pilot validates the answer", async () => {
         await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
 
@@ -2512,6 +2537,10 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.correctQuestion).mockReturnValue(correction);
         return await sendWithTwoBuzzers("admin", { type: "trigger_correction" });
     }
+    async function triggerIntermediateRankingWithTwoBuzzers(outcome: Awaited<ReturnType<GamePilot["intermediateRanking"]>>) {
+        vi.mocked(gamePilot.intermediateRanking).mockResolvedValue(outcome);
+        return await sendWithTwoBuzzers("admin", { type: "trigger_intermediate_ranking" });
+    }
     async function triggerNextQuestionWithTwoBuzzers(move: ReturnType<GamePilot["moveToNextQuestion"]>) {
         vi.mocked(gamePilot.moveToNextQuestion).mockReturnValue(move);
         return await sendWithTwoBuzzers("admin", { type: "trigger_next_question" });
@@ -2765,6 +2794,10 @@ function correctionOf(overrides: { correct_answer?: "A" | null, results: Partici
     return { ...QUESTION_CORRECTED, correct_answer: "A", ranking: RANKING, ...overrides };
 }
 
+const INTERMEDIATE_RANKING = [
+    { rank: 1, participant_name: "Alice", participant_order: 1, buzzer_username: "user of token-B", cumulative_score: 10, total_time_ms: 4000 },
+    { rank: 2, participant_name: "Bob", participant_order: 2, buzzer_username: null, cumulative_score: 0, total_time_ms: 20000 }
+];
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {

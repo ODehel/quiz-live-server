@@ -1,4 +1,5 @@
 import { AnswerIgnoredReason, BuzzIgnoredReason } from "../games/game-pilot.interface";
+import { GameStatus } from "../games/game-status.interface";
 
 export type IgnoredMessageReason = "invalid_message" | "unknown_type" | "not_permitted_for_role";
 
@@ -46,6 +47,13 @@ export interface TokenExpiringSoon extends ClientIdentity {
     expiresIn: number;
 }
 
+// The intermediate ranking that the admin asked for: the game, its status and the number of participants ranked.
+export interface RequestedIntermediateRanking {
+    game_id: string;
+    game_status: GameStatus;
+    ranking_size: number;
+}
+
 export interface WsEventReporter {
     connected(clientIp: string): void;
     tokenExpired(clientIp: string): void;
@@ -65,4 +73,5 @@ export interface WsEventReporter {
     buzzIgnored(buzz: IgnoredBuzz): void;
     buzzReceived(buzz: ReceivedBuzz): void;
     scoresSaved(scores: SavedScores): void;
+    intermediateRankingRequested(ranking: RequestedIntermediateRanking): void;
 }

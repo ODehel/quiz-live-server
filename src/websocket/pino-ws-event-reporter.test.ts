@@ -136,4 +136,11 @@ describe("Pino websocket event reporter", () => {
             event: "GAME_QUESTION_SCORES_SAVED", game_id: "019d9a00-0000-7000-8000-000000000001", question_index: 0, participants_count: 3
         });
     });
+
+    it("US-014/CA-16 reports the intermediate ranking requested with its game, its status and its size, as information", () => {
+        reporter.intermediateRankingRequested({ game_id: "019d9a00-0000-7000-8000-000000000001", game_status: "QUESTION_CLOSED", ranking_size: 3 });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({
+            event: "GAME_INTERMEDIATE_RANKING_REQUESTED", game_id: "019d9a00-0000-7000-8000-000000000001", game_status: "QUESTION_CLOSED", ranking_size: 3
+        });
+    });
 });

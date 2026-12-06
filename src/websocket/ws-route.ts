@@ -164,6 +164,17 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(invalidation.open), invalidation.remaining_ms);
             sendToBuzzersAnd(socket, { type: "buzz_unlocked", remaining_seconds: Math.ceil(invalidation.remaining_ms / 1000) }, invalidation.invalidated_subs);
         };
+        // The ranking between two questions goes to every buzzer connected, whether or not it has a participant, and to the admin whose message it answers; nothing is
+        // replayed to a buzzer that is not connected. The admin is refused when the game is not between two questions.
+        const sendIntermediateRanking = async () => {
+            const outcome = await config.gamePilot.intermediateRanking();
+            if (outcome.kind === "ranked") {
+                config.wsEventReporter.intermediateRankingRequested({ game_id: outcome.game_id, game_status: outcome.game_status, ranking_size: outcome.ranking.length });
+                sendToBuzzersAnd(socket, { type: "intermediate_ranking", ranking: outcome.ranking });
+            } else {
+                refuseControl();
+            }
+        };
         const sendResults = (correction: CorrectedQuestion) => {
             correction.results.forEach(result => sendToBuzzerOf(result.buzzer_sub, {
                 type: "question_result", correct_answer: correction.correct_answer, player_answer: result.answer, correct: result.correct,
@@ -225,13 +236,14 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             announceAllAnswered();
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
-        const treatments = new Map<string, (value: unknown) => void>([
+        const treatments = new Map<string, (value: unknown) => void | Promise<void>>([
             ["trigger_title", announceTitle],
             ["trigger_choices", revealChoices],
             ["trigger_correction", correctQuestion],
             ["trigger_next_question", moveToNextQuestion],
             ["validate_answer", validateAnswer],
             ["invalidate_answer", invalidateAnswer],
+            ["trigger_intermediate_ranking", sendIntermediateRanking],
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);
@@ -244,7 +256,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             } else if (verdict.kind === "auth_refresh") {
                 session.refresh(verdict.token);
             } else {
-                treatments.get(verdict.type)?.(verdict.value);
+                await treatments.get(verdict.type)?.(verdict.value);
             }
         };
         const handleMessage = async (data: RawData) => {

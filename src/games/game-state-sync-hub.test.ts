@@ -672,3 +672,198 @@ describe("US-010/CA-69 - The start of a game is announced to the buzzers connect
         expect(await typesAfterRequest(alice)).toEqual(["auth_success", "game_resumed", "game_state_sync"]);
     });
 });
+
+// US-014 on the same decor: the intermediate ranking the master asks for, between two questions, with real WebSockets (decisions #185 and #186).
+const typesOf = (client: Client): string[] => client.inbox.map(message => message.type);
+const rankingsOf = (client: Client): Message[] => client.inbox.filter(message => message.type === "intermediate_ranking");
+
+function askRanking(admin: Client): Promise<Message> {
+    return send(admin, { type: "trigger_intermediate_ranking" }, "intermediate_ranking");
+}
+
+// The admin asks for the ranking and is refused; the clients then ask for their state, so that what the hub sent before it is in their inbox.
+async function expectRefusedToTheAdminAlone(hall: { admin: Client, alice: Client, bob: Client }): Promise<void> {
+    const refusal = await send(hall.admin, { type: "trigger_intermediate_ranking" }, "error");
+    await Promise.all([hall.alice, hall.bob].map(requestGameState));
+
+    expect(refusal).toEqual({ type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." });
+    [hall.admin, hall.alice, hall.bob].forEach(client => expect(rankingsOf(client)).toEqual([]));
+    [hall.alice, hall.bob].forEach(client => expect(typesOf(client)).not.toContain("error"));
+}
+
+describe("US-014/CA-1, CA-3, CA-5 to CA-7, CA-10 to CA-13 - The intermediate ranking asked between two questions, on the assembled hub", () => {
+    it("ranks every participant at 0 points and 0 ms, with the username of its buzzer, when no question was played, and leaves the game OPEN", async () => {
+        const { admin } = await startGameOf(MCQ_QUIZ_ID);
+
+        const ranking = await askRanking(admin);
+
+        expect(ranking).toEqual({
+            type: "intermediate_ranking",
+            ranking: [
+                { rank: 1, participant_name: "Alice", participant_order: 1, buzzer_username: "quiz_buzzer_01", cumulative_score: 0, total_time_ms: 0 },
+                { rank: 1, participant_name: "Bob", participant_order: 2, buzzer_username: "quiz_buzzer_02", cumulative_score: 0, total_time_ms: 0 }
+            ]
+        });
+        expect(await requestGameState(admin)).toMatchObject({ status: "OPEN", question_index: 0 });
+    });
+
+    it("sends the same ranking, scores read from the database, to the admin, to the buzzers of the participants and to a buzzer with no participant, and leaves the game QUESTION_CLOSED", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        const carl = await connect("carl");
+        await correctQuestionOf(hall);
+
+        const ranking = await askRanking(hall.admin);
+
+        expect(ranking.ranking).toEqual([
+            { rank: 1, participant_name: "Alice", participant_order: 1, buzzer_username: "quiz_buzzer_01", cumulative_score: 10, total_time_ms: expect.any(Number) as number },
+            { rank: 2, participant_name: "Bob", participant_order: 2, buzzer_username: "quiz_buzzer_02", cumulative_score: 0, total_time_ms: expect.any(Number) as number }
+        ]);
+        await Promise.all([hall.alice, hall.bob, carl].map(requestGameState));
+        [hall.alice, hall.bob, carl].forEach(client => expect(rankingsOf(client)).toEqual([ranking]));
+        expect(await requestGameState(hall.admin)).toMatchObject({ status: "QUESTION_CLOSED", question_index: 0 });
+    });
+
+    it("holds null for a participant with no buzzer, and no username for a buzzer with no participant", async () => {
+        await connect("alice");
+        const carl = await connect("carl");
+        const admin = await connect("admin");
+        await startGame(await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]));
+        await requestGameState(carl);
+
+        const ranking = await askRanking(admin);
+
+        expect(ranking.ranking).toEqual([
+            expect.objectContaining({ participant_name: "Alice", buzzer_username: "quiz_buzzer_01" }),
+            expect.objectContaining({ participant_name: "Bob", buzzer_username: "quiz_buzzer_03" })
+        ]);
+    });
+
+    it("keeps the username of the buzzer of a participant whose buzzer is disconnected, and tells a buzzer that connects afterwards nothing", async () => {
+        const { admin, alice, bob } = await startGameOf(MCQ_QUIZ_ID);
+        const left = receive(admin, "buzzer_disconnected", admin.inbox.length);
+        bob.socket.close();
+        await left;
+
+        const ranking = await askRanking(admin);
+        const returned = await connect("bob");
+        await requestGameState(returned);
+
+        expect(ranking.ranking).toEqual([
+            expect.objectContaining({ participant_name: "Alice", buzzer_username: "quiz_buzzer_01" }),
+            expect.objectContaining({ participant_name: "Bob", buzzer_username: "quiz_buzzer_02" })
+        ]);
+        expect(rankingsOf(alice)).toEqual([ranking]);
+        expect(rankingsOf(bob)).toEqual([]);
+        expect(rankingsOf(returned)).toEqual([]);
+    });
+
+    it("is received by a buzzer that reconnected, with the username it authenticated with", async () => {
+        const { admin, bob } = await startGameOf(MCQ_QUIZ_ID);
+        const left = receive(admin, "buzzer_disconnected", admin.inbox.length);
+        bob.socket.close();
+        await left;
+        const returned = await connect("bob");
+        await requestGameState(returned);
+
+        await askRanking(admin);
+
+        await requestGameState(returned);
+        expect(rankingsOf(returned)).toEqual([expect.objectContaining({ ranking: expect.arrayContaining([expect.objectContaining({ buzzer_username: "quiz_buzzer_02" })]) as unknown })]);
+    });
+
+    it("can be asked again, with the same ranking, and the master goes on with the next question", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await correctQuestionOf(hall);
+
+        const first = await askRanking(hall.admin);
+        const second = await send(hall.admin, { type: "trigger_intermediate_ranking" }, "intermediate_ranking");
+        hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
+
+        expect(second).toEqual(first);
+        expect(await requestGameState(hall.admin)).toMatchObject({ status: "OPEN", question_index: 1 });
+    });
+});
+
+describe("US-014/CA-2 and CA-4 - The intermediate ranking asked while a question is in progress, or out of a game, on the assembled hub", () => {
+    it("is refused with INVALID_STATE to the admin alone, nothing is broadcast and the game stays QUESTION_TITLE", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await send(hall.admin, { type: "trigger_title" }, "question_title");
+
+        await expectRefusedToTheAdminAlone(hall);
+
+        expect(await requestGameState(hall.admin)).toMatchObject({ status: "QUESTION_TITLE" });
+    });
+
+    it("is refused the same while the question is QUESTION_OPEN, and the buzzers can still answer it", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await openMcqQuestion(hall.admin);
+
+        await expectRefusedToTheAdminAlone(hall);
+
+        expect(await requestGameState(hall.admin)).toMatchObject({ status: "QUESTION_OPEN" });
+        await send(hall.alice, { type: "answer", value: "A" }, "answer_received");
+    });
+
+    it("is refused while a buzzer holds a SPEED question, which it does not interrupt: the master can still validate the answer", async () => {
+        const hall = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(hall.admin);
+        await send(hall.alice, { type: "buzz" }, "buzz_accepted");
+
+        await expectRefusedToTheAdminAlone(hall);
+
+        expect(await requestGameState(hall.admin)).toMatchObject({ status: "QUESTION_BUZZED" });
+        await send(hall.admin, { type: "validate_answer" }, "question_result_summary");
+    });
+
+    it("is refused when the game is PENDING", async () => {
+        const alice = await connect("alice");
+        const bob = await connect("bob");
+        const admin = await connect("admin");
+        await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
+
+        await expectRefusedToTheAdminAlone({ admin, alice, bob });
+
+        expect(await requestGameState(admin)).not.toHaveProperty("status");
+    });
+
+    it("is refused when no game exists", async () => {
+        const alice = await connect("alice");
+        const bob = await connect("bob");
+        const admin = await connect("admin");
+
+        await expectRefusedToTheAdminAlone({ admin, alice, bob });
+    });
+
+    it("is refused when the game is COMPLETED", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await correctQuestionOf(hall);
+        hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
+        await correctQuestionOf(hall);
+        await send(hall.admin, { type: "trigger_next_question" }, "game_completed");
+
+        await expectRefusedToTheAdminAlone(hall);
+
+        expect(await requestGameState(hall.admin)).toMatchObject({ status: "COMPLETED" });
+    });
+
+    it("is refused when the game is IN_ERROR", async () => {
+        const alice = await connect("alice");
+        const bob = await connect("bob");
+        const admin = await connect("admin");
+        await createGameInError();
+
+        await expectRefusedToTheAdminAlone({ admin, alice, bob });
+    });
+});
+
+describe("US-014/CA-17 - The intermediate ranking asked by a buzzer, on the assembled hub", () => {
+    it("is ignored: nothing is broadcast and the game does not move", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+
+        hall.alice.socket.send(JSON.stringify({ type: "trigger_intermediate_ranking" }));
+        await Promise.all([hall.alice, hall.bob, hall.admin].map(requestGameState));
+
+        [hall.alice, hall.bob, hall.admin].forEach(client => expect(rankingsOf(client)).toEqual([]));
+        expect(await requestGameState(hall.admin)).toMatchObject({ status: "OPEN" });
+    });
+});
