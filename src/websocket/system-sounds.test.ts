@@ -35,3 +35,15 @@ describe("US-018/CA-6, CA-7 and CA-8 - SystemSounds.toBuzzers(soundId) plays a s
         expect(admin).not.toHaveBeenCalled();
     });
 });
+
+describe("US-018/CA-2 - SystemSounds.toBuzzers(soundId, exceptSubs) leaves out the buzzers whose subjects are given", () => {
+    it("should send the sound to the other buzzers connected only", () => {
+        const buzzing = connect("A", UserRole.PLAYER);
+        const other = connect("B", UserRole.PLAYER);
+
+        sounds.toBuzzers("TIMER_END", ["A"]);
+
+        expect(buzzing).not.toHaveBeenCalled();
+        expect(other).toHaveBeenCalledExactlyOnceWith(soundMessage("TIMER_END"));
+    });
+});
