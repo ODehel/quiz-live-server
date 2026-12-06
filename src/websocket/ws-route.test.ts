@@ -1934,12 +1934,12 @@ describe("WebSocket", () => {
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
         expect(gamePilot.moveToNextQuestion).toHaveBeenCalledOnce();
     });
-    it("US-011/CA-31 sends game_completed with the final ranking to the admin and to every buzzer when the pilot completes the game", async () => {
+    it("US-011/CA-31, US-018/CA-8 sends game_completed with the final ranking to the admin and to every buzzer, then GAME_END to every buzzer, when the pilot completes the game", async () => {
         const { adminMessages, buzzerMessages } = await triggerNextQuestionWithTwoBuzzers({ kind: "completed", ranking: RANKING });
 
         const gameCompleted = { type: "game_completed", ranking: RANKING };
         expect(adminMessages).toEqual([gameCompleted, GAME_STATE_SYNC]);
-        expect(buzzerMessages).toEqual([[gameCompleted, GAME_STATE_SYNC], [gameCompleted, GAME_STATE_SYNC]]);
+        expect(buzzerMessages).toEqual([[gameCompleted, playSound("GAME_END"), GAME_STATE_SYNC], [gameCompleted, playSound("GAME_END"), GAME_STATE_SYNC]]);
     });
     it("US-011/CA-32 sends an INVALID_STATE error to the admin alone when the pilot refuses the next question", async () => {
         const outcome = await triggerNextQuestionWithTwoBuzzers({ kind: "invalid_state" });
