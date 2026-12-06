@@ -1,27 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WebSocket } from "ws";
+import { connectTo, newRegistry, newSystemSoundReporter, SystemSoundReporter } from "../test-support/system-sound-buzzers";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
 import { SystemSounds } from "../websocket/system-sounds";
-import { WsEventReporter } from "../websocket/ws-event-reporter.interface";
 import { ConnectionRegistryGameStartAnnouncer } from "./connection-registry-game-start-announcer";
 
 const ANNOUNCEMENT = { quiz_name: "Culture générale", question_count: 10, player_count: 4 };
 
 let registry: ConnectionRegistry;
-let reporter: Pick<WsEventReporter, "systemSoundSent" | "systemSoundNoTargets" | "systemSoundSendFailed">;
+let reporter: SystemSoundReporter;
 let announcer: ConnectionRegistryGameStartAnnouncer;
 
 beforeEach(() => {
-    registry = new ConnectionRegistry({ now: () => new Date("2026-12-06T10:00:00Z") });
-    reporter = { systemSoundSent: vi.fn(), systemSoundNoTargets: vi.fn(), systemSoundSendFailed: vi.fn() };
+    registry = newRegistry();
+    reporter = newSystemSoundReporter();
     announcer = new ConnectionRegistryGameStartAnnouncer(registry, new SystemSounds(registry, reporter));
 });
 
-function connect(sub: string, role: UserRole, send = vi.fn()): ReturnType<typeof vi.fn> {
-    registry.register(sub, { send } as unknown as WebSocket, { id: `id-${sub}`, username: `user-${sub}`, role });
-    return send;
-}
+const connect = (sub: string, role: UserRole, send = vi.fn()) => connectTo(registry, sub, role, send);
 
 describe("US-010/CA-69 - ConnectionRegistryGameStartAnnouncer.announce(announcement) tells the buzzers connected that the game starts", () => {
     it("should send game_started with the quiz, the question count and the participant count to each buzzer connected, and nothing to the admin", () => {

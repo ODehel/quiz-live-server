@@ -1,24 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WebSocket } from "ws";
+import { connectTo, newRegistry, newSystemSoundReporter, SystemSoundReporter } from "../test-support/system-sound-buzzers";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "./connection-registry";
 import { SystemSounds } from "./system-sounds";
-import { WsEventReporter } from "./ws-event-reporter.interface";
 
 let registry: ConnectionRegistry;
-let reporter: Pick<WsEventReporter, "systemSoundSent" | "systemSoundNoTargets" | "systemSoundSendFailed">;
+let reporter: SystemSoundReporter;
 let sounds: SystemSounds;
 
 beforeEach(() => {
-    registry = new ConnectionRegistry({ now: () => new Date("2026-12-06T10:00:00Z") });
-    reporter = { systemSoundSent: vi.fn(), systemSoundNoTargets: vi.fn(), systemSoundSendFailed: vi.fn() };
+    registry = newRegistry();
+    reporter = newSystemSoundReporter();
     sounds = new SystemSounds(registry, reporter);
 });
 
-function connect(sub: string, role: UserRole, send = vi.fn()): ReturnType<typeof vi.fn> {
-    registry.register(sub, { send } as unknown as WebSocket, { id: `id-${sub}`, username: `user-${sub}`, role });
-    return send;
-}
+const connect = (sub: string, role: UserRole, send = vi.fn()) => connectTo(registry, sub, role, send);
 
 const soundMessage = (soundId: string) => JSON.stringify({ type: "play_system_sound", sound_id: soundId });
 
