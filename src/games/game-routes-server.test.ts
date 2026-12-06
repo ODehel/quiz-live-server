@@ -44,7 +44,8 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
         gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(memoryDatabase),
-            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry), { forgetGame: () => { } })
+            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry), { forgetGame: () => { } }),
+        uuidValidator: new UuidFormatValidator()
     };
     const hubConfiguration: QuizServerConfiguration = {
         clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: 'test', port: 0,
@@ -215,7 +216,7 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
     });
     it.each([
         ["PUT", "/api/v1/games", "GET, POST"], ["PATCH", "/api/v1/games", "GET, POST"], ["DELETE", "/api/v1/games", "GET, POST"],
-        ["POST", `/api/v1/games/${GAME_ID}`, "GET, DELETE"], ["PUT", `/api/v1/games/${GAME_ID}`, "GET, DELETE"], ["PATCH", `/api/v1/games/${GAME_ID}`, "GET, DELETE"]
+        ["POST", `/api/v1/games/${GAME_ID}`, "GET, PATCH, DELETE"], ["PUT", `/api/v1/games/${GAME_ID}`, "GET, PATCH, DELETE"]
     ] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on %s, with the methods served on it in Allow (%s)", async (method, url, allow) => {
         const response = await server.inject({ method, url, headers: { authorization: "Bearer admin" } });
 
@@ -223,17 +224,23 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
         expect(response.headers["allow"]).toBe(allow);
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
     });
-    it.each(["HEAD", "OPTIONS"] as const)("answers 405 with Allow GET, DELETE, without HEAD or OPTIONS in it, to an administrator's %s on a game by id", async (method) => {
+    it.each(["HEAD", "OPTIONS"] as const)("answers 405 with Allow GET, PATCH, DELETE, without HEAD or OPTIONS in it, to an administrator's %s on a game by id", async (method) => {
         const response = await server.inject({ method, url: `/api/v1/games/${GAME_ID}`, headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("GET, DELETE");
+        expect(response.headers["allow"]).toBe("GET, PATCH, DELETE");
     });
-    it.each(["POST", "PUT", "PATCH"] as const)("answers 405 with Allow GET, DELETE to an administrator's %s on the game resource with a trailing slash", async (method) => {
+    it.each(["POST", "PUT"] as const)("answers 405 with Allow GET, PATCH, DELETE to an administrator's %s on the game resource with a trailing slash", async (method) => {
         const response = await server.inject({ method, url: "/api/v1/games/", headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("GET, DELETE");
+        expect(response.headers["allow"]).toBe("GET, PATCH, DELETE");
+    });
+    it("judges a PATCH on the game resource with a trailing slash as an update of an empty id: 400 INVALID_UUID, as the read and the delete do", async () => {
+        const response = await server.inject({ method: "PATCH", url: "/api/v1/games/", headers: ADMIN, payload: '{"status":"COMPLETED"}' });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
     });
     it("answers 401 to a PUT on a game by id without a valid token, before the 405", async () => {
         const response = await server.inject({ method: "PUT", url: `/api/v1/games/${GAME_ID}`, headers: { authorization: `Bearer ${INVALID_TOKEN}` } });
@@ -366,10 +373,11 @@ describe("US-010/CA-53 and CA-54 - Reading a game is protected, before the id is
     });
 });
 
-describe("US-010/CA-57 - A failure of the database is answered with the standard 500 when a game is read, started or deleted, on the assembled server", () => {
+describe("US-010/CA-57 - A failure of the database is answered with the standard 500 when a game is read, started, updated or deleted, on the assembled server", () => {
     it.each([
         ["read", getGame],
         ["started", (id: string) => startGame(id)],
+        ["updated", (id: string) => patchGame(id, COMPLETE)],
         ["deleted", (id: string) => deleteGame(id)]
     ])("answers the standard body, without the technical message, to a game %s", async (_label, ask) => {
         memoryDatabase.prepare("DROP TABLE T_GAME_PARTICIPANT_GPA").run();
@@ -382,10 +390,11 @@ describe("US-010/CA-57 - A failure of the database is answered with the standard
     });
 });
 
-describe("US-010/CA-55 - The reading, the start and the deletion of a game are counted by the rate limit, on the assembled server", () => {
+describe("US-010/CA-55 - The reading, the start, the update and the deletion of a game are counted by the rate limit, on the assembled server", () => {
     it.each([
         ["reading", getGame],
         ["start", (id: string) => startGame(id)],
+        ["update", (id: string) => patchGame(id, COMPLETE)],
         ["deletion", (id: string) => deleteGame(id)]
     ])("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the %s that passes the limit", async (_label, ask) => {
         await server.stop();
@@ -531,6 +540,123 @@ describe("US-010/CA-53, CA-54, CA-56 and CA-60 - The start of a game is protecte
         const response = await server.inject({ method: "POST", url: `/api/v1/games/${GAME_ID}/start`, headers: ADMIN, payload: "" });
 
         expect(response.statusCode).toBe(200);
+    });
+});
+
+const COMPLETE = '{"status":"COMPLETED"}';
+
+function patchGame(id: string, payload: string, headers: Record<string, string> = ADMIN) {
+    return server.inject({ method: "PATCH", url: `/api/v1/games/${id}`, headers, payload });
+}
+
+async function openedGame(): Promise<void> {
+    await createGame(["Alice", "Bob"]);
+    now = "2026-11-28T10:05:00Z";
+    await startGame(GAME_ID);
+    now = "2026-11-28T10:30:00Z";
+}
+
+describe("US-010/CA-36 - A game is completed by a PATCH of its status, on the assembled server", () => {
+    it("answers 200 with the game COMPLETED in the shape of the read, writes the status and the date of the update, and keeps the rest", async () => {
+        await openedGame();
+
+        const response = await patchGame(GAME_ID, COMPLETE);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+            id: GAME_ID, quiz_id: QUIZ_ID, status: "COMPLETED", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-28T10:30:00.000Z",
+            participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }]
+        });
+        expect(memoryDatabase.prepare("SELECT GAM_STATUS, GAM_LAST_UPDATED_AT FROM T_GAME_GAM").get()).toEqual({ GAM_STATUS: "COMPLETED", GAM_LAST_UPDATED_AT: "2026-11-28T10:30:00.000Z" });
+        expect((await getGame(GAME_ID)).json()).toEqual(response.json());
+    });
+    it("frees the place of the active game: another game can be created once the first is completed", async () => {
+        await openedGame();
+        await patchGame(GAME_ID, COMPLETE);
+        nextGameId = OTHER_GAME_ID;
+
+        const response = await createGame(["Zoé"]);
+
+        expect(response.statusCode).toBe(201);
+    });
+});
+
+describe("US-010/CA-25 to CA-29 and CA-42 - A transition the machine does not have is refused with 422 and leaves the game as it is, on the assembled server", () => {
+    it.each(["PENDING", "COMPLETED", "IN_ERROR", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("answers 422 INVALID_TRANSITION to the completion of a %s game", async (status) => {
+        await createGame(["Alice"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?").run(status);
+
+        const response = await patchGame(GAME_ID, COMPLETE);
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json()).toEqual({ status: 422, error: "INVALID_TRANSITION", message: `Cannot transition from ${status} to COMPLETED.` });
+        expect(memoryDatabase.prepare("SELECT GAM_STATUS, GAM_LAST_UPDATED_AT FROM T_GAME_GAM").get()).toEqual({ GAM_STATUS: status, GAM_LAST_UPDATED_AT: null });
+    });
+    it.each([["PENDING", "OPEN"], ["OPEN", "OPEN"], ["OPEN", "IN_ERROR"]])("answers 422 INVALID_TRANSITION to a %s game moved to %s, which only the server does or does not at all", async (status, target) => {
+        await createGame(["Alice"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?").run(status);
+
+        const response = await patchGame(GAME_ID, JSON.stringify({ status: target }));
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json()).toMatchObject({ error: "INVALID_TRANSITION" });
+        expect(memoryDatabase.prepare("SELECT GAM_STATUS FROM T_GAME_GAM").pluck().get()).toBe(status);
+    });
+});
+
+describe("US-010/CA-43 - A PATCH that holds a field other than status is refused with UNKNOWN_FIELDS and changes nothing, on the assembled server", () => {
+    it.each([
+        ["participants", '{"participants":[{"order":1,"name":"Zoé"}]}', "participants"],
+        ["participants with the status", '{"status":"COMPLETED","participants":[{"order":1,"name":"Zoé"}]}', "participants"],
+        ["quiz_id", `{"status":"COMPLETED","quiz_id":"${QUIZ_ID}"}`, "quiz_id"]
+    ])("answers 400 UNKNOWN_FIELDS to a body of %s", async (_label, payload, names) => {
+        await openedGame();
+
+        const response = await patchGame(GAME_ID, payload);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "UNKNOWN_FIELDS", message: `Unknown field(s): ${names}.` });
+        expect(memoryDatabase.prepare("SELECT GAM_STATUS FROM T_GAME_GAM").pluck().get()).toBe("OPEN");
+        expect(memoryDatabase.prepare("SELECT GPA_NAME FROM T_GAME_PARTICIPANT_GPA ORDER BY GPA_ORDER").pluck().all()).toEqual(["Alice", "Bob"]);
+    });
+});
+
+describe("US-010/CA-44 to CA-46 - A PATCH of a game that does not exist, of an id that is not well formed, or without JSON is refused, on the assembled server", () => {
+    it("answers 404 NOT_FOUND to a well formed id that is not the id of a game", async () => {
+        await createGame(["Alice"]);
+
+        const response = await patchGame(OTHER_GAME_ID, COMPLETE);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested game was not found." });
+    });
+    it.each(["pas-un-uuid", "019d9a00-0000-7000-8000-00000000000"])("answers 400 INVALID_UUID to the id %j, before the body is judged", async (id) => {
+        const response = await patchGame(id, "null");
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+    });
+    it.each(["text/plain", "application/xml"])("answers the native 415 to the content type %s, and changes nothing", async (contentType) => {
+        await openedGame();
+
+        const response = await patchGame(GAME_ID, COMPLETE, { authorization: "Bearer admin", "content-type": contentType });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toMatchObject({ code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", statusCode: 415 });
+        expect(memoryDatabase.prepare("SELECT GAM_STATUS FROM T_GAME_GAM").pluck().get()).toBe("OPEN");
+    });
+});
+
+describe("US-010/CA-53 and CA-54 - Updating a game is protected, before the content type and the id are judged, on the assembled server", () => {
+    it("answers 401 without a valid token and 403 to a token that is not an administrator's, even for an id that is not well formed, and changes nothing", async () => {
+        await openedGame();
+
+        const withoutToken = await server.inject({ method: "PATCH", url: `/api/v1/games/${GAME_ID}` });
+        const invalid = await patchGame("pas-un-uuid", COMPLETE, { authorization: `Bearer ${INVALID_TOKEN}`, "content-type": "application/json" });
+        const player = await patchGame(GAME_ID, COMPLETE, { authorization: "Bearer player", "content-type": "application/json" });
+
+        expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
+        expect(memoryDatabase.prepare("SELECT GAM_STATUS FROM T_GAME_GAM").pluck().get()).toBe("OPEN");
     });
 });
 
