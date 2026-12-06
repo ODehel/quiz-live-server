@@ -51,7 +51,7 @@ Une ligne par tranche, une PR chacune. « Smoke » : `non` = prouvé par tests s
 | # | Titre de commit | Type | CA visés | Smoke | Dépend de |
 |---|---|---|---|---|---|
 | 1 | `docs(specs): frame the game ambiance milestone on the hub` | docs | ce document, #183 à #188 | non | |
-| 2 | `feat(games): update a game with PATCH` | feat | US-010 CA-36, 42, 43, 44, 45, 46 | non | 1 |
+| 2 | `feat(games): update a game with PATCH` (livrée, #189) | feat | US-010 CA-36, 42, 43, 44, 45, 46 | non | 1 |
 | 3 | `feat(websocket): announce the game start to the buzzers` | feat | US-010 CA-61, CA-69 | non | 1 |
 | 4 | `feat(websocket): send the intermediate ranking on demand` | feat | US-014 CA-1 à 14, 16 à 21 | non | 1 |
 | hors lot | `test(websocket): read the admin sync after a quiz or game delete` | test | #178 (aucun CA) | non | |
@@ -72,6 +72,6 @@ Angular (boutons « Lancer la première question » et « Afficher le classement
 
 ## 5. Points sans CA, tranchés d'office (constats reportés)
 
-- **`PATCH` d'une partie en cours** : le statut passe à `COMPLETED` en base, comme le fait le pilotage ; le hub n'émet rien (US-010 § Périmètre : notifications WebSocket hors US) et le pilote relit le statut de la partie active en base à chaque message (`games.getActive()`), si bien qu'une partie `COMPLETED` n'est plus pilotée. Écrit tel quel (le comportement le plus simple), à contrôler par la tranche 2.
+- **`PATCH` d'une partie en cours** : le statut passe à `COMPLETED` en base, comme le fait le pilotage ; le hub n'émet rien (US-010 § Périmètre : notifications WebSocket hors US) et le pilote relit le statut de la partie active en base à chaque message (`games.getActive()`), si bien qu'une partie `COMPLETED` n'est plus pilotée. Écrit tel quel (le comportement le plus simple), contrôlé par la tranche 2, livrée (décision #189) : un test du hub assemblé montre qu'après le `PATCH` ni les buzzers ni l'admin ne reçoivent rien et qu'un `trigger_title` du maître répond `INVALID_STATE`.
 - **`game_started` sans buzzer connecté** : rien n'est envoyé, le démarrage répond `200` comme aujourd'hui.
 - **`trigger_intermediate_ranking` d'un buzzer** : ignoré en `not_permitted_for_role` et journalisé par `messageIgnored`, comme tout message d'un mauvais rôle (US-014 CA-17).

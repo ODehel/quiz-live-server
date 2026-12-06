@@ -3512,3 +3512,27 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `DEBTS.md` : section « jalon (`JALON-ambiance-de-partie.md`) » avec les repoussés du § 4.
 - Condition de réouverture : un message que le serveur assemblé ne prouve pas (un vrai ESP32).
 - À challenger : (a) le test de #178 ne doit introduire aucun code de production ; s'il en demandait, son type changerait.
+
+---
+
+## #189 — feat(games): update a game with PATCH
+
+*US-010 CA-36, 42 à 46 ; `JALON-ambiance-de-partie.md` § 3 et 5 ; `DEBTS.md`. #116, #157 et #187 sont appliquées, non modifiées.*
+
+**Contexte.** La tranche 2 du jalon livre `PATCH /api/v1/games/:id` (#187). Le CDC fixe les transitions et les codes (CA-36, 42 à 46) mais pas l'ordre des contrôles, ni le sort d'un corps sans `status`, ni celui d'une valeur de statut qui n'est pas `COMPLETED`.
+
+**Décision.** Le plus simple, hors partie jouée (aucun message ni état de partie ne change).
+1. Ordre : limite, authentification, rôle ; `415` ; `400 INVALID_UUID` ; corps (`INVALID_BODY`, `status` mal typé, champ inconnu, `status` absent : `VALIDATION_ERROR`) ; `404 NOT_FOUND` ; `422 INVALID_TRANSITION`. C'est l'ordre du `PUT` des quiz et des questions ; l'identifiant est jugé à la route (`GameRouteConfiguration.uuidValidator`, comme `QuizRouteConfiguration`).
+2. `UNKNOWN_FIELDS` précède `status` absent : un corps `participants` ou `quiz_id` seul répond `UNKNOWN_FIELDS` (CA-43, #187). Pour cela `BodyField` reçoit `optional` (jugé pour son type, jamais manquant) et la route juge l'absence de `status` après.
+3. `status` est une chaîne quelconque transmise au service ; seule `OPEN → COMPLETED` passe, tout le reste (valeur inconnue comprise) répond `422 INVALID_TRANSITION`. `{}` et `{ "status": null }` : `400 VALIDATION_ERROR`.
+4. `DefaultGameService.updateGame(id, { status })` ; l'écriture passe par `GameRepository.transition` (déjà implémentée par `SqliteGameRepository` pour le pilote, signature reprise telle quelle : pas de seconde requête SQL) avec la date de l'horloge injectée. Réponse : la partie sous la forme de `GET`.
+5. `PATCH /api/v1/games/` (segment vide) : `400 INVALID_UUID` (`415` sans type JSON), comme le `DELETE` (#157) ; `POST` et `PUT` y restent `405`, `Allow: GET, PATCH, DELETE`.
+6. Le contrôle du JALON § 5 est un test du hub assemblé : après le `PATCH`, rien n'est envoyé et le pilote refuse un contrôle du maître. Le CDC le décrit (#187), donc il est figé.
+
+- **Écartées** : une méthode `complete(id, date)` dédiée du dépôt (doublon de `transition`) ; `status` inconnu en `400 VALIDATION_ERROR` (demande une liste de statuts à la route, le CDC ne la dit pas) ; `{}` en `200` sans effet (le CDC ne dit pas ce qu'un `PATCH` vide fait) ; juger le corps avant l'identifiant (contraire à l'ordre existant).
+
+**Conséquences.**
+- `Allow` de `/api/v1/games/:id` : `GET, PATCH, DELETE`. US-010 : section « Modification partielle — constats reportés », `Allow`, tableau des ressources. `error-codes.md` : aucun code nouveau.
+- `GameRepository` porte `transition` en plus de `GamePilotRepository` : deux ports, une implémentation.
+- Condition de réouverture : CA-37 à 41 ou le `PUT` (corps plus riche) ; un statut inconnu à distinguer d'un statut interdit.
+- À challenger : (a) valeur de statut inconnue en `422` ; (b) `{}` refusé ; (c) `transition` partagé par deux ports ; (d) `UNKNOWN_FIELDS` avant `status` absent ; (e) test du pilote ajouté dans `abandoned-game-hub.test.ts` pour réutiliser son décor (jscpd).

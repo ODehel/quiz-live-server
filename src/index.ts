@@ -125,9 +125,11 @@ function createServer(): QuizServer {
         uuidValidator: new UuidFormatValidator(),
         quizService: new DefaultQuizService(clock, new Uuidv7Generator(), quizRepository, new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator(), gameRepository, new SqliteTransaction(database))
     };
+    const gameUuidValidator = new UuidFormatValidator();
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
-        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), new UuidFormatValidator(), connectedBuzzers, gamePilot)
+        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), gameUuidValidator, connectedBuzzers, gamePilot),
+        uuidValidator: gameUuidValidator
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration);
 }

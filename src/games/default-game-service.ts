@@ -16,6 +16,7 @@ import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { StartedGame } from "./started-game.interface";
+import { UpdateGameInput } from "./update-game-input.interface";
 import { ValidationError } from "./validation-error";
 
 const MIN_PARTICIPANTS = 1;
@@ -71,6 +72,17 @@ export class DefaultGameService implements GameService {
             ...game, status: "OPEN", last_updated_at: startedAt,
             participants: game.participants.map(participant => ({ ...participant, buzzer_username: buzzerOf(participant)?.username ?? null }))
         };
+    }
+
+    // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine.
+    updateGame(id: string, input: UpdateGameInput): Game {
+        const game = this.getStoredGame(id);
+        if (game.status !== "OPEN" || input.status !== "COMPLETED") {
+            throw new InvalidTransitionError(game.status, input.status);
+        }
+        const updatedAt = this.clock.now().toISOString();
+        this.gameRepository.transition(id, "COMPLETED", updatedAt);
+        return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
     }
 
     deleteGame(id: string): void {

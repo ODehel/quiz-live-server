@@ -36,4 +36,12 @@ describe("findBodyRefusal(body, label, fields)", () => {
     it("should name every unknown field, in the order of the body, with UNKNOWN_FIELDS", () => {
         expect(refusalOf({ zeta: 1, title: "A", tags: [], alpha: 2 })).toEqual({ status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): zeta, alpha." });
     });
+    it("should not find an optional field missing, null included, and still judge its type and the unknown fields", () => {
+        const optional: BodyField[] = [{ name: "title", expected: "a string", accepts: value => typeof value === "string", optional: true }];
+
+        expect(findBodyRefusal({}, "Card", optional)).toBeUndefined();
+        expect(findBodyRefusal({ title: null }, "Card", optional)).toBeUndefined();
+        expect(findBodyRefusal({ title: 42 }, "Card", optional)?.message).toBe("Card title must be a string.");
+        expect(findBodyRefusal({ extra: 1 }, "Card", optional)?.message).toBe("Unknown field(s): extra.");
+    });
 });

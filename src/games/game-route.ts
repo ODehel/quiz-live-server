@@ -1,13 +1,14 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ACTIVE_GAME_EXISTS, INVALID_TRANSITION, INVALID_UUID, NOT_FOUND, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
-import { BodyField, findBodyRefusal } from "../common/find-body-refusal";
+import { BodyField, findBodyRefusal, isJsonObject } from "../common/find-body-refusal";
 import { NotFoundError } from "../common/not-found-error";
 import { ignoreJsonBody, ignoreRequestBody } from "../common/ignore-request-body";
-import { sendErrorBody } from "../common/send-error-body";
+import { ErrorBody, sendErrorBody } from "../common/send-error-body";
 import { sendPage } from "../common/send-page";
 import { Refusal, sendRefusal } from "../common/send-refusal";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { UpdateGameInput } from "./update-game-input.interface";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameRouteConfiguration } from "./game-route-configuration.interface";
 import { InvalidTransitionError } from "./invalid-transition-error";
@@ -19,6 +20,9 @@ const BODY_FIELDS: BodyField[] = [
     { name: 'quiz_id', expected: 'a string', accepts: value => typeof value === 'string' },
     { name: 'participants', expected: 'an array', accepts: Array.isArray }
 ];
+
+// The status is the only field of the update; its absence is judged after the unknown fields, so that a body of participants alone is refused for what it holds (CA-43).
+const STATUS_FIELD: BodyField = { name: 'status', expected: 'a string', accepts: value => typeof value === 'string', optional: true };
 
 const REFUSALS: Refusal[] = [
     { type: ValidationError, status: 400, error: VALIDATION_ERROR, message: error => error.message },
@@ -41,6 +45,15 @@ function answerOfGame(answer: (id: string) => unknown, status = 200) {
     };
 }
 
+// The refusals of the body of a PATCH, in the order of decision #10: not an object, a mistyped status, an unknown field, then no status.
+function findUpdateBodyRefusal(body: unknown): ErrorBody | undefined {
+    const refusal = findBodyRefusal(body, 'Game', [STATUS_FIELD]);
+    if (refusal !== undefined || (isJsonObject(body) && typeof body.status === 'string')) {
+        return refusal;
+    }
+    return { status: 400, error: VALIDATION_ERROR, message: 'Game status is required.' };
+}
+
 export default async function gameRoute(app: FastifyInstance, options: GameRouteConfiguration) {
     await options.middleware(app, { tokenValidator: options.tokenValidator, tokenDecoder: options.tokenDecoder });
 
@@ -51,6 +64,20 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
     });
 
     app.get('/api/v1/games/:id', answerOfGame(id => options.gameService.getGameById(id)));
+
+    app.patch('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
+        const { id } = request.params as { id: string };
+        if (!options.uuidValidator.validate(id)) {
+            sendRefusal(reply, new InvalidUuidError(), REFUSALS);
+            return;
+        }
+        const refusal = findUpdateBodyRefusal(request.body);
+        if (refusal !== undefined) {
+            sendErrorBody(reply, refusal);
+            return;
+        }
+        return answerOfGame(gameId => options.gameService.updateGame(gameId, request.body as UpdateGameInput))(request, reply);
+    });
 
     // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
     app.register((instance) => {

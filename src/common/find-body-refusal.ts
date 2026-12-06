@@ -5,6 +5,8 @@ export interface BodyField {
     name: string;
     expected: string;
     accepts: (value: unknown) => boolean;
+    // An optional field is judged for its type when it is there, and is never missing: the caller judges its absence after the unknown fields.
+    optional?: boolean;
 }
 
 // A field that is absent or null is not mistyped: it is missing.
@@ -29,7 +31,7 @@ export function findBodyRefusal(body: unknown, label: string, fields: BodyField[
     if (mistyped !== undefined) {
         return refusal(VALIDATION_ERROR, `${label} ${mistyped.name} must be ${mistyped.expected}.`);
     }
-    const missing = fields.find(field => !isPresent(body[field.name]));
+    const missing = fields.find(field => field.optional !== true && !isPresent(body[field.name]));
     if (missing !== undefined) {
         return refusal(VALIDATION_ERROR, `${label} ${missing.name} is required.`);
     }
