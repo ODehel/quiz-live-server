@@ -171,7 +171,7 @@ export interface GameResumption {
 }
 
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
-export interface IntermediateRankingRow extends RankedParticipant {
+interface IntermediateRankingRow extends RankedParticipant {
     participant_order: number;
     buzzer_username: string | null;
 }

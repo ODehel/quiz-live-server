@@ -15,6 +15,7 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
     ["trigger_next_question", UserRole.ADMIN],
     ["validate_answer", UserRole.ADMIN],
     ["invalidate_answer", UserRole.ADMIN],
+    ["trigger_intermediate_ranking", UserRole.ADMIN],
     ["answer", UserRole.PLAYER],
     ["buzz", UserRole.PLAYER]
 ]);

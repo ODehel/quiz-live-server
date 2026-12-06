@@ -1662,7 +1662,7 @@ describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking
     ];
 
     beforeEach(() => {
-        vi.mocked(buzzerUsernames.usernameOf).mockImplementation(async sub => `quiz_buzzer_${sub.slice(-1)}`);
+        vi.mocked(buzzerUsernames.usernameOf).mockImplementation(sub => Promise.resolve(`quiz_buzzer_${sub.slice(-1)}`));
     });
 
     it.each<GameStatus>(["OPEN", "QUESTION_CLOSED"])("should rank every participant, with its order and the username of its buzzer, when the game is %s", async (status) => {
