@@ -21,11 +21,22 @@ export class SystemSounds {
 
     private play(soundId: SystemSoundId, targets: Buzzer[]): void {
         const message = JSON.stringify({ type: "play_system_sound", sound_id: soundId });
-        targets.forEach(player => player.ws.send(message));
+        const reached = targets.filter(player => this.send(player, soundId, message));
         if (targets.length === 0) {
             this.reporter.systemSoundNoTargets({ sound_id: soundId, trigger: "auto" });
         } else {
-            this.reporter.systemSoundSent({ sound_id: soundId, trigger: "auto", targets_reached: targets.length });
+            this.reporter.systemSoundSent({ sound_id: soundId, trigger: "auto", targets_reached: reached.length });
+        }
+    }
+
+    // The event that the sound goes with is told already: a buzzer that cannot be sent the sound is reported, and nothing is thrown.
+    private send(player: Buzzer, soundId: SystemSoundId, message: string): boolean {
+        try {
+            player.ws.send(message);
+            return true;
+        } catch (error) {
+            this.reporter.systemSoundSendFailed({ sound_id: soundId, username: player.username, error: error instanceof Error ? error.message : String(error) });
+            return false;
         }
     }
 }
