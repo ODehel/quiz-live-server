@@ -15,6 +15,8 @@ import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
+import { GameStartAnnouncer } from "./game-start-announcer.interface";
+import { QuizSummaries } from "./quiz-summaries.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -25,6 +27,8 @@ let gameRepository: GameRepository;
 let quizExistenceChecker: QuizExistenceChecker;
 let connectedBuzzers: ConnectedBuzzers;
 let gameMemory: GameMemory;
+let quizSummaries: QuizSummaries;
+let gameStartAnnouncer: GameStartAnnouncer;
 let service: DefaultGameService;
 
 beforeEach(() => {
@@ -34,7 +38,9 @@ beforeEach(() => {
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
     gameMemory = { forgetGame: vi.fn() };
-    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory);
+    quizSummaries = { summaryOf: vi.fn().mockReturnValue({ name: "Culture générale", question_count: 10 }) };
+    gameStartAnnouncer = { announce: vi.fn() };
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer);
 });
 
 function create(participants: string[], quizId = QUIZ_ID) {
@@ -262,6 +268,21 @@ describe("US-010/CA-66 and CA-67 - DefaultGameService.startGame(id) when buzzers
         expect(gameRepository.start).toHaveBeenCalledExactlyOnceWith(GAME_ID, "2026-11-28T10:00:00.000Z", [
             { order: 1, sub: "sub-of-quiz_buzzer_01" }, { order: 2, sub: "sub-of-quiz_buzzer_02" }, { order: 3, sub: "sub-of-quiz_buzzer_03" }
         ]);
+    });
+});
+
+describe("US-010/CA-69 - DefaultGameService.startGame(id) announces the start with the quiz and the participants", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should announce the name of the quiz of the game, its number of questions and the number of participants, not that of the buzzers", () => {
+        connect("quiz_buzzer_01");
+
+        service.startGame(GAME_ID);
+
+        expect(quizSummaries.summaryOf).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
+        expect(gameStartAnnouncer.announce).toHaveBeenCalledExactlyOnceWith({ quiz_name: "Culture générale", question_count: 10, player_count: 3 });
     });
 });
 
