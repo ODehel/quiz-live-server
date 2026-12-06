@@ -7,8 +7,8 @@ export type SystemSoundId = "TIMER_END";
 export class SystemSounds {
     constructor(private readonly registry: ConnectionRegistry, private readonly reporter: Pick<WsEventReporter, "systemSoundSent" | "systemSoundNoTargets" | "systemSoundSendFailed">) { }
 
-    toBuzzers(soundId: SystemSoundId): void {
+    toBuzzers(soundId: SystemSoundId, exceptSubs: string[] = []): void {
         const message = JSON.stringify({ type: "play_system_sound", sound_id: soundId });
-        this.registry.players().forEach(player => player.ws.send(message));
+        this.registry.players().filter(player => !exceptSubs.includes(player.sub)).forEach(player => player.ws.send(message));
     }
 }
