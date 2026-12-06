@@ -143,4 +143,19 @@ describe("Pino websocket event reporter", () => {
             event: "GAME_INTERMEDIATE_RANKING_REQUESTED", game_id: "019d9a00-0000-7000-8000-000000000001", game_status: "QUESTION_CLOSED", ranking_size: 3
         });
     });
+
+    it("US-018/CA-9 reports a system sound sent with its identifier, its trigger and the number of buzzers reached, as information", () => {
+        reporter.systemSoundSent({ sound_id: "BUZZ_LOCKED", trigger: "auto", targets_reached: 3 });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "SYSTEM_SOUND_SENT", sound_id: "BUZZ_LOCKED", trigger: "auto", targets_reached: 3 });
+    });
+
+    it("US-018/CA-9 reports a system sound without any buzzer to receive it with its identifier and its trigger, as information", () => {
+        reporter.systemSoundNoTargets({ sound_id: "GAME_END", trigger: "auto" });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "SYSTEM_SOUND_NO_TARGETS", sound_id: "GAME_END", trigger: "auto" });
+    });
+
+    it("US-018/CA-9 reports a system sound that a buzzer could not be sent with its identifier, the buzzer and the error, as a warning", () => {
+        reporter.systemSoundSendFailed({ sound_id: "TIMER_END", username: "quiz_buzzer_02", error: "socket broken" });
+        expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "SYSTEM_SOUND_SEND_FAILED", sound_id: "TIMER_END", username: "quiz_buzzer_02", error: "socket broken" });
+    });
 });
