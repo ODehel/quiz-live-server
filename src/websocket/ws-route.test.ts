@@ -1333,7 +1333,7 @@ describe("WebSocket", () => {
 
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 15_000]);
     });
-    it("US-012/CA-10, US-018/CA-4 and CA-5 asks the pilot to close the question, then sends timer_end, then the results each followed by CORRECT_ANSWER or WRONG_ANSWER, to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
+    it("US-012/CA-10, US-018/CA-4 to CA-6 asks the pilot to close the question, then sends timer_end then TIMER_END to the buzzers, then the results each followed by CORRECT_ANSWER or WRONG_ANSWER, to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN, open: OPEN_QUESTION });
         vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_EXPIRED });
 
@@ -1342,17 +1342,17 @@ describe("WebSocket", () => {
         expect(gamePilot.closeExpiredSpeedQuestion).toHaveBeenCalledExactlyOnceWith(OPEN_QUESTION);
         expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, SPEED_EXPIRED_SUMMARY_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([
-            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC],
-            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 25 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC]
+            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC],
+            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 25 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC]
         ]);
     });
-    it("US-012/CA-10 sends timer_end and the results to the buzzers alone when the admin has left before the timer of the SPEED question expires", async () => {
+    it("US-012/CA-10, US-018/CA-6 sends timer_end, TIMER_END and the results to the buzzers alone when the admin has left before the timer of the SPEED question expires", async () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN, open: OPEN_QUESTION });
         vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_EXPIRED });
 
         const received = await expireTimerAfterTheAdminLeft("trigger_title", 15_000);
 
-        expect(received).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC]);
+        expect(received).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC]);
     });
     it("US-012/CA-10 sends no timer_end when the pilot does not close the question the timer expired for", async () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN, open: OPEN_QUESTION });
@@ -1601,13 +1601,13 @@ describe("WebSocket", () => {
 
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 45_000]);
     });
-    it("US-011/CA-12 sends timer_end to the admin and to every buzzer when the timer of the question expires, after the choices", async () => {
+    it("US-011/CA-12, US-018/CA-6 sends timer_end to the admin, and timer_end then TIMER_END to every buzzer, when the timer of the question expires, after the choices", async () => {
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
 
         const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000);
 
         expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
-        expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]]);
+        expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC]]);
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_choices", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -1621,20 +1621,21 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS]);
     });
-    it("US-011/CA-12 sends timer_end to the buzzers alone when the admin has left before the timer expires", async () => {
+    it("US-011/CA-12, US-018/CA-6 sends timer_end then TIMER_END to the buzzers alone when the admin has left before the timer expires", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
         const { client: admin } = await connectAuthenticated(port, "token-A");
-        const reception = receiveUntil(buzzer, "timer_end");
+        const reception = receiveUntil(buzzer, "game_state_sync");
         admin.send(JSON.stringify({ type: "trigger_choices" }));
         await vi.waitFor(() => expect(delaysScheduled()).toContain(20_000));
         admin.close();
         await vi.waitFor(() => expect(registry.admin()).toBeUndefined());
 
         vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
 
-        await expect(reception).resolves.toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE]);
+        await expect(reception).resolves.toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC]);
         buzzer.close();
     });
     it("US-012/CA-15 and CA-16, US-018/CA-1 and CA-2 sends buzz_accepted then BUZZ_PRESSED to the buzzer alone, and buzz_locked with its username and its participant then BUZZ_LOCKED to every other buzzer, and buzz_locked alone to the admin, when the pilot locks the question on its buzz", async () => {
