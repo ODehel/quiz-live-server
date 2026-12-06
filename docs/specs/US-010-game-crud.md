@@ -83,14 +83,14 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-36 | Modifier le statut seul vers `COMPLETED` (partie `OPEN`). `status: "OPEN"` est refusé comme en CA-25 (décision #116) | `200 OK` avec la partie mise à jour ; `PENDING → OPEN` : `422 INVALID_TRANSITION` |
+| CA-36 | Modifier le statut seul vers `COMPLETED` (partie `OPEN`). `status: "OPEN"` est refusé comme en CA-25 (décision #116). **Livré par le jalon « ambiance de partie »** (décision #187) : seul le statut est modifiable par `PATCH` ; la partie ne change aucun autre champ et le hub n'émet aucun message | `200 OK` avec la partie mise à jour ; `PENDING → OPEN` : `422 INVALID_TRANSITION` |
 | CA-37 | Modifier un ou plusieurs participants individuellement via `{ "participants": [{ "order": 2, "name": "Nouveau nom" }] }` | `200 OK` avec la partie mise à jour |
 | CA-38 | `order` doit correspondre à un participant existant dans la partie | Sinon → `404 PARTICIPANT_NOT_FOUND` |
 | CA-39 | `order` doit être un entier entre 1 et 10 | Sinon → `400 VALIDATION_ERROR` |
 | CA-40 | Le nom modifié respecte les mêmes règles que la création (non vide, max 50 chars, unicité au sein de la partie) | Sinon → `400 VALIDATION_ERROR` |
 | CA-41 | `quiz_id` est immuable — s'il est présent dans le body, il doit correspondre à l'ID en base | Sinon → `400 IMMUTABLE_FIELD` |
-| CA-42 | Les mêmes règles de transition de statut s'appliquent (CA-25 à CA-29) | Mêmes codes d'erreur |
-| CA-43 | Le body ne doit contenir que les champs `quiz_id` (optionnel), `status` (optionnel) et `participants` (optionnel) | Champs inconnus → `400 UNKNOWN_FIELDS` |
+| CA-42 | Les mêmes règles de transition de statut s'appliquent (CA-25 à CA-29). Une partie dans un état de question (`QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`) n'a pas de transition `PATCH` vers `COMPLETED` : `422 INVALID_TRANSITION` (constat reporté, décision #187) | Mêmes codes d'erreur |
+| CA-43 | Le body ne doit contenir que les champs `quiz_id` (optionnel), `status` (optionnel) et `participants` (optionnel). **Jalon « ambiance de partie »** : tant que CA-37 à 41 sont repoussés, seul `status` est connu ; `participants` et `quiz_id` sont traités comme des champs inconnus (décision #187) | Champs inconnus → `400 UNKNOWN_FIELDS` |
 | CA-44 | ID inexistant dans l'URL | `404 NOT_FOUND` |
 | CA-45 | ID mal formé dans l'URL | `400 INVALID_UUID` |
 | CA-46 | Le `Content-Type` doit être `application/json` | Sinon → `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` |
@@ -101,7 +101,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-59 | Un `POST /api/v1/games/:id/start` sur une partie en statut `PENDING` passe le statut à `OPEN` | `200 OK` avec la partie mise à jour (`status: "OPEN"`) |
 | CA-60 | Le body est ignoré — aucun champ attendu | Body vide `{}` ou absent accepté |
-| CA-61 | L'endpoint déclenche le callback `onGameStatusChange("OPEN")` pour notifier la couche WebSocket | `game_state_sync` envoyé aux clients connectés. **Repoussé** (décision #162) : Angular lit la réponse de `/start` et le firmware n'attend aucun message de démarrage ; réouverture : un client qui doit être prévenu du démarrage sans l'avoir demandé |
+| CA-61 | L'endpoint déclenche le callback `onGameStatusChange("OPEN")` pour notifier la couche WebSocket | `game_state_sync` envoyé aux clients connectés. **Repoussé** (décision #162) : Angular lit la réponse de `/start`. **Réécrit par le jalon « ambiance de partie » (décision #183)** : le démarrage notifie les buzzers par `game_started` (CA-69), non par `game_state_sync` ; l'émission d'un `game_state_sync` à `/start` reste repoussée, sa condition de réouverture étant un client d'un autre genre que ces deux-là |
 | CA-62 | Si la partie n'est pas en statut `PENDING`, les mêmes règles de transition s'appliquent (CA-25 à CA-29) | `422 INVALID_TRANSITION` si la transition est interdite |
 | CA-63 | ID inexistant | `404 NOT_FOUND` |
 | CA-64 | ID mal formé | `400 INVALID_UUID` |
@@ -109,6 +109,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-66 | Si moins de buzzers sont connectés que de participants, les participants restants n'ont pas de buzzer assigné | `GPA_BUZZER_SUB` reste `NULL` — ces participants sont traités comme non-connectés pendant la partie |
 | CA-67 | Si plus de buzzers sont connectés que de participants, les buzzers excédentaires ne sont pas assignés | Seuls les N premiers buzzers (par ordre de connexion) sont assignés, où N = nombre de participants |
 | CA-68 | La réponse de `POST /api/v1/games/:id/start` expose, pour chaque participant, le `buzzer_username` du buzzer assigné (décision #118) | `participants: [{ "order": 1, "name": "Alice", "buzzer_username": "quiz_buzzer_03" }, …]` ; `buzzer_username: null` pour un participant sans buzzer (CA-66). Les réponses des autres routes de parties ne portent pas ce champ. Un `game_state_sync` n'est pas une réponse de route REST : il porte `buzzer_username` par participant (US-019 CA-14, décision #162) |
+| CA-69 | **Jalon « ambiance de partie » (décisions #183 et #184).** Une fois la partie passée à `OPEN` et les buzzers assignés (CA-65 à CA-67), le hub envoie `game_started` à **chaque buzzer connecté**, avec ou sans participant, et à personne d'autre (Angular lit la réponse de `/start`) | `{ "type": "game_started", "quiz_name": "…", "question_count": 10, "player_count": 4 }` : `quiz_name` est le nom du quiz de la partie, `question_count` le nombre de ses questions, `player_count` le nombre de **participants** de la partie (pas des buzzers assignés). Le message part après l'écriture en base et avant la réponse ; il **n'enchaîne pas** sur la première question (le maître l'ouvre par `trigger_title`) ; il n'est ni rejoué à une reconnexion (`game_resumed`, US-019 CA-17, y répond) ni envoyé quand le démarrage est refusé (CA-62 à CA-64) ; sans buzzer connecté, rien n'est envoyé et la réponse reste `200` |
 
 ### Suppression — `DELETE /api/v1/games/:id`
 
@@ -202,7 +203,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - L'identifiant est comparé tel que reçu, casse comprise : l'identifiant d'une partie existante écrit en majuscules répond `404`, non `200`. L'identifiant d'exemple de CA-6 (`018e4f5a-0000-0000-0000-000000000000`) est bien formé : `404`, pas `400`.
 - Segment vide : `GET /api/v1/games/` est jugé comme un `:id` vide, donc mal formé (`400 INVALID_UUID`), et non comme la liste. `/api/v1/games//` et `/api/v1/games/a/b` répondent le `404` générique (`The requested resource was not found.`). Le texte d'une requête (`?page=2`) est ignoré.
 - Conséquence sur les autres méthodes : `POST`, `PUT` et `PATCH` sur `/api/v1/games/` (barre finale) répondent `405`, `Allow: GET, DELETE`, parce que les routes de lecture et de suppression captent le segment vide ; `POST` répondait le `404` générique avant cette lecture. `DELETE` y est jugé comme une suppression d'identifiant vide : `400 INVALID_UUID`, comme le `GET`, et non plus `405` (décision #157, testé sur le serveur assemblé).
-- `HEAD` et `OPTIONS` sur `/api/v1/games/:id` répondent `405`, `Allow: GET, DELETE` (sans `HEAD` ni `OPTIONS`), comme partout (décision #32). `POST`, `PUT` et `PATCH` aussi, tant que `PUT` et `PATCH` (CA-22 à CA-46) ne sont pas livrés ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, PATCH, DELETE`.
+- `HEAD` et `OPTIONS` sur `/api/v1/games/:id` répondent `405`, `Allow: GET, DELETE` (sans `HEAD` ni `OPTIONS`), comme partout (décision #32). `POST`, `PUT` et `PATCH` aussi, tant que `PUT` et `PATCH` (CA-22 à CA-46) ne sont pas livrés ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, PATCH, DELETE`. **Après la tranche `PATCH` du jalon « ambiance de partie » (décision #187)** : `Allow` vaut `GET, PATCH, DELETE` ; `POST` et `PUT` répondent `405`.
 - Un identifiant dont l'encodage en pour-cent est invalide (`%E0%A4%A`) reçoit la réponse native de Fastify (`400 FST_ERR_BAD_URL`), avant toute route, comme sur les autres ressources.
 
 ### Lecture de la liste — constats reportés (décision #159)
@@ -706,7 +707,7 @@ Modifier le statut seul :
 | `/api/v1/games/:id` | `GET, PUT, PATCH, DELETE` |
 | `/api/v1/games/:id/start` | `POST` |
 
-Livré à ce jour (décisions #127, #130, #157 et #159) : `/api/v1/games` répond `GET` (la liste) et `POST`, `/api/v1/games/:id` répond `GET` et `DELETE`, `/api/v1/games/:id/start` répond `POST` ; la cible du tableau se complète avec `PUT` et `PATCH` (CA-22 à CA-46).
+Livré à ce jour (décisions #127, #130, #157 et #159) : `/api/v1/games` répond `GET` (la liste) et `POST`, `/api/v1/games/:id` répond `GET` et `DELETE`, `/api/v1/games/:id/start` répond `POST` ; la cible du tableau se complète avec `PUT` et `PATCH` (CA-22 à CA-46). Le jalon « ambiance de partie » livre `PATCH` (statut seul, décision #187) : `/api/v1/games/:id` répond alors `GET, PATCH, DELETE` ; `PUT` reste à livrer.
 
 ---
 

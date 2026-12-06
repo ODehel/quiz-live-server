@@ -3403,3 +3403,112 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `DEBTS.md` : les lignes « US-008 : `DELETE` (CA-36 à 42) » et `T_QUIZ_QUESTION_QQN` sont soldées, la garde CA-52 sortie de la ligne d'US-010 ; deux dettes nouvelles (`Transaction` à un consommateur, deux méthodes de `GameRepository` à un consommateur) ; la dette du `415` d'un `Content-Type` vide couvre le `DELETE` des quiz.
 - Condition de réouverture : un deuxième service qui écrit dans deux dépôts (`Transaction`), un deuxième consommateur de `hasActiveGameOf` ou `deleteFinishedOf`, US-013 (#175).
 - À challenger : (a) `Transaction` dans `common/` pour un seul consommateur ; (b) `QuizGames` satisfait par le dépôt de parties sans adaptateur : un renommage d'une méthode du dépôt casse le port à la compilation, c'est voulu ; (c) le `404` jugé hors de la transaction.
+
+---
+
+## #183 — docs(specs): frame the game ambiance milestone on the hub — `game_started`, émis au démarrage, sans enchaîner sur la première question
+
+*Jalon « ambiance de partie » (`JALON-ambiance-de-partie.md`) : US-010 CA-61 et CA-69 (nouveau). #162 est prolongée, #118 et #128 ne sont pas modifiées.*
+
+**Contexte.** Le firmware attend un message pour l'écran de présentation de la partie (US-FW-019 CA-2, nom proposé `game_started`) ; aucun message du hub ne le porte : `POST /start` assigne les buzzers (CA-65) et répond, sans rien émettre (`DefaultGameService.startGame`). #162 avait gardé CA-61 repoussé parce qu'aucun client n'attendait un message de démarrage ; la condition de réouverture (un client prévenu du démarrage sans l'avoir demandé) est remplie par le buzzer. Le démarrage n'est atteignable que par `POST /start` : `PUT` et `PATCH` refusent `PENDING → OPEN` (#116), il n'y a donc pas de second chemin à couvrir.
+
+**Décision.** Cadrage d'Olivier du 2026-12-06 (Q5, ses mots : le maître tient l'écran jusqu'au bouton), contrat écrit par l'agent.
+1. `game_started` part à **chaque buzzer connecté**, avec ou sans participant, après l'écriture en base (statut `OPEN`, assignations) et avant la réponse du `POST`. Angular n'est pas destinataire : il lit la réponse de `/start`.
+2. Il **n'enchaîne pas** sur la première question : le maître l'ouvre quand il veut par `trigger_title`, qui existe. Pas de durée en dur côté hub, pas de minuteur.
+3. Il n'est **ni rejoué** (un buzzer qui se connecte après le démarrage reçoit `game_resumed`, US-019 CA-17) **ni envoyé** quand le démarrage est refusé (CA-62 à 64). Sans buzzer connecté, rien n'est envoyé et la réponse reste `200`.
+4. CA-61 est réécrit : il vise `game_started`, non `game_state_sync` ; le sync à `/start` reste repoussé.
+
+- **Écartées** : `game_state_sync` à `/start` (le firmware n'en lit pas le contenu, il lui faut un nom de quiz et deux nombres) ; enchaîner `question_title` après un délai du hub (le maître perd le rythme, Q5) ; rejouer `game_started` à la reconnexion (aucune demande, `game_resumed` existe) ; l'envoyer aussi à Angular (aucun besoin).
+
+**Conséquences.**
+- US-010 : CA-61 réécrit, CA-69 ajouté, format du message ; aucun CA renuméroté.
+- `DEBTS.md` : la ligne CA-61 est reformulée ; « `game_started` rejoué » nouvelle dette.
+- Condition de réouverture : un buzzer qui manque l'écran de présentation (le rejouer) ; un client qui lit un `game_state_sync` à `/start`.
+- À challenger : (a) le message part avant la réponse du `POST` (un buzzer peut le recevoir avant qu'Angular lise la réponse) ; (b) le hub n'a pas de garde si le `send` d'un buzzer échoue : le démarrage reste acquis.
+
+---
+
+## #184 — docs(specs): frame the game ambiance milestone on the hub — le contenu de `game_started` : nom du quiz, nombre de questions, nombre de participants
+
+*US-010 CA-69. #183 est prolongée.*
+
+**Contexte.** US-FW-019 CA-2 lit `quiz_name` (texte non vide), `question_count` et `player_count` (entiers, au moins 1) ; son constat 1 propose que `player_count` compte les buzzers assignés. Le hub sait le nom du quiz (`quiz_id` de la partie) et le nombre de ses questions (US-008). Avec un seul CrowPanel, les buzzers assignés valent toujours 1 alors que la partie peut compter plusieurs participants.
+
+**Décision.** Choix de l'agent faute de réponse contraire d'Olivier à la question posée dans la session : `player_count` est le **nombre de participants** de la partie (1 à 10, CA-8), non celui des buzzers assignés. Le message est `{ "type": "game_started", "quiz_name", "question_count", "player_count" }`, rien de plus (pas de nom de participant : voir #186).
+
+- **Écartées** : les buzzers assignés (toujours 1 avec un seul CrowPanel, « 1 joueur » pour une famille de quatre) ; un thème ou un numéro de partie (le hub n'a ni l'un ni l'autre, US-FW-019 constat 3).
+
+**Conséquences.**
+- Le firmware (US-FW-019 constat 1) est à relire : son hypothèse « buzzers assignés » devient « participants ».
+- À challenger : le hub lit le nom et le nombre de questions du quiz à chaque démarrage (une lecture de plus, au `POST /start`).
+
+---
+
+## #185 — docs(specs): frame the game ambiance milestone on the hub — le classement à la demande, seulement entre deux questions
+
+*US-014 CA-1, 2, 4, 13. #119, #136 et #137 ne sont pas modifiées.*
+
+**Contexte.** US-014 CA-2 autorise `trigger_intermediate_ranking` en pleine question (`QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`). Un buzzer armé verrait son écran de réponse remplacé ou ignorerait le message (US-FW-017 : ignoré quand il est armé) : le maître croirait avoir montré un classement que personne ne voit. Cadrage d'Olivier (Q4) : le classement est optionnel, **entre deux questions**, sur le bouton du maître.
+
+**Décision.** Choix de l'agent faute de réponse contraire d'Olivier. `trigger_intermediate_ranking` est accepté en `OPEN` et `QUESTION_CLOSED` ; en `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `PENDING`, `COMPLETED`, `IN_ERROR` ou sans partie active, l'admin reçoit `error` `INVALID_STATE`, rien n'est diffusé. Aucune transition d'état (CA-13). Le classement vient des scores persistés : en `OPEN` avant la première question, tous les participants à 0 (CA-5).
+
+- **Écartées** : le CA-2 d'origine (diffusion en cours de question : un buzzer armé ignore le message) ; un état dédié (US-014 n'ajoute aucun état).
+
+**Conséquences.**
+- US-014 : CA-1, 2, 4, 13 réécrits, CA-15 repoussé (reprise après crash) ; aucun CA renuméroté.
+- Condition de réouverture : un maître qui veut montrer le classement pendant une question (le firmware devrait l'accepter armé).
+- À challenger : en `OPEN`, après `trigger_next_question`, le classement montre les scores de la question qui vient de se fermer, ce qui est voulu.
+
+---
+
+## #186 — docs(specs): frame the game ambiance milestone on the hub — chaque ligne du classement porte `buzzer_username`
+
+*US-014 CA-3, 10, 12 et format. #136 et #118 sont prolongées.*
+
+**Contexte.** Le cadrage (Q6) veut un podium plus la ligne du buzzer s'il est hors podium. Or aucun message ne dit au buzzer quel participant il est : noms libres (US-010 CA-9), buzzers assignés par ordre de connexion (CA-65), `game_resumed` sans nom (US-019 CA-18). `RankedParticipant` (`ranking.ts`) ne porte pas `participant_order`, contrairement au format d'US-014 CA-3. Le hub sait déjà, par participant, le `username` du buzzer assigné (`buzzer_username`, US-010 CA-68, `game_state_sync` US-019 CA-14) ; le buzzer connaît son `username` par `auth_success` (US-009 CA-6).
+
+**Décision.** Choix d'Olivier (2026-12-06, carte de la session de cadrage firmware : « `buzzer_username` par ligne »), qui remplace la recommandation de l'agent (`your_participant_order` par buzzer). Chaque ligne de `intermediate_ranking` porte `participant_order` (US-014 CA-3) et `buzzer_username`, le username du buzzer assigné au participant, `null` pour un participant sans buzzer. Le message est **identique** pour les buzzers et Angular (CA-12 retrouve son sens d'origine). Un buzzer reconnaît sa ligne en comparant `buzzer_username` à son `username`, y compris après une reconnexion. `game_completed` et `question_result_summary` ne changent pas (lot B).
+
+- **Écartées** : `your_participant_order` par buzzer (recommandation de l'agent : un envoi par buzzer, un message différent de celui d'Angular) ; le nom du participant dans `game_started` (perdu à la reconnexion, le hub ne le rejoue pas) ; le seul podium sans la ligne du buzzer ; `participant_order` ajouté à `RankedParticipant` (changerait `game_completed` et le résumé, hors jalon).
+
+**Conséquences.**
+- Le firmware (US-FW-017, US-FW-009 CA-2) lit `buzzer_username` : son constat « reconnaissance de la ligne du joueur » est soldé côté contrat.
+- `DEBTS.md` : les usernames des autres joueurs sont visibles de chaque buzzer ; `participant_order` et `buzzer_username` dans `game_completed` et `question_result_summary`, au lot B.
+- À challenger : le hub résout un username par participant à chaque classement (`BuzzerUsernames.usernameOf`, déjà utilisé par le sync) ; un buzzer assigné puis déconnecté garde sa ligne.
+
+---
+
+## #187 — docs(specs): frame the game ambiance milestone on the hub — `PATCH /games/:id` : le statut seul vers `COMPLETED`
+
+*US-010 CA-36, 42, 43 ; `DEBTS.md`. #116 est appliquée, #157 et #159 ne sont pas modifiées.*
+
+**Contexte.** `PUT` et `PATCH` d'une partie (CA-22 à 46) ne sont pas livrés : une partie ne devient `COMPLETED` que par le pilotage en direct, et les smokes d'Angular fabriquent leurs parties terminées en écrivant le statut dans la base jetable. Le cadrage (Q7) retient CA-36 en première tranche de code, contre la recommandation de l'agent du cadrage de le laisser en dette.
+
+**Décision.** Choix d'Olivier (2026-12-06) pour la tranche ; le périmètre est de l'agent.
+1. `PATCH /api/v1/games/:id` livre CA-36, 42, 43 (amendé), 44, 45, 46 : le statut seul, `OPEN → COMPLETED`. `PENDING → OPEN` : `422 INVALID_TRANSITION` (#116).
+2. CA-37 à 41 (participants individuels, `quiz_id`) et le `PUT` (CA-22 à 35) restent repoussés ; `participants` et `quiz_id` répondent `400 UNKNOWN_FIELDS` d'ici là.
+3. Constats reportés d'office (aucun client n'envoie `PATCH`) : une partie en `QUESTION_*` n'a pas de transition vers `COMPLETED` (machine à états : `OPEN → COMPLETED` seulement) : `422 INVALID_TRANSITION` ; aucun message WebSocket n'est émis (US-010 § Périmètre), `game_completed` n'est donc pas envoyé ; le pilote relit le statut en base, la partie n'est plus pilotée.
+
+- **Écartées** : la dette seule (recommandation du cadrage, écartée par Olivier) ; le `PATCH` complet (CA-37 à 41 : aucun client en a besoin) ; émettre `game_completed` au `PATCH` (lot B).
+
+**Conséquences.**
+- `Allow` de `/api/v1/games/:id` : `GET, PATCH, DELETE`. `DEBTS.md` : la ligne « US-010 : `PUT` et `PATCH` » est reformulée.
+- Condition de réouverture : un maître qui veut terminer une partie en pleine question ; le `PUT` ; la modification d'un participant.
+- À challenger : (a) `PATCH` refusé en pleine question ; (b) aucun message émis : les buzzers ne savent pas que la partie est finie.
+
+---
+
+## #188 — docs(specs): frame the game ambiance milestone on the hub — l'ordre des tranches, les smokes et les repoussés
+
+*`JALON-ambiance-de-partie.md` § 3 et 4 ; `DEBTS.md`.*
+
+**Contexte.** Cadrage d'Olivier (Q7) : hub d'abord pour le contrat des messages, puis Angular et firmware en parallèle ; le test de la sync après `DELETE` (#178) hors lot.
+
+**Décision.** Tranches du hub : 1 cette session ; 2 `feat(games): update a game with PATCH` ; 3 `feat(websocket): announce the game start to the buzzers` ; 4 `feat(websocket): send the intermediate ranking on demand` ; hors lot `test(websocket): read the admin sync after a quiz or game delete` (#178). **Smoke : non** aux tranches 2 à 4 (REST et WebSocket prouvés sur le serveur assemblé), à confirmer au temps (b) de chacune ; Angular et firmware gardent le leur. Les tranches 3 et 4 précèdent les boutons d'Angular et les écrans du firmware.
+
+- **Écartées** : un smoke hub par tranche (le serveur assemblé le prouve) ; livrer `game_end` (lot B) ou les médias (lot C) dans ce jalon.
+
+**Conséquences.**
+- `DEBTS.md` : section « jalon (`JALON-ambiance-de-partie.md`) » avec les repoussés du § 4.
+- Condition de réouverture : un message que le serveur assemblé ne prouve pas (un vrai ESP32).
+- À challenger : (a) le test de #178 ne doit introduire aucun code de production ; s'il en demandait, son type changerait.

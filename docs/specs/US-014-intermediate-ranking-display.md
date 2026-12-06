@@ -12,6 +12,8 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 > **je veux** afficher le classement à tout moment de la partie (même au milieu d'une question),
 > **afin de** montrer la progression aux participants et créer de la dynamique dans l'animation.
 
+> **Amendée le 2026-12-06** (`JALON-ambiance-de-partie.md`, décisions #185 et #186) : le maître déclenche le classement **entre deux questions seulement** (`OPEN`, `QUESTION_CLOSED`) ; chaque ligne porte le `buzzer_username` du buzzer assigné, pour que chaque buzzer reconnaisse la sienne. Les CA-1, 2, 3, 4, 10, 12 et 13 sont réécrits ; CA-15 est repoussé ; aucun CA n'est renuméroté.
+
 ---
 
 ## ✅ Critères d'acceptance
@@ -22,10 +24,10 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-1 | Le maître du jeu envoie `trigger_intermediate_ranking` depuis Angular en état `OPEN` (entre deux questions) | Le serveur calcule le classement intermédiaire basé sur les scores cumulés à ce jour (question précédente terminée), diffuse `intermediate_ranking` à tous les buzzers et à Angular |
-| CA-2 | Le maître du jeu envoie `trigger_intermediate_ranking` en état `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, ou `QUESTION_CLOSED` | Le serveur calcule et diffuse le classement intermédiaire en parallèle du workflow en cours, sans l'interrompre ni provoquer de transition d'état (cohérent avec CA-13) |
-| CA-3 | Le message `intermediate_ranking` contient le classement complet (rang, nom, score cumulé, temps total, ordre du participant) | Données cohérentes avec les scores persistés en base |
-| CA-4 | `trigger_intermediate_ranking` reçu alors que la partie est en état `PENDING`, `COMPLETED`, ou `IN_ERROR` | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
+| CA-1 | Le maître du jeu envoie `trigger_intermediate_ranking` depuis Angular en état `OPEN` (avant une question) ou `QUESTION_CLOSED` (une question corrigée, avant la suivante) | Le serveur calcule le classement intermédiaire basé sur les scores cumulés à ce jour (question précédente terminée), diffuse `intermediate_ranking` à tous les buzzers et à Angular |
+| CA-2 | **Réécrit (décision #185).** Le maître du jeu envoie `trigger_intermediate_ranking` en état `QUESTION_TITLE`, `QUESTION_OPEN` ou `QUESTION_BUZZED` (une question est en cours) | Le serveur envoie `error` à Angular avec code `INVALID_STATE` ; rien n'est diffusé, la question continue (un buzzer armé n'est jamais interrompu) |
+| CA-3 | Le message `intermediate_ranking` contient le classement complet (rang, nom, score cumulé, temps total, ordre du participant, `buzzer_username`), dans l'ordre de VISION.md | Données cohérentes avec les scores persistés en base. `participant_order` et `buzzer_username` sont portés par chaque ligne de ce message seulement : `game_completed` et `question_result_summary` ne les portent pas (décision #186). `buzzer_username` est le username du buzzer assigné au participant (US-010 CA-65, CA-68), `null` pour un participant sans buzzer (CA-66) ; il reste porté si ce buzzer est déconnecté |
+| CA-4 | `trigger_intermediate_ranking` reçu alors que la partie est en état `PENDING`, `COMPLETED`, ou `IN_ERROR`, ou qu'aucune partie n'est active (décision #185) | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 | CA-5 | `trigger_intermediate_ranking` reçu alors qu'aucune question n'a encore été jouée (aucune persistance en base) | Le serveur envoie un classement complet incluant tous les participants avec `cumulative_score: 0` et `total_time_ms: 0` pour chacun |
 
 ### Calcul du classement intermédiaire
@@ -41,17 +43,17 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-10 | Le message `intermediate_ranking` est diffusé à **tous les buzzers** (non filtré) | Tous les buzzers reçoivent le classement simultanément |
+| CA-10 | Le message `intermediate_ranking` est diffusé à **tous les buzzers connectés**, avec ou sans participant dans la partie | Tous les buzzers connectés reçoivent le classement ; un buzzer non connecté ne reçoit rien et rien n'est rejoué |
 | CA-11 | Le message `intermediate_ranking` est également envoyé à **Angular** | Le maître du jeu voit le classement qu'il vient de déclencher |
-| CA-12 | Le contenu du message est identique pour les buzzers et Angular | Uniformité de l'information |
-| CA-13 | La diffusion du classement **n'interrompt pas le workflow** (pas de transition d'état) | Si une question MCQ ou SPEED est en cours, celle-ci continue normalement après l'envoi |
+| CA-12 | **Réécrit (décision #186).** Le contenu du message est identique pour les buzzers et Angular, `buzzer_username` compris | Un buzzer compare le `buzzer_username` de chaque ligne au `username` de son `auth_success` (US-009 CA-6) pour reconnaître la sienne ; un buzzer sans siège ne la trouve nulle part ; fonctionne après une reconnexion |
+| CA-13 | La diffusion du classement **ne provoque aucune transition d'état** | La partie reste dans l'état où elle était (`OPEN` ou `QUESTION_CLOSED`) ; le maître enchaîne par `trigger_title` ou `trigger_next_question` comme avant |
 
 ### Persistance et reprise
 
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-14 | Le classement intermédiaire est **calculé à la volée**, non persisté en base | Aucune table dédiée requise |
-| CA-15 | En cas de crash serveur, le classement est recalculé automatiquement à partir des données persistées en base lors de la reprise | Cohérence garantie |
+| CA-15 | En cas de crash serveur, le classement est recalculé automatiquement à partir des données persistées en base lors de la reprise | **Repoussé** (reprise après crash, US-019 CA-1 à 9, `DEBTS.md`) ; le classement étant calculé à la volée (CA-14), le maître le redemande après la reprise |
 
 ### Logging
 
@@ -85,6 +87,8 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 
 **Diffusion — Serveur → Buzzers + Angular**
 
+Le même message part aux buzzers et à Angular. Chaque ligne porte `participant_order` et `buzzer_username` (ci-dessous : Alice a le buzzer `quiz_buzzer_01`).
+
 ```json
 {
   "type": "intermediate_ranking",
@@ -93,6 +97,7 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
       "rank": 1,
       "participant_name": "Alice",
       "participant_order": 1,
+      "buzzer_username": "quiz_buzzer_01",
       "cumulative_score": 45,
       "total_time_ms": 8300
     },
@@ -100,6 +105,7 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
       "rank": 2,
       "participant_name": "Charlie",
       "participant_order": 3,
+      "buzzer_username": "quiz_buzzer_03",
       "cumulative_score": 30,
       "total_time_ms": 45000
     },
@@ -107,6 +113,7 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
       "rank": 3,
       "participant_name": "Bob",
       "participant_order": 2,
+      "buzzer_username": "quiz_buzzer_02",
       "cumulative_score": 25,
       "total_time_ms": 12400
     }
@@ -128,36 +135,11 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 
 | Code | Contexte |
 |---|---|
-| `INVALID_STATE` | `trigger_intermediate_ranking` reçu dans un état non autorisé (PENDING, COMPLETED, IN_ERROR) |
+| `INVALID_STATE` | `trigger_intermediate_ranking` reçu dans un état non autorisé (tout état sauf `OPEN` et `QUESTION_CLOSED`) ou sans partie active |
 
-### Structure des fichiers
+### Réalisation (mise à jour du 2026-12-06)
 
-```
-src/
-  game/
-    gameRankingCalculator.js      ← calcul du classement intermédiaire
-  game/__tests__/
-    gameRankingCalculator.test.js ← tests du calcul
-```
-
-### Fonction de calcul du classement
-
-```javascript
-/**
- * Calcule le classement intermédiaire basé exclusivement sur les scores
- * persistés en base (dernière question complètement terminée).
- *
- * @param {string} gameId - ID de la partie
- * @returns {Promise<Array>} Classement trié par score (desc) puis temps (asc)
- */
-async function calculateIntermediateRanking(gameId) {
-  // 1. Requête SQL : agrégation des scores par participant depuis T_GAME_ANSWER_GAA
-  // 2. Jointure avec T_GAME_PARTICIPANT_GPA pour inclure les participants sans réponse
-  // 3. Tri par score cumulé (DESC) puis temps cumulé (ASC)
-  // 4. Ajout du rang (1, 2, 3...)
-  // 5. Retour du tableau
-}
-```
+Le gabarit JavaScript de la version 1.0 est périmé : le hub est en TypeScript et le classement se calcule dans le pilote de partie (`src/games/`), à partir des scores persistés (`participantScores`) et de `rankParticipants` (`ranking.ts`, règle de VISION.md, décision #136). Le déclencheur se branche dans `src/websocket/ws-route.ts` comme les autres messages du maître ; son type rejoint `SENDER_BY_TYPE` (`incoming-message.ts`, rôle `admin`). La forme du code est un choix de la tranche, non observable.
 
 ---
 
@@ -224,4 +206,5 @@ Cette US **n'ajoute aucun état** à la machine à états. La transition d'état
 |---|---|---|
 | 1.0 | 2026-03-26 | Version initiale — complète la feature mentionnée dans VISION.md |
 | 1.1 | 2026-03-26 | Correction post-relecture : reformulation CA-2 (diffusion parallèle), suppression état mémoire (CA-8), CA-5 tranché (classement complet avec scores à 0), correction nommage table GPT→GPA, ajout `participant_order`, ajout CA-16 logging, renumérotation CA |
+| 1.2 | 2026-12-06 | Jalon « ambiance de partie » : déclenchement entre deux questions seulement (CA-1, 2, 4, 13), `participant_order` et `buzzer_username` par ligne (CA-3, 10, 12), CA-15 repoussé, gabarit JavaScript remplacé |
 
