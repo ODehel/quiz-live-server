@@ -1,4 +1,4 @@
-import { ClientIdentity, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, TokenExpiringSoon, WsEventReporter } from "./ws-event-reporter.interface";
+import { ClientIdentity, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
 
 export class PinoWsEventReporter implements WsEventReporter {
@@ -89,6 +89,18 @@ export class PinoWsEventReporter implements WsEventReporter {
 
     intermediateRankingRequested(ranking: RequestedIntermediateRanking): void {
         this.logger.info({ event: "GAME_INTERMEDIATE_RANKING_REQUESTED", game_id: ranking.game_id, game_status: ranking.game_status, ranking_size: ranking.ranking_size });
+    }
+
+    systemSoundSent(sound: SentSystemSound): void {
+        this.logger.info({ event: "SYSTEM_SOUND_SENT", sound_id: sound.sound_id, trigger: sound.trigger, targets_reached: sound.targets_reached });
+    }
+
+    systemSoundNoTargets(sound: SystemSoundTrigger): void {
+        this.logger.info({ event: "SYSTEM_SOUND_NO_TARGETS", sound_id: sound.sound_id, trigger: sound.trigger });
+    }
+
+    systemSoundSendFailed(failure: FailedSystemSound): void {
+        this.logger.warn({ event: "SYSTEM_SOUND_SEND_FAILED", sound_id: failure.sound_id, username: failure.username, error: failure.error });
     }
 
     private reportIgnored(event: string, ignored: IgnoredAnswer | IgnoredBuzz): void {
