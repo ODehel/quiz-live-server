@@ -5,6 +5,7 @@ export interface BodyField {
     name: string;
     expected: string;
     accepts: (value: unknown) => boolean;
+    optional?: boolean;
 }
 
 // A field that is absent or null is not mistyped: it is missing.
