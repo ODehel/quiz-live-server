@@ -109,3 +109,35 @@ describe("US-018/CA-9 - A system sound without any buzzer connected to receive i
         expect(admin).not.toHaveBeenCalled();
     });
 });
+
+describe("US-018/CA-9 - A buzzer that cannot be sent a system sound neither fails the game nor keeps the others from the sound", () => {
+    const broken = () => vi.fn(() => { throw new Error("socket broken"); });
+
+    it("should not throw, report the failure with the sound, the buzzer and the error, and send the sound to the other buzzers, for every buzzer", () => {
+        connect("A", UserRole.PLAYER, broken());
+        const healthy = connect("B", UserRole.PLAYER);
+
+        expect(() => sounds.toBuzzers("TIMER_END")).not.toThrow();
+
+        expect(healthy).toHaveBeenCalledExactlyOnceWith(soundMessage("TIMER_END"));
+        expect(reporter.systemSoundSendFailed).toHaveBeenCalledExactlyOnceWith({ sound_id: "TIMER_END", username: "user-A", error: "socket broken" });
+        expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "TIMER_END", trigger: "auto", targets_reached: 1 });
+    });
+
+    it("should not throw and report the failure, without counting the buzzer as reached, for one buzzer", () => {
+        connect("A", UserRole.PLAYER, broken());
+
+        expect(() => sounds.toBuzzer("A", "BUZZ_INVALIDATED")).not.toThrow();
+
+        expect(reporter.systemSoundSendFailed).toHaveBeenCalledExactlyOnceWith({ sound_id: "BUZZ_INVALIDATED", username: "user-A", error: "socket broken" });
+        expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "BUZZ_INVALIDATED", trigger: "auto", targets_reached: 0 });
+    });
+
+    it("should report what is thrown as text when it is not an error", () => {
+        connect("A", UserRole.PLAYER, vi.fn(() => { throw "closed"; }));
+
+        sounds.toBuzzers("GAME_END");
+
+        expect(reporter.systemSoundSendFailed).toHaveBeenCalledExactlyOnceWith({ sound_id: "GAME_END", username: "user-A", error: "closed" });
+    });
+});
