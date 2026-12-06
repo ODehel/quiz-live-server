@@ -3581,3 +3581,52 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - US-014 : aucun CA modifié. `DEBTS.md` : ligne US-014 réduite à CA-15, deux dettes nouvelles. `JALON-ambiance-de-partie.md` : tranche 4 livrée.
 - Condition de réouverture : une seconde diffusion du même message (port), un buzzer supprimé en pleine partie.
 - À challenger : (a) pas de port de diffusion ; (b) `usernameOf` en échec ferme le maître en `1011` ; (c) tests assemblés dans `game-state-sync-hub.test.ts` ; (d) `trigger_intermediate_ranking` accepté deux fois de suite, sans limite.
+
+---
+
+## #192 — docs(specs): frame the images and sounds milestone on the hub
+
+*`JALON-images-et-sons.md` ; US-016, 017, 018 ; `DEBTS.md` (lot C). Choix d'Olivier, 2026-12-06 (cartes de la session de cadrage).*
+
+**Contexte.** Le jalon « ambiance » repoussait les médias (lot C) après l'arrivée des CrowPanel Advanced. Olivier juge les images et les sons comme le principal trou avant une partie complète. Le Basic reste le seul matériel (partition 2 Mo sans OTA, flash 71 %).
+
+**Décision.** Ordre : sons système (US-018, messages seuls, rien à stocker), puis upload et `question_media` (US-016), puis jingles (US-017). Le jalon tient sur le Basic.
+- **Écartées** : images d'abord (stockage et décodeur d'image avant d'avoir un son) ; un seul jalon sans ordre.
+
+**Conséquences.** `DEBTS.md` : le lot C n'est plus repoussé après les Advanced ; sa réouverture devient le jalon. US-016, 017, 018 : ligne de dette « tous les CA » à réduire tranche par tranche.
+
+## #193 — Un fichier média se récupère par URL HTTP avec le jeton du buzzer
+
+*US-016 (service des fichiers, `question_media`), US-017 CA-29 ; choix d'Olivier, 2026-12-06.*
+
+**Contexte.** `VISION.md` : messages WebSocket légers, sons volumineux préchargés. US-017 CA-29 dit seulement « requête HTTP GET ».
+
+**Décision.** `question_media` et `play_sound_url` portent une URL du hub ; le buzzer fait un `GET` avec son jeton `Bearer` (même authentification que le reste). Le hub gagne une route de service des fichiers protégée. Rien n'est stocké en flash par le buzzer, et aucun contenu ne passe par le WebSocket.
+- **Écartées** : route ouverte sur le réseau local (fichiers lisibles par tout client du WiFi) ; base64 dans le message (messages lourds, mémoire du buzzer).
+
+**Conséquences.** Le rôle `buzzer` doit pouvoir lire les fichiers, ce que ne dit pas encore `AUTHENTIFICATION.md` : à trancher à la tranche 4. Le jeton expire (US-021) : un téléchargement long peut échouer, à gérer côté firmware.
+- À challenger : la forme exacte de l'URL (`SERVER_BASE_URL`, `CONVENTIONS-TECHNIQUES.md` l. 183) et le message `question_media`, non rédigés.
+
+## #194 — L'upload n'accepte que jpeg et wav
+
+*US-016 CA-1, 2, 9, 10 ; US-017 CA-1, 7 ; choix d'Olivier, 2026-12-06.*
+
+**Contexte.** US-016 accepte jpeg, png, gif, webp (image) et mp3, wav, ogg (audio), 10 Mo. Un ESP32-S3 avec 2 Mo de flash ne décode pas tout cela.
+
+**Décision.** Le hub accepte `image/jpeg` et `audio/wav` seulement ; tout autre type répond `400 INVALID_MEDIA_TYPE`. Pas de conversion côté hub (aucune dépendance native). La taille maximale (10 Mo aujourd'hui) est à réduire quand le cadrage firmware donnera son budget mémoire ; résolution et débit du wav ne sont pas vérifiés par le hub.
+- **Écartées** : CDC tel quel (décodage de six formats sur le buzzer) ; conversion à l'upload (sharp, ffmpeg).
+
+**Conséquences.** Les CA d'US-016 et d'US-017 sont amendés à la tranche qui les livre, pas avant. L'upload d'un mp3 par Angular échoue : l'interface doit le dire (cadrage Angular).
+- À challenger : jpeg progressif ou non, taille maximale.
+
+## #195 — Sons système : constats reportés d'office
+
+*US-018 CA-7 et CA-8 ; `DEBTS.md`.*
+
+**Contexte.** CA-7 envoie `GAME_START` « à la transition vers `OPEN` (démarrage) », au même moment que `game_started` (#183). CA-8 envoie `GAME_END` « à la transition vers `COMPLETED` », or `PATCH` vers `COMPLETED` n'émet rien (#187). Cas rares sans client qui les envoie aujourd'hui.
+
+**Décision.** Le plus simple, écrit tel quel. `GAME_START` part juste après `game_started`, au `POST /start`. `GAME_END` part avec `game_completed` (pilotage en direct) ; un `PATCH` ne joue aucun son.
+
+**Conséquences.** Aucun CA modifié. Réouverture : un maître qui termine par `PATCH` et veut le son.
+- À challenger : l'ordre `game_started` puis son ; `play_system_sound` partagé entre WebSocket et REST (même problème que le `send` avalé de #190).
+

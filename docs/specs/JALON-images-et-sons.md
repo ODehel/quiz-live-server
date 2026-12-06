@@ -1,0 +1,60 @@
+# Jalon — images et sons (hub)
+
+> **Datation** : relevé du HEAD `10fcf9a` (main, 2026-12-06). Le réel fait foi : re-confronter le code avant chaque tranche.
+> Document de cadrage, pas une US : il ne crée aucun CA. Il dit quels CA d'US-016, US-017 et US-018 sont nécessaires pour qu'une partie ait des sons et des images, dans quel ordre les livrer côté hub, et les choix de contrat pris avec Olivier le 2026-12-06. Suite de `JALON-ambiance-de-partie.md` (hub terminé), qui repoussait les médias en lot C.
+
+## Objectif
+
+Une partie en famille avec des sons et des images : les buzzers jouent les sons de jeu (appui, bonne réponse, fin du chrono…), puis une question peut porter une image et un son, et le maître peut diffuser un jingle.
+
+Aucun nouvel état de partie. Trois familles de messages, livrées dans cet ordre (#192) :
+1. `play_system_sound` (US-018) : le hub nomme un son du catalogue, le buzzer joue le fichier qu'il a déjà en mémoire. Aucun fichier à stocker ni à servir côté hub.
+2. Upload et service des fichiers (US-016), puis `question_media` : le hub envoie l'URL du fichier, le buzzer le télécharge (#193).
+3. Jingles (US-017) : upload par le maître, `play_sound_url`.
+
+## Contraintes matérielles
+
+Buzzer Basic : partition 2 Mo sans OTA, flash à 71 %, `spiffs` gardé pour les sons ; un seul CrowPanel. Les CrowPanel Advanced (16 Mo) arriveront plus tard : le jalon ne les suppose pas. D'où : rien de volumineux dans les messages WebSocket (`VISION.md`), fichiers téléchargés à la demande (#193), formats minimaux (#194).
+
+## 1. US candidates
+
+| US | Verdict | CA nécessaires | CA repoussés | Raison |
+|---|---|---|---|---|
+| US-018 sons système | **Nécessaire, amendée** | CA-1 à 17 (CA-7 et CA-8 précisés, voir #195) ; CA-18 reste une contrainte firmware | | Premier lot : messages seuls, aucun stockage. |
+| US-016 upload médias | **Nécessaire, amendée** | CA-1 à 30 (CA-1, 2, 9, 10 amendés : jpeg et wav) | | Le hub ne sert aucun fichier aujourd'hui. |
+| `question_media` | **Nécessaire, à rédiger** | message nouveau (URL + type), route de service des fichiers protégée par le jeton du buzzer | | Aucun CA n'existe : à écrire dans US-016 ou US-011/012 à la tranche concernée. |
+| US-017 jingles | Nécessaire en dernier | CA-1 à 36 (CA-1 et 7 amendés : wav) ; CA-29 : GET avec jeton | | Suit l'upload et le service de fichiers. |
+
+## 2. Décisions du jalon
+
+| # | Décision | Specs modifiées |
+|---|---|---|
+| #192 | Ordre : sons système, upload et `question_media`, jingles (choix d'Olivier) | ce document |
+| #193 | Un fichier est récupéré par le buzzer en HTTP `GET` sur une URL du hub, avec son jeton ; pas de contenu dans le WebSocket (choix d'Olivier) | US-016, US-017 CA-29 |
+| #194 | Formats acceptés à l'upload réduits à jpeg et wav (choix d'Olivier) | US-016 CA-1, 2, 9, 10 ; US-017 CA-1, 7 |
+| #195 | Constats reportés d'office : sons système et `game_started`, `GAME_END` et `PATCH` | US-018 CA-7, 8 |
+
+## 3. Tranches ordonnées
+
+Une PR chacune. « Smoke » : à fixer au temps (b) de chaque tranche ; les messages WebSocket se prouvent sur le serveur assemblé, le son réellement joué relève du firmware.
+
+| # | Titre de commit | Type | CA visés | Smoke | Dépend de |
+|---|---|---|---|---|---|
+| 1 | `docs(specs): frame the images and sounds milestone on the hub` | docs | ce document, #192 à #195 | non | |
+| 2 | `feat(websocket): play system sounds on the buzzers on game events` | feat | US-018 CA-1 à 9, 17 | non | 1 |
+| 3 | `feat(websocket): play a system sound on the master's request` | feat | US-018 CA-10 à 16 | non | 2 |
+| 4 | `feat(questions): upload and delete the media of a question` | feat | US-016 CA-1 à 30 | à décider | 1 |
+| 5 | `feat(websocket): announce the media of a question to the buzzers` | feat | `question_media` (CA à rédiger) | oui probable | 4 |
+| 6 | `feat(sounds): upload and play a jingle on the buzzers` | feat | US-017 | à décider | 4 |
+
+Firmware (lecteur de son, US-FW-021) et Angular (upload, déclenchement manuel) attendent les tranches 2-3 et 4-6 ; leur cadrage est dans leurs propres sessions.
+
+## 4. Repoussés et points ouverts
+
+| Point | Condition de réouverture |
+|---|---|
+| Taille maximale des fichiers | Le budget mémoire du buzzer, donné par le cadrage firmware ; 10 Mo (CA existant) tant qu'il n'est pas fixé |
+| Résolution des images, fréquence et débit du wav | Le cadrage firmware ; le hub ne vérifie que le type MIME et la taille |
+| Conversion côté hub (sharp, ffmpeg) | Un CrowPanel Advanced ou un besoin de formats libres |
+| Formats png, gif, webp, mp3, ogg | Idem |
+| Sons système personnalisables | Hors US-018 |

@@ -337,7 +337,7 @@ Points laissés ouverts par le cadrage du 2026-12-05 (décisions #174 à #179). 
 Points laissés ouverts par le cadrage du 2026-12-06 (décisions #183 à #188). Chaque ligne : le point, la condition de réouverture.
 
 - **`game_end`, `rank-03`, écrans de fin (lot B)** — le hub n'émet que `game_completed` (#120) ; le `participant_order` n'est ni dans `game_completed` ni dans `question_result_summary` (#186). Réouverture : suite directe du jalon (lot B).
-- **`question_media`, médias (lot C)** — `image_path` et `audio_path` valent `null`. Réouverture : un CrowPanel Advanced (flash 16 Mo) et une décision de format.
+- **`question_media`, médias (lot C)** — `image_path` et `audio_path` valent `null`. Cadré par `JALON-images-et-sons.md` (#192 à #195) : plus d'attente des CrowPanel Advanced. Réouverture : tranche 5 du jalon. Formats, taille maximale et conversion : voir le § 4 du jalon.
 - **Plusieurs vrais buzzers** — un seul CrowPanel ; identité des buzzers, adresse du hub configurable. Réouverture : un deuxième CrowPanel.
 - **Classement intermédiaire automatique (après chaque question ou toutes les N)** — le maître le déclenche à la main (#185). Réouverture : un maître qui oublie le bouton.
 - **`game_started` n'est pas rejoué à la reconnexion (#183, livré tel quel par #190)** — un buzzer qui se connecte après le démarrage reçoit `game_resumed` et ne voit jamais l'écran de présentation. Réouverture : un buzzer qui manque l'écran de présentation.
