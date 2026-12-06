@@ -2315,14 +2315,15 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
-    // A connected socket with what it receives from now on, the notices of the registry and the announcement of the start (US-010/CA-69, proved on the assembled hub) left out.
+    // A connected socket with what it receives from now on, the notices of the registry and the announcement of the start (US-010/CA-69, and its sound GAME_START, US-018/CA-7, proved on the assembled hub) left out.
     interface Inbox { socket: WebSocket, messages: { type: string }[] }
 
     function listenTo(socket: WebSocket): Inbox {
         const inbox: Inbox = { socket, messages: [] }
         socket.on('message', data => {
-            const message = JSON.parse(rawDataToString(data)) as { type: string }
-            if (!['buzzer_connected', 'buzzer_disconnected', 'game_started'].includes(message.type)) inbox.messages.push(message)
+            const message = JSON.parse(rawDataToString(data)) as { type: string, sound_id?: string }
+            const isStartSound = message.type === 'play_system_sound' && message.sound_id === 'GAME_START'
+            if (!['buzzer_connected', 'buzzer_disconnected', 'game_started'].includes(message.type) && !isStartSound) inbox.messages.push(message)
         })
         return inbox
     }
@@ -2378,6 +2379,9 @@ describe('hub games (US-010, US-011)', () => {
         started_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) as unknown
     }
     const TIMER_END = { type: 'timer_end' }
+    // The sound that a buzzer is told to play after the message of an event, on the same connection (US-018).
+    const playSound = (soundId: string) => ({ type: 'play_system_sound', sound_id: soundId })
+    const withResultSound = <Result extends { correct: boolean }>(result: Result) => [result, playSound(result.correct ? 'CORRECT_ANSWER' : 'WRONG_ANSWER')]
 
     it('US-011/CA-2, CA-9, CA-10, CA-12 and CA-13 reveals the choices of the question to the buzzers and to the admin once the title is announced, then sends timer_end to them when the time limit is over, and refuses the choices before the title and after them', async () => {
         const port = await startSeededHub()
@@ -2406,7 +2410,7 @@ describe('hub games (US-010, US-011)', () => {
             expect(revealed).toEqual([[FIRST_QUESTION_CHOICES], [FIRST_QUESTION_CHOICES], [FIRST_QUESTION_CHOICES]])
             expect(whileOpen).toBe('QUESTION_OPEN')
             expect(afterChoices).toEqual([[INVALID_STATE], [], []])
-            expect(expired).toEqual([[TIMER_END], [TIMER_END], [TIMER_END]])
+            expect(expired).toEqual([[TIMER_END], [TIMER_END, playSound('TIMER_END')], [TIMER_END, playSound('TIMER_END')]])
             expect(await statusOfGame()).toBe('QUESTION_OPEN')
         } finally {
             inboxes.forEach(inbox => inbox.socket.close())
@@ -2671,7 +2675,7 @@ describe('hub games (US-010, US-011)', () => {
                     { rank: 2, participant_name: 'Bob', cumulative_score: 0, total_time_ms: expect.any(Number) as unknown },
                     { rank: 3, participant_name: 'Charlie', cumulative_score: 0, total_time_ms: 5000 }
                 ])],
-                [resultOf('A', 10, 10)], [resultOf('C', 0, 0)], []
+                withResultSound(resultOf('A', 10, 10)), withResultSound(resultOf('C', 0, 0)), []
             ])
             expect(afterTheTimeLimit).toEqual(NOTHING)
             expect(await statusOf(request, created.id)).toBe('QUESTION_CLOSED')
@@ -2711,7 +2715,7 @@ describe('hub games (US-010, US-011)', () => {
             expect(statusWhilePending).toBe('QUESTION_OPEN')
             expect(rowsWhilePending).toEqual([])
             expect(corrected).toEqual([
-                [expect.objectContaining({ type: 'question_result_summary' })], [resultOf('A', 10, 10)], [resultOf('B', 0, 0)], []
+                [expect.objectContaining({ type: 'question_result_summary' })], withResultSound(resultOf('A', 10, 10)), withResultSound(resultOf('B', 0, 0)), []
             ])
             expect(again).toEqual([[INVALID_STATE], [], [], []])
             expect(await statusOf(request, created.id)).toBe('QUESTION_CLOSED')
@@ -2736,7 +2740,7 @@ describe('hub games (US-010, US-011)', () => {
 
             expect(beforeTimerEnd).toEqual([[ANSWERS_PENDING], [], [], []])
             expect(afterTimerEnd).toEqual([
-                [expect.objectContaining({ type: 'question_result_summary' })], [resultOf('A', 10, 10)], [resultOf(null, 0, 0)], []
+                [expect.objectContaining({ type: 'question_result_summary' })], withResultSound(resultOf('A', 10, 10)), withResultSound(resultOf(null, 0, 0)), []
             ])
             expect(await statusOf(request, created.id)).toBe('QUESTION_CLOSED')
             expect(savedAnswers()).toEqual([
@@ -2820,7 +2824,7 @@ describe('hub games (US-010, US-011)', () => {
                 ]
             }
             expect(stateBefore).toEqual({ index: 9, status: 'QUESTION_CLOSED' })
-            expect(completed).toEqual([[gameCompleted], [gameCompleted], [gameCompleted], [gameCompleted]])
+            expect(completed).toEqual([[gameCompleted], ...[0, 1, 2].map(() => [gameCompleted, playSound('GAME_END')])])
             expect(stateAfter).toEqual({ index: 9, status: 'COMPLETED' })
             expect(again).toEqual([[INVALID_STATE], [], [], []])
         } finally {
@@ -2889,7 +2893,7 @@ describe('hub games (US-010, US-011)', () => {
 
             expect([beforeOpen, withoutParticipant, second, fromAdmin]).toEqual([NOTHING, NOTHING, NOTHING, NOTHING])
             expect(stateBefore).toEqual({ index: 0, status: 'QUESTION_OPEN' })
-            expect(locked).toEqual([[ALICE_LOCKED], [BUZZ_ACCEPTED], [ALICE_LOCKED], [ALICE_LOCKED]])
+            expect(locked).toEqual([[ALICE_LOCKED], [BUZZ_ACCEPTED, playSound('BUZZ_PRESSED')], [ALICE_LOCKED, playSound('BUZZ_LOCKED')], [ALICE_LOCKED, playSound('BUZZ_LOCKED')]])
             expect(stateAfter).toEqual({ index: 0, status: 'QUESTION_BUZZED' })
             const hub = hubs.at(-1) as Hub
             await vi.waitFor(() => expect(loggedEvents(hub, 'GAME_BUZZ_IGNORED')).toHaveLength(3))
@@ -2933,7 +2937,9 @@ describe('hub games (US-010, US-011)', () => {
             const afterExpiry = await table.sendFrom(alice, { type: 'buzz' })
             const moved = await table.sendFrom(admin, { type: 'trigger_next_question' })
 
-            expect(expired).toEqual([[TIMER_END, SPEED_WITHOUT_WINNER_SUMMARY], [TIMER_END, speedResultOf(0)], [TIMER_END, speedResultOf(0)], [TIMER_END]])
+            expect(expired).toEqual([
+                [TIMER_END, SPEED_WITHOUT_WINNER_SUMMARY], [TIMER_END, playSound('TIMER_END'), ...withResultSound(speedResultOf(0))], [TIMER_END, playSound('TIMER_END'), ...withResultSound(speedResultOf(0))], [TIMER_END, playSound('TIMER_END')]
+            ])
             expect(state).toEqual({ index: 0, status: 'QUESTION_CLOSED' })
             expect(savedAnswers()).toEqual([])
             expect(afterExpiry).toEqual(NOTHING)
@@ -2954,7 +2960,7 @@ describe('hub games (US-010, US-011)', () => {
             const again = await table.sendFrom(admin, { type: 'validate_answer' })
             const moved = await table.sendFrom(admin, { type: 'trigger_next_question' })
 
-            expect(validated).toEqual([[SPEED_WON_BY_ALICE_SUMMARY], [{ ...speedResultOf(10), correct: true }], [speedResultOf(0)], []])
+            expect(validated).toEqual([[SPEED_WON_BY_ALICE_SUMMARY], withResultSound({ ...speedResultOf(10), correct: true }), withResultSound(speedResultOf(0)), []])
             expect(state).toEqual({ index: 0, status: 'QUESTION_CLOSED' })
             expect(savedAnswers()).toEqual([expect.objectContaining({ participant_order: 1, answer: 'SPEED_WIN', time_ms: expect.any(Number) as unknown, points_earned: 10, cumulative_score: 10 })])
             expect(again).toEqual([[INVALID_STATE], [], [], []])
@@ -2979,11 +2985,13 @@ describe('hub games (US-010, US-011)', () => {
             const timerEndAfterMs = Date.now() - unlockedAt
             const expired = await Promise.all(Object.values(table.everyone).map(drain))
 
-            expect(invalidated).toEqual([[BUZZ_UNLOCKED], [{ type: 'buzz_invalidated' }], [BUZZ_UNLOCKED], [BUZZ_UNLOCKED]])
+            expect(invalidated).toEqual([[BUZZ_UNLOCKED], [{ type: 'buzz_invalidated' }, playSound('BUZZ_INVALIDATED')], [BUZZ_UNLOCKED], [BUZZ_UNLOCKED]])
             expect(state).toEqual({ index: 0, status: 'QUESTION_OPEN' })
             expect(buzzAgain).toEqual(NOTHING)
             expect(timerEndAfterMs).toBeGreaterThanOrEqual(4_500)
-            expect(expired).toEqual([[TIMER_END, SPEED_ALICE_INVALIDATED_SUMMARY], [TIMER_END, speedResultOf(0)], [TIMER_END, speedResultOf(0)], [TIMER_END]])
+            expect(expired).toEqual([
+                [TIMER_END, SPEED_ALICE_INVALIDATED_SUMMARY], [TIMER_END, playSound('TIMER_END'), ...withResultSound(speedResultOf(0))], [TIMER_END, playSound('TIMER_END'), ...withResultSound(speedResultOf(0))], [TIMER_END, playSound('TIMER_END')]
+            ])
             expect(storedGame(table.created.id)).toEqual({ index: 0, status: 'QUESTION_CLOSED' })
             expect(savedAnswers()).toEqual([])
             const hub = hubs.at(-1) as Hub
@@ -3115,16 +3123,18 @@ describe('hub games (US-010, US-011)', () => {
                 TIMER_END, summaryOf(PLAYERS.map(line), rankingOf(scores, mcqPlayed))
             ]
             const buzzers = PLAYERS.map(name => [
-                ...opening, ...(name in answers ? [ANSWER_RECEIVED] : []), TIMER_END, resultOf(answers[name] ?? null, gained(name), scoreOf(scores, name))
+                ...opening, ...(name in answers ? [ANSWER_RECEIVED] : []), TIMER_END, playSound('TIMER_END'), ...withResultSound(resultOf(answers[name] ?? null, gained(name), scoreOf(scores, name)))
             ])
             return [admin, ...buzzers]
         }
 
-        // What a viewer receives when a buzzer buzzes and the admin judges it: the buzzer is accepted, the others are told it is locked; invalidated, the buzzer is told so and the others that the buzzers are open again.
+        // What a viewer (null for the admin) receives when a buzzer buzzes and the admin judges it: the buzzer is accepted, the other buzzers are told it is locked, each followed by its sound,
+        // the admin is told it is locked without a sound; invalidated, the buzzer is told so, then hears BUZZ_INVALIDATED, and the others that the buzzers are open again.
         function buzzEvents(viewer: string | null, buzzer: string, verdict: Verdict): object[] {
-            const locked = viewer === buzzer ? BUZZ_ACCEPTED : { type: 'buzz_locked', buzzer_username: buzzerNameOf(buzzer), participant_order: orderOf(buzzer), participant_name: buzzer }
-            if (verdict === 'validate') return [locked]
-            return [locked, viewer === buzzer ? { type: 'buzz_invalidated' } : { type: 'buzz_unlocked', remaining_seconds: expect.any(Number) as unknown }]
+            const lockedForOthers = { type: 'buzz_locked', buzzer_username: buzzerNameOf(buzzer), participant_order: orderOf(buzzer), participant_name: buzzer }
+            const locked = viewer === buzzer ? [BUZZ_ACCEPTED, playSound('BUZZ_PRESSED')] : [lockedForOthers, ...(viewer === null ? [] : [playSound('BUZZ_LOCKED')])]
+            if (verdict === 'validate') return locked
+            return [...locked, ...(viewer === buzzer ? [{ type: 'buzz_invalidated' }, playSound('BUZZ_INVALIDATED')] : [{ type: 'buzz_unlocked', remaining_seconds: expect.any(Number) as unknown }])]
         }
 
         // What the admin, then the buzzers of Alice, Bob, Charlie and Dana receive of a SPEED turn: the question opens, the buzzes and their judgements, the results of the validated answer.
@@ -3143,7 +3153,7 @@ describe('hub games (US-010, US-011)', () => {
             const admin = [opening, ...buzzes.flatMap(([name, verdict]) => buzzEvents(null, name, verdict)), summary]
             const buzzers = PLAYERS.map(name => [
                 opening, ...buzzes.flatMap(([buzzer, verdict]) => buzzEvents(name, buzzer, verdict)),
-                { type: 'question_result', correct_answer: 'Paris', correct: name === winner, points_earned: gained(name), cumulative_score: scoreOf(scores, name) }
+                ...withResultSound({ type: 'question_result', correct_answer: 'Paris', correct: name === winner, points_earned: gained(name), cumulative_score: scoreOf(scores, name) })
             ])
             return [admin, ...buzzers]
         }
@@ -3174,7 +3184,7 @@ describe('hub games (US-010, US-011)', () => {
                 await send(hall, hall.admin, { type: 'trigger_next_question' })
                 const gameCompleted = { type: 'game_completed', ranking: rankingOf(defined(TURNS.at(-1)).scores, mcqPlayed) }
                 const completed = takeReceived(hall)
-                expect(completed).toEqual(hall.everyone.map(() => [gameCompleted]))
+                expect(completed).toEqual([[gameCompleted], ...hall.players.map(() => [gameCompleted, playSound('GAME_END')])])
                 expect(await statusOf(hall.request, hall.gameId)).toBe('COMPLETED')
                 expect(storedGame(hall.gameId)).toEqual({ index: 9, status: 'COMPLETED' })
                 const saved = savedAnswers() as Array<{ participant_order: number, answer: string | null, time_ms: number, points_earned: number }>
