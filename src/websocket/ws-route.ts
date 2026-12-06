@@ -160,6 +160,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 return;
             }
             registry.get(invalidation.invalidated_sub)?.ws.send(JSON.stringify({ type: "buzz_invalidated" }));
+            systemSounds.toBuzzer(invalidation.invalidated_sub, "BUZZ_INVALIDATED");
             if (invalidation.kind === "closed") {
                 sendSpeedResults(invalidation.question, socket);
                 return;
