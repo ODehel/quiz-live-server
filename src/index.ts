@@ -127,7 +127,8 @@ function createServer(): QuizServer {
     };
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
-        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), new UuidFormatValidator(), connectedBuzzers, gamePilot)
+        gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), new UuidFormatValidator(), connectedBuzzers, gamePilot),
+        uuidValidator: new UuidFormatValidator()
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration);
 }
