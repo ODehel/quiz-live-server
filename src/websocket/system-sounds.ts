@@ -15,8 +15,8 @@ export class SystemSounds {
     }
 
     // Every buzzer connected is sent the sound, but the ones whose subjects are given.
-    toBuzzers(soundId: SystemSoundId, exceptSubs: string[] = []): void {
-        this.play(soundId, this.registry.players().filter(player => !exceptSubs.includes(player.sub)));
+    toBuzzers(soundId: SystemSoundId, exceptSubs?: string[]): void {
+        this.play(soundId, this.registry.players().filter(player => !exceptSubs?.includes(player.sub)));
     }
 
     private play(soundId: SystemSoundId, targets: Buzzer[]): void {
