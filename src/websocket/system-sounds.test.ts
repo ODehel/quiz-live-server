@@ -47,3 +47,15 @@ describe("US-018/CA-2 - SystemSounds.toBuzzers(soundId, exceptSubs) leaves out t
         expect(other).toHaveBeenCalledExactlyOnceWith(soundMessage("TIMER_END"));
     });
 });
+
+describe("US-018/CA-1, CA-3, CA-4 and CA-5 - SystemSounds.toBuzzer(sub, soundId) plays a sound on one buzzer", () => {
+    it("should send the sound to the buzzer of the subject only", () => {
+        const target = connect("A", UserRole.PLAYER);
+        const other = connect("B", UserRole.PLAYER);
+
+        sounds.toBuzzer("A", "BUZZ_PRESSED");
+
+        expect(target).toHaveBeenCalledExactlyOnceWith(soundMessage("BUZZ_PRESSED"));
+        expect(other).not.toHaveBeenCalled();
+    });
+});
