@@ -617,7 +617,7 @@ describe("US-019/CA-17 - A buzzer that the hub refuses is sent no game_resumed, 
 
         expect(await closing).toBe(4005);
         expect(received).toEqual([]);
-        expect(alice.inbox.map(message => message.type)).toEqual(["auth_success", "game_started"]);
+        expect(alice.inbox.map(message => message.type)).toEqual(["auth_success", "game_started", "play_system_sound"]);
     });
 });
 
@@ -632,9 +632,23 @@ describe("US-010/CA-69 - The start of a game is announced to the buzzers connect
         const announcement = { type: "game_started", quiz_name: `Quiz ${MCQ_QUIZ_ID.slice(-3)}`, question_count: 2, player_count: 1 };
         expect(await receive(alice, "game_started", 0)).toEqual(announcement);
         expect(await receive(carl, "game_started", 0)).toEqual(announcement);
-        expect(await typesAfterRequest(alice)).toEqual(["auth_success", "game_started", "game_state_sync"]);
-        expect(await typesAfterRequest(carl)).toEqual(["auth_success", "game_started", "game_state_sync"]);
+        expect(await typesAfterRequest(alice)).toEqual(["auth_success", "game_started", "play_system_sound", "game_state_sync"]);
+        expect(await typesAfterRequest(carl)).toEqual(["auth_success", "game_started", "play_system_sound", "game_state_sync"]);
         expect(await typesAfterRequest(admin)).not.toContain("game_started");
+    });
+
+    it("US-018/CA-7 plays GAME_START on each buzzer right after game_started, and on nobody else", async () => {
+        const alice = await connect("alice");
+        const carl = await connect("carl");
+        const admin = await connect("admin");
+
+        await startGame(await createGame(MCQ_QUIZ_ID, ["Alice"]));
+
+        const gameStart = { type: "play_system_sound", sound_id: "GAME_START" };
+        expect(await receive(alice, "play_system_sound", 0)).toEqual(gameStart);
+        expect(await receive(carl, "play_system_sound", 0)).toEqual(gameStart);
+        expect(alice.inbox.map(message => message.type)).toEqual(["auth_success", "game_started", "play_system_sound"]);
+        expect(await typesAfterRequest(admin)).not.toContain("play_system_sound");
     });
 
     it("counts the participants of the game, not the buzzers connected, and counts the questions of the quiz it is the game of", async () => {

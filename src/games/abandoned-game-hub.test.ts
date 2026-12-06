@@ -221,8 +221,8 @@ describe("US-010/CA-47 - The timer of a game that was abandoned does not act on 
         expire(timerOf(45_000));
 
         expect(await receivedSince(hall.admin, marks.admin)).toEqual(["timer_end"]);
-        expect(await receivedSince(hall.alice, marks.alice)).toEqual(["timer_end"]);
-        expect(await receivedSince(hall.bob, marks.bob)).toEqual(["timer_end"]);
+        expect(await receivedSince(hall.alice, marks.alice)).toEqual(["timer_end", "play_system_sound"]);
+        expect(await receivedSince(hall.bob, marks.bob)).toEqual(["timer_end", "play_system_sound"]);
         hall.alice.socket.send(JSON.stringify({ type: "answer", value: "A" }));
         expect(await receivedSince(hall.alice)).toEqual([]);
     });
@@ -254,9 +254,9 @@ describe("US-010/CA-47 - The timer of a game that was abandoned does not act on 
         expire(abandonedTimer);
         hall.alice.socket.send(JSON.stringify({ type: "buzz" }));
 
-        expect(await receivedSince(hall.alice, marks.alice)).toEqual(["buzz_accepted"]);
+        expect(await receivedSince(hall.alice, marks.alice)).toEqual(["buzz_accepted", "play_system_sound"]);
         expect(statusOf(second)).toBe("QUESTION_BUZZED");
-        expect(await receivedSince(hall.bob, marks.bob)).toEqual(["buzz_locked"]);
+        expect(await receivedSince(hall.bob, marks.bob)).toEqual(["buzz_locked", "play_system_sound"]);
         expect(await receivedSince(hall.admin, marks.admin)).toEqual(["buzz_locked"]);
     });
     it("still closes the SPEED question of the new game, and tells everyone, when its own timer ends", async () => {
@@ -270,7 +270,7 @@ describe("US-010/CA-47 - The timer of a game that was abandoned does not act on 
 
         expire(timerOf(20_000));
 
-        expect(await receivedSince(hall.bob, marks.bob)).toEqual(["timer_end", "question_result"]);
+        expect(await receivedSince(hall.bob, marks.bob)).toEqual(["timer_end", "play_system_sound", "question_result", "play_system_sound"]);
         expect(statusOf(second)).toBe("QUESTION_CLOSED");
     });
 });
