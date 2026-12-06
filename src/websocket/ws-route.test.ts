@@ -1637,12 +1637,12 @@ describe("WebSocket", () => {
         await expect(reception).resolves.toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE]);
         buzzer.close();
     });
-    it("US-012/CA-15 and CA-16 sends buzz_accepted to the buzzer alone, and buzz_locked with its username and its participant to every other buzzer and to the admin, when the pilot locks the question on its buzz", async () => {
+    it("US-012/CA-15 and CA-16, US-018/CA-1 and CA-2 sends buzz_accepted then BUZZ_PRESSED to the buzzer alone, and buzz_locked with its username and its participant then BUZZ_LOCKED to every other buzzer, and buzz_locked alone to the admin, when the pilot locks the question on its buzz", async () => {
         const { adminMessages, buzzerMessages } = await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE);
 
         expect(gamePilot.buzz).toHaveBeenCalledExactlyOnceWith("token-B");
         expect(adminMessages).toEqual([BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]);
-        expect(buzzerMessages).toEqual([[BUZZ_ACCEPTED_MESSAGE, GAME_STATE_SYNC], [BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]]);
+        expect(buzzerMessages).toEqual([[BUZZ_ACCEPTED_MESSAGE, playSound("BUZZ_PRESSED"), GAME_STATE_SYNC], [BUZZ_LOCKED_MESSAGE, playSound("BUZZ_LOCKED"), GAME_STATE_SYNC]]);
     });
     it("US-012/CA-14 reports the buzz received, with its game, its question, its participant and its time, when the pilot locks the question on it", async () => {
         await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE);
@@ -2741,6 +2741,8 @@ const QUESTION_CHOICES_MESSAGE = { type: "question_choices", ...QUESTION_CHOICES
 // The question the pilot says a timer is started for: the one of the messages above.
 const OPEN_QUESTION = { game_id: GAME_ID, question_index: 2 };
 const TIMER_END_MESSAGE = { type: "timer_end" };
+// The message that tells a buzzer to play the system sound: it follows the message of the event, on the same connection (US-018).
+const playSound = (soundId: string) => ({ type: "play_system_sound", sound_id: soundId });
 const RECORDED_ANSWER = { kind: "recorded" as const, participant_order: 2, participant_name: "Bob", answer: "A" as const, time_ms: 4230 };
 const PLAYER_ANSWERED_MESSAGE = { type: "player_answered", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 4230 };
 const LOCKED_ON_CHARLIE = { kind: "locked" as const, game_id: GAME_ID, question_index: 2, participant_order: 3, participant_name: "Charlie", time_ms: 4100 };
