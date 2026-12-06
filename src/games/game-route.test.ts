@@ -14,6 +14,7 @@ import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { NotFoundError } from "../common/not-found-error";
+import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -37,7 +38,7 @@ beforeEach(() => {
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
-    app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: async () => { } });
+    app.register(gameRoute, { gameService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: async () => { } });
 });
 
 function postGame(payload: string): Promise<LightMyRequestResponse> {
@@ -88,13 +89,14 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
     beforeEach(() => {
         logged = [];
         app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logged.push(line); } } } });
-        app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: async () => { } });
+        app.register(gameRoute, { gameService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: async () => { } });
     });
 
     it.each([
         ["POST", () => postGame(VALID_PAYLOAD), () => vi.mocked(gameService.createGame)],
         ["GET", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)],
         ["start", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)],
+        ["PATCH", () => patchGame(CREATED.id, COMPLETE_PAYLOAD), () => vi.mocked(gameService.updateGame)],
         ["list", () => app.inject({ method: "GET", url: "/api/v1/games" }), () => vi.mocked(gameService.getAll)]
     ])("should answer the standard body to a %s, without the technical message, and log the technical message at error level", async (_method, ask, serviceCall) => {
         serviceCall().mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
@@ -197,7 +199,7 @@ describe("US-010/CA-53 and CA-54 - Only an administrator with a valid token crea
 
     beforeEach(() => {
         app = Fastify();
-        app.register(gameRoute, { gameService, tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
+        app.register(gameRoute, { gameService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
     });
 
     it.each([
@@ -379,4 +381,127 @@ describe("US-010/CA-18b and CA-18c - The pagination of the list of games is chec
             expect(response.json()).toEqual({ status: 400, error: "INVALID_PAGINATION", message: "Invalid pagination parameters." });
             expect(gameService.getAll).not.toHaveBeenCalled();
         });
+});
+
+const COMPLETE_PAYLOAD = '{"status":"COMPLETED"}';
+const COMPLETED: Game = { ...CREATED, status: "COMPLETED", last_updated_at: "2026-11-28T10:30:00.000Z" };
+
+function patchGame(id: string, payload: string, headers: Record<string, string> = { "content-type": "application/json" }): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "PATCH", url: `/api/v1/games/${id}`, headers, payload });
+}
+
+async function expectPatchRefusal(payload: string, body: { status: number, error: string, message: string }) {
+    const response = await patchGame(CREATED.id, payload);
+
+    expect(response.statusCode).toBe(body.status);
+    expect(response.json()).toEqual(body);
+    expect(gameService.updateGame).not.toHaveBeenCalled();
+}
+
+describe("US-010/CA-36 - PATCH /api/v1/games/:id answers the game updated", () => {
+    it("should answer 200 with the game of the service, asked for the id of the path and the status of the body", async () => {
+        vi.mocked(gameService.updateGame).mockReturnValue(COMPLETED);
+
+        const response = await patchGame(CREATED.id, COMPLETE_PAYLOAD);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(COMPLETED);
+        expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { status: "COMPLETED" });
+    });
+    it("should hand the service the status whatever its value, the machine of the service judges it", async () => {
+        await patchGame(CREATED.id, '{"status":"OPEN"}');
+
+        expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { status: "OPEN" });
+    });
+});
+
+describe("US-010/CA-36 to CA-45 - PATCH /api/v1/games/:id answers the refusals of the service with their code", () => {
+    it.each([
+        ["a transition the machine does not have", new InvalidTransitionError("PENDING", "COMPLETED"), 422, { status: 422, error: "INVALID_TRANSITION", message: "Cannot transition from PENDING to COMPLETED." }],
+        ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
+        ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }]
+    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
+        vi.mocked(gameService.updateGame).mockImplementation(() => { throw error; });
+
+        const response = await patchGame(CREATED.id, COMPLETE_PAYLOAD);
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(body);
+    });
+});
+
+describe("US-010/CA-45 - PATCH /api/v1/games/:id judges the form of the id before the body", () => {
+    it.each(["pas-un-uuid", "019d9a00-0000-7000-8000-00000000000"])("should answer 400 INVALID_UUID for the id %j, whatever the body, without calling the service", async (id) => {
+        const response = await patchGame(id, "null");
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+        expect(gameService.updateGame).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-36 and CA-43 - PATCH /api/v1/games/:id judges the body before the service", () => {
+    it.each(["null", "[]", '"COMPLETED"', "42", "true"])("should answer 400 INVALID_BODY for %s", async (payload) => {
+        await expectPatchRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
+    });
+    it.each(["42", "true", '["COMPLETED"]', '{"is":"COMPLETED"}'])("should answer 400 VALIDATION_ERROR for a status written %s", async (status) => {
+        await expectPatchRefusal(`{"status":${status}}`, { status: 400, error: "VALIDATION_ERROR", message: "Game status must be a string." });
+    });
+    it.each(["{}", '{"status":null}'])("should answer 400 VALIDATION_ERROR for the body %s, which has no status", async (payload) => {
+        await expectPatchRefusal(payload, { status: 400, error: "VALIDATION_ERROR", message: "Game status is required." });
+    });
+    it.each([
+        ["participants", '{"status":"COMPLETED","participants":[{"order":1,"name":"Zoé"}]}', "participants"],
+        ["participants alone", '{"participants":[{"order":1,"name":"Zoé"}]}', "participants"],
+        ["quiz_id", `{"status":"COMPLETED","quiz_id":"${QUIZ_ID}"}`, "quiz_id"],
+        ["quiz_id alone", `{"quiz_id":"${QUIZ_ID}"}`, "quiz_id"],
+        ["every unknown field, in the order of the body", '{"omega":1,"status":"COMPLETED","beta":2}', "omega, beta"]
+    ])("should answer 400 UNKNOWN_FIELDS naming %s", async (_label, payload, names) => {
+        await expectPatchRefusal(payload, { status: 400, error: "UNKNOWN_FIELDS", message: `Unknown field(s): ${names}.` });
+    });
+    it("should judge a mistyped status before an unknown field", async () => {
+        await expectPatchRefusal('{"status":42,"extra":true}', { status: 400, error: "VALIDATION_ERROR", message: "Game status must be a string." });
+    });
+});
+
+describe("US-010/CA-46 - A PATCH whose content type is not application/json in utf-8 is refused with 415", () => {
+    it.each(["text/plain", "application/xml", "application/x-www-form-urlencoded", "application/json; charset=latin1"])("should answer the native 415 to the content type %s", async (contentType) => {
+        const response = await patchGame(CREATED.id, COMPLETE_PAYLOAD, { "content-type": contentType });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+        expect(gameService.updateGame).not.toHaveBeenCalled();
+    });
+    it("should answer the native 415 without content type and without body, before the form of the id", async () => {
+        const response = await app.inject({ method: "PATCH", url: "/api/v1/games/pas-un-uuid" });
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
+    });
+});
+
+describe("US-010/CA-36 - Only an administrator with a valid token updates a game", () => {
+    beforeEach(() => {
+        app = Fastify();
+        app.register(gameRoute, { gameService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
+    });
+
+    it("should answer 401 to a PATCH with a token that is not valid, and 403 to a user who is not an administrator", async () => {
+        vi.mocked(tokenValidator.validateToken).mockReturnValue(false);
+        const unauthorized = await patchGame(CREATED.id, COMPLETE_PAYLOAD, { authorization: "Bearer invalid", "content-type": "application/json" });
+        vi.mocked(tokenValidator.validateToken).mockReturnValue(true);
+        vi.mocked(tokenDecoder.decode).mockReturnValue({ role: UserRole.PLAYER });
+        const forbidden = await patchGame(CREATED.id, COMPLETE_PAYLOAD, { authorization: "Bearer player", "content-type": "application/json" });
+
+        expect(unauthorized.statusCode).toBe(401);
+        expect(forbidden.statusCode).toBe(403);
+        expect(gameService.updateGame).not.toHaveBeenCalled();
+    });
+    it("should update the game for an administrator", async () => {
+        vi.mocked(gameService.updateGame).mockReturnValue(COMPLETED);
+
+        const response = await patchGame(CREATED.id, COMPLETE_PAYLOAD, { authorization: "Bearer admin", "content-type": "application/json" });
+
+        expect(response.statusCode).toBe(200);
+    });
 });
