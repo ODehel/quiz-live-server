@@ -1655,10 +1655,10 @@ describe("US-019/CA-17, CA-18 and CA-19 - DefaultGamePilot.resumptionOf(sub) is 
 
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
-        { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 10, total_time_ms: 9000 },
-        { order: 2, name: "Bob", buzzer_sub: null, score: 20, total_time_ms: 12000 },
-        { order: 3, name: "Carl", buzzer_sub: "sub-3", score: 10, total_time_ms: 9000 },
-        { order: 4, name: "Dana", buzzer_sub: "sub-4", score: 10, total_time_ms: 7000 }
+        { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
+        { order: 2, name: "Bob", buzzer_sub: null, score: 30, total_time_ms: 11000 },
+        { order: 3, name: "Carl", buzzer_sub: "sub-3", score: 15, total_time_ms: 8000 },
+        { order: 4, name: "Dana", buzzer_sub: "sub-4", score: 15, total_time_ms: 6000 }
     ];
 
     beforeEach(() => {
@@ -1672,10 +1672,10 @@ describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking
         await expect(pilot.intermediateRanking()).resolves.toEqual({
             kind: "ranked", game_id: GAME_ID, game_status: status,
             ranking: [
-                { rank: 1, participant_name: "Bob", participant_order: 2, buzzer_username: null, cumulative_score: 20, total_time_ms: 12000 },
-                { rank: 2, participant_name: "Dana", participant_order: 4, buzzer_username: "quiz_buzzer_4", cumulative_score: 10, total_time_ms: 7000 },
-                { rank: 3, participant_name: "Alice", participant_order: 1, buzzer_username: "quiz_buzzer_1", cumulative_score: 10, total_time_ms: 9000 },
-                { rank: 3, participant_name: "Carl", participant_order: 3, buzzer_username: "quiz_buzzer_3", cumulative_score: 10, total_time_ms: 9000 }
+                { rank: 1, participant_name: "Bob", participant_order: 2, buzzer_username: null, cumulative_score: 30, total_time_ms: 11000 },
+                { rank: 2, participant_name: "Dana", participant_order: 4, buzzer_username: "quiz_buzzer_4", cumulative_score: 15, total_time_ms: 6000 },
+                { rank: 3, participant_name: "Alice", participant_order: 1, buzzer_username: "quiz_buzzer_1", cumulative_score: 15, total_time_ms: 8000 },
+                { rank: 3, participant_name: "Carl", participant_order: 3, buzzer_username: "quiz_buzzer_3", cumulative_score: 15, total_time_ms: 8000 }
             ]
         });
         expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
