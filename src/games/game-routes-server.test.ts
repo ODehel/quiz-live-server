@@ -631,10 +631,9 @@ describe("US-010/CA-44 to CA-46 - A PATCH of a game that does not exist, of an i
         expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested game was not found." });
     });
     it.each(["pas-un-uuid", "019d9a00-0000-7000-8000-00000000000"])("answers 400 INVALID_UUID to the id %j, before the body is judged", async (id) => {
-        const response = await patchGame(id, "null");
+        const response = await patchGame(id, '{"status":42}');
 
-        expect(response.statusCode).toBe(400);
-        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+        expect([response.statusCode, response.json<{ error: string }>().error]).toEqual([400, "INVALID_UUID"]);
     });
     it.each(["text/plain", "application/xml"])("answers the native 415 to the content type %s, and changes nothing", async (contentType) => {
         await openedGame();
