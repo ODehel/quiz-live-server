@@ -60,6 +60,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const announceTimerEnd = (open: OpenQuestion) => {
             if (config.gamePilot.expireQuestion(open)) {
                 sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+                systemSounds.toBuzzers("TIMER_END");
             }
         };
         // The SPEED question nobody buzzed on is closed, then every buzzer and the admin then connected are told that its timer is over. The timer has no message to
@@ -70,6 +71,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 if (closing.kind === "closed") {
                     const admin = registry.admin()?.ws;
                     sendToBuzzersAnd(admin, { type: "timer_end" });
+                    systemSounds.toBuzzers("TIMER_END");
                     sendSpeedResults(closing.question, admin);
                 }
             } catch {
