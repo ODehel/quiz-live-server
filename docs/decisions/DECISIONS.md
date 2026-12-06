@@ -3559,3 +3559,25 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `DEBTS.md` : ligne CA-61 soldée en partie, `game_started` rejoué reste dette, un envoi en échec non journalisé est une dette nouvelle.
 - Condition de réouverture : un buzzer qui manque l'écran de présentation (journaliser ou rejouer) ; un client qui lit un `game_state_sync` à `/start`.
 - À challenger : (a) `send` en échec avalé sans trace ; (b) message envoyé avant que le `POST` réponde ; (c) deux ports pour une seule raison métier ; (d) `index.test.ts` qui filtre `game_started`.
+
+---
+
+## #191 — feat(websocket): send the intermediate ranking on demand
+
+*US-014 CA-1 à 14 et 16 à 21 ; `JALON-ambiance-de-partie.md` § 3 (tranche 4) ; `DEBTS.md`. #185 et #186 sont appliquées, non modifiées.*
+
+**Contexte.** La tranche 4 livre `trigger_intermediate_ranking` et `intermediate_ranking`. Le CDC fixe l'émetteur, les états, les destinataires, le contenu et le journal ; il ne dit ni où le calcul vit, ni ce qu'un nom d'utilisateur illisible fait du message.
+
+**Décision.** Le plus simple, sans dossier ni port nouveau.
+1. `GamePilot.intermediateRanking()` (asynchrone : les usernames se lisent par `BuzzerUsernames`) lit l'état et les scores de la base, n'écrit rien, et rend `ranked` (partie, statut, lignes) ou `invalid_state` hors `OPEN` et `QUESTION_CLOSED`.
+2. `ranking.ts` expose `placeParticipants` (rang et ordre conservés) dont `rankParticipants` reste le résultat sans ordre : `game_completed` et `question_result_summary` ne changent pas (#186).
+3. `ws-route.ts` diffuse par `sendToBuzzersAnd` (tous les buzzers connectés, avec ou sans siège, et l'admin émetteur) : pas de port de diffusion, une seule diffusion ne justifie pas un adaptateur (YAGNI), contrairement à `game_started` qui part du service REST. `SENDER_BY_TYPE` donne le type à l'admin ; un buzzer est ignoré en `not_permitted_for_role`.
+4. `WsEventReporter.intermediateRankingRequested` journalise `GAME_INTERMEDIATE_RANKING_REQUESTED` en INFO après le calcul, jamais sur un refus.
+5. Un rejet du pilote suit le chemin commun : `internalError` et fermeture `1011` de l'admin, rien n'est diffusé.
+
+- **Écartées** : un port `IntermediateRankingAnnouncer` sur le modèle de `game_started` (un seul appelant, déjà dans la couche WebSocket) ; calculer le classement dans la route (la règle métier vit dans `games/`) ; élargir `RankedParticipant` avec l'ordre (changerait `game_completed`, #186).
+
+**Conséquences.**
+- US-014 : aucun CA modifié. `DEBTS.md` : ligne US-014 réduite à CA-15, deux dettes nouvelles. `JALON-ambiance-de-partie.md` : tranche 4 livrée.
+- Condition de réouverture : une seconde diffusion du même message (port), un buzzer supprimé en pleine partie.
+- À challenger : (a) pas de port de diffusion ; (b) `usernameOf` en échec ferme le maître en `1011` ; (c) tests assemblés dans `game-state-sync-hub.test.ts` ; (d) `trigger_intermediate_ranking` accepté deux fois de suite, sans limite.
