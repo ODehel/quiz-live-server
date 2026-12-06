@@ -2421,10 +2421,10 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.validateAnswer).mockReturnValue(validation);
         return await sendWithTwoBuzzers("admin", { type: "validate_answer" });
     }
-    it("US-012/CA-23 sends buzz_invalidated to the buzzer invalidated alone, when the pilot puts the question back in play", async () => {
+    it("US-012/CA-23, US-018/CA-3 sends buzz_invalidated then BUZZ_INVALIDATED to the buzzer invalidated alone, when the pilot puts the question back in play", async () => {
         const { buzzerMessages } = await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE);
 
-        expect(buzzerMessages[1]).toEqual([BUZZ_INVALIDATED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages[1]).toEqual([BUZZ_INVALIDATED_MESSAGE, playSound("BUZZ_INVALIDATED"), GAME_STATE_SYNC]);
         expect(gamePilot.invalidateAnswer).toHaveBeenCalledOnce();
     });
     it("US-012/CA-24 sends buzz_unlocked, with the time left rounded up to the second, to the admin and to every buzzer that is not invalidated, but not to the invalidated ones", async () => {
@@ -2458,7 +2458,7 @@ describe("WebSocket", () => {
 
         expect(outcome.buzzerMessages).toEqual([
             [{ type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, GAME_STATE_SYNC],
-            [BUZZ_INVALIDATED_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 20, cumulative_score: 55 }, GAME_STATE_SYNC]
+            [BUZZ_INVALIDATED_MESSAGE, playSound("BUZZ_INVALIDATED"), { type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 20, cumulative_score: 55 }, GAME_STATE_SYNC]
         ]);
         expect(outcome.adminMessages).toEqual([expect.objectContaining({ type: "question_result_summary" }), GAME_STATE_SYNC]);
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
