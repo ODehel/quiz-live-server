@@ -64,9 +64,14 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return {
             game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
             participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
-                order, name, cumulative_score: score, buzzer_username: buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(buzzer_sub)
+                order, name, cumulative_score: score, buzzer_username: await this.usernameOfBuzzer(buzzer_sub)
             })))
         };
+    }
+
+    // The username of the buzzer assigned to a participant, null when it has none.
+    private async usernameOfBuzzer(sub: string | null): Promise<string | null> {
+        return sub === null ? null : this.buzzerUsernames.usernameOf(sub);
     }
 
     // What the hub remembers of the question that is open; nothing when no question is open, or when the hub did not open it (it was restarted since).
@@ -250,7 +255,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const placed = placeParticipants(this.games.participantScores(game.id).map(score => ({ ...standingOf(score), buzzer_sub: score.buzzer_sub })));
         const ranking = await Promise.all(placed.map(async ({ standing, rank }) => ({
             rank, participant_name: standing.participant_name, participant_order: standing.participant_order,
-            buzzer_username: standing.buzzer_sub === null ? null : await this.buzzerUsernames.usernameOf(standing.buzzer_sub),
+            buzzer_username: await this.usernameOfBuzzer(standing.buzzer_sub),
             cumulative_score: standing.cumulative_score, total_time_ms: standing.total_time_ms
         })));
         return { kind: "ranked", game_id: game.id, game_status: game.status, ranking };
