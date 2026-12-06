@@ -83,7 +83,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-36 | Modifier le statut seul vers `COMPLETED` (partie `OPEN`). `status: "OPEN"` est refusé comme en CA-25 (décision #116). **Livré par le jalon « ambiance de partie »** (décision #187) : seul le statut est modifiable par `PATCH` ; la partie ne change aucun autre champ et le hub n'émet aucun message | `200 OK` avec la partie mise à jour ; `PENDING → OPEN` : `422 INVALID_TRANSITION` |
+| CA-36 | Modifier le statut seul vers `COMPLETED` (partie `OPEN`). `status: "OPEN"` est refusé comme en CA-25 (décision #116). **Livré par le jalon « ambiance de partie »** (décisions #187 et #189) : seul le statut est modifiable par `PATCH` ; la partie ne change aucun autre champ et le hub n'émet aucun message | `200 OK` avec la partie mise à jour ; `PENDING → OPEN` : `422 INVALID_TRANSITION` |
 | CA-37 | Modifier un ou plusieurs participants individuellement via `{ "participants": [{ "order": 2, "name": "Nouveau nom" }] }` | `200 OK` avec la partie mise à jour |
 | CA-38 | `order` doit correspondre à un participant existant dans la partie | Sinon → `404 PARTICIPANT_NOT_FOUND` |
 | CA-39 | `order` doit être un entier entre 1 et 10 | Sinon → `400 VALIDATION_ERROR` |
@@ -180,7 +180,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - La partie, ses participants et le contrôle de la partie active (CA-7) s'écrivent dans une seule transaction du dépôt : un échec ne laisse aucune ligne, et deux créations ne peuvent pas être toutes deux acceptées.
 - Une partie créée a `last_updated_at: null` (colonne `GAM_LAST_UPDATED_AT`, ajoutée à la DDL ci-dessus : le CDC la renvoyait sans la déclarer), `GAM_CURRENT_QUESTION_INDEX` à `0` et `GPA_BUZZER_SUB` à `NULL` (l'assignation vient avec le démarrage, CA-65 à CA-67).
 - Les deux tables sont créées au démarrage par le dépôt SQLite des parties (comme `T_QUIZ_QUZ`), non par `src/database/database.js`, que le hub n'a pas.
-- `Allow` de `/api/v1/games` : `GET, POST` (la liste est livrée, voir « Lecture de la liste — constats reportés » ; le tableau « Headers `Allow` par ressource » donne la cible). `/api/v1/games/:id` répond `GET` depuis la lecture par ID (voir « Lecture — constats reportés ») et `DELETE` depuis la suppression (voir « Suppression — constats reportés ») : toute autre méthode y répond `405`, `Allow: GET, DELETE`.
+- `Allow` de `/api/v1/games` : `GET, POST` (la liste est livrée, voir « Lecture de la liste — constats reportés » ; le tableau « Headers `Allow` par ressource » donne la cible). `/api/v1/games/:id` répond `GET` depuis la lecture par ID (voir « Lecture — constats reportés ») et `DELETE` depuis la suppression (voir « Suppression — constats reportés ») : et `PATCH` depuis la modification du statut (voir « Modification partielle — constats reportés ») : toute autre méthode y répond `405`, `Allow: GET, PATCH, DELETE`.
 - L'existence du quiz se juge par le port `QuizExistenceChecker` de `games/`, qui enveloppe `QuizRepository.getById` : la lecture du quiz et de ses questions sert ici à répondre oui ou non.
 
 ### Lecture — constats reportés (décision #127)
@@ -202,8 +202,8 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 **Autres constats.**
 - L'identifiant est comparé tel que reçu, casse comprise : l'identifiant d'une partie existante écrit en majuscules répond `404`, non `200`. L'identifiant d'exemple de CA-6 (`018e4f5a-0000-0000-0000-000000000000`) est bien formé : `404`, pas `400`.
 - Segment vide : `GET /api/v1/games/` est jugé comme un `:id` vide, donc mal formé (`400 INVALID_UUID`), et non comme la liste. `/api/v1/games//` et `/api/v1/games/a/b` répondent le `404` générique (`The requested resource was not found.`). Le texte d'une requête (`?page=2`) est ignoré.
-- Conséquence sur les autres méthodes : `POST`, `PUT` et `PATCH` sur `/api/v1/games/` (barre finale) répondent `405`, `Allow: GET, DELETE`, parce que les routes de lecture et de suppression captent le segment vide ; `POST` répondait le `404` générique avant cette lecture. `DELETE` y est jugé comme une suppression d'identifiant vide : `400 INVALID_UUID`, comme le `GET`, et non plus `405` (décision #157, testé sur le serveur assemblé).
-- `HEAD` et `OPTIONS` sur `/api/v1/games/:id` répondent `405`, `Allow: GET, DELETE` (sans `HEAD` ni `OPTIONS`), comme partout (décision #32). `POST`, `PUT` et `PATCH` aussi, tant que `PUT` et `PATCH` (CA-22 à CA-46) ne sont pas livrés ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, PATCH, DELETE`. **Après la tranche `PATCH` du jalon « ambiance de partie » (décision #187)** : `Allow` vaut `GET, PATCH, DELETE` ; `POST` et `PUT` répondent `405`.
+- Conséquence sur les autres méthodes : `POST` et `PUT` sur `/api/v1/games/` (barre finale) répondent `405`, `Allow: GET, PATCH, DELETE`, parce que les routes de lecture, de modification et de suppression captent le segment vide ; `PATCH` y est jugé comme une modification d'identifiant vide, `400 INVALID_UUID` comme le `GET` et le `DELETE` (décision #189, testé sur le serveur assemblé) ; `POST` répondait le `404` générique avant cette lecture. `DELETE` y est jugé comme une suppression d'identifiant vide : `400 INVALID_UUID`, comme le `GET`, et non plus `405` (décision #157, testé sur le serveur assemblé).
+- `HEAD` et `OPTIONS` sur `/api/v1/games/:id` répondent `405`, `Allow: GET, PATCH, DELETE` (sans `HEAD` ni `OPTIONS`), comme partout (décision #32). `POST` et `PUT` aussi, tant que `PUT` (CA-22 à CA-35) n'est pas livré ; le tableau « Headers `Allow` par ressource » donne la cible, `GET, PUT, PATCH, DELETE`. `PATCH` est livré par la tranche `feat(games): update a game with PATCH` du jalon « ambiance de partie » (décisions #187 et #189).
 - Un identifiant dont l'encodage en pour-cent est invalide (`%E0%A4%A`) reçoit la réponse native de Fastify (`400 FST_ERR_BAD_URL`), avant toute route, comme sur les autres ressources.
 
 ### Lecture de la liste — constats reportés (décision #159)
@@ -241,6 +241,31 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - **Règle du chrono.** Chaque chrono est lancé pour une question, que le hub identifie par sa partie et son index. À son terme, `timer_end` (MCQ) et la clôture d'une SPEED sans buzz n'ont d'effet que si cette partie est la partie active, à cette question, en `QUESTION_OPEN` ; sinon le chrono est ignoré : la question n'est pas expirée ni clôturée et **aucun message** ne part, ni aux buzzers ni à l'admin. Conséquence : une partie abandonnée puis remplacée n'a aucun effet sur la question de la nouvelle partie, même si son chrono arrive à terme après l'ouverture de la première question de la nouvelle partie. Le chrono d'une partie supprimée n'est pas arrêté : il court jusqu'à son terme et ne fait rien.
 - **Aucun message de suppression.** Les buzzers et l'admin ne sont pas prévenus qu'une partie est supprimée : aucun nouveau message n'existe. L'admin a la réponse `204` ; un buzzer connecté ne reçoit rien, et ses `answer` et `buzz` suivants sont ignorés (`INVALID_STATE`, journalisés) tant qu'aucune nouvelle question n'est ouverte.
 - **Sortie d'une partie bloquée.** `DELETE` est la sortie d'une partie qu'aucun client ne sait terminer : une SPEED que le hub ne sait plus clore après un redémarrage, ou toute partie active qui bloque `POST /api/v1/games` (CA-7).
+
+### Modification partielle — constats reportés (décision #189)
+
+> Constats reportés d'office : seul l'administrateur appelle `PATCH`, et aucun client ne l'envoie encore (smokes d'Angular exceptés). Le CDC fixe CA-36 et CA-42 à CA-46, pas l'ordre des contrôles ni le sort d'un corps sans `status`. Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté** ; CA-37 à 41 restent repoussés.
+
+**Ordre des contrôles du `PATCH /api/v1/games/:id`** (comme le `PUT` des quiz et des questions : `Content-Type`, identifiant, corps, puis le service).
+
+| Rang | Contrôle | Réponse |
+|---|---|---|
+| 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-53 à 55) |
+| 2 | `Content-Type` `application/json` (utf-8) | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` (CA-46) |
+| 3 | Forme de l'identifiant (`8-4-4-4-12`, toute version, décision #1) | `400 INVALID_UUID` (CA-45) |
+| 4 | Le corps n'est pas un objet JSON | `400 INVALID_BODY`, `Request body must be a JSON object.` |
+| 5 | `status` n'est pas une chaîne | `400 VALIDATION_ERROR`, `Game status must be a string.` (décision #10) |
+| 6 | Un champ autre que `status`, `participants` et `quiz_id` compris (CA-43 amendé) | `400 UNKNOWN_FIELDS`, `Unknown field(s): <noms dans l'ordre du corps>.` |
+| 7 | `status` absent ou `null` | `400 VALIDATION_ERROR`, `Game status is required.` |
+| 8 | Aucune partie sous cet identifiant | `404 NOT_FOUND` (CA-44) |
+| 9 | Transition : seule `OPEN → COMPLETED` existe | `422 INVALID_TRANSITION`, `Cannot transition from <statut> to <cible>.` (CA-25 à 29, 36, 42) |
+| 10 | Écriture du statut et de `last_updated_at` | `200` avec la partie, sous la forme de `GET` (CA-36) |
+
+- **Corps sans `status`.** Le rang 6 précède le rang 7 : un corps `{ "participants": [...] }` ou `{ "quiz_id": "..." }` répond `UNKNOWN_FIELDS` (CA-43), non `status is required`. `{}` et `{ "status": null }` répondent `VALIDATION_ERROR` : le CDC dit `status` « optionnel » mais ne dit pas ce qu'un `PATCH` vide modifie ; sans autre champ connu, il ne modifie rien et est refusé.
+- **Valeur du statut.** Toute chaîne est transmise à la machine : `COMPLETED` sur une partie `OPEN` passe ; toute autre valeur (`OPEN`, `PENDING`, `IN_ERROR`, ou une chaîne qui n'est pas un statut) répond `422 INVALID_TRANSITION`, comme toute demande sur une partie qui n'est pas `OPEN` (`PENDING`, `QUESTION_*`, `COMPLETED`, `IN_ERROR`). Le CDC ne distingue pas un statut inconnu d'un statut interdit.
+- **Écriture.** `GAM_STATUS` passe à `COMPLETED` et `GAM_LAST_UPDATED_AT` à la date de l'horloge ; rien d'autre ne change (ni participants, ni buzzers assignés, ni `GAM_CURRENT_QUESTION_INDEX`). La partie n'est plus active : une nouvelle partie peut être créée (CA-7).
+- **Aucun message WebSocket (décision #187).** Ni les buzzers ni l'admin ne sont prévenus ; `game_completed` n'est pas émis (lot B). Le pilote relit le statut de la partie active en base à chaque message : une partie `COMPLETED` par `PATCH` n'est plus pilotée, un contrôle du maître (`trigger_title`) répond `INVALID_STATE` (testé sur le hub assemblé).
+- **Segment vide.** `PATCH /api/v1/games/` est une modification d'identifiant vide : `400 INVALID_UUID` avec un `Content-Type` JSON, `415` sans.
 
 ---
 
@@ -707,7 +732,7 @@ Modifier le statut seul :
 | `/api/v1/games/:id` | `GET, PUT, PATCH, DELETE` |
 | `/api/v1/games/:id/start` | `POST` |
 
-Livré à ce jour (décisions #127, #130, #157 et #159) : `/api/v1/games` répond `GET` (la liste) et `POST`, `/api/v1/games/:id` répond `GET` et `DELETE`, `/api/v1/games/:id/start` répond `POST` ; la cible du tableau se complète avec `PUT` et `PATCH` (CA-22 à CA-46). Le jalon « ambiance de partie » livre `PATCH` (statut seul, décision #187) : `/api/v1/games/:id` répond alors `GET, PATCH, DELETE` ; `PUT` reste à livrer.
+Livré à ce jour (décisions #127, #130, #157, #159 et #189) : `/api/v1/games` répond `GET` (la liste) et `POST`, `/api/v1/games/:id` répond `GET`, `PATCH` (statut seul) et `DELETE`, `/api/v1/games/:id/start` répond `POST` ; la cible du tableau se complète avec `PUT` (CA-22 à CA-35), qui reste à livrer.
 
 ---
 
