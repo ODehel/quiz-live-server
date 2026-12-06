@@ -33,7 +33,7 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn(), deleteGame: vi.fn(), getAll: vi.fn() };
+    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn(), updateGame: vi.fn(), deleteGame: vi.fn(), getAll: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
