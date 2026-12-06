@@ -8,6 +8,7 @@ import { SqliteQuestionRepository } from "../questions/sqlite-question-repositor
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+const OTHER_QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695333";
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
 const THEME_ID = "019d6cdd-0000-7000-8000-0000000000a1";
@@ -39,8 +40,8 @@ function insertRowWithStatus(id: string, status: string): void {
 }
 
 // A game written with the creation date and the participants it is given, whatever its status, without going through the repository under test.
-function insertGame(id: string, createdAt: string, status = "COMPLETED", participantNames: string[] = []): void {
-    database.prepare("INSERT INTO T_GAME_GAM (GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT) VALUES (?, ?, ?, ?)").run(id, QUIZ_ID, status, createdAt);
+function insertGame(id: string, createdAt: string, status = "COMPLETED", participantNames: string[] = [], quizId = QUIZ_ID): void {
+    database.prepare("INSERT INTO T_GAME_GAM (GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT) VALUES (?, ?, ?, ?)").run(id, quizId, status, createdAt);
     participantNames.forEach((name, index) => database.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)").run(id, name, index + 1));
 }
 
@@ -52,6 +53,7 @@ beforeEach(() => {
     database = new Database(":memory:");
     new SqliteQuizRepository(database);
     database.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT) VALUES (?, ?, ?)").run(QUIZ_ID, "Culture générale", "2026-11-28T08:00:00.000Z");
+    database.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT) VALUES (?, ?, ?)").run(OTHER_QUIZ_ID, "Histoire de France", "2026-11-28T08:00:00.000Z");
     repository = new SqliteGameRepository(database);
     new SqliteThemeRepository(database).insert({ id: THEME_ID, name: "Géographie", created_at: "2026-11-28T08:00:00.000Z", last_updated_at: null });
     const questions = new SqliteQuestionRepository(database);
@@ -502,6 +504,77 @@ describe("US-010/CA-47 and CA-49 - SqliteGameRepository.delete(id) removes the g
         expect(database.prepare("SELECT GAM_ID FROM T_GAME_GAM").pluck().all()).toEqual([OTHER_GAME_ID]);
         expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(1);
         expect(countOf("T_GAME_ANSWER_GAA")).toBe(1);
+    });
+});
+
+describe("US-008/CA-39 - SqliteGameRepository.deleteFinishedOf(quizId) removes the finished games of the quiz with their participants and their answers", () => {
+    it.each(FINAL_STATUSES)("should remove a %s game of the quiz, its participants and each answer saved for it", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status, ["Alice", "Bob"]);
+        database.prepare("INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT) VALUES (?, ?, ?, 1, 'A', 3100, 10, 10, ?)")
+            .run("019d9a00-0000-7000-8000-0000000000b1", GAME_ID, QUESTION_ID, "2026-11-28T10:00:32.000Z");
+
+        repository.deleteFinishedOf(QUIZ_ID);
+
+        expect(countOf("T_GAME_GAM")).toBe(0);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(0);
+        expect(countOf("T_GAME_ANSWER_GAA")).toBe(0);
+    });
+    it("should keep the games of another quiz, finished or not, with their participants", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "COMPLETED", ["Alice"]);
+        insertGame(OTHER_GAME_ID, "2026-11-28T09:00:00.000Z", "COMPLETED", ["Zoé"], OTHER_QUIZ_ID);
+        insertGame("019d9a00-0000-7000-8000-000000000003", "2026-11-28T11:00:00.000Z", "OPEN", ["Yann"], OTHER_QUIZ_ID);
+
+        repository.deleteFinishedOf(QUIZ_ID);
+
+        expect(database.prepare("SELECT GAM_ID FROM T_GAME_GAM ORDER BY GAM_ID").pluck().all()).toEqual([OTHER_GAME_ID, "019d9a00-0000-7000-8000-000000000003"]);
+        expect(countOf("T_GAME_PARTICIPANT_GPA")).toBe(2);
+    });
+    it.each(ACTIVE_STATUSES)("should keep a %s game of the quiz", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status);
+
+        repository.deleteFinishedOf(QUIZ_ID);
+
+        expect(countOf("T_GAME_GAM")).toBe(1);
+    });
+    it("should leave the games of the quiz as they are when it has no finished game", () => {
+        expect(() => repository.deleteFinishedOf(QUIZ_ID)).not.toThrow();
+        expect(countOf("T_GAME_GAM")).toBe(0);
+    });
+});
+
+describe("US-019/CA-15 and decision #178 - SqliteGameRepository.getLast() reads the latest game that remains once the finished games of a quiz are removed", () => {
+    it("should read the latest finished game of another quiz, and no game when none remains", () => {
+        insertGame("019d9a00-0000-7000-8000-000000000003", "2026-11-28T11:00:00.000Z", "COMPLETED");
+        insertGame(OTHER_GAME_ID, "2026-11-28T10:00:00.000Z", "IN_ERROR", [], OTHER_QUIZ_ID);
+        insertGame(GAME_ID, "2026-11-28T09:00:00.000Z", "COMPLETED", [], OTHER_QUIZ_ID);
+
+        repository.deleteFinishedOf(QUIZ_ID);
+        expect(repository.getLast()?.id).toBe(OTHER_GAME_ID);
+
+        repository.deleteFinishedOf(OTHER_QUIZ_ID);
+        expect(repository.getLast()).toBeUndefined();
+    });
+});
+
+describe("US-010/CA-52 - SqliteGameRepository.hasActiveGameOf(quizId) tells whether the active game carries the quiz", () => {
+    it("should answer false when no game is stored", () => {
+        expect(repository.hasActiveGameOf(QUIZ_ID)).toBe(false);
+    });
+    it.each(ACTIVE_STATUSES)("should answer true for a quiz whose game is %s", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status);
+
+        expect(repository.hasActiveGameOf(QUIZ_ID)).toBe(true);
+    });
+    it.each(FINAL_STATUSES)("should answer false for a quiz whose only game is %s", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status);
+
+        expect(repository.hasActiveGameOf(QUIZ_ID)).toBe(false);
+    });
+    it("should answer false for a quiz that is not the one of the active game", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "OPEN", [], OTHER_QUIZ_ID);
+        insertGame(OTHER_GAME_ID, "2026-11-28T09:00:00.000Z", "COMPLETED");
+
+        expect(repository.hasActiveGameOf(QUIZ_ID)).toBe(false);
     });
 });
 

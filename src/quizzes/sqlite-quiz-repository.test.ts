@@ -182,6 +182,42 @@ describe("US-008/atomicity - SqliteQuizRepository.update(quiz) writes in a singl
     });
 });
 
+describe("US-008/CA-36, CA-37 and CA-40 - SqliteQuizRepository.delete(id) removes the quiz and its links to its questions", () => {
+    it("should remove the quiz and each of its links, and keep the questions", () => {
+        repository.insert(quizOf());
+
+        repository.delete(QUIZ_ID);
+
+        expect(repository.getById(QUIZ_ID)).toBeUndefined();
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUESTION_QQN").pluck().get()).toBe(0);
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUESTION_QST").pluck().get()).toBe(10);
+    });
+    it("should leave the other quizzes and their links as they are", () => {
+        const other = quizOf({ id: ANOTHER_QUIZ_ID, name: "Autre quiz", question_ids: [...QUESTION_IDS].reverse() });
+        repository.insert(quizOf());
+        repository.insert(other);
+
+        repository.delete(QUIZ_ID);
+
+        expect(repository.getById(ANOTHER_QUIZ_ID)).toEqual(other);
+    });
+    it("should leave the stored quizzes as they are when no quiz has the id", () => {
+        repository.insert(quizOf());
+
+        expect(() => repository.delete(ANOTHER_QUIZ_ID)).not.toThrow();
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf());
+    });
+    it("should leave the links of the quiz when the quiz itself cannot be removed", () => {
+        repository.insert(quizOf());
+        database.prepare("CREATE TRIGGER T_QUIZ_REFUSES_DELETE BEFORE DELETE ON T_QUIZ_QUZ BEGIN SELECT RAISE(ABORT, 'refused'); END").run();
+
+        expect(() => repository.delete(QUIZ_ID)).toThrow(/refused/);
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf());
+    });
+});
+
 describe("US-008/CA-43 - SqliteQuizRepository.containsQuestion(questionId) tells whether a quiz holds a question", () => {
     const OUTSIDE_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb398";
 

@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Clock } from "../common/clock.interface";
+import { Transaction } from "../common/transaction.interface";
 import { NotFoundError } from "../common/not-found-error";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { DefaultQuizService } from "./default-quiz-service";
 import { QuizRepository } from "./quiz-repository.interface";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
+import { QuizGames } from "./quiz-games.interface";
 import { ValidationError } from "./validation-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizListItem } from "./quiz-list-item.interface";
 import { Quiz } from "./quiz.interface";
 
@@ -20,14 +23,22 @@ let clock: Clock;
 let uuidGenerator: UuidGenerator;
 let quizRepository: QuizRepository;
 let questionExistenceChecker: QuestionExistenceChecker;
+let quizGames: QuizGames;
+let transaction: Transaction;
 let service: DefaultQuizService;
+// What the repositories and the transaction were asked, in order.
+let calls: string[];
 
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(QUIZ_ID) };
-    quizRepository = { insert: vi.fn(), update: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false), getById: vi.fn(), getAll: vi.fn(), containsQuestion: vi.fn(), count: vi.fn() };
+    quizRepository = { insert: vi.fn(), update: vi.fn(), delete: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false), getById: vi.fn(), getAll: vi.fn(), containsQuestion: vi.fn(), count: vi.fn() };
     questionExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
-    service = new DefaultQuizService(clock, uuidGenerator, quizRepository, questionExistenceChecker, new UuidFormatValidator());
+    calls = [];
+    vi.mocked(quizRepository.delete).mockImplementation(() => { calls.push("delete the quiz"); });
+    quizGames = { hasActiveGameOf: vi.fn().mockReturnValue(false), deleteFinishedOf: vi.fn(() => { calls.push("delete the finished games"); }) };
+    transaction = { run: <T>(work: () => T): T => { calls.push("begin"); const answer = work(); calls.push("commit"); return answer; } };
+    service = new DefaultQuizService(clock, uuidGenerator, quizRepository, questionExistenceChecker, new UuidFormatValidator(), quizGames, transaction);
 });
 
 describe("US-008/CA-1, CA-9, CA-10 and CA-11 - DefaultQuizService.createQuiz(input)", () => {
@@ -389,5 +400,59 @@ describe("US-008/CA-4 and CA-29 - DefaultQuizService.updateQuiz(id, input) refus
 
         expect(updated.id).toBe(QUIZ_ID);
         expect(quizRepository.isNameTaken).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-008/CA-36, CA-37 and CA-39 - DefaultQuizService.deleteQuiz(id) removes the finished games of the quiz, then the quiz, in one transaction", () => {
+    beforeEach(() => {
+        vi.mocked(quizRepository.getById).mockReturnValue({ id: QUIZ_ID, name: "Culture générale", question_ids: QUESTION_IDS, created_at: "2026-11-27T08:00:00.000Z", last_updated_at: null });
+    });
+
+    it("should delete the finished games of the quiz, then the quiz, between the beginning and the end of a transaction, and answer nothing", () => {
+        const answer = service.deleteQuiz(QUIZ_ID);
+
+        expect(answer).toBeUndefined();
+        expect(quizGames.deleteFinishedOf).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
+        expect(quizRepository.delete).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
+        expect(calls).toEqual(["begin", "delete the finished games", "delete the quiz", "commit"]);
+    });
+});
+
+describe("US-008/CA-40 and CA-41 - DefaultQuizService.deleteQuiz(id) judges the id before it deletes anything", () => {
+    it.each(["not-a-uuid", "", QUIZ_ID.toUpperCase().slice(0, -1)])("should refuse the malformed id %j and touch nothing", (id) => {
+        expect(() => service.deleteQuiz(id)).toThrow(InvalidUuidError);
+        expect(calls).toEqual([]);
+    });
+    it("should refuse a quiz that is not stored and touch nothing", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue(undefined);
+
+        expect(() => service.deleteQuiz(QUIZ_ID)).toThrow(NotFoundError);
+        expect(calls).toEqual([]);
+    });
+});
+
+describe("US-008/CA-38 and US-010/CA-52 - DefaultQuizService.deleteQuiz(id) refuses a quiz that the active game carries", () => {
+    beforeEach(() => {
+        vi.mocked(quizRepository.getById).mockReturnValue({ id: QUIZ_ID, name: "Culture générale", question_ids: QUESTION_IDS, created_at: "2026-11-27T08:00:00.000Z", last_updated_at: null });
+        vi.mocked(quizGames.hasActiveGameOf).mockImplementation(quizId => { calls.push(`ask for the active game of ${quizId}`); return true; });
+    });
+
+    it("should refuse the quiz, asking inside the transaction whether the active game carries it, and delete nothing", () => {
+        expect(() => service.deleteQuiz(QUIZ_ID)).toThrow(QuizInUseError);
+
+        expect(calls).toEqual(["begin", `ask for the active game of ${QUIZ_ID}`]);
+    });
+    it("should delete the quiz and its finished games, asking first, when the active game carries another quiz", () => {
+        vi.mocked(quizGames.hasActiveGameOf).mockImplementation(quizId => { calls.push(`ask for the active game of ${quizId}`); return false; });
+
+        service.deleteQuiz(QUIZ_ID);
+
+        expect(calls).toEqual(["begin", `ask for the active game of ${QUIZ_ID}`, "delete the finished games", "delete the quiz", "commit"]);
+    });
+    it("should judge the id and the existence of the quiz before the active game", () => {
+        vi.mocked(quizRepository.getById).mockReturnValue(undefined);
+
+        expect(() => service.deleteQuiz(QUIZ_ID)).toThrow(NotFoundError);
+        expect(quizGames.hasActiveGameOf).not.toHaveBeenCalled();
     });
 });

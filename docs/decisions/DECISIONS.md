@@ -3380,3 +3380,26 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - US-008 : `Allow` de `/api/v1/quizzes/:id` vaut `GET, PUT` ; le texte d'`ID_MISMATCH` est écrit. Aucun CA n'est ajouté, retiré ni renuméroté.
 - Condition de réouverture : un `DELETE` de quiz (tranche 3 : `Allow` passe à `GET, PUT, DELETE`) ; un troisième appelant de `isNameTaken`.
 - À challenger : (a) `createQuiz` passe un identifiant à `isNameTaken` qu'aucune règle n'exige : un générateur qui rendrait deux fois le même identifiant ferait lever la clé primaire au lieu de `409` (les tests du serveur assemblé, qui figeaient l'identifiant, ont dû en changer) ; (b) la forme de l'`:id` jugée à la route et au service ; (c) l'identité sensible à la casse du `PUT` (#179 b) ; (d) un `uuidValidator` qui accepterait tout n'est pas tué au hub réel (le service répond le même `INVALID_UUID`), seul l'ordre du chemin avant le corps le distingue, prouvé à la route.
+
+---
+
+## #182 — feat(quizzes): delete a quiz with its finished games — une transaction injectée, un port `QuizGames` que le dépôt de parties satisfait tel quel
+
+*Tranche 3 de `JALON-preparer-ses-quiz.md`. Applique #175 (cascade par le code, une transaction) et #179 (ordre, `204`, corps ignoré) ; les choix ci-dessous ne sont pas observables. #103 et #180 sont prolongées.*
+
+**Contexte.** #175 veut la garde `QUIZ_IN_USE`, la suppression des parties terminées, celle des liaisons et celle du quiz dans une seule transaction. Les parties sont dans les tables de `games/`, le quiz dans celles de `quizzes/` : une transaction ne peut s'écrire ni dans un dépôt seul (le dépôt de quiz lirait le schéma des parties et répéterait la définition de « partie active » de #117), ni dans le service sans une abstraction de la transaction (`better-sqlite3` est un détail de l'infrastructure).
+
+**Décision.** Choix de l'agent.
+1. **Transaction** : `common/` déclare `Transaction` (`run(work)`) ; `SqliteTransaction` (`infrastructure/`) l'adapte à `db.transaction`. `src/index.ts` l'injecte à `DefaultQuizService`. Les transactions propres aux dépôts (`update`, `delete` du quiz) s'imbriquent en point de sauvegarde : le dépôt reste atomique appelé seul.
+2. **Port** : `quizzes/` déclare `QuizGames` (`hasActiveGameOf`, `deleteFinishedOf`), que `SqliteGameRepository` satisfait tel quel par ses deux méthodes nouvelles (`IS_ACTIVE` reste défini une fois, dans le dépôt de parties) ; `src/index.ts` lui passe le dépôt. Pas d'adaptateur : les noms sont ceux du port (contrairement à `RepositoriesQuestionUsage`, #180). `QuizRepository.delete(id)` supprime les liaisons puis le quiz.
+3. **Service** : `deleteQuiz(id)` juge la forme et l'existence par `getQuizById` (`400`, `404`, hors de la transaction), puis, dans la transaction : garde `QuizInUseError`, parties terminées, quiz. La route traduit `QuizInUseError` en `403 QUIZ_IN_USE` (message du catalogue) ; `QUIZ_IN_USE` rejoint `error-codes.ts`.
+4. **Corps ignoré** : `common/ignore-request-body.ts` donne au plugin du `DELETE` les parseurs qui jettent le corps (JSON et tout autre type) ; la route des parties l'utilise pour son `DELETE` (et `ignoreJsonBody` pour le démarrage), pour que `duplication:production` reste à zéro. Les routes des thèmes et des questions gardent leur mécanisme (`DEBTS.md`).
+5. **Sync (#178)** : aucun code ; la lecture de la dernière partie après la cascade est prouvée au dépôt (`getLast` après `deleteFinishedOf`), non sur le hub assemblé (`DEBTS.md`).
+
+- **Écartées** : une requête SQL sur `T_GAME_GAM` dans `SqliteQuizRepository` (couple `quizzes/` au schéma de `games/`, redéfinit la partie active) ; un `QuizRemoval` unique qui porterait garde et suppressions (la règle `QUIZ_IN_USE` quitterait le service) ; juger le `404` dans la transaction (aucun gain : `better-sqlite3` est synchrone et le hub un seul processus, #180) ; un adaptateur `RepositoryQuizGames` (renomme sans rien changer).
+
+**Conséquences.**
+- US-008 : `Allow` de `/api/v1/quizzes/:id` vaut `GET, PUT, DELETE` ; aucun CA n'est ajouté, retiré ni renuméroté (CA-36 à 42, US-010 CA-52 livrés).
+- `DEBTS.md` : les lignes « US-008 : `DELETE` (CA-36 à 42) » et `T_QUIZ_QUESTION_QQN` sont soldées, la garde CA-52 sortie de la ligne d'US-010 ; deux dettes nouvelles (`Transaction` à un consommateur, deux méthodes de `GameRepository` à un consommateur) ; la dette du `415` d'un `Content-Type` vide couvre le `DELETE` des quiz.
+- Condition de réouverture : un deuxième service qui écrit dans deux dépôts (`Transaction`), un deuxième consommateur de `hasActiveGameOf` ou `deleteFinishedOf`, US-013 (#175).
+- À challenger : (a) `Transaction` dans `common/` pour un seul consommateur ; (b) `QuizGames` satisfait par le dépôt de parties sans adaptateur : un renommage d'une méthode du dépôt casse le port à la compilation, c'est voulu ; (c) le `404` jugé hors de la transaction.

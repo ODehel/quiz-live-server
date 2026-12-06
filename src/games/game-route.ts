@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ACTIVE_GAME_EXISTS, INVALID_TRANSITION, INVALID_UUID, NOT_FOUND, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal } from "../common/find-body-refusal";
 import { NotFoundError } from "../common/not-found-error";
+import { ignoreJsonBody, ignoreRequestBody } from "../common/ignore-request-body";
 import { sendErrorBody } from "../common/send-error-body";
 import { sendPage } from "../common/send-page";
 import { Refusal, sendRefusal } from "../common/send-refusal";
@@ -18,14 +19,6 @@ const BODY_FIELDS: BodyField[] = [
     { name: 'quiz_id', expected: 'a string', accepts: value => typeof value === 'string' },
     { name: 'participants', expected: 'an array', accepts: Array.isArray }
 ];
-
-// The body of a request that drops it is still read to the end, as text (the parser must consume what it ignores).
-const BODY_READ_AS_TEXT = { parseAs: 'string' } as const;
-
-// The parser of a body that is read to the end and dropped.
-function dropBody(_request: FastifyRequest, _body: string, done: (error: Error | null, body?: unknown) => void): void {
-    done(null, null);
-}
 
 const REFUSALS: Refusal[] = [
     { type: ValidationError, status: 400, error: VALIDATION_ERROR, message: error => error.message },
@@ -61,15 +54,14 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
 
     // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
     app.register((instance) => {
-        instance.addContentTypeParser('application/json', BODY_READ_AS_TEXT, dropBody);
+        ignoreJsonBody(instance);
         instance.post('/api/v1/games/:id/start', answerOfGame(id => options.gameService.startGame(id)));
     });
 
     // The delete does not read its body either (CA-51), whatever the content type announced, as the other deletes (decision #82): a parser that drops it is given for
     // JSON, and one for any other type.
     app.register((instance) => {
-        instance.addContentTypeParser('application/json', BODY_READ_AS_TEXT, dropBody);
-        instance.addContentTypeParser('*', BODY_READ_AS_TEXT, dropBody);
+        ignoreRequestBody(instance);
         instance.delete('/api/v1/games/:id', answerOfGame(id => options.gameService.deleteGame(id), 204));
     });
 
