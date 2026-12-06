@@ -3536,3 +3536,26 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - `GameRepository` porte `transition` en plus de `GamePilotRepository` : deux ports, une implémentation.
 - Condition de réouverture : CA-37 à 41 ou le `PUT` (corps plus riche) ; un statut inconnu à distinguer d'un statut interdit.
 - À challenger : (a) valeur de statut inconnue en `422` ; (b) `{}` refusé ; (c) `transition` partagé par deux ports ; (d) `UNKNOWN_FIELDS` avant `status` absent ; (e) test du pilote ajouté dans `abandoned-game-hub.test.ts` pour réutiliser son décor (jscpd).
+
+---
+
+## #190 — feat(websocket): announce the game start to the buzzers
+
+*US-010 CA-61 (réécrit) et CA-69 ; `JALON-ambiance-de-partie.md` § 3 ; `DEBTS.md`. #183 et #184 sont appliquées, non modifiées.*
+
+**Contexte.** La tranche 3 du jalon livre `game_started` (#183, #184). Le CDC fixe les destinataires, le contenu et le moment (après l'écriture, avant la réponse) ; il ne dit ni où vit le contrat du message dans le code, ni ce qu'un échec d'envoi à un buzzer fait au démarrage.
+
+**Décision.** Le plus simple, sans dossier nouveau.
+1. `DefaultGameService.startGame` reçoit deux ports minces de `games/` : `QuizSummaries` (nom et nombre de questions du quiz, adapté sur `QuizRepository` : `QuizRepositoryQuizSummaries`) et `GameStartAnnouncer` (`announce({ quiz_name, question_count, player_count })`, adapté sur `ConnectionRegistry.players()` : `ConnectionRegistryGameStartAnnouncer`, qui ajoute `type: "game_started"`). Les deux sont injectés depuis `index.ts` et `test-support/assembled-hub.ts`.
+2. `player_count` est `game.participants.length`. Le résumé du quiz est lu avant l'écriture, le message part juste après `gameRepository.start` et avant le `return`.
+3. Un `send` qui échoue sur un buzzer est avalé par l'adaptateur, buzzer par buzzer : le démarrage, déjà écrit en base, répond `200` et les autres buzzers sont prévenus. Rien n'est journalisé (dette).
+4. `QuizSummaries.summaryOf` lève `NotFoundError` pour un quiz absent ; le cas est inatteignable pour une partie stockée (clé étrangère) et n'est prouvé qu'au niveau de l'adaptateur.
+5. `src/index.test.ts` (le hub lancé en processus fils) ne lit plus `game_started` dans les boîtes de réception de ses buzzers : ce n'est pas son objet, le serveur assemblé le prouve.
+
+- **Écartées** : un seul port qui lit et émet (deux raisons de changer) ; faire échouer le démarrage quand un `send` échoue (il est acquis en base, le maître relirait un `422`) ; émettre depuis `ws-route.ts` par un rappel de `onGameStatusChange` (CA-61 d'origine : la couche WebSocket n'a pas le nom du quiz) ; un test de l'ordre « message lu avant la réponse du `POST` » (`server.inject` n'a pas de réseau entre les deux : l'ordre est prouvé sur le service par l'ordre des appels).
+
+**Conséquences.**
+- US-010 : CA-61 et CA-69 déjà rédigés, aucun changement. `JALON-ambiance-de-partie.md` : tranche 3 livrée.
+- `DEBTS.md` : ligne CA-61 soldée en partie, `game_started` rejoué reste dette, un envoi en échec non journalisé est une dette nouvelle.
+- Condition de réouverture : un buzzer qui manque l'écran de présentation (journaliser ou rejouer) ; un client qui lit un `game_state_sync` à `/start`.
+- À challenger : (a) `send` en échec avalé sans trace ; (b) message envoyé avant que le `POST` réponde ; (c) deux ports pour une seule raison métier ; (d) `index.test.ts` qui filtre `game_started`.
