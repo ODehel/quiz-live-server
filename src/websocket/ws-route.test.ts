@@ -1333,7 +1333,7 @@ describe("WebSocket", () => {
 
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, 15_000]);
     });
-    it("US-012/CA-10 asks the pilot to close the question, then sends timer_end, then the results, to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
+    it("US-012/CA-10, US-018/CA-4 and CA-5 asks the pilot to close the question, then sends timer_end, then the results each followed by CORRECT_ANSWER or WRONG_ANSWER, to the admin and to every buzzer, when the timer of the SPEED question expires", async () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN, open: OPEN_QUESTION });
         vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_EXPIRED });
 
@@ -1342,8 +1342,8 @@ describe("WebSocket", () => {
         expect(gamePilot.closeExpiredSpeedQuestion).toHaveBeenCalledExactlyOnceWith(OPEN_QUESTION);
         expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, SPEED_EXPIRED_SUMMARY_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([
-            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, GAME_STATE_SYNC],
-            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 25 }, GAME_STATE_SYNC]
+            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC],
+            [QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 25 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC]
         ]);
     });
     it("US-012/CA-10 sends timer_end and the results to the buzzers alone when the admin has left before the timer of the SPEED question expires", async () => {
@@ -1989,8 +1989,8 @@ describe("WebSocket", () => {
         const { buzzerMessages } = await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
 
         expect(buzzerMessages).toEqual([
-            [{ type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, GAME_STATE_SYNC],
-            [{ type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 20, cumulative_score: 55 }, GAME_STATE_SYNC]
+            [{ type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC],
+            [{ type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 20, cumulative_score: 55 }, playSound("CORRECT_ANSWER"), GAME_STATE_SYNC]
         ]);
     });
     it("US-012/CA-32 sends the admin alone the question_result_summary: the winner without its status, the buzzers in the order of the buzzes and the ranking, without the correct answer", async () => {
@@ -2458,8 +2458,8 @@ describe("WebSocket", () => {
         const outcome = await invalidateWithTwoBuzzers({ kind: "closed", invalidated_sub: "token-C", question: SPEED_WON_BY_CHARLIE });
 
         expect(outcome.buzzerMessages).toEqual([
-            [{ type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, GAME_STATE_SYNC],
-            [BUZZ_INVALIDATED_MESSAGE, playSound("BUZZ_INVALIDATED"), { type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 20, cumulative_score: 55 }, GAME_STATE_SYNC]
+            [{ type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC],
+            [BUZZ_INVALIDATED_MESSAGE, playSound("BUZZ_INVALIDATED"), { type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 20, cumulative_score: 55 }, playSound("CORRECT_ANSWER"), GAME_STATE_SYNC]
         ]);
         expect(outcome.adminMessages).toEqual([expect.objectContaining({ type: "question_result_summary" }), GAME_STATE_SYNC]);
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
