@@ -128,9 +128,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The SPEED question is closed: each buzzer connected of a participant is sent the result of that participant, with the correct answer as the question stores it
         // and no answer of the player, and the admin given is sent the summary, which has no correct answer; nothing is replayed to a buzzer that is not connected.
         const sendSpeedResults = (question: ClosedSpeedQuestion, admin: WebSocket | undefined) => {
-            question.results.forEach(result => sendToBuzzerOf(result.buzzer_sub, {
-                type: "question_result", correct_answer: question.correct_answer, correct: result.correct, points_earned: result.points_earned, cumulative_score: result.cumulative_score
-            }));
+            question.results.forEach(result => {
+                sendToBuzzerOf(result.buzzer_sub, {
+                    type: "question_result", correct_answer: question.correct_answer, correct: result.correct, points_earned: result.points_earned, cumulative_score: result.cumulative_score
+                });
+                systemSounds.toBuzzer(result.buzzer_sub, result.correct ? "CORRECT_ANSWER" : "WRONG_ANSWER");
+            });
             const { winner } = question;
             admin?.send(JSON.stringify({
                 type: "question_result_summary",

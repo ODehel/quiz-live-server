@@ -1350,9 +1350,9 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN, open: OPEN_QUESTION });
         vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_EXPIRED });
 
-        const received = await expireTimerAfterTheAdminLeft("trigger_title", 15_000, "question_result");
+        const received = await expireTimerAfterTheAdminLeft("trigger_title", 15_000);
 
-        expect(received).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }]);
+        expect(received).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, { type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC]);
     });
     it("US-012/CA-10 sends no timer_end when the pilot does not close the question the timer expired for", async () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN, open: OPEN_QUESTION });
@@ -2517,17 +2517,19 @@ describe("WebSocket", () => {
     }
     // A buzzer and the admin are connected; the admin sends the trigger, which starts a timer of the given delay, and leaves; the timer expires; resolves with what
     // the buzzer received up to a message of the given type.
-    async function expireTimerAfterTheAdminLeft(trigger: string, delayMs: number, untilType: string) {
+    // The buzzer asks for the game state once the timer expired, and what it received up to the answer is what the timer sent it: the messages go out in order.
+    async function expireTimerAfterTheAdminLeft(trigger: string, delayMs: number) {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
         const { client: admin } = await connectAuthenticated(port, "token-A");
-        const reception = receiveUntil(buzzer, untilType);
+        const reception = receiveUntil(buzzer, "game_state_sync");
         admin.send(JSON.stringify({ type: trigger }));
         await vi.waitFor(() => expect(delaysScheduled()).toContain(delayMs));
         const expire = vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0];
         admin.close();
         await vi.waitFor(() => expect(registry.admin()).toBeUndefined());
         expire?.();
+        buzzer.send(JSON.stringify({ type: "request_game_state" }));
 
         const received = await reception;
         buzzer.close();
