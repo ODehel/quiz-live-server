@@ -59,3 +59,53 @@ describe("US-018/CA-1, CA-3, CA-4 and CA-5 - SystemSounds.toBuzzer(sub, soundId)
         expect(other).not.toHaveBeenCalled();
     });
 });
+
+describe("US-018/CA-9 - A system sound sent is reported with the number of buzzers reached", () => {
+    it("should report the sound as sent by the server with the number of buzzers connected that it reached, when it is for every buzzer", () => {
+        connect("A", UserRole.PLAYER);
+        connect("admin", UserRole.ADMIN);
+        connect("B", UserRole.PLAYER);
+        connect("C", UserRole.PLAYER);
+
+        sounds.toBuzzers("GAME_START", ["C"]);
+
+        expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "GAME_START", trigger: "auto", targets_reached: 2 });
+        expect(reporter.systemSoundNoTargets).not.toHaveBeenCalled();
+    });
+
+    it("should report the sound as sent to one buzzer, when it is for one buzzer", () => {
+        connect("A", UserRole.PLAYER);
+
+        sounds.toBuzzer("A", "CORRECT_ANSWER");
+
+        expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "CORRECT_ANSWER", trigger: "auto", targets_reached: 1 });
+    });
+});
+
+describe("US-018/CA-9 - A system sound without any buzzer connected to receive it is not an error", () => {
+    it.each([
+        ["no buzzer is connected", () => sounds.toBuzzers("GAME_END")],
+        ["only the admin is connected", () => { connect("admin", UserRole.ADMIN); sounds.toBuzzers("GAME_END"); }],
+        ["every buzzer is left out", () => { connect("A", UserRole.PLAYER); sounds.toBuzzers("GAME_END", ["A"]); }]
+    ])("should only report that there is no target, without throwing, for every buzzer when %s", (_situation, play) => {
+        expect(play).not.toThrow();
+
+        expect(reporter.systemSoundNoTargets).toHaveBeenCalledExactlyOnceWith({ sound_id: "GAME_END", trigger: "auto" });
+        expect(reporter.systemSoundSent).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["the buzzer is not connected", "B"],
+        ["no buzzer is assigned", null],
+        ["the subject is the admin's", "admin"]
+    ])("should only report that there is no target, without throwing, for one buzzer when %s", (_situation, sub) => {
+        connect("A", UserRole.PLAYER);
+        const admin = connect("admin", UserRole.ADMIN);
+
+        expect(() => sounds.toBuzzer(sub, "WRONG_ANSWER")).not.toThrow();
+
+        expect(reporter.systemSoundNoTargets).toHaveBeenCalledExactlyOnceWith({ sound_id: "WRONG_ANSWER", trigger: "auto" });
+        expect(reporter.systemSoundSent).not.toHaveBeenCalled();
+        expect(admin).not.toHaveBeenCalled();
+    });
+});
