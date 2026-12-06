@@ -33,3 +33,13 @@ describe("US-010/CA-69 - ConnectionRegistryGameStartAnnouncer.announce(announcem
         expect(admin).not.toHaveBeenCalled();
     });
 });
+
+describe("US-010/CA-69 - A buzzer that cannot be told does not fail the start of the game, which is written already", () => {
+    it("should not throw, and tell the other buzzers, when the send to one buzzer fails", () => {
+        connect("A", UserRole.PLAYER, vi.fn(() => { throw new Error("socket broken"); }));
+        const healthy = connect("B", UserRole.PLAYER);
+
+        expect(() => announcer.announce(ANNOUNCEMENT)).not.toThrow();
+        expect(healthy).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ type: "game_started", ...ANNOUNCEMENT }));
+    });
+});
