@@ -9,6 +9,7 @@ import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from 
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
+import { SystemSounds } from "./system-sounds";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
@@ -19,6 +20,8 @@ const WS_ERROR_ANSWERS_PENDING = { type: "error", code: ANSWERS_PENDING, message
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
     const { registry } = config;
+    // The sound of an event is sent after the message of the event, so that each buzzer is told what happens before it hears it.
+    const systemSounds = new SystemSounds(registry, config.wsEventReporter);
     // The timer of the question open now belongs to the game, not to the connection that revealed the choices: any admin connection may close the question.
     // Each timer is started for a question, which the pilot is given when it ends: a timer that outlives its question (a game deleted meanwhile) acts on nothing.
     let questionTimer: CancelHandle | undefined;
@@ -201,9 +204,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                     game_id: buzz.game_id, question_index: buzz.question_index, participant_order: buzz.participant_order, time_ms: buzz.time_ms
                 });
                 socket.send(JSON.stringify({ type: "buzz_accepted" }));
+                systemSounds.toBuzzer(sub, "BUZZ_PRESSED");
                 sendToBuzzersAnd(registry.admin()?.ws, {
                     type: "buzz_locked", buzzer_username: session.username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
                 }, [sub]);
+                systemSounds.toBuzzers("BUZZ_LOCKED", [sub]);
             } else {
                 config.wsEventReporter.buzzIgnored({ reason: buzz.reason, game_id: buzz.game_id, participant_order: buzz.participant_order, sub });
             }
