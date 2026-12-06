@@ -52,7 +52,7 @@ Une ligne par tranche, une PR chacune. « Smoke » : `non` = prouvé par tests s
 |---|---|---|---|---|---|
 | 1 | `docs(specs): frame the game ambiance milestone on the hub` | docs | ce document, #183 à #188 | non | |
 | 2 | `feat(games): update a game with PATCH` (livrée, #189) | feat | US-010 CA-36, 42, 43, 44, 45, 46 | non | 1 |
-| 3 | `feat(websocket): announce the game start to the buzzers` | feat | US-010 CA-61, CA-69 | non | 1 |
+| 3 | `feat(websocket): announce the game start to the buzzers` (livrée, #190) | feat | US-010 CA-61, CA-69 | non | 1 |
 | 4 | `feat(websocket): send the intermediate ranking on demand` | feat | US-014 CA-1 à 14, 16 à 21 | non | 1 |
 | hors lot | `test(websocket): read the admin sync after a quiz or game delete` | test | #178 (aucun CA) | non | |
 

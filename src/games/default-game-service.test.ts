@@ -15,6 +15,8 @@ import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
+import { GameStartAnnouncer } from "./game-start-announcer.interface";
+import { QuizSummaries } from "./quiz-summaries.interface";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
@@ -25,6 +27,8 @@ let gameRepository: GameRepository;
 let quizExistenceChecker: QuizExistenceChecker;
 let connectedBuzzers: ConnectedBuzzers;
 let gameMemory: GameMemory;
+let quizSummaries: QuizSummaries;
+let gameStartAnnouncer: GameStartAnnouncer;
 let service: DefaultGameService;
 
 beforeEach(() => {
@@ -34,7 +38,9 @@ beforeEach(() => {
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
     gameMemory = { forgetGame: vi.fn() };
-    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory);
+    quizSummaries = { summaryOf: vi.fn().mockReturnValue({ name: "Culture générale", question_count: 10 }) };
+    gameStartAnnouncer = { announce: vi.fn() };
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer);
 });
 
 function create(participants: string[], quizId = QUIZ_ID) {
@@ -265,12 +271,39 @@ describe("US-010/CA-66 and CA-67 - DefaultGameService.startGame(id) when buzzers
     });
 });
 
+describe("US-010/CA-69 - DefaultGameService.startGame(id) announces the start with the quiz and the participants", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should announce the name of the quiz of the game, its number of questions and the number of participants, not that of the buzzers", () => {
+        connect("quiz_buzzer_01");
+
+        service.startGame(GAME_ID);
+
+        expect(quizSummaries.summaryOf).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
+        expect(gameStartAnnouncer.announce).toHaveBeenCalledExactlyOnceWith({ quiz_name: "Culture générale", question_count: 10, player_count: 3 });
+    });
+    it("should announce after the start is written, so that a buzzer is never told of a start that failed", () => {
+        service.startGame(GAME_ID);
+
+        expect(vi.mocked(gameRepository.start).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(gameStartAnnouncer.announce).mock.invocationCallOrder[0] as number);
+    });
+    it("should announce nothing when the write of the start fails", () => {
+        vi.mocked(gameRepository.start).mockImplementation(() => { throw new Error("database failure"); });
+
+        expect(() => service.startGame(GAME_ID)).toThrow("database failure");
+        expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-010/CA-64 - DefaultGameService.startGame(id) judges the form of the id", () => {
     it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, before reading or writing anything", (id) => {
         expect(() => service.startGame(id)).toThrow(InvalidUuidError);
         expect(gameRepository.getById).not.toHaveBeenCalled();
         expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
         expect(gameRepository.start).not.toHaveBeenCalled();
+        expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
     });
 });
 
@@ -282,6 +315,7 @@ describe("US-010/CA-63 - DefaultGameService.startGame(id) refuses a game that do
         expect(gameRepository.getById).toHaveBeenCalledExactlyOnceWith("018e4f5a-0000-0000-0000-000000000000");
         expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
         expect(gameRepository.start).not.toHaveBeenCalled();
+        expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
     });
 });
 
@@ -293,6 +327,7 @@ describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is
         expect(() => service.startGame(GAME_ID)).toThrow(`Cannot transition from ${status} to OPEN.`);
         expect(connectedBuzzers.inConnectionOrder).not.toHaveBeenCalled();
         expect(gameRepository.start).not.toHaveBeenCalled();
+        expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
     });
 });
 

@@ -617,6 +617,58 @@ describe("US-019/CA-17 - A buzzer that the hub refuses is sent no game_resumed, 
 
         expect(await closing).toBe(4005);
         expect(received).toEqual([]);
-        expect(alice.inbox.map(message => message.type)).toEqual(["auth_success"]);
+        expect(alice.inbox.map(message => message.type)).toEqual(["auth_success", "game_started"]);
+    });
+});
+
+describe("US-010/CA-69 - The start of a game is announced to the buzzers connected, with or without a seat, and to nobody else, on the assembled hub", () => {
+    it("sends game_started with the quiz name, its question count and the participant count to each buzzer, and nothing after it: the first question is not announced", async () => {
+        const alice = await connect("alice");
+        const carl = await connect("carl");
+        const admin = await connect("admin");
+
+        await startGame(await createGame(MCQ_QUIZ_ID, ["Alice"]));
+
+        const announcement = { type: "game_started", quiz_name: `Quiz ${MCQ_QUIZ_ID.slice(-3)}`, question_count: 2, player_count: 1 };
+        expect(await receive(alice, "game_started", 0)).toEqual(announcement);
+        expect(await receive(carl, "game_started", 0)).toEqual(announcement);
+        expect(await typesAfterRequest(alice)).toEqual(["auth_success", "game_started", "game_state_sync"]);
+        expect(await typesAfterRequest(carl)).toEqual(["auth_success", "game_started", "game_state_sync"]);
+        expect(await typesAfterRequest(admin)).not.toContain("game_started");
+    });
+
+    it("counts the participants of the game, not the buzzers connected, and counts the questions of the quiz it is the game of", async () => {
+        const alice = await connect("alice");
+
+        await startGame(await createGame(SPEED_QUIZ_ID, ["Alice", "Bob", "Carl"]));
+
+        expect(await receive(alice, "game_started", 0)).toMatchObject({ quiz_name: `Quiz ${SPEED_QUIZ_ID.slice(-3)}`, question_count: 2, player_count: 3 });
+    });
+
+    it("sends nothing and still answers 200 when no buzzer is connected", async () => {
+        const admin = await connect("admin");
+
+        await startGame(await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]));
+
+        expect(await typesAfterRequest(admin)).not.toContain("game_started");
+    });
+
+    it("sends nothing when the start is refused: a second start of the game, and the start of a game that does not exist", async () => {
+        const alice = await connect("alice");
+        const gameId = await createGame(MCQ_QUIZ_ID, ["Alice"]);
+        await startGame(gameId);
+        const again = await server.inject({ method: "POST", url: `/api/v1/games/${gameId}/start`, headers: ADMIN });
+        const unknown = await server.inject({ method: "POST", url: "/api/v1/games/018e4f5a-0000-0000-0000-000000000000/start", headers: ADMIN });
+
+        expect([again.statusCode, unknown.statusCode]).toEqual([422, 404]);
+        expect((await typesAfterRequest(alice)).filter(type => type === "game_started")).toHaveLength(1);
+    });
+
+    it("does not send it again to a buzzer that reconnects: it is sent game_resumed", async () => {
+        await startGameOf(MCQ_QUIZ_ID);
+
+        const alice = await reconnect("alice");
+
+        expect(await typesAfterRequest(alice)).toEqual(["auth_success", "game_resumed", "game_state_sync"]);
     });
 });

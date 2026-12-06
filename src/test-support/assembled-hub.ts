@@ -10,9 +10,11 @@ import { Scheduler } from "../common/scheduler.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "../games/buzzer-usernames.interface";
 import { ConnectionRegistryConnectedBuzzers } from "../games/connection-registry-connected-buzzers";
+import { ConnectionRegistryGameStartAnnouncer } from "../games/connection-registry-game-start-announcer";
 import { DefaultGamePilot } from "../games/default-game-pilot";
 import { DefaultGameService } from "../games/default-game-service";
 import { QuizRepositoryExistenceChecker } from "../games/quiz-repository-existence-checker";
+import { QuizRepositoryQuizSummaries } from "../games/quiz-repository-quiz-summaries";
 import { RepositoryQuizQuestions } from "../games/repository-quiz-questions";
 import { SqliteGameRepository } from "../games/sqlite-game-repository";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
@@ -84,7 +86,8 @@ export function buildHub(parts: HubParts): QuizServer {
             clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10
         }, adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
             ...adminProtection,
-            gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot),
+            gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,
+                new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry)),
             uuidValidator: new UuidFormatValidator()
         });
 }

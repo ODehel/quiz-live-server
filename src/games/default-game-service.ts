@@ -9,12 +9,14 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
+import { GameStartAnnouncer } from "./game-start-announcer.interface";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
 import { QuizNotFoundError } from "./quiz-not-found-error";
+import { QuizSummaries } from "./quiz-summaries.interface";
 import { StartedGame } from "./started-game.interface";
 import { UpdateGameInput } from "./update-game-input.interface";
 import { ValidationError } from "./validation-error";
@@ -25,7 +27,8 @@ const MAX_NAME_LENGTH = 50;
 
 export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
-        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers, private gameMemory: GameMemory) {
+        private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers, private gameMemory: GameMemory,
+        private quizSummaries: QuizSummaries, private gameStartAnnouncer: GameStartAnnouncer) {
     }
 
     createGame(input: CreateGameInput): Game {
@@ -67,7 +70,9 @@ export class DefaultGameService implements GameService {
             const buzzer = buzzerOf(participant);
             return buzzer === undefined ? [] : [{ order: participant.order, sub: buzzer.sub }];
         });
+        const quiz = this.quizSummaries.summaryOf(game.quiz_id);
         this.gameRepository.start(id, startedAt, assignments);
+        this.gameStartAnnouncer.announce({ quiz_name: quiz.name, question_count: quiz.question_count, player_count: game.participants.length });
         return {
             ...game, status: "OPEN", last_updated_at: startedAt,
             participants: game.participants.map(participant => ({ ...participant, buzzer_username: buzzerOf(participant)?.username ?? null }))

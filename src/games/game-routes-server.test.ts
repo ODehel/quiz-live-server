@@ -16,6 +16,8 @@ import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-checker";
+import { QuizRepositoryQuizSummaries } from "./quiz-repository-quiz-summaries";
+import { ConnectionRegistryGameStartAnnouncer } from "./connection-registry-game-start-announcer";
 import { DefaultGameService } from "./default-game-service";
 import { ConnectionRegistry } from "../websocket/connection-registry";
 import { ConnectionRegistryConnectedBuzzers } from "./connection-registry-connected-buzzers";
@@ -44,7 +46,8 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
         gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(memoryDatabase),
-            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry), { forgetGame: () => { } }),
+            new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry), { forgetGame: () => { } },
+            new QuizRepositoryQuizSummaries(new SqliteQuizRepository(memoryDatabase)), new ConnectionRegistryGameStartAnnouncer(registry)),
         uuidValidator: new UuidFormatValidator()
     };
     const hubConfiguration: QuizServerConfiguration = {

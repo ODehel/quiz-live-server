@@ -2315,14 +2315,14 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
-    // A connected socket with what it receives from now on, the notices of the registry left out.
+    // A connected socket with what it receives from now on, the notices of the registry and the announcement of the start (US-010/CA-69, proved on the assembled hub) left out.
     interface Inbox { socket: WebSocket, messages: { type: string }[] }
 
     function listenTo(socket: WebSocket): Inbox {
         const inbox: Inbox = { socket, messages: [] }
         socket.on('message', data => {
             const message = JSON.parse(rawDataToString(data)) as { type: string }
-            if (message.type !== 'buzzer_connected' && message.type !== 'buzzer_disconnected') inbox.messages.push(message)
+            if (!['buzzer_connected', 'buzzer_disconnected', 'game_started'].includes(message.type)) inbox.messages.push(message)
         })
         return inbox
     }
