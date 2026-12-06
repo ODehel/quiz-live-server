@@ -50,6 +50,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 registry.get(sub)?.ws.send(JSON.stringify(message));
             }
         };
+        // The buzzer of a participant is sent the result of that participant, then the sound of the result: the right answer or the wrong one.
+        const sendResultTo = (sub: string | null, correct: boolean, result: object) => {
+            sendToBuzzerOf(sub, result);
+            systemSounds.toBuzzer(sub, correct ? "CORRECT_ANSWER" : "WRONG_ANSWER");
+        };
         // The question is closed to the answers before anyone is told, in the same turn of the event loop as the answers it races with. Nobody is told when the
         // timer is not the one of the question open now.
         const announceTimerEnd = (open: OpenQuestion) => {
@@ -128,12 +133,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The SPEED question is closed: each buzzer connected of a participant is sent the result of that participant, with the correct answer as the question stores it
         // and no answer of the player, and the admin given is sent the summary, which has no correct answer; nothing is replayed to a buzzer that is not connected.
         const sendSpeedResults = (question: ClosedSpeedQuestion, admin: WebSocket | undefined) => {
-            question.results.forEach(result => {
-                sendToBuzzerOf(result.buzzer_sub, {
-                    type: "question_result", correct_answer: question.correct_answer, correct: result.correct, points_earned: result.points_earned, cumulative_score: result.cumulative_score
-                });
-                systemSounds.toBuzzer(result.buzzer_sub, result.correct ? "CORRECT_ANSWER" : "WRONG_ANSWER");
-            });
+            question.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, {
+                type: "question_result", correct_answer: question.correct_answer, correct: result.correct, points_earned: result.points_earned, cumulative_score: result.cumulative_score
+            }));
             const { winner } = question;
             admin?.send(JSON.stringify({
                 type: "question_result_summary",
@@ -183,13 +185,10 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
         };
         const sendResults = (correction: CorrectedQuestion) => {
-            correction.results.forEach(result => {
-                sendToBuzzerOf(result.buzzer_sub, {
-                    type: "question_result", correct_answer: correction.correct_answer, player_answer: result.answer, correct: result.correct,
-                    points_earned: result.points_earned, cumulative_score: result.cumulative_score
-                });
-                systemSounds.toBuzzer(result.buzzer_sub, result.correct ? "CORRECT_ANSWER" : "WRONG_ANSWER");
-            });
+            correction.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, {
+                type: "question_result", correct_answer: correction.correct_answer, player_answer: result.answer, correct: result.correct,
+                points_earned: result.points_earned, cumulative_score: result.cumulative_score
+            }));
             socket.send(JSON.stringify({
                 type: "question_result_summary", correct_answer: correction.correct_answer,
                 results: correction.results.map(result => ({
