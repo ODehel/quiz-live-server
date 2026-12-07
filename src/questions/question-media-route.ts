@@ -62,8 +62,8 @@ function useMediaErrorHandler(plugin: FastifyInstance): void {
 }
 
 function requireMultipart(request: FastifyRequest, _reply: FastifyReply, done: HookHandlerDoneFunction): void {
-    const contentType = request.headers['content-type'] ?? '';
-    if (!MULTIPART_FORM_DATA.test(contentType) || !BOUNDARY_PARAMETER.test(contentType)) {
+    const contentType = request.headers['content-type'];
+    if (!contentType?.match(MULTIPART_FORM_DATA) || !contentType.match(BOUNDARY_PARAMETER)) {
         return done(new errorCodes.FST_ERR_CTP_INVALID_MEDIA_TYPE());
     }
     done();

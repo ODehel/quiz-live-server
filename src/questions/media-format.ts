@@ -22,7 +22,6 @@ export const MEDIA_FORMATS: Record<MediaType, MediaFormat> = {
         mimeType: 'audio/wav',
         extension: 'wav',
         hasSignature: content => content.toString('latin1', 0, RIFF.length) === RIFF
-            && content.length >= WAVE_OFFSET + WAVE.length
             && content.toString('latin1', WAVE_OFFSET, WAVE_OFFSET + WAVE.length) === WAVE
     }
 };
