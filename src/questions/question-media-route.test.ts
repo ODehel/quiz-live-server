@@ -257,17 +257,6 @@ describe("US-016/CA-14 (decision #198) - The upload requires multipart/form-data
     });
 });
 
-describe("US-016/CA-29 - An unexpected error of the upload answers 500 without technical details", () => {
-    it("answers the standard 500 body and keeps the message of the error out of it", async () => {
-        vi.mocked(mediaService.upload).mockRejectedValue(new Error("EACCES: permission denied, open '/srv/uploads/questions/x.jpg'"));
-
-        const response = await upload([{ name: "type", value: "image" }, image()]);
-
-        expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual(internalError);
-    });
-});
-
 describe("US-016/CA-15 and CA-16 - A media is deleted from a question", () => {
     it.each(["image", "audio"])("answers 204 with no body and asks the service to remove the %s", async (type) => {
         const response = await app.inject({ method: "DELETE", url: `${UPLOAD_URL}/${type}` });
@@ -380,7 +369,7 @@ describe("US-016/CA-29 - A route of the media logs the unexpected error at ERROR
         expect(response.json()).toMatchObject({ statusCode, message: "client error" });
     });
 
-    it.each([399, 500, 503])("answers the standard 500 body to an error whose statusCode is %i, without its message", async (statusCode) => {
+    it.each([undefined, 399, 500, 503])("CA-29: answers the standard 500 body to an error whose statusCode is %s, without its message", async (statusCode) => {
         vi.mocked(mediaService.upload).mockRejectedValue(Object.assign(new Error("technical detail"), { statusCode }));
 
         const response = await upload([{ name: "type", value: "image" }, image()]);
