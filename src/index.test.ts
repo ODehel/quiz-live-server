@@ -2044,6 +2044,75 @@ describe('hub deletion of a quiz with its finished games (US-008 CA-36 to CA-42,
     }, TEST_TIMEOUT_MS)
 })
 
+describe('hub media of a question (US-016)', () => {
+    const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
+    const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.from([4, 0, 0, 0]), Buffer.from('WAVE'), Buffer.from([1, 2, 3, 4])])
+
+    function uploadAs(port: number, token: string, questionId: string, type: string, file: Buffer, mimeType: string): Promise<Response> {
+        const form = new FormData()
+        form.append('type', type)
+        form.append('file', new Blob([new Uint8Array(file)], { type: mimeType }), 'media')
+        return fetch('http://127.0.0.1:' + port + '/api/v1/questions/' + questionId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
+    }
+
+    it('US-016 creates the directory uploads/questions of the working directory at startup, empty', async () => {
+        await startHubForAdmin({})
+
+        expect(statSync(join(workDirectory, 'uploads', 'questions')).isDirectory()).toBe(true)
+        expect(readdirSync(join(workDirectory, 'uploads', 'questions'))).toEqual([])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-016/CA-1, CA-2, CA-5, CA-22 and CA-23 stores an image and an audio under uploads/questions, shows their paths by GET, and removes the files on deletion', async () => {
+        const { port, token } = await startHubForAdmin({})
+        const request = requestAs(port, token)
+        const [id = ''] = await createQuestions(request, ['SPEED'], 30)
+        const directory = join(workDirectory, 'uploads', 'questions')
+
+        const image = await uploadAs(port, token, id, 'image', JPEG, 'image/jpeg')
+        const audio = await uploadAs(port, token, id, 'audio', WAV, 'audio/wav')
+        const shown: unknown = await (await request('GET', '/api/v1/questions/' + id)).json()
+
+        expect(image.status).toBe(200)
+        expect(audio.status).toBe(200)
+        expect(await audio.json()).toMatchObject({ id, image_path: `/uploads/questions/${id}-image.jpg`, audio_path: `/uploads/questions/${id}-audio.wav` })
+        expect(shown).toMatchObject({ image_path: `/uploads/questions/${id}-image.jpg`, audio_path: `/uploads/questions/${id}-audio.wav` })
+        expect(readdirSync(directory).sort()).toEqual([`${id}-audio.wav`, `${id}-image.jpg`])
+        expect(readFileSync(join(directory, `${id}-image.jpg`)).equals(JPEG)).toBe(true)
+
+        expect((await request('DELETE', `/api/v1/questions/${id}/media/image`)).status).toBe(204)
+        expect((await request('DELETE', `/api/v1/questions/${id}/media/audio`)).status).toBe(204)
+        expect(readdirSync(directory)).toEqual([])
+        expect(await (await request('GET', '/api/v1/questions/' + id)).json()).toMatchObject({ image_path: null, audio_path: null })
+    }, TEST_TIMEOUT_MS)
+
+    it('US-016/CA-9 refuses an upload that is not a JPEG for an image with 400 INVALID_MEDIA_TYPE, and writes nothing', async () => {
+        const { port, token } = await startHubForAdmin({})
+        const [id = ''] = await createQuestions(requestAs(port, token), ['SPEED'], 30)
+
+        const refused = await uploadAs(port, token, id, 'image', WAV, 'audio/wav')
+
+        expect([refused.status, await refused.json()]).toEqual([400, { status: 400, error: 'INVALID_MEDIA_TYPE', message: 'File MIME type is not allowed for the declared media type.' }])
+        expect(readdirSync(join(workDirectory, 'uploads', 'questions'))).toEqual([])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-016/CA-25 refuses an upload without token with 401', async () => {
+        const { port } = await startHubForAdmin({})
+
+        const refused = await uploadAs(port, 'invalid', '0190f3a2-7b1c-7d4e-8a5f-123456789abc', 'image', JPEG, 'image/jpeg')
+
+        expect(refused.status).toBe(401)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-016 starts when the directory uploads/questions exists already, and keeps its files', async () => {
+        mkdirSync(join(workDirectory, 'uploads', 'questions'), { recursive: true })
+        writeFileSync(join(workDirectory, 'uploads', 'questions', 'kept.jpg'), 'kept')
+
+        await startHubForAdmin({})
+
+        expect(readFileSync(join(workDirectory, 'uploads', 'questions', 'kept.jpg'), 'utf8')).toBe('kept')
+    }, TEST_TIMEOUT_MS)
+})
+
 describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-44a)', () => {
     const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'Paris', 3100, '2026-11-29T10:00:32.000Z')"
 
