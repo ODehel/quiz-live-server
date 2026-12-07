@@ -53,11 +53,11 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-10 | Angular envoie `trigger_system_sound` avec un `sound_id` valide et `targets` absent ou vide | Broadcast à tous les buzzers connectés |
 | CA-11 | Angular envoie `trigger_system_sound` avec un `sound_id` valide et une liste `targets` non vide | Envoi uniquement aux buzzers ciblés connectés |
-| CA-12 | `sound_id` absent ou vide dans le message `trigger_system_sound` | Serveur envoie `error` à Angular avec code `INVALID_MESSAGE` |
-| CA-13 | `sound_id` ne correspond pas à un identifiant du catalogue | Serveur envoie `error` à Angular avec code `UNKNOWN_SYSTEM_SOUND` |
-| CA-14 | Un `username` dans `targets` ne correspond à aucun buzzer connecté | Ignoré silencieusement — log `WARN SYSTEM_SOUND_TARGET_NOT_CONNECTED` |
-| CA-15 | `trigger_system_sound` envoyé par un client avec le rôle `buzzer` | Ignoré silencieusement — log `WARN` |
-| CA-16 | `trigger_system_sound` envoyé par un client non authentifié | Ignoré silencieusement — log `WARN` |
+| CA-12 | `sound_id` absent, vide ou qui n'est pas une chaîne dans le message `trigger_system_sound` | Serveur envoie `error` à Angular (l'émetteur seul) avec code `INVALID_MESSAGE` et le message `Missing or invalid field: sound_id.` |
+| CA-13 | `sound_id` ne correspond pas à un identifiant du catalogue | Serveur envoie `error` à Angular (l'émetteur seul) avec code `UNKNOWN_SYSTEM_SOUND` et le message `Unknown system sound identifier.` |
+| CA-14 | Un `username` dans `targets` ne correspond à aucun buzzer connecté (inconnu, ou celui de l'admin) | Ignoré, sans réponse à Angular — log `WARN SYSTEM_SOUND_TARGET_NOT_CONNECTED` (`sound_id`, `username`), une fois par username ; les autres cibles reçoivent le son |
+| CA-15 | `trigger_system_sound` envoyé par un client avec le rôle `buzzer` | Ignoré, sans réponse — log `WARN WEBSOCKET_MESSAGE_IGNORED` (`reason: not_permitted_for_role`) |
+| CA-16 | `trigger_system_sound` envoyé par un client non authentifié | Comme tout premier message qui n'est pas un `auth` valide (US-009 CA-10 et CA-11) : la connexion est fermée avec le code `4001`, aucun son n'est joué (amendé, décision #197) |
 
 ### Réception côté buzzer
 
@@ -70,7 +70,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-19 | Tout message `trigger_system_sound` reçu d'un client non authentifié | Ignoré silencieusement — log `WARN` |
+| CA-19 | Tout message `trigger_system_sound` reçu d'un client non authentifié | Même comportement que CA-16 : aligné sur US-009, le comportement actuel du hub (amendé, décision #197) |
 | CA-20 | Erreur serveur inattendue lors du traitement | Log `INTERNAL_ERROR` niveau `ERROR`, connexion fermée avec code `1011` si applicable |
 | CA-21 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
 
@@ -124,7 +124,7 @@ export const SYSTEM_SOUNDS = new Set([
 }
 ```
 
-> `targets` est optionnel. Absent ou tableau vide → broadcast à tous les buzzers connectés.
+> `targets` est optionnel. Absent ou tableau vide → broadcast à tous les buzzers connectés. Sinon c'est un tableau de chaînes (usernames) ; tout autre type, ou un élément qui n'est pas une chaîne, répond `error` `INVALID_MESSAGE` avec le message `Missing or invalid field: targets.` (décision #197). Un username répété ne produit qu'un envoi ; le username de l'admin est traité comme un buzzer non connecté (CA-14). Un champ mal typé est signalé avant un `sound_id` manquant ou inconnu (décision #10), `sound_id` avant `targets`. Aucune restriction d'état de partie ; aucun retour à Angular en cas de succès.
 
 **Diffusion — Serveur → Buzzer(s)**
 
@@ -155,6 +155,8 @@ Déclenchement automatique ou manuel, le message envoyé au buzzer est identique
 }
 ```
 
+Le même code avec le message `Missing or invalid field: targets.` répond à un `targets` mal formé.
+
 ### Intégration dans les workflows existants (US-010, US-011, US-012)
 
 Les déclenchements automatiques sont intégrés **en ligne** dans les handlers existants, immédiatement après l'envoi du message métier correspondant. L'envoi du son système est **non bloquant** : un échec d'envoi (buzzer déconnecté entre-temps) est géré silencieusement via un try/catch local et un log `WARN`.
@@ -172,7 +174,7 @@ La fonction utilitaire `sendSystemSound(ws, soundId)` est définie dans `src/uti
 | Code | Contexte |
 |---|---|
 | `UNKNOWN_SYSTEM_SOUND` | `sound_id` absent du catalogue `SYSTEM_SOUNDS` |
-| `INVALID_MESSAGE` | Champ `sound_id` absent ou de type incorrect dans `trigger_system_sound` |
+| `INVALID_MESSAGE` | Champ `sound_id` absent, vide ou de type incorrect, ou `targets` qui n'est pas un tableau de chaînes, dans `trigger_system_sound` |
 
 ---
 
@@ -181,7 +183,7 @@ La fonction utilitaire `sendSystemSound(ws, soundId)` est définie dans `src/uti
 | Événement | Niveau | Champs notables |
 |---|---|---|
 | `SYSTEM_SOUND_SENT` | `INFO` | `sound_id`, `trigger` (`auto` ou `manual`), `targets_reached` |
-| `SYSTEM_SOUND_NO_TARGETS` | `INFO` | `sound_id`, `trigger` — aucun buzzer connecté |
+| `SYSTEM_SOUND_NO_TARGETS` | `INFO` | `sound_id`, `trigger` — aucun buzzer cible connecté |
 | `SYSTEM_SOUND_TARGET_NOT_CONNECTED` | `WARN` | `sound_id`, `username` — buzzer ciblé manuellement mais non connecté |
 | `SYSTEM_SOUND_SEND_FAILED` | `WARN` | `sound_id`, `username`, `error` — échec d'envoi sur un buzzer (déconnexion entre-temps) |
 
