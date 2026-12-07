@@ -96,20 +96,22 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 
 Cette US n'introduit aucune table ni colonne. Le catalogue des sons système est défini **en dur dans le code** sous forme de constante partagée — il ne nécessite pas de persistance en base.
 
-```javascript
-// src/constants/systemSounds.js
-export const SYSTEM_SOUNDS = new Set([
-  'BUZZ_PRESSED',
-  'BUZZ_LOCKED',
-  'BUZZ_INVALIDATED',
-  'CORRECT_ANSWER',
-  'WRONG_ANSWER',
-  'TIMER_END',
-  'GAME_START',
-  'GAME_END',
-  'WAITING',
-  'SUSPENSE',
-]);
+```typescript
+// src/websocket/system-sounds.ts
+const SYSTEM_SOUND_IDS = [
+  "BUZZ_PRESSED",
+  "BUZZ_LOCKED",
+  "BUZZ_INVALIDATED",
+  "CORRECT_ANSWER",
+  "WRONG_ANSWER",
+  "TIMER_END",
+  "GAME_START",
+  "GAME_END",
+  "WAITING",
+  "SUSPENSE",
+] as const;
+
+export type SystemSoundId = typeof SYSTEM_SOUND_IDS[number];
 ```
 
 ### Format des messages WebSocket
@@ -161,19 +163,19 @@ Le même code avec le message `Missing or invalid field: targets.` répond à un
 
 Les déclenchements automatiques sont intégrés **en ligne** dans les handlers existants, immédiatement après l'envoi du message métier correspondant. L'envoi du son système est **non bloquant** : un échec d'envoi (buzzer déconnecté entre-temps) est géré silencieusement via un try/catch local et un log `WARN`.
 
-```javascript
-// Exemple conceptuel — dans gameSpeedProcessor.js
-sendToClient(buzzerWs, { type: 'buzz_accepted' });
-sendSystemSound(buzzerWs, 'BUZZ_PRESSED');         // non bloquant
+```typescript
+// Exemple conceptuel — dans ws-route.ts, après le message d'événement
+systemSounds.toBuzzer(sub, "CORRECT_ANSWER");      // non bloquant
+systemSounds.toBuzzers("TIMER_END");               // tous les buzzers connectés
 ```
 
-La fonction utilitaire `sendSystemSound(ws, soundId)` est définie dans `src/utils/soundUtils.js` et réutilisée dans tous les workflows concernés (DRY).
+La classe `SystemSounds` (`src/websocket/system-sounds.ts`) porte les envois : `toBuzzer(sub, soundId)` (le buzzer de ce sujet, s'il est connecté), `toBuzzers(soundId, exceptSubs?)` (tous les buzzers connectés, sauf les sujets donnés) et `requested(soundId, usernames)` (déclenchement manuel). Les trois passent par la même méthode privée d'envoi et de journal, réutilisée dans tous les workflows concernés (DRY).
 
 ### Catalogue des codes d'erreur WebSocket
 
 | Code | Contexte |
 |---|---|
-| `UNKNOWN_SYSTEM_SOUND` | `sound_id` absent du catalogue `SYSTEM_SOUNDS` |
+| `UNKNOWN_SYSTEM_SOUND` | `sound_id` absent du catalogue `SYSTEM_SOUND_IDS` |
 | `INVALID_MESSAGE` | Champ `sound_id` absent, vide ou de type incorrect, ou `targets` qui n'est pas un tableau de chaînes, dans `trigger_system_sound` |
 
 ---
@@ -197,7 +199,7 @@ La fonction utilitaire `sendSystemSound(ws, soundId)` est définie dans `src/uti
 | Déclenchements automatiques intégrés dans US-010, US-011, US-012 | Firmware ESP32-S3 (file d'attente, lecture audio) |
 | Déclenchement manuel `trigger_system_sound` depuis Angular | Interface Angular |
 | Ciblage par username ou broadcast | Ajout/suppression dynamique de sons via REST (YAGNI) |
-| Fonction utilitaire `sendSystemSound` partagée (DRY) | Déploiement / CI-CD |
+| Classe `SystemSounds` partagée (DRY) | Déploiement / CI-CD |
 | Logging structuré des envois | |
 | Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
@@ -207,11 +209,11 @@ La fonction utilitaire `sendSystemSound(ws, soundId)` est définie dans `src/uti
 
 ### Catalogue défini en code, pas en base
 
-Le catalogue des sons système est immuable dans le cadre du projet et ne nécessite pas d'interface de gestion. Le définir comme constante `Set` en code est plus simple (KISS), permet une validation synchrone sans requête SQL, et facilite le partage entre modules (DRY). Toute évolution du catalogue se fait via une modification du code versionnée.
+Le catalogue des sons système est immuable dans le cadre du projet et ne nécessite pas d'interface de gestion. Le définir comme tableau `as const` en code (dont le type `SystemSoundId` est dérivé) est plus simple (KISS), permet une validation synchrone sans requête SQL, et facilite le partage entre modules (DRY). Toute évolution du catalogue se fait via une modification du code versionnée.
 
 ### Envoi non bloquant obligatoire
 
-Les déclenchements automatiques s'exécutent dans le flux critique des workflows MCQ et SPEED. Un échec d'envoi (buzzer déconnecté dans la même milliseconde) ne doit **jamais** interrompre le workflow. Chaque appel à `sendSystemSound` est isolé dans un try/catch local — les erreurs sont loggées au niveau `WARN` sans propagation.
+Les déclenchements automatiques s'exécutent dans le flux critique des workflows MCQ et SPEED. Un échec d'envoi (buzzer déconnecté dans la même milliseconde) ne doit **jamais** interrompre le workflow. Chaque envoi de `SystemSounds` est isolé dans un try/catch local — les erreurs sont loggées au niveau `WARN` sans propagation.
 
 ### Simultanéité avec le message métier
 
@@ -219,8 +221,8 @@ Le son système et le message métier correspondant sont envoyés dans la même 
 
 ### Réutilisation du registre de connexions (DRY)
 
-La résolution des connexions actives (broadcast ou ciblage) s'appuie sur le registre en mémoire défini en US-009, itéré de la même façon que dans US-017. La fonction `sendSystemSound` accepte soit une instance `WebSocket` directe (cas automatique), soit un `username` ou `null` pour broadcast (cas manuel), sans dupliquer la logique d'itération du registre.
+La résolution des connexions actives (broadcast ou ciblage) s'appuie sur le registre en mémoire défini en US-009, itéré de la même façon que dans US-017. `SystemSounds` lit les buzzers connectés dans le registre (`ConnectionRegistry.players()`) : le cas automatique cible un sujet (`toBuzzer`) ou tous les buzzers sauf certains sujets (`toBuzzers`), le cas manuel une liste de usernames, vide pour tous les buzzers (`requested`), sans dupliquer la logique d'envoi.
 
 ### Dépendances d'implémentation
 
-Cette US **étend** les handlers existants des US-010, US-011 et US-012. Elle doit être implémentée **après** ces trois US. La constante `SYSTEM_SOUNDS` et la fonction `sendSystemSound` sont créées dans cette US et importées rétroactivement dans les modules des US précédentes.
+Cette US **étend** les handlers existants des US-010, US-011 et US-012. Elle doit être implémentée **après** ces trois US. Le catalogue `SYSTEM_SOUND_IDS` et la classe `SystemSounds` sont créés dans cette US et importées rétroactivement dans les modules des US précédentes.
