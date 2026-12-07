@@ -1303,6 +1303,29 @@ describe("WebSocket", () => {
         expect(gamePilot.moveToNextQuestion).not.toHaveBeenCalled();
         expect(gamePilot.intermediateRanking).not.toHaveBeenCalled();
     });
+    it("US-018/CA-15 reports an ignored message, plays nothing and answers nothing when a buzzer sends trigger_system_sound", async () => {
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("buzzer", { type: "trigger_system_sound", sound_id: "WAITING" });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role");
+        expect(mockWsEventReporter.systemSoundSent).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.systemSoundNoTargets).not.toHaveBeenCalled();
+    });
+    it("US-018/CA-16 and CA-19 (aligned on US-009/CA-10 and CA-11, #197) closes the connection with 4001, and plays nothing, when the first message of a client is a trigger_system_sound", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const buzzerTypes = collectTypes(buzzer);
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const closing = closeOf(client);
+        client.once('open', () => client.send(JSON.stringify({ type: "trigger_system_sound", sound_id: "WAITING" })));
+
+        await expect(closing).resolves.toEqual({ code: 4001, reason: "Invalid token." });
+        await requestGameState(buzzer);
+        expect(buzzerTypes).toEqual(["game_state_sync"]);
+        expect(mockWsEventReporter.systemSoundSent).not.toHaveBeenCalled();
+        buzzer.close();
+    });
     it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
         expect(gamePilot.recordAnswer).not.toHaveBeenCalled();
