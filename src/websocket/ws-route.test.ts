@@ -50,7 +50,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected'>;
     const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -133,7 +133,8 @@ describe("WebSocket", () => {
             intermediateRankingRequested: vi.fn(),
             systemSoundSent: vi.fn(),
             systemSoundNoTargets: vi.fn(),
-            systemSoundSendFailed: vi.fn()
+            systemSoundSendFailed: vi.fn(),
+            systemSoundTargetNotConnected: vi.fn()
         }
         mockThemeService = {
             createTheme: vi.fn(),

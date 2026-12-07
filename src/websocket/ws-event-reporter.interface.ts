@@ -57,7 +57,7 @@ export interface RequestedIntermediateRanking {
 // A system sound played by the server on its own (US-018): which one, and how it was triggered.
 export interface SystemSoundTrigger {
     sound_id: string;
-    trigger: "auto";
+    trigger: "auto" | "manual";
 }
 
 export interface SentSystemSound extends SystemSoundTrigger {
@@ -69,6 +69,12 @@ export interface FailedSystemSound {
     sound_id: string;
     username: string;
     error: string;
+}
+
+// A buzzer that the master named for a sound, and that is not connected: the sound and the username.
+export interface UnreachedSystemSoundTarget {
+    sound_id: string;
+    username: string;
 }
 
 export interface WsEventReporter {
@@ -94,4 +100,5 @@ export interface WsEventReporter {
     systemSoundSent(sound: SentSystemSound): void;
     systemSoundNoTargets(sound: SystemSoundTrigger): void;
     systemSoundSendFailed(failure: FailedSystemSound): void;
+    systemSoundTargetNotConnected(target: UnreachedSystemSoundTarget): void;
 }
