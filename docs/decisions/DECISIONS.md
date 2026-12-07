@@ -3630,3 +3630,20 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 **Conséquences.** Aucun CA modifié. Réouverture : un maître qui termine par `PATCH` et veut le son.
 - À challenger : l'ordre `game_started` puis son ; `play_system_sound` partagé entre WebSocket et REST (même problème que le `send` avalé de #190).
 
+---
+
+## #196 — feat(websocket): play system sounds on the buzzers on game events
+
+*US-018 CA-1 à 9 ; `JALON-images-et-sons.md` (tranche 2) ; #195 appliquée telle quelle ; `DEBTS.md`.*
+
+**Contexte.** Le CDC envoie `play_system_sound` « simultanément » au message de l'événement. Une socket n'envoie que dans l'ordre : « simultanément » ne se prouve qu'en ordre sur une même connexion. CA-4 et CA-5 disent `correct: true` / `correct: false` du `question_result` ; en SPEED, tout participant dont le buzzer est connecté reçoit un résultat, buzzé ou non.
+
+**Décision.** Le plus simple, un module `websocket/system-sounds.ts` (le registre et le `WsEventReporter`), sans port nouveau.
+1. Le son suit toujours le message de l'événement, sur la même connexion, aux buzzers seulement (jamais à l'admin) : `buzz_accepted` puis `BUZZ_PRESSED` ; `buzz_locked` puis `BUZZ_LOCKED` aux autres buzzers ; `buzz_invalidated` puis `BUZZ_INVALIDATED` ; `timer_end` puis `TIMER_END` (MCQ et SPEED, avant les résultats SPEED) ; chaque `question_result` puis `CORRECT_ANSWER` ou `WRONG_ANSWER` selon `correct` ; `game_started` puis `GAME_START` ; `game_completed` puis `GAME_END`. Un buzzer sans participant reçoit les sons de diffusion, pas ceux d'un résultat.
+2. CA-5 appliqué à la lettre : en SPEED, un buzzer qui n'a pas buzzé, ou dont le buzz a été invalidé, reçoit `question_result` avec `correct: false` puis `WRONG_ANSWER`, même quand un autre a gagné ou que le chrono a expiré sans bonne réponse (`TIMER_END` précède alors `WRONG_ANSWER`).
+3. Journal : `SYSTEM_SOUND_SENT` (INFO, `sound_id`, `trigger: "auto"`, `targets_reached`) par envoi ; `SYSTEM_SOUND_NO_TARGETS` (INFO) quand nul buzzer cible n'est connecté, y compris pour le résultat d'un participant dont le buzzer est parti ; `SYSTEM_SOUND_SEND_FAILED` (WARN, `sound_id`, `username`, `error`) par socket qui lève, sans propagation : les autres cibles reçoivent leur son, l'événement métier est déjà parti. `targets_reached` compte les envois réussis (0 possible, avec `SENT`).
+4. Le catalogue du code ne porte que les huit identifiants de cette tranche ; `WAITING` et `SUSPENSE` entrent avec `trigger_system_sound` (CA-10 à 16), qui valide un `sound_id` reçu.
+- **Écartées** : le son avant le message (le buzzer jouerait un son sans savoir pourquoi) ; un seul message portant le son (change `buzz_accepted` & co, contrat du firmware) ; `WRONG_ANSWER` aux seuls buzzers qui ont buzzé en SPEED (écart au CA-5, à trancher avec Olivier) ; un son à l'admin ; un module par événement.
+
+**Conséquences.** Un son de plus par buzzer et par événement : les tests qui comptent les messages d'un buzzer l'attendent. Rien n'est rejoué à un buzzer qui se connecte après l'événement. Le jeton, le schéma SQL et les messages métier ne changent pas.
+- À challenger : (a) CA-5 en SPEED, un buzzer qui n'a pas buzzé entend `WRONG_ANSWER` (et `CORRECT_ANSWER` n'est jamais joué à un perdant) ; (b) l'ordre message puis son ; (c) `NO_TARGETS` journalisé à chaque résultat d'un participant sans buzzer connecté (bruit possible) ; (d) `SENT` avec `targets_reached: 0` quand toutes les sockets lèvent ; (e) catalogue à huit identifiants.

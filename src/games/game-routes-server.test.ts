@@ -20,6 +20,7 @@ import { QuizRepositoryQuizSummaries } from "./quiz-repository-quiz-summaries";
 import { ConnectionRegistryGameStartAnnouncer } from "./connection-registry-game-start-announcer";
 import { DefaultGameService } from "./default-game-service";
 import { ConnectionRegistry } from "../websocket/connection-registry";
+import { SystemSounds } from "../websocket/system-sounds";
 import { ConnectionRegistryConnectedBuzzers } from "./connection-registry-connected-buzzers";
 import { WebSocket } from "ws";
 import Database from "better-sqlite3";
@@ -47,7 +48,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
         ...adminProtection,
         gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(memoryDatabase),
             new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry), { forgetGame: () => { } },
-            new QuizRepositoryQuizSummaries(new SqliteQuizRepository(memoryDatabase)), new ConnectionRegistryGameStartAnnouncer(registry)),
+            new QuizRepositoryQuizSummaries(new SqliteQuizRepository(memoryDatabase)), new ConnectionRegistryGameStartAnnouncer(registry, new SystemSounds(registry, { systemSoundSent: () => { }, systemSoundNoTargets: () => { }, systemSoundSendFailed: () => { } }))),
         uuidValidator: new UuidFormatValidator()
     };
     const hubConfiguration: QuizServerConfiguration = {

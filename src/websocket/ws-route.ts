@@ -9,6 +9,7 @@ import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from 
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
+import { SystemSounds } from "./system-sounds";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
@@ -19,6 +20,8 @@ const WS_ERROR_ANSWERS_PENDING = { type: "error", code: ANSWERS_PENDING, message
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
     const { registry } = config;
+    // The sound of an event is sent after the message of the event, so that each buzzer is told what happens before it hears it.
+    const systemSounds = new SystemSounds(registry, config.wsEventReporter);
     // The timer of the question open now belongs to the game, not to the connection that revealed the choices: any admin connection may close the question.
     // Each timer is started for a question, which the pilot is given when it ends: a timer that outlives its question (a game deleted meanwhile) acts on nothing.
     let questionTimer: CancelHandle | undefined;
@@ -47,11 +50,17 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 registry.get(sub)?.ws.send(JSON.stringify(message));
             }
         };
+        // The buzzer of a participant is sent the result of that participant, then the sound of the result: the right answer or the wrong one.
+        const sendResultTo = (sub: string | null, correct: boolean, result: object) => {
+            sendToBuzzerOf(sub, result);
+            systemSounds.toBuzzer(sub, correct ? "CORRECT_ANSWER" : "WRONG_ANSWER");
+        };
         // The question is closed to the answers before anyone is told, in the same turn of the event loop as the answers it races with. Nobody is told when the
         // timer is not the one of the question open now.
         const announceTimerEnd = (open: OpenQuestion) => {
             if (config.gamePilot.expireQuestion(open)) {
                 sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+                systemSounds.toBuzzers("TIMER_END");
             }
         };
         // The SPEED question nobody buzzed on is closed, then every buzzer and the admin then connected are told that its timer is over. The timer has no message to
@@ -62,6 +71,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 if (closing.kind === "closed") {
                     const admin = registry.admin()?.ws;
                     sendToBuzzersAnd(admin, { type: "timer_end" });
+                    systemSounds.toBuzzers("TIMER_END");
                     sendSpeedResults(closing.question, admin);
                 }
             } catch {
@@ -118,6 +128,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const move = config.gamePilot.moveToNextQuestion();
             if (move.kind === "completed") {
                 sendToBuzzersAnd(socket, { type: "game_completed", ranking: move.ranking });
+                systemSounds.toBuzzers("GAME_END");
             } else if (move.kind === "invalid_state") {
                 refuseControl();
             }
@@ -125,7 +136,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The SPEED question is closed: each buzzer connected of a participant is sent the result of that participant, with the correct answer as the question stores it
         // and no answer of the player, and the admin given is sent the summary, which has no correct answer; nothing is replayed to a buzzer that is not connected.
         const sendSpeedResults = (question: ClosedSpeedQuestion, admin: WebSocket | undefined) => {
-            question.results.forEach(result => sendToBuzzerOf(result.buzzer_sub, {
+            question.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, {
                 type: "question_result", correct_answer: question.correct_answer, correct: result.correct, points_earned: result.points_earned, cumulative_score: result.cumulative_score
             }));
             const { winner } = question;
@@ -157,6 +168,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 return;
             }
             registry.get(invalidation.invalidated_sub)?.ws.send(JSON.stringify({ type: "buzz_invalidated" }));
+            systemSounds.toBuzzer(invalidation.invalidated_sub, "BUZZ_INVALIDATED");
             if (invalidation.kind === "closed") {
                 sendSpeedResults(invalidation.question, socket);
                 return;
@@ -176,7 +188,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
         };
         const sendResults = (correction: CorrectedQuestion) => {
-            correction.results.forEach(result => sendToBuzzerOf(result.buzzer_sub, {
+            correction.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, {
                 type: "question_result", correct_answer: correction.correct_answer, player_answer: result.answer, correct: result.correct,
                 points_earned: result.points_earned, cumulative_score: result.cumulative_score
             }));
@@ -201,9 +213,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                     game_id: buzz.game_id, question_index: buzz.question_index, participant_order: buzz.participant_order, time_ms: buzz.time_ms
                 });
                 socket.send(JSON.stringify({ type: "buzz_accepted" }));
+                systemSounds.toBuzzer(sub, "BUZZ_PRESSED");
                 sendToBuzzersAnd(registry.admin()?.ws, {
                     type: "buzz_locked", buzzer_username: session.username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
                 }, [sub]);
+                systemSounds.toBuzzers("BUZZ_LOCKED", [sub]);
             } else {
                 config.wsEventReporter.buzzIgnored({ reason: buzz.reason, game_id: buzz.game_id, participant_order: buzz.participant_order, sub });
             }

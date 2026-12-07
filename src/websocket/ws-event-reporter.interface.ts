@@ -54,6 +54,23 @@ export interface RequestedIntermediateRanking {
     ranking_size: number;
 }
 
+// A system sound played by the server on its own (US-018): which one, and how it was triggered.
+export interface SystemSoundTrigger {
+    sound_id: string;
+    trigger: "auto";
+}
+
+export interface SentSystemSound extends SystemSoundTrigger {
+    targets_reached: number;
+}
+
+// A buzzer that a system sound could not be sent to: the sound, the buzzer and what the socket threw.
+export interface FailedSystemSound {
+    sound_id: string;
+    username: string;
+    error: string;
+}
+
 export interface WsEventReporter {
     connected(clientIp: string): void;
     tokenExpired(clientIp: string): void;
@@ -74,4 +91,7 @@ export interface WsEventReporter {
     buzzReceived(buzz: ReceivedBuzz): void;
     scoresSaved(scores: SavedScores): void;
     intermediateRankingRequested(ranking: RequestedIntermediateRanking): void;
+    systemSoundSent(sound: SentSystemSound): void;
+    systemSoundNoTargets(sound: SystemSoundTrigger): void;
+    systemSoundSendFailed(failure: FailedSystemSound): void;
 }
