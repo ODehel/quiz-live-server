@@ -138,3 +138,86 @@ describe("US-018/CA-9 - A buzzer that cannot be sent a system sound neither fail
         expect(reporter.systemSoundSendFailed).toHaveBeenCalledExactlyOnceWith({ sound_id: "GAME_END", username: "user-A", error: "closed" });
     });
 });
+
+describe("US-018/CA-10 - SystemSounds.requested(soundId, []) plays the sound the master asked for on every buzzer connected", () => {
+    it("should send the sound to each buzzer connected, and nothing to the admin, when no target is given", () => {
+        const first = connect("A", UserRole.PLAYER);
+        const admin = connect("admin", UserRole.ADMIN);
+        const second = connect("B", UserRole.PLAYER);
+
+        sounds.requested("WAITING", []);
+
+        expect(first).toHaveBeenCalledExactlyOnceWith(soundMessage("WAITING"));
+        expect(second).toHaveBeenCalledExactlyOnceWith(soundMessage("WAITING"));
+        expect(admin).not.toHaveBeenCalled();
+    });
+
+    it("should report the sound as sent with the trigger manual and the number of buzzers reached", () => {
+        connect("A", UserRole.PLAYER);
+        connect("B", UserRole.PLAYER);
+
+        sounds.requested("SUSPENSE", []);
+
+        expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "SUSPENSE", trigger: "manual", targets_reached: 2 });
+        expect(reporter.systemSoundNoTargets).not.toHaveBeenCalled();
+    });
+
+    it("should only report that there is no target, with the trigger manual, when no buzzer is connected", () => {
+        connect("admin", UserRole.ADMIN);
+
+        sounds.requested("WAITING", []);
+
+        expect(reporter.systemSoundNoTargets).toHaveBeenCalledExactlyOnceWith({ sound_id: "WAITING", trigger: "manual" });
+        expect(reporter.systemSoundSent).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-018/CA-11 and CA-14 - SystemSounds.requested(soundId, usernames) plays the sound on the buzzers named, and reports the ones that are not connected", () => {
+    it("should send the sound to the buzzers named only, once each even when a username is given twice", () => {
+        const named = connect("A", UserRole.PLAYER);
+        const other = connect("B", UserRole.PLAYER);
+        const alsoNamed = connect("C", UserRole.PLAYER);
+
+        sounds.requested("WAITING", ["user-C", "user-A", "user-C"]);
+
+        expect(named).toHaveBeenCalledExactlyOnceWith(soundMessage("WAITING"));
+        expect(alsoNamed).toHaveBeenCalledExactlyOnceWith(soundMessage("WAITING"));
+        expect(other).not.toHaveBeenCalled();
+        expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "WAITING", trigger: "manual", targets_reached: 2 });
+    });
+
+    it("should report each username that is no buzzer connected once, with the sound, and send the sound to the others named", () => {
+        const named = connect("A", UserRole.PLAYER);
+        const admin = connect("admin", UserRole.ADMIN);
+
+        sounds.requested("SUSPENSE", ["user-A", "user-Z", "user-admin", "user-Z"]);
+
+        expect(named).toHaveBeenCalledExactlyOnceWith(soundMessage("SUSPENSE"));
+        expect(admin).not.toHaveBeenCalled();
+        expect(reporter.systemSoundTargetNotConnected).toHaveBeenCalledTimes(2);
+        expect(reporter.systemSoundTargetNotConnected).toHaveBeenCalledWith({ sound_id: "SUSPENSE", username: "user-Z" });
+        expect(reporter.systemSoundTargetNotConnected).toHaveBeenCalledWith({ sound_id: "SUSPENSE", username: "user-admin" });
+        expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "SUSPENSE", trigger: "manual", targets_reached: 1 });
+    });
+
+    it("should report the targets that are not connected, then that there is no target, when none of the buzzers named is connected", () => {
+        connect("A", UserRole.PLAYER);
+
+        expect(() => sounds.requested("WAITING", ["user-Z"])).not.toThrow();
+
+        expect(reporter.systemSoundTargetNotConnected).toHaveBeenCalledExactlyOnceWith({ sound_id: "WAITING", username: "user-Z" });
+        expect(reporter.systemSoundNoTargets).toHaveBeenCalledExactlyOnceWith({ sound_id: "WAITING", trigger: "manual" });
+        expect(reporter.systemSoundSent).not.toHaveBeenCalled();
+    });
+
+    it("should neither throw nor keep the other buzzers named from the sound when a socket throws, as for an automatic sound", () => {
+        connect("A", UserRole.PLAYER, vi.fn(() => { throw new Error("socket broken"); }));
+        const healthy = connect("B", UserRole.PLAYER);
+
+        expect(() => sounds.requested("WAITING", ["user-A", "user-B"])).not.toThrow();
+
+        expect(healthy).toHaveBeenCalledExactlyOnceWith(soundMessage("WAITING"));
+        expect(reporter.systemSoundSendFailed).toHaveBeenCalledExactlyOnceWith({ sound_id: "WAITING", username: "user-A", error: "socket broken" });
+        expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "WAITING", trigger: "manual", targets_reached: 1 });
+    });
+});

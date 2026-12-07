@@ -50,7 +50,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected'>;
     const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -133,7 +133,8 @@ describe("WebSocket", () => {
             intermediateRankingRequested: vi.fn(),
             systemSoundSent: vi.fn(),
             systemSoundNoTargets: vi.fn(),
-            systemSoundSendFailed: vi.fn()
+            systemSoundSendFailed: vi.fn(),
+            systemSoundTargetNotConnected: vi.fn()
         }
         mockThemeService = {
             createTheme: vi.fn(),
@@ -1302,9 +1303,109 @@ describe("WebSocket", () => {
         expect(gamePilot.moveToNextQuestion).not.toHaveBeenCalled();
         expect(gamePilot.intermediateRanking).not.toHaveBeenCalled();
     });
+    it("US-018/CA-15 reports an ignored message, plays nothing and answers nothing when a buzzer sends trigger_system_sound", async () => {
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("buzzer", { type: "trigger_system_sound", sound_id: "WAITING" });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role");
+        expect(mockWsEventReporter.systemSoundSent).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.systemSoundNoTargets).not.toHaveBeenCalled();
+    });
+    it("US-018/CA-16 and CA-19 (aligned on US-009/CA-10 and CA-11, #197) closes the connection with 4001, and plays nothing, when the first message of a client is a trigger_system_sound", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const buzzerTypes = collectTypes(buzzer);
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const closing = closeOf(client);
+        client.once('open', () => client.send(JSON.stringify({ type: "trigger_system_sound", sound_id: "WAITING" })));
+
+        await expect(closing).resolves.toEqual({ code: 4001, reason: "Invalid token." });
+        await requestGameState(buzzer);
+        expect(buzzerTypes).toEqual(["game_state_sync"]);
+        expect(mockWsEventReporter.systemSoundSent).not.toHaveBeenCalled();
+        buzzer.close();
+    });
     it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
         expect(gamePilot.recordAnswer).not.toHaveBeenCalled();
+    });
+    it.each(["WAITING", "SUSPENSE"])("US-018/CA-10 sends play_system_sound with %s to every buzzer, and nothing to the admin, when the admin triggers it without targets", async (soundId) => {
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: soundId });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[playSound(soundId), GAME_STATE_SYNC], [playSound(soundId), GAME_STATE_SYNC]]);
+    });
+    it("US-018/CA-11 sends play_system_sound only to the buzzers named in targets, and reports the usernames that are no buzzer connected, as warnings", async () => {
+        const targets = ["user of token-C", "user of token-A", "unknown_buzzer"];
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: "SUSPENSE", targets });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [playSound("SUSPENSE"), GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.systemSoundTargetNotConnected).toHaveBeenCalledTimes(2);
+        expect(mockWsEventReporter.systemSoundTargetNotConnected).toHaveBeenCalledWith({ sound_id: "SUSPENSE", username: "user of token-A" });
+        expect(mockWsEventReporter.systemSoundTargetNotConnected).toHaveBeenCalledWith({ sound_id: "SUSPENSE", username: "unknown_buzzer" });
+        expect(mockWsEventReporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "SUSPENSE", trigger: "manual", targets_reached: 1 });
+    });
+    it("US-018/CA-10 plays the sound on every buzzer, as without targets, when targets is an empty array", async () => {
+        const { buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: "WAITING", targets: [] });
+
+        expect(buzzerMessages).toEqual([[playSound("WAITING"), GAME_STATE_SYNC], [playSound("WAITING"), GAME_STATE_SYNC]]);
+    });
+    it.each([
+        ["is absent", {}],
+        ["is empty", { sound_id: "" }],
+        ["is null", { sound_id: null }],
+        ["is a number", { sound_id: 42 }],
+        ["is an array", { sound_id: ["WAITING"] }]
+    ])("US-018/CA-12 sends an INVALID_MESSAGE error to the admin alone, and plays nothing, when sound_id %s", async (_case, fields) => {
+        const outcome = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", ...fields });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_SOUND_ID_MESSAGE);
+        expect(mockWsEventReporter.systemSoundSent).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.systemSoundNoTargets).not.toHaveBeenCalled();
+    });
+    it.each(["waiting", "NOT_A_SOUND", " WAITING", "BUZZ_PRESSED ", "toString", "constructor"])("US-018/CA-13 sends an UNKNOWN_SYSTEM_SOUND error to the admin alone, and plays nothing, when sound_id is %j, which is not of the catalogue", async (soundId) => {
+        const outcome = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: soundId });
+
+        expectRefusedToTheAdminAlone(outcome, { type: "error", code: "UNKNOWN_SYSTEM_SOUND", message: "Unknown system sound identifier." });
+        expect(mockWsEventReporter.systemSoundSent).not.toHaveBeenCalled();
+    });
+    it.each(["BUZZ_PRESSED", "BUZZ_LOCKED", "BUZZ_INVALIDATED", "CORRECT_ANSWER", "WRONG_ANSWER", "TIMER_END", "GAME_START", "GAME_END", "WAITING", "SUSPENSE"])(
+        "US-018/CA-10 accepts %s, an identifier of the catalogue of ten sounds", async (soundId) => {
+        const { adminMessages } = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: soundId });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(mockWsEventReporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: soundId, trigger: "manual", targets_reached: 2 });
+    });
+    it.each([
+        ["is a string", "user of token-B"],
+        ["is null", null],
+        ["is an object", { 0: "user of token-B" }],
+        ["is a number", 42],
+        ["holds a number", ["user of token-B", 42]],
+        ["holds null", [null]],
+        ["holds an array", [["user of token-B"]]]
+    ])("US-018/CA-11 (#197) sends an INVALID_MESSAGE error naming targets to the admin alone, and plays nothing, when targets %s", async (_case, targets) => {
+        const outcome = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: "WAITING", targets });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_TARGETS_MESSAGE);
+        expect(mockWsEventReporter.systemSoundSent).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.systemSoundTargetNotConnected).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["an unknown sound_id", { sound_id: "NOT_A_SOUND", targets: 42 }],
+        ["a missing sound_id", { targets: 42 }],
+        ["an empty sound_id", { sound_id: "", targets: 42 }]
+    ])("US-018 (#197) reports targets, which is mistyped, before %s (decision #10)", async (_case, fields) => {
+        const outcome = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", ...fields });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_TARGETS_MESSAGE);
+    });
+    it("US-018 (#197) reports sound_id, before targets, when both are mistyped", async () => {
+        const outcome = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: 42, targets: 42 });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_SOUND_ID_MESSAGE);
     });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
@@ -2785,6 +2886,8 @@ const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const INVALID_STATE_MESSAGE = { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." };
 const NO_MORE_QUESTIONS_MESSAGE = { type: "error", code: "NO_MORE_QUESTIONS", message: "There is no more question to play." };
+const INVALID_SOUND_ID_MESSAGE = { type: "error", code: "INVALID_MESSAGE", message: "Missing or invalid field: sound_id." };
+const INVALID_TARGETS_MESSAGE = { type: "error", code: "INVALID_MESSAGE", message: "Missing or invalid field: targets." };
 const ANSWERS_PENDING_MESSAGE = { type: "error", code: "ANSWERS_PENDING", message: "Some players have not answered yet." };
 const QUESTION_CORRECTED = { kind: "corrected" as const, game_id: GAME_ID, question_index: 2, participants_count: 3, correct_answer: "A" as const, results: [], ranking: [] };
 const ALICE_RIGHT_ON_TOKEN_B = {

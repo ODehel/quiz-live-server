@@ -3647,3 +3647,24 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 
 **Conséquences.** Un son de plus par buzzer et par événement : les tests qui comptent les messages d'un buzzer l'attendent. Rien n'est rejoué à un buzzer qui se connecte après l'événement. Le jeton, le schéma SQL et les messages métier ne changent pas.
 - À challenger : (a) CA-5 en SPEED, un buzzer qui n'a pas buzzé entend `WRONG_ANSWER` (et `CORRECT_ANSWER` n'est jamais joué à un perdant) ; (b) l'ordre message puis son ; (c) `NO_TARGETS` journalisé à chaque résultat d'un participant sans buzzer connecté (bruit possible) ; (d) `SENT` avec `targets_reached: 0` quand toutes les sockets lèvent ; (e) catalogue à huit identifiants.
+
+---
+
+## #197 — feat(websocket): play a system sound on the master's request
+
+*US-018 CA-10 à 16, 19 ; `JALON-images-et-sons.md` (tranche 3) ; #195 et #196 ; décision #10 ; `DEBTS.md`.*
+
+**Contexte.** `trigger_system_sound` (admin vers hub) fait jouer un son du catalogue aux buzzers. Le CDC dit « ignoré silencieusement » d'un client non authentifié (CA-16, CA-19), or le hub ferme la connexion de tout premier message qui n'est pas un `auth` valide en `4001` (US-009 CA-10 et CA-11, #129). Il ne dit pas quoi répondre à un `targets` qui n'est pas un tableau de chaînes, ni quoi faire d'un doublon, de l'admin ou d'un inconnu dans `targets`, ni si l'état de la partie compte, ni si l'admin reçoit un retour.
+
+**Décision.** Le plus simple, écrit tel quel.
+1. **CA-16 et CA-19 s'alignent sur US-009** : la connexion est fermée en `4001`, comportement actuel, sans code de plus. Aucun client n'envoie un message de jeu avant de s'authentifier. US-018 est amendée.
+2. **`targets`** : absent ou `[]`, tous les buzzers connectés ; sinon un tableau de chaînes. Tout autre type, ou un élément qui n'est pas une chaîne, répond `error` `INVALID_MESSAGE`, message `Missing or invalid field: targets.`, à l'admin émetteur seul. Un doublon ne produit qu'un envoi par buzzer. Le username de l'admin, ou un username inconnu, vaut « non connecté » (CA-14) : `WARN SYSTEM_SOUND_TARGET_NOT_CONNECTED` une fois par username, les autres cibles reçoivent le son.
+3. **Ordre des refus** (#10, type d'abord) : `sound_id` d'un autre type que chaîne, puis `targets` mal formé, puis `sound_id` absent ou vide, puis `sound_id` hors catalogue (`UNKNOWN_SYSTEM_SOUND`, `Unknown system sound identifier.`). `INVALID_MESSAGE` pour `sound_id` : `Missing or invalid field: sound_id.`. Les erreurs ne vont qu'à l'admin émetteur.
+4. **Aucune restriction d'état de partie** et aucun retour à l'admin en cas de succès. Le son part sans message d'événement avant lui (#196 point 1 ne s'applique pas).
+5. **Journal** : `SYSTEM_SOUND_SENT` (`trigger: "manual"`, `targets_reached`) ; `SYSTEM_SOUND_NO_TARGETS` (manual) quand aucun buzzer cible n'est connecté, après les `WARN` des cibles absentes ; échec d'envoi sur une socket comme en automatique (`SEND_FAILED`, sans propagation). Les envois automatiques ne changent pas.
+6. **Catalogue à dix identifiants** (`WAITING` et `SUSPENSE` entrent, #196 point 4), un seul endroit : `system-sounds.ts`.
+7. **Mise en oeuvre.** `SystemSounds.requested(soundId, usernames)` réutilise l'envoi et le journal de `play` ; `parseSoundRequest` (même fichier) valide les champs ; `INVALID_MESSAGE` et `UNKNOWN_SYSTEM_SOUND` entrent dans `error-codes.ts`. Le classifieur `incoming-message.ts` ne transmettait que `value` : le verdict `accepted` porte désormais `value`, `sound_id` et `targets` (`AcceptedFields`), et chaque traitement reçoit le verdict (choix d'implémentation non observable). CA-15 (buzzer émetteur) n'a pas de code : `trigger_system_sound` n'a que l'admin pour émetteur, le mécanisme `not_permitted_for_role` fait le reste.
+- **Écartées** : « ignorer sans fermer » un client non authentifié (change US-009 et un comportement livré) ; ignorer silencieusement un `targets` mal formé (le maître ne saurait pas que son son n'est pas parti) ; refuser un `targets` qui nomme l'admin ; un accusé de succès à l'admin (aucun CA) ; un ciblage partagé avec `SystemSounds.toBuzzers` (critère différent, voir `DEBTS.md`).
+
+**Conséquences.** Un `targets` dont tous les usernames sont absents journalise `NO_TARGETS` et répond rien à l'admin : il ne sait pas que le son n'est pas parti. Angular doit lire `connected_buzzers` de `game_state_sync`. Le jeton, le schéma SQL et les messages métier ne changent pas.
+- À challenger : (a) CA-16 et CA-19 : `4001` au lieu de « ignoré » ; (b) `targets` mal formé répond `INVALID_MESSAGE` (CDC muet) ; (c) l'ordre des refus (type avant manquant) ; (d) pas d'accusé à l'admin quand aucune cible n'est connectée ; (e) aucune restriction d'état de partie : `WAITING` ou `SUSPENSE` peut être joué en pleine question ; (f) `AcceptedFields` porte trois champs pour tous les messages.

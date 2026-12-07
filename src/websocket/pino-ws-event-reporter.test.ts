@@ -158,4 +158,14 @@ describe("Pino websocket event reporter", () => {
         reporter.systemSoundSendFailed({ sound_id: "TIMER_END", username: "quiz_buzzer_02", error: "socket broken" });
         expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "SYSTEM_SOUND_SEND_FAILED", sound_id: "TIMER_END", username: "quiz_buzzer_02", error: "socket broken" });
     });
+
+    it("US-018/CA-14 reports a buzzer named for a system sound that is not connected with the sound and the username, as a warning", () => {
+        reporter.systemSoundTargetNotConnected({ sound_id: "WAITING", username: "quiz_buzzer_09" });
+        expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "SYSTEM_SOUND_TARGET_NOT_CONNECTED", sound_id: "WAITING", username: "quiz_buzzer_09" });
+    });
+
+    it("US-018/CA-10 reports a system sound that the master asked for with the trigger manual", () => {
+        reporter.systemSoundSent({ sound_id: "SUSPENSE", trigger: "manual", targets_reached: 2 });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "SYSTEM_SOUND_SENT", sound_id: "SUSPENSE", trigger: "manual", targets_reached: 2 });
+    });
 });

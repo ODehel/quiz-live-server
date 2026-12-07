@@ -20,7 +20,7 @@ Buzzer Basic : partition 2 Mo sans OTA, flash à 71 %, `spiffs` gardé pour les 
 
 | US | Verdict | CA nécessaires | CA repoussés | Raison |
 |---|---|---|---|---|
-| US-018 sons système | **Nécessaire, amendée** | CA-1 à 17 (CA-7 et CA-8 précisés, voir #195) ; CA-18 reste une contrainte firmware | | Premier lot : messages seuls, aucun stockage. |
+| US-018 sons système | **Nécessaire, amendée** | CA-1 à 17 (CA-7 et CA-8 précisés, voir #195 ; CA-16 et CA-19 alignés sur US-009, voir #197) ; CA-18 reste une contrainte firmware | | Premier lot : messages seuls, aucun stockage. |
 | US-016 upload médias | **Nécessaire, amendée** | CA-1 à 30 (CA-1, 2, 9, 10 amendés : jpeg et wav) | | Le hub ne sert aucun fichier aujourd'hui. |
 | `question_media` | **Nécessaire, à rédiger** | message nouveau (URL + type), route de service des fichiers protégée par le jeton du buzzer | | Aucun CA n'existe : à écrire dans US-016 ou US-011/012 à la tranche concernée. |
 | US-017 jingles | Nécessaire en dernier | CA-1 à 36 (CA-1 et 7 amendés : wav) ; CA-29 : GET avec jeton | | Suit l'upload et le service de fichiers. |
@@ -33,6 +33,7 @@ Buzzer Basic : partition 2 Mo sans OTA, flash à 71 %, `spiffs` gardé pour les 
 | #193 | Un fichier est récupéré par le buzzer en HTTP `GET` sur une URL du hub, avec son jeton ; pas de contenu dans le WebSocket (choix d'Olivier) | US-016, US-017 CA-29 |
 | #194 | Formats acceptés à l'upload réduits à jpeg et wav (choix d'Olivier) | US-016 CA-1, 2, 9, 10 ; US-017 CA-1, 7 |
 | #195 | Constats reportés d'office : sons système et `game_started`, `GAME_END` et `PATCH` | US-018 CA-7, 8 |
+| #197 | Constats reportés d'office : `trigger_system_sound`, CA-16 et CA-19 alignés sur US-009, `targets` | US-018 CA-11, 14, 16, 19 |
 
 ## 3. Tranches ordonnées
 
@@ -42,7 +43,7 @@ Une PR chacune. « Smoke » : à fixer au temps (b) de chaque tranche ; les mess
 |---|---|---|---|---|---|
 | 1 | `docs(specs): frame the images and sounds milestone on the hub` | docs | ce document, #192 à #195 | non | |
 | 2 | `feat(websocket): play system sounds on the buzzers on game events` | feat | US-018 CA-1 à 9, 17 | non | 1 |
-| 3 | `feat(websocket): play a system sound on the master's request` | feat | US-018 CA-10 à 16 | non | 2 |
+| 3 | `feat(websocket): play a system sound on the master's request` (livrée, #197) | feat | US-018 CA-10 à 16 | non | 2 |
 | 4 | `feat(questions): upload and delete the media of a question` | feat | US-016 CA-1 à 30 | à décider | 1 |
 | 5 | `feat(websocket): announce the media of a question to the buzzers` | feat | `question_media` (CA à rédiger) | oui probable | 4 |
 | 6 | `feat(sounds): upload and play a jingle on the buzzers` | feat | US-017 | à décider | 4 |
