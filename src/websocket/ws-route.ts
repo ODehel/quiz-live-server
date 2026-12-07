@@ -3,13 +3,13 @@ import '@fastify/websocket';
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
-import { classifyIncomingMessage } from "./incoming-message";
+import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_STATE, NO_MORE_QUESTIONS } from "../common/error-codes";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
-import { SystemSounds } from "./system-sounds";
+import { SystemSoundId, SystemSounds } from "./system-sounds";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
@@ -232,7 +232,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, sendGameState);
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
-        const recordAnswer = (value: unknown) => {
+        const recordAnswer = ({ value }: AcceptedFields) => {
             const sub = buzzerSubject();
             const recording = config.gamePilot.recordAnswer(sub, value);
             if (recording.kind === "ignored") {
@@ -249,8 +249,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }));
             announceAllAnswered();
         };
+        // The admin asks for a sound: every buzzer connected is played it, and the admin is told nothing.
+        const playRequestedSound = ({ sound_id }: AcceptedFields) => {
+            systemSounds.toBuzzers(sound_id as SystemSoundId);
+        };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
-        const treatments = new Map<string, (value: unknown) => void | Promise<void>>([
+        const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
             ["trigger_title", announceTitle],
             ["trigger_choices", revealChoices],
             ["trigger_correction", correctQuestion],
@@ -258,6 +262,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["validate_answer", validateAnswer],
             ["invalidate_answer", invalidateAnswer],
             ["trigger_intermediate_ranking", sendIntermediateRanking],
+            ["trigger_system_sound", playRequestedSound],
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);
@@ -270,7 +275,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             } else if (verdict.kind === "auth_refresh") {
                 session.refresh(verdict.token);
             } else {
-                await treatments.get(verdict.type)?.(verdict.value);
+                await treatments.get(verdict.type)?.(verdict);
             }
         };
         const handleMessage = async (data: RawData) => {

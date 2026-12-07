@@ -1,10 +1,17 @@
 import { UserRole } from "../users/user-role";
 import { IgnoredMessageReason } from "./ws-event-reporter.interface";
 
+// What a well-formed message of the right role carries for its treatment, whatever its type: each treatment reads its own fields.
+export interface AcceptedFields {
+    value: unknown;
+    sound_id: unknown;
+    targets: unknown;
+}
+
 export type IncomingMessageVerdict =
     | { kind: "request_game_state" }
     | { kind: "auth_refresh", token: string }
-    | { kind: "accepted", type: string, value: unknown }
+    | ({ kind: "accepted", type: string } & AcceptedFields)
     | { kind: "ignored", reason: IgnoredMessageReason };
 
 // The role that may send each message of an authenticated client; request_game_state is open to both and answered apart.
@@ -16,12 +23,13 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
     ["validate_answer", UserRole.ADMIN],
     ["invalidate_answer", UserRole.ADMIN],
     ["trigger_intermediate_ranking", UserRole.ADMIN],
+    ["trigger_system_sound", UserRole.ADMIN],
     ["answer", UserRole.PLAYER],
     ["buzz", UserRole.PLAYER]
 ]);
 
 // The message as an object; null when the text is not JSON or the JSON is not an object (number, string, array; the JSON null is null itself).
-function parseObject(raw: string): { type?: unknown, value?: unknown, token?: unknown } | null {
+function parseObject(raw: string): { type?: unknown, value?: unknown, token?: unknown, sound_id?: unknown, targets?: unknown } | null {
     try {
         const parsed: unknown = JSON.parse(raw);
         return typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
@@ -54,5 +62,5 @@ export function classifyIncomingMessage(raw: string, role: UserRole | undefined)
     if (typeof type !== "string" || sender === undefined) {
         return { kind: "ignored", reason: "unknown_type" };
     }
-    return sender === role ? { kind: "accepted", type, value: message.value } : { kind: "ignored", reason: "not_permitted_for_role" };
+    return sender === role ? { kind: "accepted", type, value: message.value, sound_id: message.sound_id, targets: message.targets } : { kind: "ignored", reason: "not_permitted_for_role" };
 }
