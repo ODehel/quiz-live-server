@@ -84,6 +84,11 @@ function startHub(port: string, overrides: Record<string, string | undefined> = 
     return hub
 }
 
+// What the hub left in its working directory, besides the directory of the uploads that it always creates (US-016).
+function filesOfWorkDirectory(): string[] {
+    return readdirSync(workDirectory).filter(name => name !== 'uploads')
+}
+
 // tsx starts the program in a second process: the whole tree must go, or a hub would stay on its port.
 function killProcessTree(hub: Hub): void {
     const pid = hub.child.pid
@@ -591,7 +596,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
         expect(await canConnect(port)).toBe(false)
-        expect(readdirSync(workDirectory)).toEqual([])
+        expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it.each(NOT_BLANK_CHARACTERS)('US-001/CA-10 does not refuse %s alone: the hub listens and a file named by this one character is created', async (_name, character) => {
@@ -601,7 +606,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
         await waitUntilListening(hub, port)
 
         expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
-        expect(readdirSync(workDirectory)).toEqual([character])
+        expect(filesOfWorkDirectory()).toEqual([character])
     }, TEST_TIMEOUT_MS)
 
     for (const [name, character] of BEYOND_U3100_CHARACTERS) {
@@ -613,7 +618,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
             await waitForStartupAnnouncement(hub, port)
     
             expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
-            expect(readdirSync(workDirectory)).toEqual([character])
+            expect(filesOfWorkDirectory()).toEqual([character])
         }, TEST_TIMEOUT_MS)
     }
 
@@ -658,7 +663,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
         expect(await canConnect(port)).toBe(false)
-        expect(readdirSync(workDirectory)).toEqual(['.env'])
+        expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 does not read the empty SQLITE_DB_PATH of the .env file when the real environment has a valid path: the database is created at the real path', async () => {
@@ -669,7 +674,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
         await waitUntilListening(hub, port)
         await waitForStartupAnnouncement(hub, port)
 
-        expect(readdirSync(workDirectory).sort()).toEqual(['.env', 'real.db'])
+        expect(filesOfWorkDirectory().sort()).toEqual(['.env', 'real.db'])
         expect(withoutNodeWarnings(hub.errors())).not.toMatch(STARTUP_FAILURE_MARK)
     }, TEST_TIMEOUT_MS)
 
@@ -679,7 +684,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
 
         await waitUntilListening(hub, port)
 
-        expect(readdirSync(workDirectory)).toEqual([])
+        expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 uses the path without the whitespace around it', async () => {
@@ -688,7 +693,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
 
         await waitUntilListening(hub, port)
 
-        expect(readdirSync(workDirectory)).toEqual(['bordered.db'])
+        expect(filesOfWorkDirectory()).toEqual(['bordered.db'])
     }, TEST_TIMEOUT_MS)
 })
 
@@ -716,7 +721,7 @@ describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
         expect(await canConnect(port)).toBe(false)
-        expect(readdirSync(workDirectory)).toEqual(['.env'])
+        expect(filesOfWorkDirectory()).toEqual(['.env'])
     }
 
     // `file` is the only file the hub creates next to the .env file; null when it creates none.
@@ -725,7 +730,7 @@ describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
         await waitForStartupAnnouncement(hub, port)
 
         expect(withoutNodeWarnings(hub.errors())).not.toMatch(STARTUP_FAILURE_MARK)
-        expect(readdirSync(workDirectory).sort()).toEqual(file === null ? ['.env'] : ['.env', file].sort())
+        expect(filesOfWorkDirectory().sort()).toEqual(file === null ? ['.env'] : ['.env', file].sort())
     }
 
     it.each([
@@ -783,7 +788,7 @@ describe('hub startup: JWT_SECRET', () => {
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
         expect(await canConnect(port)).toBe(false)
-        expect(readdirSync(workDirectory)).toEqual([])
+        expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     // The .env file is read at startup and the real environment prevails over it (CONVENTIONS-TECHNIQUES, US-003 CA-19).
@@ -831,7 +836,7 @@ describe('hub startup: JWT_SECRET', () => {
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
         expect(await canConnect(port)).toBe(false)
-        expect(readdirSync(workDirectory)).toEqual(['.env'])
+        expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
 })
 
@@ -892,7 +897,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
         expect(await canConnect(port)).toBe(false)
-        expect(readdirSync(workDirectory)).toEqual([])
+        expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it.each(['abc', '8080abc', '1.5', '1e3', '-1', '+5', '2147483648'])('US-003/CA-21 does not repeat the invalid MAX_REQUESTS_PER_MINUTE %j in the console', async (invalid) => {
@@ -971,7 +976,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
         expect(await canConnect(port)).toBe(false)
-        expect(readdirSync(workDirectory)).toEqual(['.env'])
+        expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
 
     it('US-003/CA-21 does not read the empty MAX_REQUESTS_PER_MINUTE of the .env file when the real environment has a valid one', async () => {
@@ -1102,7 +1107,7 @@ describe('hub startup: unusable database', () => {
         await exitOf(hub)
 
         expect(readFileSync(binaryFile).equals(RANDOM_BYTES)).toBe(true)
-        expect(readdirSync(workDirectory)).toEqual(['random.db'])
+        expect(filesOfWorkDirectory()).toEqual(['random.db'])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-9 reports the PORT error first when the file of 200 random bytes cannot be used either', async () => {
@@ -1138,7 +1143,7 @@ describe('hub startup: unusable database', () => {
         expect(hub.errors()).not.toContain('database')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
         expect(readFileSync(textFile, 'utf8')).toBe(TEXT)
-        expect(readdirSync(workDirectory)).toEqual(['notes.db'])
+        expect(filesOfWorkDirectory()).toEqual(['notes.db'])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-9 still starts on a database file that does not exist yet, in an existing directory', async () => {
@@ -1147,7 +1152,7 @@ describe('hub startup: unusable database', () => {
 
         await waitUntilListening(hub, port)
 
-        expect(readdirSync(workDirectory)).toEqual(['new.db'])
+        expect(filesOfWorkDirectory()).toEqual(['new.db'])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-9 still starts on an existing database file of zero bytes', async () => {
