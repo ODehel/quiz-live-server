@@ -22,6 +22,7 @@ import { ExpirationExtractor } from './authentication/expiration-extractor'
 import { WsEventReporter } from './websocket/ws-event-reporter.interface'
 import { WsConnectionPolicy } from './websocket/ws-connection-policy'
 import { QuestionService } from './questions/question-service.interface'
+import { MediaService } from './questions/media-service.interface'
 import { QuestionRouteConfiguration } from './questions/question-route-configuration.interface'
 import { GameRouteConfiguration } from './games/game-route-configuration.interface'
 import SqliteDatabase, { Database } from 'better-sqlite3'
@@ -103,6 +104,10 @@ const mockQuestionService: QuestionService = {
 	updateQuestion: vi.fn(),
 	deleteQuestion: vi.fn()
 };
+const mockMediaService: MediaService = {
+	upload: vi.fn(),
+	remove: vi.fn()
+}
 const mockUuidValidator: UuidValidator = {
 	validate: vi.fn()
 };
@@ -169,6 +174,7 @@ const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {
 	tokenValidator: mockTokenValidator,
 	tokenDecoder: mockTokenDecoder,
 	questionService: mockQuestionService,
+	mediaService: mockMediaService,
 	middleware: mockMiddleware
 }
 
@@ -362,6 +368,7 @@ describe('US-005/CA-1 - Question creation reachable on the assembled server', ()
 		const creationRouteConfiguration: QuestionRouteConfiguration = {
 			uuidValidator: new UuidFormatValidator(),
 			questionService: creationQuestionService,
+			mediaService: mockMediaService,
 			tokenValidator: mockTokenValidator,
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
@@ -420,6 +427,7 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 		const listingRouteConfiguration: QuestionRouteConfiguration = {
 			uuidValidator: new UuidFormatValidator(),
 			questionService: listingQuestionService,
+			mediaService: mockMediaService,
 			tokenValidator: mockTokenValidator,
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
@@ -458,6 +466,7 @@ const assembledServerWithRealQuestionService = (questionRepository: SqliteQuesti
 	const questionRouteConfiguration: QuestionRouteConfiguration = {
 		uuidValidator: new UuidFormatValidator(),
 		questionService,
+		mediaService: mockMediaService,
 		tokenValidator: mockTokenValidator,
 		tokenDecoder: mockTokenDecoder,
 		middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ces tests
