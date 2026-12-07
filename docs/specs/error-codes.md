@@ -61,6 +61,15 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 
 ---
 
+#### **Médias des questions (US-016)**
+
+| Code erreur | Code HTTP | Message | Contexte |
+|---|---|---|---|
+| `INVALID_MEDIA_TYPE` | `400` | `"File MIME type is not allowed for the declared media type."` | Le fichier n'est pas un JPEG (`type=image`) ni un WAV (`type=audio`) : le type annoncé par la partie `file` ou les octets (signature) ne correspondent pas au `type` (décisions #194 et #198) |
+| `FILE_TOO_LARGE` | `413` | `"File size exceeds the 10MB limit."` | Fichier de plus de 10 Mo (10 × 1 024 × 1 024 octets) |
+
+---
+
 #### **Quiz (US-008)**
 
 | Code erreur | Code HTTP | Message | Contexte |
@@ -241,6 +250,7 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `IMMUTABLE_FIELD` | 400 | Toutes | Standard |
 | `INVALID_THEME` | 400 | US-005/006 | Questions |
 | `INVALID_FILTER` | 400 | US-005/006 | Questions |
+| `INVALID_MEDIA_TYPE` | 400 | US-016 | Questions |
 | `INVALID_CREDENTIALS` | 401 | US-003 | Auth |
 | `UNAUTHORIZED` | 401 | Toutes | Standard |
 | `FORBIDDEN` | 403 | Toutes | Standard |
@@ -250,7 +260,8 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `QUIZ_NOT_FOUND` | 404 | US-010 | Game |
 | `PARTICIPANT_NOT_FOUND` | 404 | US-010 | Game |
 | `METHOD_NOT_ALLOWED` | 405 | Toutes | Standard |
-| `FST_ERR_CTP_INVALID_MEDIA_TYPE` | 415 | Toutes | Standard (corps natif de Fastify) |
+| `FILE_TOO_LARGE` | 413 | US-016 | Questions |
+| `FST_ERR_CTP_INVALID_MEDIA_TYPE` | 415 | Toutes | Standard (corps natif de Fastify) ; sur les routes d'upload, `Content-Type` autre que `multipart/form-data` (US-016, décision #198) |
 | `RATE_LIMIT_EXCEEDED` | 429 | Toutes | Standard |
 | `THEME_ALREADY_EXISTS` | 409 | US-004 | Theme |
 | `THEME_HAS_QUESTIONS` | 409 | US-004 | Theme |
