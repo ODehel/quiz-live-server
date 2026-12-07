@@ -1,7 +1,36 @@
 import { ConnectionRegistry } from "./connection-registry";
 import { SystemSoundTrigger, WsEventReporter } from "./ws-event-reporter.interface";
 
-export type SystemSoundId = "BUZZ_PRESSED" | "BUZZ_LOCKED" | "BUZZ_INVALIDATED" | "CORRECT_ANSWER" | "WRONG_ANSWER" | "TIMER_END" | "GAME_START" | "GAME_END" | "WAITING" | "SUSPENSE";
+// The catalogue of the system sounds (US-018): the ones that the server plays on the events of a game, and the ones that only the master triggers.
+const SYSTEM_SOUND_IDS = ["BUZZ_PRESSED", "BUZZ_LOCKED", "BUZZ_INVALIDATED", "CORRECT_ANSWER", "WRONG_ANSWER", "TIMER_END", "GAME_START", "GAME_END", "WAITING", "SUSPENSE"] as const;
+
+export type SystemSoundId = typeof SYSTEM_SOUND_IDS[number];
+
+// What the master asked for, read from the fields of its message: the sound and the usernames to play it on (none for every buzzer), or the field to refuse.
+export type SoundRequest =
+    | { kind: "valid", soundId: SystemSoundId, usernames: string[] }
+    | { kind: "invalid_field", field: "sound_id" | "targets" }
+    | { kind: "unknown_sound" };
+
+const isSystemSoundId = (value: string): value is SystemSoundId => SYSTEM_SOUND_IDS.some(id => id === value);
+
+const isMistypedSoundId = (soundId: unknown) => soundId !== undefined && typeof soundId !== "string";
+
+const isMistypedTargets = (targets: unknown) => targets !== undefined && !(Array.isArray(targets) && targets.every(target => typeof target === "string"));
+
+// A field of the wrong type is refused before a sound_id that is missing or unknown (decision #10), sound_id before targets.
+export function parseSoundRequest(soundId: unknown, targets: unknown): SoundRequest {
+    if (isMistypedSoundId(soundId)) {
+        return { kind: "invalid_field", field: "sound_id" };
+    }
+    if (isMistypedTargets(targets)) {
+        return { kind: "invalid_field", field: "targets" };
+    }
+    if (typeof soundId !== "string" || soundId === "") {
+        return { kind: "invalid_field", field: "sound_id" };
+    }
+    return isSystemSoundId(soundId) ? { kind: "valid", soundId, usernames: (targets ?? []) as string[] } : { kind: "unknown_sound" };
+}
 
 type Buzzer = ReturnType<ConnectionRegistry["players"]>[number];
 

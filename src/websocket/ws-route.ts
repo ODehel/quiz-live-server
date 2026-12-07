@@ -4,12 +4,12 @@ import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
-import { ANSWERS_PENDING, INVALID_STATE, NO_MORE_QUESTIONS } from "../common/error-codes";
+import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, NO_MORE_QUESTIONS, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
-import { SystemSoundId, SystemSounds } from "./system-sounds";
+import { parseSoundRequest, SystemSounds } from "./system-sounds";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
@@ -17,6 +17,10 @@ const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as 
 const WS_ERROR_INVALID_STATE = { type: "error", code: INVALID_STATE, message: "This action is not allowed in the current game state." } as const;
 const WS_ERROR_NO_MORE_QUESTIONS = { type: "error", code: NO_MORE_QUESTIONS, message: "There is no more question to play." } as const;
 const WS_ERROR_ANSWERS_PENDING = { type: "error", code: ANSWERS_PENDING, message: "Some players have not answered yet." } as const;
+
+const WS_ERROR_INVALID_SOUND_ID = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: sound_id." } as const;
+const WS_ERROR_INVALID_TARGETS = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: targets." } as const;
+const WS_ERROR_UNKNOWN_SYSTEM_SOUND = { type: "error", code: UNKNOWN_SYSTEM_SOUND, message: "Unknown system sound identifier." } as const;
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
     const { registry } = config;
@@ -249,9 +253,17 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }));
             announceAllAnswered();
         };
-        // The admin asks for a sound: every buzzer connected is played it, and the admin is told nothing.
+        // The admin asks for a sound: the buzzers connected that it names, or every one when it names none, are played it; the admin is told nothing, but when its
+        // request is refused: a field of the wrong type, a sound_id missing or out of the catalogue.
         const playRequestedSound = ({ sound_id, targets }: AcceptedFields) => {
-            systemSounds.requested(sound_id as SystemSoundId, (targets ?? []) as string[]);
+            const request = parseSoundRequest(sound_id, targets);
+            if (request.kind === "valid") {
+                systemSounds.requested(request.soundId, request.usernames);
+            } else if (request.kind === "unknown_sound") {
+                socket.send(JSON.stringify(WS_ERROR_UNKNOWN_SYSTEM_SOUND));
+            } else {
+                socket.send(JSON.stringify(request.field === "targets" ? WS_ERROR_INVALID_TARGETS : WS_ERROR_INVALID_SOUND_ID));
+            }
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
