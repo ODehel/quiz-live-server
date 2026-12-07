@@ -1306,6 +1306,12 @@ describe("WebSocket", () => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
         expect(gamePilot.recordAnswer).not.toHaveBeenCalled();
     });
+    it.each(["WAITING", "SUSPENSE"])("US-018/CA-10 sends play_system_sound with %s to every buzzer, and nothing to the admin, when the admin triggers it without targets", async (soundId) => {
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: soundId });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[playSound(soundId), GAME_STATE_SYNC], [playSound(soundId), GAME_STATE_SYNC]]);
+    });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
