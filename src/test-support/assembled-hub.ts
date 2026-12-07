@@ -1,5 +1,6 @@
 import { createServer } from "node:net";
 import Database from "better-sqlite3";
+import { FastifyInstance } from "fastify";
 import { vi } from "vitest";
 import { ClientOptions, WebSocket } from "ws";
 import authenticationMiddleware from "../authentication/authentication-middleware";
@@ -18,6 +19,7 @@ import { QuizRepositoryQuizSummaries } from "../games/quiz-repository-quiz-summa
 import { RepositoryQuizQuestions } from "../games/repository-quiz-questions";
 import { SqliteGameRepository } from "../games/sqlite-game-repository";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
 import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
@@ -54,6 +56,10 @@ export interface HubParts {
     buzzerUsernames: BuzzerUsernames;
     // The most buzzers that the hub keeps connected; 10 when it is not given.
     maxConnections?: number;
+    // What the routes of the questions need besides the protection of the admin: they have no service when it is not given.
+    questionRoute?: Pick<QuestionRouteConfiguration, "questionService" | "mediaService" | "uuidValidator">;
+    // The requests of a minute that the hub accepts from one address; no limit when it is not given.
+    maxRequestsPerMinute?: number;
 }
 
 export function freePort(): Promise<number> {
@@ -65,6 +71,10 @@ export function freePort(): Promise<number> {
             probe.close(() => resolve(free));
         });
     });
+}
+
+function limitOf(maxRequestsPerMinute: number | undefined): (app: FastifyInstance) => Promise<void> {
+    return maxRequestsPerMinute === undefined ? async () => { } : async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }); };
 }
 
 // The real routes, the real service, the real pilot and the real repositories of the database; the clock, the scheduler and the users are the parts that are given.
@@ -81,12 +91,12 @@ export function buildHub(parts: HubParts): QuizServer {
     const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "tokenRefreshed", "connectionExpired", "authenticated", "disconnected",
         "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved", "intermediateRankingRequested", "systemSoundSent", "systemSoundNoTargets", "systemSoundSendFailed", "systemSoundTargetNotConnected"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
     const systemSounds = new SystemSounds(registry, wsEventReporter);
-    return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: async () => { } }, {} as TokenRouteConfiguration,
+    return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: limitOf(parts.maxRequestsPerMinute) }, {} as TokenRouteConfiguration,
         adminProtection as unknown as ThemeRouteConfiguration, {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
             participantResolver: parts.participantResolver, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
             clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10
-        }, adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
+        }, { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
             ...adminProtection,
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,
                 new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
