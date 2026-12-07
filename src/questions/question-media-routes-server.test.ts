@@ -370,6 +370,25 @@ describe("US-016/CA-28 - A method that the media routes do not support answers 4
     });
 });
 
+describe("US-016/CA-27 - The uploads and the deletions count against the rate limit on the assembled hub", () => {
+    beforeEach(() => startServer(3));
+
+    it("answers the fourth upload of a minute with 429 RATE_LIMIT_EXCEEDED and Retry-After 60", async () => {
+        const answered = [];
+        for (let attempt = 0; attempt < 4; attempt++) answered.push(await upload([type("image"), image(jpegOf(100))]));
+
+        expect(answered.map(response => response.statusCode)).toEqual([200, 200, 200, 429]);
+        expect(answered[3]?.headers["retry-after"]).toBe("60");
+        expect(answered[3]?.json()).toEqual(standardError(429, "RATE_LIMIT_EXCEEDED", "Too many requests. Please retry in 60 seconds."));
+    });
+
+    it("counts the deletions with the uploads", async () => {
+        const answered = [await remove("image"), await remove("audio"), await remove("image"), await remove("image")];
+
+        expect(answered.map(response => response.statusCode)).toEqual([404, 404, 404, 429]);
+    });
+});
+
 describe("US-016/CA-29 - A failure of the disk answers 500 without technical details on the assembled hub", () => {
     beforeEach(async () => {
         storage = { write: () => Promise.reject(new Error("EACCES: permission denied, open '/srv/uploads/questions/x'")), remove: () => Promise.resolve() };
