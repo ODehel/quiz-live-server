@@ -16,20 +16,20 @@ const isSystemSoundId = (value: string): value is SystemSoundId => SYSTEM_SOUND_
 
 const isMistypedSoundId = (soundId: unknown) => soundId !== undefined && typeof soundId !== "string";
 
-const isMistypedTargets = (targets: unknown) => targets !== undefined && !(Array.isArray(targets) && targets.every(target => typeof target === "string"));
+const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
 
 // A field of the wrong type is refused before a sound_id that is missing or unknown (decision #10), sound_id before targets.
 export function parseSoundRequest(soundId: unknown, targets: unknown): SoundRequest {
     if (isMistypedSoundId(soundId)) {
         return { kind: "invalid_field", field: "sound_id" };
     }
-    if (isMistypedTargets(targets)) {
+    if (targets !== undefined && !isStringArray(targets)) {
         return { kind: "invalid_field", field: "targets" };
     }
     if (typeof soundId !== "string" || soundId === "") {
         return { kind: "invalid_field", field: "sound_id" };
     }
-    return isSystemSoundId(soundId) ? { kind: "valid", soundId, usernames: (targets ?? []) as string[] } : { kind: "unknown_sound" };
+    return isSystemSoundId(soundId) ? { kind: "valid", soundId, usernames: isStringArray(targets) ? targets : [] } : { kind: "unknown_sound" };
 }
 
 type Buzzer = ReturnType<ConnectionRegistry["players"]>[number];
