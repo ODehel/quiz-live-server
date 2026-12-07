@@ -1313,6 +1313,22 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[playSound(soundId), GAME_STATE_SYNC], [playSound(soundId), GAME_STATE_SYNC]]);
     });
+    it("US-018/CA-11 sends play_system_sound only to the buzzers named in targets, and reports the usernames that are no buzzer connected, as warnings", async () => {
+        const targets = ["user of token-C", "user of token-A", "unknown_buzzer"];
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: "SUSPENSE", targets });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [playSound("SUSPENSE"), GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.systemSoundTargetNotConnected).toHaveBeenCalledTimes(2);
+        expect(mockWsEventReporter.systemSoundTargetNotConnected).toHaveBeenCalledWith({ sound_id: "SUSPENSE", username: "user of token-A" });
+        expect(mockWsEventReporter.systemSoundTargetNotConnected).toHaveBeenCalledWith({ sound_id: "SUSPENSE", username: "unknown_buzzer" });
+        expect(mockWsEventReporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "SUSPENSE", trigger: "manual", targets_reached: 1 });
+    });
+    it("US-018/CA-10 plays the sound on every buzzer, as without targets, when targets is an empty array", async () => {
+        const { buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: "WAITING", targets: [] });
+
+        expect(buzzerMessages).toEqual([[playSound("WAITING"), GAME_STATE_SYNC], [playSound("WAITING"), GAME_STATE_SYNC]]);
+    });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
