@@ -250,8 +250,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             announceAllAnswered();
         };
         // The admin asks for a sound: every buzzer connected is played it, and the admin is told nothing.
-        const playRequestedSound = ({ sound_id }: AcceptedFields) => {
-            systemSounds.toBuzzers(sound_id as SystemSoundId);
+        const playRequestedSound = ({ sound_id, targets }: AcceptedFields) => {
+            systemSounds.requested(sound_id as SystemSoundId, (targets ?? []) as string[]);
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
