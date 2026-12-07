@@ -35,6 +35,7 @@ const image = (content: Buffer, contentType = "image/jpeg"): MultipartPart => ({
 const audio = (content: Buffer, contentType = "audio/wav"): MultipartPart => ({ name: "file", value: content, filename: "sound", contentType });
 const type = (value: string): MultipartPart => ({ name: "type", value });
 const standardError = (status: number, error: string, message: string) => ({ status, error, message });
+const fileNotFound: unknown = expect.stringContaining("ENOENT");
 const unsupportedMediaType = { code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", error: "Unsupported Media Type", message: "Unsupported Media Type", statusCode: 415 };
 
 let database: Database.Database;
@@ -171,7 +172,7 @@ describe.each([
 
         expect(response.statusCode).toBe(200);
         expect(readFileSync(join(uploads, file)).equals(second)).toBe(true);
-        expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: kind, filename: file, error: expect.stringContaining("ENOENT") });
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: kind, filename: file, error: fileNotFound });
     });
 });
 
@@ -225,7 +226,7 @@ describe("US-016/CA-15 to CA-18, CA-23 and CA-20 - A media is deleted from a que
         const response = await remove("image");
 
         expect(response.statusCode).toBe(204);
-        expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE, error: expect.stringContaining("ENOENT") });
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE, error: fileNotFound });
         expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETED", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE });
     });
 });

@@ -39,17 +39,26 @@ const refusalFor = (error: FastifyError): ErrorBody | undefined => {
     return CODE_REFUSALS[error.code];
 };
 
-function handleError(error: FastifyError, _request: FastifyRequest, reply: FastifyReply) {
-    const refusal = refusalFor(error);
-    if (refusal !== undefined) {
-        sendErrorBody(reply, refusal);
-    } else if (error.statusCode !== undefined && error.statusCode < 500) {
-        // The native answer of Fastify, as on the other routes with a body (decision #198).
-        reply.send(error);
-    } else {
-        reply.log.error(error);
-        sendErrorBody(reply, { status: 500, error: INTERNAL_SERVER_ERROR, message: 'An unexpected error occurred. Please try again later.' });
-    }
+// The native answers of Fastify (decision #198) and the 429 of the rate limit are client errors: the rate limit throws its status as `status`, Fastify as `statusCode`.
+const isClientError = (error: FastifyError): boolean => {
+    const status = (error as { status?: number }).status ?? error.statusCode;
+    return status !== undefined && status >= 400 && status < 500;
+};
+
+// The handler of a plugin of the media: its own refusals, then the answer of the handler it inherits for the client errors, then the 500.
+function useMediaErrorHandler(plugin: FastifyInstance): void {
+    const inheritedErrorHandler = plugin.errorHandler;
+    plugin.setErrorHandler<FastifyError>((error, request, reply) => {
+        const refusal = refusalFor(error);
+        if (refusal !== undefined) {
+            sendErrorBody(reply, refusal);
+        } else if (isClientError(error)) {
+            inheritedErrorHandler.call(plugin, error, request, reply);
+        } else {
+            reply.log.error(error);
+            sendErrorBody(reply, { status: 500, error: INTERNAL_SERVER_ERROR, message: 'An unexpected error occurred. Please try again later.' });
+        }
+    });
 }
 
 function requireMultipart(request: FastifyRequest, _reply: FastifyReply, done: HookHandlerDoneFunction): void {
@@ -93,7 +102,7 @@ export default function questionMediaRoute(app: FastifyInstance, options: Questi
 
     app.register(async (upload) => {
         await upload.register(multipart, { attachFieldsToBody: true, limits: { fileSize: MAX_FILE_SIZE_BYTES, files: 1 } });
-        upload.setErrorHandler(handleError);
+        useMediaErrorHandler(upload);
 
         upload.post('/api/v1/questions/:id/media', { onRequest: [requireMultipart, requireValidId] }, async (request, reply) => {
             // The type is read before the file: a type that is wrong or missing is named before a missing file (decision #10).
@@ -110,7 +119,7 @@ export default function questionMediaRoute(app: FastifyInstance, options: Questi
 
     app.register((removal) => {
         ignoreRequestBody(removal);
-        removal.setErrorHandler(handleError);
+        useMediaErrorHandler(removal);
 
         removal.delete('/api/v1/questions/:id/media/:type', { onRequest: requireValidId }, async (request, reply) => {
             const { id, type } = request.params as { id: string, type: string };
