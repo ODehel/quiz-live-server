@@ -1,4 +1,4 @@
-import Fastify, { FastifyInstance } from "fastify";
+import Fastify, { FastifyInstance, FastifyServerOptions } from "fastify";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "../common/not-found-error";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
@@ -28,10 +28,9 @@ const internalError = { status: 500, error: "INTERNAL_SERVER_ERROR", message: "A
 let app: FastifyInstance;
 let mediaService: MediaService;
 
-beforeEach(() => {
-    mediaService = { upload: vi.fn().mockResolvedValue(question), remove: vi.fn().mockResolvedValue(undefined) };
-    app = Fastify();
-    app.register(questionRoute, {
+function build(options: FastifyServerOptions = {}): FastifyInstance {
+    const instance = Fastify(options);
+    instance.register(questionRoute, {
         questionService: { createQuestion: vi.fn(), updateQuestion: vi.fn(), getQuestionById: vi.fn(), getAll: vi.fn(), deleteQuestion: vi.fn() },
         mediaService,
         uuidValidator: new UuidFormatValidator(),
@@ -39,6 +38,12 @@ beforeEach(() => {
         tokenDecoder: { decode: vi.fn() },
         middleware: async () => { }
     });
+    return instance;
+}
+
+beforeEach(() => {
+    mediaService = { upload: vi.fn().mockResolvedValue(question), remove: vi.fn().mockResolvedValue(undefined) };
+    app = build();
 });
 
 const image = (content: Buffer = JPEG): MultipartPart => ({ name: "file", value: content, filename: "image.jpg", contentType: "image/jpeg" });
@@ -120,6 +125,7 @@ describe("US-016/CA-6, CA-7 and CA-8 - The fields of the upload are judged befor
         const response = await upload([{ name: "type", value: "image", filename: "type.txt", contentType: "text/plain" }, { name: "x", value: "y" }]);
 
         expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual(validationError("Media type is required."));
         expect(mediaService.upload).not.toHaveBeenCalled();
     });
 
@@ -329,5 +335,65 @@ describe("US-016/CA-19, CA-20 and CA-21 - The path of a deletion is judged befor
 
         expect(response.statusCode).toBe(500);
         expect(response.json()).toEqual(internalError);
+    });
+});
+
+describe("US-016/CA-29 - A route of the media logs the unexpected error at ERROR, and answers a client error with the native body", () => {
+    let logs: Record<string, unknown>[];
+    const technicalError = new Error("SQLITE_BUSY: database is locked");
+    const errorLines = () => logs.filter(line => line.level === 50 && JSON.stringify(line).includes(JSON.stringify(technicalError.stack).slice(1, -1)));
+
+    beforeEach(() => {
+        logs = [];
+        app = build({ logger: { level: "info", stream: { write: (line: string) => { logs.push(JSON.parse(line) as Record<string, unknown>); } } } });
+    });
+
+    it("logs the error of an upload once, at ERROR, with its stack", async () => {
+        vi.mocked(mediaService.upload).mockRejectedValue(technicalError);
+
+        await upload([{ name: "type", value: "image" }, image()]);
+
+        expect(errorLines()).toHaveLength(1);
+    });
+
+    it("logs the error of a deletion once, at ERROR, with its stack", async () => {
+        vi.mocked(mediaService.remove).mockRejectedValue(technicalError);
+
+        await app.inject({ method: "DELETE", url: `${UPLOAD_URL}/image` });
+
+        expect(errorLines()).toHaveLength(1);
+    });
+
+    it("logs no ERROR line for the refusals of the client", async () => {
+        await upload([{ name: "type", value: "video" }, image()]);
+        await app.inject({ method: "POST", url: UPLOAD_URL, headers: { "content-type": "application/json" }, payload: "{}" });
+
+        expect(logs.filter(line => line.level === 50)).toEqual([]);
+    });
+
+    it.each([400, 413, 499])("leaves the answer of Fastify to an error whose statusCode is %i", async (statusCode) => {
+        vi.mocked(mediaService.upload).mockRejectedValue(Object.assign(new Error("client error"), { statusCode }));
+
+        const response = await upload([{ name: "type", value: "image" }, image()]);
+
+        expect(response.statusCode).toBe(statusCode);
+        expect(response.json()).toMatchObject({ statusCode, message: "client error" });
+    });
+
+    it.each([399, 500, 503])("answers the standard 500 body to an error whose statusCode is %i, without its message", async (statusCode) => {
+        vi.mocked(mediaService.upload).mockRejectedValue(Object.assign(new Error("technical detail"), { statusCode }));
+
+        const response = await upload([{ name: "type", value: "image" }, image()]);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual(internalError);
+    });
+
+    it("reads the status of an error that carries it as `status`, as the rate limit does", async () => {
+        vi.mocked(mediaService.upload).mockRejectedValue(Object.assign(new Error("limited"), { status: 429 }));
+
+        const response = await upload([{ name: "type", value: "image" }, image()]);
+
+        expect(response.statusCode).toBe(429);
     });
 });
