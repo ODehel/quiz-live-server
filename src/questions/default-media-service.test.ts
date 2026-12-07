@@ -39,8 +39,8 @@ beforeEach(() => {
     repository.insert(question);
     calls = [];
     storage = {
-        write: vi.fn(async (filename: string) => { calls.push(`write ${filename}`); }),
-        remove: vi.fn(async (filename: string) => { calls.push(`remove ${filename}`); })
+        write: vi.fn((filename: string) => { calls.push(`write ${filename}`); return Promise.resolve(); }),
+        remove: vi.fn((filename: string) => { calls.push(`remove ${filename}`); return Promise.resolve(); })
     };
     reporter = { uploaded: vi.fn(), replaced: vi.fn(), deleted: vi.fn(), deleteFileError: vi.fn() };
     const update = repository.update.bind(repository);
