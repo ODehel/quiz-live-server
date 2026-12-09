@@ -1,9 +1,9 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DiskMediaStorage } from "../infrastructure/disk-media-storage";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
-import { as, standardError, useUploadFixture, wavOf } from "../test-support/upload-hub";
+import { as, expectUnauthorized, INTERNAL_ERROR, standardError, useUploadFixture, wavOf } from "../test-support/upload-hub";
 
 // US-017/CA-37 to CA-45 (decision #201) on the assembled hub: the real routes, the real middlewares and the real disk, the tokens of the admin and of a buzzer.
 const SOUND_ID = "019d9a00-0000-7000-8000-000000000001";
@@ -64,5 +64,45 @@ describe("US-017/CA-44 - A name out of the pattern <uuid>.wav is not found, and 
 
         expect([response.statusCode, response.json()]).toEqual([404, UNKNOWN_RESOURCE]);
         expect(read).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-017/CA-40 - A name of the pattern without a file is not found", () => {
+    beforeEach(() => startServer());
+
+    it.each([
+        ["never uploaded", []],
+        ["of another jingle than the ones on the disk", ["019d9a00-0000-7000-8000-000000000002.wav"]]
+    ])("answers 404 NOT_FOUND to the file of a jingle %s", async (_case, onDisk) => {
+        onDisk.forEach(name => writeFileSync(join(hub.uploads, name), wavOf(100)));
+
+        const response = await fetchJingle(SOUND_FILE);
+
+        expect([response.statusCode, response.json()]).toEqual([404, UNKNOWN_RESOURCE]);
+    });
+});
+
+describe("US-017/CA-41 - A client without a valid token is refused before the name is judged", () => {
+    beforeEach(() => startServer());
+
+    it.each([["of the pattern", SOUND_FILE], ["out of the pattern, which is refused with 401 and not with 404", "kept.wav"]])("answers 401 UNAUTHORIZED to a name %s, and reads no file", async (_case, filename) => {
+        writeFileSync(join(hub.uploads, SOUND_FILE), wavOf(100));
+        const read = vi.spyOn(DiskMediaStorage.prototype, "read");
+
+        await expectUnauthorized(token => fetchJingle(filename, token));
+
+        expect(read).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-017 (annex CA-InternalError) - A file of a jingle that cannot be read", () => {
+    beforeEach(() => startServer());
+
+    it("answers the standard 500 body, without the cause, when the name is the one of a directory", async () => {
+        mkdirSync(join(hub.uploads, SOUND_FILE));
+
+        const response = await fetchJingle(SOUND_FILE);
+
+        expect([response.statusCode, response.json()]).toEqual([500, INTERNAL_ERROR]);
     });
 });
