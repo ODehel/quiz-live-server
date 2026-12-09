@@ -30,4 +30,13 @@ export class SqliteSoundRepository {
     count(): number {
         return this.db.prepare("SELECT COUNT(SND_ID) FROM T_SOUND_SND").pluck().get() as number;
     }
+
+    // The column compares with COLLATE NOCASE: the case of the ASCII letters only is ignored (US-017/CA-9).
+    isNameTaken(name: string): boolean {
+        return this.db.prepare("SELECT COUNT(SND_ID) FROM T_SOUND_SND WHERE SND_NAME = ?").pluck().get(name) as number > 0;
+    }
+
+    delete(id: string): void {
+        this.db.prepare("DELETE FROM T_SOUND_SND WHERE SND_ID = ?").run(id);
+    }
 }
