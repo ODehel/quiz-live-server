@@ -172,3 +172,12 @@ describe("US-016/CA-36 - The requests of the media files count in the common cou
         expect(response.statusCode).toBe(429);
     });
 });
+
+describe("US-016/CA-37 - The URL that do not reach the route", () => {
+    it.each(["/uploads/questions/", `/uploads/questions/${QUESTION_ID}/${IMAGE_FILE}`, "/uploads/questions"])("answers 404 NOT_FOUND without token to %s, which does not reach the route", async (url) => {
+        const response = await server.inject({ method: "GET", url });
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
+    });
+});
