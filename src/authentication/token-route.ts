@@ -1,6 +1,7 @@
 import Ajv from "ajv";
 import { FastifyError, FastifyInstance } from "fastify";
 import { INTERNAL_SERVER_ERROR, INVALID_CREDENTIALS, INVALID_JSON, VALIDATION_ERROR } from "../common/error-codes";
+import { isClientError } from "../common/is-client-error";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { TokenRouteConfiguration } from "./token-route-configuration.interface";
 
@@ -47,9 +48,7 @@ export default function tokenRoute(app: FastifyInstance, options: TokenRouteConf
                 message: 'Request body must be valid JSON.'
             });
         }
-        const status = (error as { status?: number }).status ?? error.statusCode;
-        const isClientError = status !== undefined && status >= 400 && status < 500;
-        if (!isClientError) {
+        if (!isClientError(error)) {
             request.log.error(error);
             return reply.status(500).send({
                 status: 500,

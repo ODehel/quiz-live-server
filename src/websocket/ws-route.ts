@@ -4,7 +4,7 @@ import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
-import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, NO_MORE_QUESTIONS, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
+import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
@@ -20,6 +20,8 @@ const WS_ERROR_ANSWERS_PENDING = { type: "error", code: ANSWERS_PENDING, message
 
 const WS_ERROR_INVALID_SOUND_ID = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: sound_id." } as const;
 const WS_ERROR_INVALID_TARGETS = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: targets." } as const;
+const WS_ERROR_MEDIA_NOT_FOUND = { type: "error", code: MEDIA_NOT_FOUND, message: "The question has no media of this type." } as const;
+const WS_ERROR_INVALID_MEDIA = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: media." } as const;
 const WS_ERROR_UNKNOWN_SYSTEM_SOUND = { type: "error", code: UNKNOWN_SYSTEM_SOUND, message: "Unknown system sound identifier." } as const;
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
@@ -43,10 +45,13 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             sendGameState(await (session.role === UserRole.ADMIN ? config.gamePilot.adminGameState() : config.gamePilot.gameState()));
         };
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
-        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]) => {
+        // Returns the number of buzzers it was sent to.
+        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]): number => {
             const text = JSON.stringify(message);
-            registry.players().filter(player => !exceptSubs?.includes(player.sub)).forEach(player => player.ws.send(text));
+            const buzzers = registry.players().filter(player => !exceptSubs?.includes(player.sub));
+            buzzers.forEach(player => player.ws.send(text));
             admin?.send(text);
+            return buzzers.length;
         };
         // The buzzer with that subject is sent the message when it is connected; nothing is sent, and nothing is replayed later, when it is not or when no buzzer is assigned.
         const sendToBuzzerOf = (sub: string | null, message: object) => {
@@ -265,6 +270,24 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify(request.field === "targets" ? WS_ERROR_INVALID_TARGETS : WS_ERROR_INVALID_SOUND_ID));
             }
         };
+        // The media of the question to come goes to every buzzer and to the admin, whose message it answers, with the absolute URL of its file.
+        const announceMedia = ({ media }: AcceptedFields) => {
+            if (media !== "image" && media !== "sound") {
+                socket.send(JSON.stringify(WS_ERROR_INVALID_MEDIA));
+                return;
+            }
+            const lookup = config.gamePilot.questionMedia(media);
+            if (lookup.kind === "found") {
+                const targetsReached = sendToBuzzersAnd(socket, { type: "question_media", question_index: lookup.question_index, media, url: config.mediaBaseUrl + lookup.path });
+                config.wsEventReporter.questionMediaSent({ question_index: lookup.question_index, media, targets_reached: targetsReached });
+            } else if (lookup.kind === "media_not_found") {
+                socket.send(JSON.stringify(WS_ERROR_MEDIA_NOT_FOUND));
+            } else if (lookup.kind === "no_more_questions") {
+                socket.send(JSON.stringify(WS_ERROR_NO_MORE_QUESTIONS));
+            } else {
+                refuseControl();
+            }
+        };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
             ["trigger_title", announceTitle],
@@ -275,6 +298,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["invalidate_answer", invalidateAnswer],
             ["trigger_intermediate_ranking", sendIntermediateRanking],
             ["trigger_system_sound", playRequestedSound],
+            ["trigger_media", announceMedia],
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);

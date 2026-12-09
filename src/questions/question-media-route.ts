@@ -1,9 +1,11 @@
 import multipart, { MultipartFile } from "@fastify/multipart";
 import { errorCodes, FastifyError, FastifyInstance, FastifyReply, FastifyRequest, HookHandlerDoneFunction } from "fastify";
-import { FILE_TOO_LARGE, INTERNAL_SERVER_ERROR, INVALID_MEDIA_TYPE, INVALID_UUID, NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
+import { FILE_TOO_LARGE, INVALID_MEDIA_TYPE, INVALID_UUID, NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
 import { ignoreRequestBody } from "../common/ignore-request-body";
+import { isClientError } from "../common/is-client-error";
 import { NotFoundError } from "../common/not-found-error";
 import { ErrorBody, sendErrorBody } from "../common/send-error-body";
+import { sendRefusal } from "../common/send-refusal";
 import { InvalidMediaTypeError } from "./invalid-media-type-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { isMediaType, MediaType } from "./media-format";
@@ -39,12 +41,6 @@ const refusalFor = (error: FastifyError): ErrorBody | undefined => {
     return CODE_REFUSALS[error.code];
 };
 
-// The native answers of Fastify (decision #198) and the 429 of the rate limit are client errors: the rate limit throws its status as `status`, Fastify as `statusCode`.
-const isClientError = (error: FastifyError): boolean => {
-    const status = (error as { status?: number }).status ?? error.statusCode;
-    return status !== undefined && status >= 400 && status < 500;
-};
-
 // The handler of a plugin of the media: its own refusals, then the answer of the handler it inherits for the client errors, then the 500.
 function useMediaErrorHandler(plugin: FastifyInstance): void {
     const inheritedErrorHandler = plugin.errorHandler;
@@ -55,8 +51,7 @@ function useMediaErrorHandler(plugin: FastifyInstance): void {
         } else if (isClientError(error)) {
             inheritedErrorHandler.call(plugin, error, request, reply);
         } else {
-            reply.log.error(error);
-            sendErrorBody(reply, { status: 500, error: INTERNAL_SERVER_ERROR, message: 'An unexpected error occurred. Please try again later.' });
+            sendRefusal(reply, error, []);
         }
     });
 }

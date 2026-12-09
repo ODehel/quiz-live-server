@@ -8,6 +8,9 @@ export interface QuizQuestion {
     // The text of the right proposition, as the question stores it.
     correct_answer: string;
     points: number;
+    // The paths of the files of its image and of its sound as the question stores them (US-016), null when it has none.
+    image_path: string | null;
+    audio_path: string | null;
 }
 
 export interface QuizQuestions {

@@ -138,7 +138,8 @@ const mockWsEventReporter: WsEventReporter = {
 	systemSoundSent: vi.fn(),
 	systemSoundNoTargets: vi.fn(),
 	systemSoundSendFailed: vi.fn(),
-	systemSoundTargetNotConnected: vi.fn()
+	systemSoundTargetNotConnected: vi.fn(),
+	questionMediaSent: vi.fn()
 };
 const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
 
@@ -157,7 +158,7 @@ const mockThemeRouteConfiguration: ThemeRouteConfiguration = {
 
 const mockWsRouteConfiguration: WsRouteConfiguration = {
 	registry: new ConnectionRegistry(mockClock),
-	gamePilot: { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn(), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn() },
+	gamePilot: { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn(), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), questionMedia: vi.fn() },
 	tokenValidator: mockTokenValidator,
 	scheduler: mockScheduler,
 	subjectExtractor: mockSubjectExtractor,
@@ -166,7 +167,8 @@ const mockWsRouteConfiguration: WsRouteConfiguration = {
 	clock: mockClock,
 	wsEventReporter: mockWsEventReporter,
 	wsConnectionPolicy: new WsConnectionPolicy(),
-	maxConnections: 10
+	maxConnections: 10,
+	mediaBaseUrl: ''
 };
 
 const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {
@@ -175,6 +177,7 @@ const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {
 	tokenDecoder: mockTokenDecoder,
 	questionService: mockQuestionService,
 	mediaService: mockMediaService,
+	mediaFiles: { read: vi.fn() },
 	middleware: mockMiddleware
 }
 
@@ -369,6 +372,7 @@ describe('US-005/CA-1 - Question creation reachable on the assembled server', ()
 			uuidValidator: new UuidFormatValidator(),
 			questionService: creationQuestionService,
 			mediaService: mockMediaService,
+			mediaFiles: { read: vi.fn() },
 			tokenValidator: mockTokenValidator,
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
@@ -428,6 +432,7 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 			uuidValidator: new UuidFormatValidator(),
 			questionService: listingQuestionService,
 			mediaService: mockMediaService,
+			mediaFiles: { read: vi.fn() },
 			tokenValidator: mockTokenValidator,
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
@@ -467,6 +472,7 @@ const assembledServerWithRealQuestionService = (questionRepository: SqliteQuesti
 		uuidValidator: new UuidFormatValidator(),
 		questionService,
 		mediaService: mockMediaService,
+		mediaFiles: { read: vi.fn() },
 		tokenValidator: mockTokenValidator,
 		tokenDecoder: mockTokenDecoder,
 		middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ces tests

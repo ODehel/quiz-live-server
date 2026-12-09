@@ -58,6 +58,7 @@ import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readPort } from './common/read-port';
 import { readMaxRequestsPerMinute } from './common/read-max-requests-per-minute';
+import { readServerBaseUrl } from './common/read-server-base-url';
 
 function exitWithStartupFailure(error: unknown): never {
     console.error("Server starting failed: " + (error instanceof Error ? error.message : String(error)));
@@ -71,6 +72,8 @@ function createServer(): QuizServer {
     const jwtSettings: JwtSettings = readJwtSettings(process.env);
     const port: number = readPort(process.env);
     const maxRequestsPerMinute: number = readMaxRequestsPerMinute(process.env);
+    const network = new OsNetwork();
+    const mediaBaseUrl: string = readServerBaseUrl(process.env, port, network);
     const processEnvironment: ProcessEnvironment = new ProcessEnvironment();
     const database = new Database(processEnvironment.sqliteDbPath);
     const userRepository = new SqliteUserRepository(database);
@@ -86,7 +89,7 @@ function createServer(): QuizServer {
 
     const quizServerConfiguration: QuizServerConfiguration = {
         clock: clock,
-        network: new OsNetwork(),
+        network,
         uptime: new ProcessUptime(),
         version: readPackageVersion(resolve(__dirname, '..', 'package.json'), pino()),
         port: port,
@@ -121,13 +124,16 @@ function createServer(): QuizServer {
         clock: clock,
         wsEventReporter,
         wsConnectionPolicy: new WsConnectionPolicy(),
-        maxConnections: 10
+        maxConnections: 10,
+        mediaBaseUrl
     };
+    // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database; its files are served from it.
+    const mediaStorage = new DiskMediaStorage(resolve('uploads', 'questions'));
     const questionRouteConfiguration: QuestionRouteConfiguration = {
         ...adminProtection,
         questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), new RepositoriesQuestionUsage(quizRepository, gameRepository)),
-        // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database.
-        mediaService: new DefaultMediaService(clock, questionRepository, new DiskMediaStorage(resolve('uploads', 'questions')), new PinoMediaReporter(pino())),
+        mediaService: new DefaultMediaService(clock, questionRepository, mediaStorage, new PinoMediaReporter(pino())),
+        mediaFiles: mediaStorage,
         uuidValidator: new UuidFormatValidator()
     };
     const quizRouteConfiguration: QuizRouteConfiguration = {

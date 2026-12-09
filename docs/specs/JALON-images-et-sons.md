@@ -21,8 +21,8 @@ Buzzer Basic : partition 2 Mo sans OTA, flash à 71 %, `spiffs` gardé pour les 
 | US | Verdict | CA nécessaires | CA repoussés | Raison |
 |---|---|---|---|---|
 | US-018 sons système | **Nécessaire, amendée** | CA-1 à 17 (CA-7 et CA-8 précisés, voir #195 ; CA-16 et CA-19 alignés sur US-009, voir #197) ; CA-18 reste une contrainte firmware | | Premier lot : messages seuls, aucun stockage. |
-| US-016 upload médias | **Livrée (tranche 4, #198)** | CA-1 à 30 (CA-1, 2, 9, 10, 14 amendés : jpeg et wav, `415` natif ; CA-24 sans objet : pas de `PATCH`) | | Le service des fichiers et `question_media` sont la tranche 5 (CA-31 à 52, #199). |
-| `question_media` | **Nécessaire, spécifiée (#199)** | US-016 CA-31 à 40 (`GET /uploads/questions/:filename`, rôles admin et buzzer) et CA-41 à 52 (`trigger_media`, `question_media`, `MEDIA_NOT_FOUND`, `SERVER_BASE_URL`) | Rejeu à la reconnexion, médias dans `game_state_sync`, son système joint, `GET` restreint à la question en cours (`DEBTS.md`) | Écrite dans US-016 (« Service des fichiers », « Annonce du média »). |
+| US-016 upload médias | **Livrée (tranches 4 et 5, #198, #200)** | CA-1 à 30 (CA-1, 2, 9, 10, 14 amendés : jpeg et wav, `415` natif ; CA-24 sans objet : pas de `PATCH`) | | Le service des fichiers et `question_media` sont la tranche 5 (CA-31 à 52, #199), livrée (#200). |
+| `question_media` | **Livrée (tranche 5, #200)** | US-016 CA-31 à 40 (`GET /uploads/questions/:filename`, rôles admin et buzzer) et CA-41 à 52 (`trigger_media`, `question_media`, `MEDIA_NOT_FOUND`, `SERVER_BASE_URL`) | Rejeu à la reconnexion, médias dans `game_state_sync`, son système joint, `GET` restreint à la question en cours (`DEBTS.md`) | Écrite dans US-016 (« Service des fichiers », « Annonce du média »). |
 | US-017 jingles | Nécessaire en dernier | CA-1 à 36 (CA-1 et 7 amendés : wav) ; CA-29 : GET avec jeton | | Suit l'upload et le service de fichiers. |
 
 ## 2. Décisions du jalon
@@ -36,6 +36,7 @@ Buzzer Basic : partition 2 Mo sans OTA, flash à 71 %, `spiffs` gardé pour les 
 | #197 | Constats reportés d'office : `trigger_system_sound`, CA-16 et CA-19 alignés sur US-009, `targets` | US-018 CA-11, 14, 16, 19 |
 | #198 | Upload et suppression des médias d'une question : `@fastify/multipart`, `415` natif, octets magiques, CA-24 sans objet, constats reportés | US-016 CA-1, 2, 9, 10, 14, 24, `error-codes.md`, `SECURITE-TRANSVERSALE.md` |
 | #199 | Annonce du média d'une question : `trigger_media` en `OPEN`, `question_media` aux buzzers et à l'admin, `MEDIA_NOT_FOUND`, `SERVER_BASE_URL` facultative, `GET /uploads/questions/:filename` aux rôles admin et buzzer (choix d'Olivier) ; constats reportés | US-016 CA-31 à 52, Périmètre ; `AUTHENTIFICATION.md`, `SECURITE-TRANSVERSALE.md`, `CONVENTIONS-TECHNIQUES.md`, `error-codes.md`, US-017 (renvoi) |
+| #200 | Service des fichiers et annonce du média livrés : CA-31 à 52 à la lettre, constats reportés de #199 tels quels ; `404` d'une route inconnue, `500` standard, lecture en mémoire, base de l'URL lue au démarrage | US-016 (Réalisation de la tranche 5), `error-codes.md`, `CONVENTIONS-TECHNIQUES.md` |
 
 ## 3. Tranches ordonnées
 
@@ -47,7 +48,7 @@ Une PR chacune. « Smoke » : à fixer au temps (b) de chaque tranche ; les mess
 | 2 | `feat(websocket): play system sounds on the buzzers on game events` | feat | US-018 CA-1 à 9, 17 | non | 1 |
 | 3 | `feat(websocket): play a system sound on the master's request` (livrée, #197) | feat | US-018 CA-10 à 16 | non | 2 |
 | 4 | `feat(questions): upload and delete the media of a question` (livrée, #198) | feat | US-016 CA-1 à 30 | non (CI fait foi) | 1 |
-| 5 | `feat(websocket): announce the media of a question to the buzzers` | feat | US-016 CA-31 à 52 (spécifiés, #199) | à décider au temps (b) | 4 |
+| 5 | `feat(websocket): announce the media of a question to the buzzers` (livrée, #200) | feat | US-016 CA-31 à 52 | non (CI fait foi) | 4 |
 | 6 | `feat(sounds): upload and play a jingle on the buzzers` | feat | US-017 | à décider | 4 |
 
 Firmware (lecteur de son, US-FW-021) et Angular (upload, déclenchement manuel) attendent les tranches 2-3 et 4-6 ; leur cadrage est dans leurs propres sessions.

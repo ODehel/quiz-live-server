@@ -33,6 +33,7 @@ function build(options: FastifyServerOptions = {}): FastifyInstance {
     instance.register(questionRoute, {
         questionService: { createQuestion: vi.fn(), updateQuestion: vi.fn(), getQuestionById: vi.fn(), getAll: vi.fn(), deleteQuestion: vi.fn() },
         mediaService,
+        mediaFiles: { read: vi.fn() },
         uuidValidator: new UuidFormatValidator(),
         tokenValidator: { validateToken: vi.fn(), inspectToken: vi.fn() },
         tokenDecoder: { decode: vi.fn() },

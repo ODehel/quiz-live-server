@@ -521,3 +521,13 @@ Spécifiés par `docs(specs): specify announcing the media of a question to the 
 8. Le `JALON-images-et-sons.md` du firmware (décision D6) vise le CrowPanel Advance et dit que le Basic ne reçoit pas les médias, alors que le jalon du hub tient sur le Basic (#192) : sans effet côté hub, qui diffuse à tout buzzer connecté.
 9. Choix d'Olivier (2026-12-09) : `MEDIA_NOT_FOUND` se juge sur le chemin stocké en base (`image_path` ou `audio_path` à `null`) : le hub ne vérifie pas que le fichier est sur le disque avant de diffuser ; un fichier absent donne au buzzer un `404` au `GET` (CA-38), que le firmware traite comme un échec de chargement (US-FW-020 CA-8).
 10. Choix d'Olivier (2026-12-09) : `INVALID_MESSAGE` passe avant `INVALID_STATE` et `NO_MORE_QUESTIONS` (CA-48). Constat reporté d'office : une `SERVER_BASE_URL` vide vaut absente, une valeur mal formée n'est pas vérifiée.
+
+### Réalisation de la tranche 5 (décision #200)
+
+Livrée par `feat(websocket): announce the media of a question to the buzzers` : CA-31 à CA-52 codés à la lettre, constats reportés de #199 compris (CA-39 et CA-40 tels quels, base finissant par `/` écrite telle quelle, repli `localhost`). Aucun trou ne touche la partie jouée. Choix hors partie jouée, au plus simple, à challenger :
+
+1. Le `404` d'un nom hors motif (CA-37) ou d'un fichier absent (CA-38) porte le corps d'une route inconnue : `{ "status": 404, "error": "NOT_FOUND", "message": "The requested resource was not found." }`.
+2. Un fichier présent mais illisible (autre erreur que « fichier absent ») répond le `500` standard du hub.
+3. Le fichier est lu en entier en mémoire puis envoyé (10 Mo au plus), sans `@fastify/static` ni flux ; ni `Range` ni en-tête de cache (CDC).
+4. La base de l'URL (`SERVER_BASE_URL` ou son défaut) est lue une fois, au démarrage du hub, comme l'adresse de la ligne `Listening on` : une IPv4 qui change ensuite n'est pas suivie (`DEBTS.md`).
+5. `.env.example` montre `SERVER_BASE_URL`, en commentaire.

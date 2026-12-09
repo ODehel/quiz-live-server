@@ -21,4 +21,6 @@ export interface WsRouteConfiguration {
     wsEventReporter: WsEventReporter;
     wsConnectionPolicy: WsConnectionPolicy;
     maxConnections: number;
+    // The base of the absolute URL of a media file announced to the buzzers, written before the path stored (US-016/CA-50 and CA-51).
+    mediaBaseUrl: string;
 }

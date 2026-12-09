@@ -1,4 +1,4 @@
-import { mkdtempSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -77,5 +77,25 @@ describe('US-016/CA-3, CA-4, CA-15 and CA-16 - The storage removes a file by its
         const storage = new DiskMediaStorage(root);
 
         await expect(storage.remove('missing-image.jpg')).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+});
+
+describe('US-016/CA-31, CA-32 and CA-38 - The storage reads a file by its name', () => {
+    it('reads the bytes of the file', async () => {
+        writeFileSync(join(root, 'id-image.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0x01]));
+
+        const content = await new DiskMediaStorage(root).read('id-image.jpg');
+
+        expect([...content ?? []]).toEqual([0xff, 0xd8, 0xff, 0x01]);
+    });
+
+    it('reads nothing, without refusing, when no file has that name', async () => {
+        await expect(new DiskMediaStorage(root).read('missing-image.jpg')).resolves.toBeUndefined();
+    });
+
+    it('refuses a name that cannot be read for another reason than its absence: a directory', async () => {
+        mkdirSync(join(root, 'id-image.jpg'));
+
+        await expect(new DiskMediaStorage(root).read('id-image.jpg')).rejects.toMatchObject({ code: 'EISDIR' });
     });
 });

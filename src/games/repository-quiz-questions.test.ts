@@ -32,6 +32,18 @@ describe("US-011/CA-5 - RepositoryQuizQuestions.questionAt(quizId, index) reads 
     });
 });
 
+describe("US-016/CA-41, CA-42 and CA-47 - RepositoryQuizQuestions.questionAt(quizId, index) tells the media of the question", () => {
+    it.each([
+        ["an image and a sound", "/uploads/questions/q-image.jpg", "/uploads/questions/q-audio.wav"],
+        ["no media", null, null]
+    ])("should return the paths stored of a question that has %s", (_case, imagePath, audioPath) => {
+        vi.mocked(quizRepository.getById).mockReturnValue({ question_ids: QUESTION_IDS } as Quiz);
+        vi.mocked(questionRepository.getById).mockReturnValue({ title: "Titre", time_limit: 25, type: "SPEED", image_path: imagePath, audio_path: audioPath } as Question);
+
+        expect(quizQuestions.questionAt(QUIZ_ID, 0)).toMatchObject({ image_path: imagePath, audio_path: audioPath });
+    });
+});
+
 describe("US-011/CA-10 - RepositoryQuizQuestions.questionAt(quizId, index) of a question that has no propositions", () => {
     it("should return no choices for a SPEED question", () => {
         vi.mocked(quizRepository.getById).mockReturnValue({ question_ids: QUESTION_IDS } as Quiz);

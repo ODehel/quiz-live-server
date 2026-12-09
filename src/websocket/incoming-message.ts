@@ -6,6 +6,7 @@ export interface AcceptedFields {
     value: unknown;
     sound_id: unknown;
     targets: unknown;
+    media: unknown;
 }
 
 export type IncomingMessageVerdict =
@@ -24,12 +25,13 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
     ["invalidate_answer", UserRole.ADMIN],
     ["trigger_intermediate_ranking", UserRole.ADMIN],
     ["trigger_system_sound", UserRole.ADMIN],
+    ["trigger_media", UserRole.ADMIN],
     ["answer", UserRole.PLAYER],
     ["buzz", UserRole.PLAYER]
 ]);
 
 // The message as an object; null when the text is not JSON or the JSON is not an object (number, string, array; the JSON null is null itself).
-function parseObject(raw: string): { type?: unknown, value?: unknown, token?: unknown, sound_id?: unknown, targets?: unknown } | null {
+function parseObject(raw: string): { type?: unknown, value?: unknown, token?: unknown, sound_id?: unknown, targets?: unknown, media?: unknown } | null {
     try {
         const parsed: unknown = JSON.parse(raw);
         return typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
@@ -62,5 +64,5 @@ export function classifyIncomingMessage(raw: string, role: UserRole | undefined)
     if (typeof type !== "string" || sender === undefined) {
         return { kind: "ignored", reason: "unknown_type" };
     }
-    return sender === role ? { kind: "accepted", type, value: message.value, sound_id: message.sound_id, targets: message.targets } : { kind: "ignored", reason: "not_permitted_for_role" };
+    return sender === role ? { kind: "accepted", type, value: message.value, sound_id: message.sound_id, targets: message.targets, media: message.media } : { kind: "ignored", reason: "not_permitted_for_role" };
 }

@@ -181,6 +181,16 @@ export type IntermediateRankingOutcome =
     | { kind: "ranked", game_id: string, game_status: GameStatus, ranking: IntermediateRankingRow[] }
     | { kind: "invalid_state" };
 
+// The media of a question that the master announces to the buzzers (US-016/CA-41 and CA-42): the image, or the sound, which the upload calls audio.
+export type AnnouncedMedia = "image" | "sound";
+
+// The file of the media of the question to come, as stored, with the index of that question.
+export type MediaLookup =
+    | { kind: "found", question_index: number, path: string }
+    | { kind: "media_not_found" }
+    | { kind: "no_more_questions" }
+    | { kind: "invalid_state" };
+
 export interface GamePilot {
     // The state of the game in progress now.
     gameState(): Promise<GameState | undefined>;
@@ -212,4 +222,6 @@ export interface GamePilot {
     moveToNextQuestion(): NextQuestionMove;
     // The ranking of the game between two questions, read from the scores saved: nothing is written and the status of the game does not change.
     intermediateRanking(): Promise<IntermediateRankingOutcome>;
+    // The file of the image or of the sound of the question to come: nothing is written and the status of the game does not change.
+    questionMedia(media: AnnouncedMedia): MediaLookup;
 }

@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import { TokenValidator } from "./token-validator.interface";
 import Fastify, { FastifyInstance } from "fastify";
-import authenticationMiddleware from "./authentication-middleware";
+import authenticationMiddleware, { readerAuthenticationMiddleware } from "./authentication-middleware";
 import { TokenDecoder } from "./token-decoder.interface";
 import { UserRole } from "../users/user-role";
 
@@ -183,6 +183,50 @@ describe("US-004/CA-33 - Valid token that cannot be decoded", () => {
             url: '/api/v1/themes',
             headers: { 'Authorization': 'Bearer blabla' }
         })
+        expect(response.json()).toEqual(forbiddenBody);
+    });
+});
+
+// US-016/CA-31 to CA-35 (decision #199): the media files are read with any valid token, admin or buzzer.
+describe("US-016/CA-33 to CA-35 - The middleware of the readers of the media files", () => {
+    let validateToken: Mock<TokenValidator["validateToken"]>;
+    let decode: Mock<TokenDecoder["decode"]>;
+    let reader: FastifyInstance;
+    beforeEach(() => {
+        validateToken = vi.fn<TokenValidator["validateToken"]>().mockReturnValue(true);
+        decode = vi.fn<TokenDecoder["decode"]>().mockReturnValue({ role: UserRole.PLAYER });
+        reader = Fastify();
+        readerAuthenticationMiddleware(reader, { tokenValidator: { validateToken, inspectToken: vi.fn() }, tokenDecoder: { decode } });
+        reader.get("/uploads/questions/:filename", () => "the file");
+    });
+    const readWith = (headers: Record<string, string>) => reader.inject({ method: "GET", url: "/uploads/questions/a-file", headers });
+
+    it.each([UserRole.PLAYER, UserRole.ADMIN])("lets a valid token of the role %s through", async (role) => {
+        decode.mockReturnValue({ role });
+
+        const response = await readWith({ authorization: "Bearer a-token" });
+
+        expect([response.statusCode, response.body]).toEqual([200, "the file"]);
+    });
+
+    it.each([
+        ["without a token", {}, true],
+        ["with a token that is not valid", { authorization: "Bearer a-token" }, false]
+    ])("US-016/CA-34 answers 401 UNAUTHORIZED %s", async (_case, headers, valid) => {
+        validateToken.mockReturnValue(valid);
+
+        const response = await readWith(headers);
+
+        expect(response.statusCode).toBe(401);
+        expect(response.json()).toEqual(unauthorizedBody);
+    });
+
+    it("US-016/CA-35 answers 403 FORBIDDEN to a valid token whose role cannot be read", async () => {
+        decode.mockReturnValue(undefined);
+
+        const response = await readWith({ authorization: "Bearer a-token" });
+
+        expect(response.statusCode).toBe(403);
         expect(response.json()).toEqual(forbiddenBody);
     });
 });

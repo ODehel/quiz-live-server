@@ -2049,17 +2049,18 @@ describe('hub deletion of a quiz with its finished games (US-008 CA-36 to CA-42,
     }, TEST_TIMEOUT_MS)
 })
 
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
+const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.from([4, 0, 0, 0]), Buffer.from('WAVE'), Buffer.from([1, 2, 3, 4])])
+
+// The media of a question uploaded by the real API (US-016 CA-1 and CA-2), with the token given.
+function uploadAs(port: number, token: string, questionId: string, type: string, file: Buffer, mimeType: string): Promise<Response> {
+    const form = new FormData()
+    form.append('type', type)
+    form.append('file', new Blob([new Uint8Array(file)], { type: mimeType }), 'media')
+    return fetch('http://127.0.0.1:' + port + '/api/v1/questions/' + questionId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
+}
+
 describe('hub media of a question (US-016)', () => {
-    const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
-    const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.from([4, 0, 0, 0]), Buffer.from('WAVE'), Buffer.from([1, 2, 3, 4])])
-
-    function uploadAs(port: number, token: string, questionId: string, type: string, file: Buffer, mimeType: string): Promise<Response> {
-        const form = new FormData()
-        form.append('type', type)
-        form.append('file', new Blob([new Uint8Array(file)], { type: mimeType }), 'media')
-        return fetch('http://127.0.0.1:' + port + '/api/v1/questions/' + questionId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
-    }
-
     it('US-016 creates the directory uploads/questions of the working directory at startup, empty', async () => {
         await startHubForAdmin({})
 
@@ -2106,6 +2107,31 @@ describe('hub media of a question (US-016)', () => {
         const refused = await uploadAs(port, 'invalid', '0190f3a2-7b1c-7d4e-8a5f-123456789abc', 'image', JPEG, 'image/jpeg')
 
         expect(refused.status).toBe(401)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-016/CA-31, CA-33 to CA-35, CA-37 and CA-39 serves the image uploaded to a buzzer and to the admin, refuses a client without a valid token or role and a name that leaves the directory, and serves the file of a deleted question', async () => {
+        const { port, token } = await startHubForAdmin({})
+        const request = requestAs(port, token)
+        const [id = ''] = await createQuestions(request, ['SPEED'], 30)
+        await uploadAs(port, token, id, 'image', JPEG, 'image/jpeg')
+        const path = `/uploads/questions/${id}-image.jpg`
+        const tokenOf = (role: string) => jwt.sign({ sub: 'a-' + role, role }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
+        const read = (url: string, bearer?: string) => fetch('http://127.0.0.1:' + port + url, { headers: bearer === undefined ? {} : { Authorization: 'Bearer ' + bearer } })
+        const contentOf = async (response: Response) => [response.status, response.headers.get('content-type'), response.headers.get('content-length'), Buffer.from(await response.arrayBuffer()).equals(JPEG)]
+
+        const byBuzzer = await read(path, tokenOf('buzzer'))
+        const byAdmin = await read(path, token)
+        const withoutToken = await read(path)
+        const unknownRole = await read(path, tokenOf('superuser'))
+        // From uploads/questions, ../../hub.db is the database of the hub, in the working directory.
+        const outOfTheDirectory = await read('/uploads/questions/%2e%2e%2f%2e%2e%2fhub.db', tokenOf('buzzer'))
+        const deletion = await request('DELETE', '/api/v1/questions/' + id)
+        const afterDeletion = await read(path, tokenOf('buzzer'))
+
+        expect(await contentOf(byBuzzer)).toEqual([200, 'image/jpeg', String(JPEG.length), true])
+        expect(await contentOf(byAdmin)).toEqual([200, 'image/jpeg', String(JPEG.length), true])
+        expect([withoutToken.status, unknownRole.status, outOfTheDirectory.status]).toEqual([401, 403, 404])
+        expect([deletion.status, await contentOf(afterDeletion)]).toEqual([204, [200, 'image/jpeg', String(JPEG.length), true]])
     }, TEST_TIMEOUT_MS)
 
     it('US-016 starts when the directory uploads/questions exists already, and keeps its files', async () => {
@@ -2445,6 +2471,51 @@ describe('hub games (US-010, US-011)', () => {
             expect(afterAnnouncement).toEqual([[INVALID_STATE], [], []])
         } finally {
             sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
+
+    // US-016/CA-41 to CA-43 and CA-50 to CA-52 on the real process: index.ts gives the WebSocket route the base of the URL read from SERVER_BASE_URL, or the address
+    // of the startup, and the pilot the media of the question; a buzzer then reads the file at the URL announced with its own token (CA-31).
+    it.each([
+        ['absent, on a machine without a non-loopback IPv4 interface', LOOPBACK_ONLY_NETWORK, (port: number) => 'http://localhost:' + port],
+        ['set', { SERVER_BASE_URL: 'http://quiz.local:4000' }, () => 'http://quiz.local:4000']
+    ])('US-016/CA-41 to CA-43 and CA-50 to CA-52 announces the image and the sound of the question to come to the buzzers and to the admin, as often as asked, then its title, when SERVER_BASE_URL is %s', async (_case, overrides, baseOf) => {
+        const port = await startSeededHub(overrides)
+        const token = await loginAs(port, ADMIN)
+        const request = requestAs(port, token)
+        const ids = await createTenQuestions(request, 'MCQ')
+        const quiz = await createQuizOfQuestions(request, ids)
+        await uploadAs(port, token, ids[0] ?? '', 'image', JPEG, 'image/jpeg')
+        await uploadAs(port, token, ids[0] ?? '', 'audio', WAV, 'audio/wav')
+        const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
+        const buzzers = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
+        const admin = listenTo(await connectAs(port, ADMIN))
+        const path = '/uploads/questions/' + ids[0] + '-image.jpg'
+        try {
+            await request('POST', '/api/v1/games/' + created.id + '/start')
+            admin.socket.send(JSON.stringify({ type: 'trigger_media', media: 'image' }))
+            admin.socket.send(JSON.stringify({ type: 'trigger_media', media: 'image' }))
+            admin.socket.send(JSON.stringify({ type: 'trigger_media', media: 'sound' }))
+            const announced = [await drain(admin), ...await Promise.all(buzzers.map(drain))]
+            const status = (await (await request('GET', '/api/v1/games/' + created.id)).json() as { status: string }).status
+            admin.socket.send(JSON.stringify({ type: 'trigger_title' }))
+            const titled = [await drain(admin), ...await Promise.all(buzzers.map(drain))]
+            const file = await fetch('http://127.0.0.1:' + port + path, { headers: { Authorization: 'Bearer ' + await loginAs(port, { username: 'quiz_buzzer_01', password: 'a-buzzer-password-1' }) } })
+
+            const image = { type: 'question_media', question_index: 0, media: 'image', url: baseOf(port) + path }
+            const sound = { type: 'question_media', question_index: 0, media: 'sound', url: baseOf(port) + '/uploads/questions/' + ids[0] + '-audio.wav' }
+            expect(announced).toEqual([[image, image, sound], [image, image, sound], [image, image, sound]])
+            expect(status).toBe('OPEN')
+            expect(titled).toEqual([[FIRST_QUESTION_TITLE], [FIRST_QUESTION_TITLE], [FIRST_QUESTION_TITLE]])
+            expect([file.status, file.headers.get('content-type'), Buffer.from(await file.arrayBuffer()).equals(JPEG)]).toEqual([200, 'image/jpeg', true])
+            const hub = hubs.at(-1) as Hub
+            await vi.waitFor(() => expect(loggedEvents(hub, 'QUESTION_MEDIA_SENT')).toHaveLength(3))
+            expect(loggedEvents(hub, 'QUESTION_MEDIA_SENT').map(({ level, question_index, media, targets_reached }) => ({ level, question_index, media, targets_reached }))).toEqual([
+                { level: 30, question_index: 0, media: 'image', targets_reached: 2 }, { level: 30, question_index: 0, media: 'image', targets_reached: 2 },
+                { level: 30, question_index: 0, media: 'sound', targets_reached: 2 }
+            ])
+        } finally {
+            [admin, ...buzzers].forEach(inbox => inbox.socket.close())
         }
     }, TEST_TIMEOUT_MS)
 

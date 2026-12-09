@@ -1,0 +1,38 @@
+import Fastify, { FastifyInstance } from "fastify";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MediaFiles } from "../common/media-files.interface";
+import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import mediaFileRoute from "./media-file-route";
+
+// US-016/CA-35 and CA-37 at the route: a valid token whose role cannot be read, which the assembled hub of the tests never decodes.
+const IMAGE_FILE = "019d6c17-1c08-7161-9358-fe4a116fa388-image.jpg";
+const FORBIDDEN = { status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." };
+
+let app: FastifyInstance;
+let mediaFiles: MediaFiles;
+
+beforeEach(() => {
+    mediaFiles = { read: vi.fn().mockResolvedValue(Buffer.from([0xff, 0xd8, 0xff])) };
+    app = Fastify();
+    app.register(mediaFileRoute, {
+        mediaFiles, uuidValidator: new UuidFormatValidator(),
+        tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined }
+    });
+});
+
+afterEach(async () => {
+    await app.close();
+});
+
+describe("US-016/CA-35 and CA-37 - A valid token whose role cannot be read is refused, before the name is judged", () => {
+    it.each([
+        ["CA-35", "a name of the pattern", IMAGE_FILE],
+        ["CA-37", "a name out of the pattern, which is refused with 403 and not with 404", "kept.jpg"]
+    ])("%s: answers 403 FORBIDDEN to %s, and reads no file", async (_ca, _case, filename) => {
+        const response = await app.inject({ method: "GET", url: `/uploads/questions/${filename}`, headers: { authorization: "Bearer a-token" } });
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json()).toEqual(FORBIDDEN);
+        expect(mediaFiles.read).not.toHaveBeenCalled();
+    });
+});

@@ -19,7 +19,7 @@ export class RepositoryQuizQuestions implements QuizQuestions {
         }
         return {
             id: question.id, type: question.type, title: question.title, time_limit: question.time_limit, choices: question.type === "MCQ" ? question.choices : [],
-            correct_answer: question.correct_answer, points: question.points
+            correct_answer: question.correct_answer, points: question.points, image_path: question.image_path, audio_path: question.audio_path
         };
     }
 

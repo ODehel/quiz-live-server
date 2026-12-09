@@ -101,7 +101,7 @@ describe("US-011/CA-2 - DefaultGamePilot.announceTitle() reads the question befo
 
 // A SPEED question has no title step: the game opens it at once, with a start date.
 function aSpeedQuestionAtTheCurrentIndex(): void {
-    vi.mocked(quizQuestions.questionAt).mockReturnValue({ id: QUESTION_ID, type: "SPEED", title: "Quel est le plus grand ocean du monde ?", time_limit: 15, choices: [], correct_answer: "Pacifique", points: 20 });
+    vi.mocked(quizQuestions.questionAt).mockReturnValue({ id: QUESTION_ID, type: "SPEED", title: "Quel est le plus grand ocean du monde ?", time_limit: 15, choices: [], correct_answer: "Pacifique", points: 20, image_path: null, audio_path: null });
 }
 
 describe("US-012/CA-4 and CA-5 - DefaultGamePilot.announceTitle() opens a SPEED question", () => {
@@ -1109,7 +1109,7 @@ function expectNothingReadNorSaved(): void {
 
 // The question of the quiz as the pilot reads it, with the fields the test is about.
 function quizQuestion(overrides: Partial<QuizQuestion> = {}): QuizQuestion {
-    return { id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, ...overrides };
+    return { id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, image_path: null, audio_path: null, ...overrides };
 }
 
 const PARTICIPANT_NAMES = ["Alice", "Bob", "Charlie", "Dave"];
@@ -1718,5 +1718,70 @@ describe("US-014/CA-13 - DefaultGamePilot.intermediateRanking() changes nothing 
         expect(games.transition).not.toHaveBeenCalled();
         expect(games.moveToQuestion).not.toHaveBeenCalled();
         expect(games.closeQuestion).not.toHaveBeenCalled();
+    });
+});
+
+const IMAGE_PATH = `/uploads/questions/${QUESTION_ID}-image.jpg`;
+const AUDIO_PATH = `/uploads/questions/${QUESTION_ID}-audio.wav`;
+
+describe("US-016/CA-41 and CA-42 - DefaultGamePilot.questionMedia(media) finds the media of the question to come", () => {
+    it.each([
+        ["image", IMAGE_PATH],
+        ["sound", AUDIO_PATH]
+    ] as const)("should find the %s of the question at the current index of the quiz of the game, with that index", (media, path) => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: AUDIO_PATH }));
+
+        expect(pilot.questionMedia(media)).toEqual({ kind: "found", question_index: 2, path });
+        expect(quizQuestions.questionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
+    });
+});
+
+describe("US-016/CA-44 - DefaultGamePilot.questionMedia(media) refuses a game that is not between two questions, before its title", () => {
+    it.each<GameStatus>(["PENDING", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "COMPLETED", "IN_ERROR"])("should refuse a game whose status is %s, read nothing and write nothing", (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expectRefusedWithoutReadOrWrite(() => pilot.questionMedia("image"));
+    });
+
+    it("should refuse when there is no active game, read nothing and write nothing", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expectRefusedWithoutReadOrWrite(() => pilot.questionMedia("sound"));
+    });
+});
+
+describe("US-016/CA-45 - DefaultGamePilot.questionMedia(media) has no question to come", () => {
+    it("should say there is no more question when the quiz has none at the current index, and read no question", () => {
+        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+
+        expect(pilot.questionMedia("image")).toEqual({ kind: "no_more_questions" });
+        expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
+        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-016/CA-47 - DefaultGamePilot.questionMedia(media) of a question that has not that media", () => {
+    it.each([
+        ["image", quizQuestion({ image_path: null, audio_path: AUDIO_PATH })],
+        ["sound", quizQuestion({ image_path: IMAGE_PATH, audio_path: null })]
+    ] as const)("should say the %s is not found when its path is null, whatever the other", (media, question) => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(question);
+
+        expect(pilot.questionMedia(media)).toEqual({ kind: "media_not_found" });
+    });
+});
+
+describe("US-016/CA-48 - DefaultGamePilot.questionMedia(media) names the first refusal of a message that cumulates them", () => {
+    it.each([
+        ["INVALID_STATE before NO_MORE_QUESTIONS", "QUESTION_CLOSED", false, { image_path: IMAGE_PATH }, { kind: "invalid_state" }],
+        ["INVALID_STATE before MEDIA_NOT_FOUND", "QUESTION_CLOSED", true, { image_path: null }, { kind: "invalid_state" }],
+        ["INVALID_STATE before NO_MORE_QUESTIONS and MEDIA_NOT_FOUND", "PENDING", false, { image_path: null }, { kind: "invalid_state" }],
+        ["NO_MORE_QUESTIONS before MEDIA_NOT_FOUND", "OPEN", false, { image_path: null }, { kind: "no_more_questions" }]
+    ] as const)("should answer %s", (_case, status, hasQuestion, paths, refusal) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(hasQuestion);
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion(paths));
+
+        expect(pilot.questionMedia("image")).toEqual(refusal);
     });
 });

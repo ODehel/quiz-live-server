@@ -3,7 +3,7 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -89,14 +89,11 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     announceTitle(): TitleAnnouncement {
-        const game = this.activeGameIn("OPEN");
-        if (game === undefined) {
-            return { kind: "invalid_state" };
+        const coming = this.questionToCome();
+        if (coming.kind !== "coming") {
+            return coming;
         }
-        if (!this.quizQuestions.hasQuestionAt(game.quiz_id, game.current_question_index)) {
-            return { kind: "no_more_questions" };
-        }
-        const { type, title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const { game, question: { type, title, time_limit } } = coming;
         if (type === "SPEED") {
             const now = this.clock.now();
             this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
@@ -259,6 +256,29 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             cumulative_score: standing.cumulative_score, total_time_ms: standing.total_time_ms
         })));
         return { kind: "ranked", game_id: game.id, game_status: game.status, ranking };
+    }
+
+    questionMedia(media: AnnouncedMedia): MediaLookup {
+        const coming = this.questionToCome();
+        if (coming.kind !== "coming") {
+            return coming;
+        }
+        const { game, question } = coming;
+        const path = media === "image" ? question.image_path : question.audio_path;
+        return path === null ? { kind: "media_not_found" } : { kind: "found", question_index: game.current_question_index, path };
+    }
+
+    // The question to come, the one at the current index of the quiz of the active game, while that game is OPEN (between two questions, before the title);
+    // refused in any other status or without an active game, and none when the quiz has no question at that index.
+    private questionToCome(): { kind: "coming", game: PilotedGame, question: QuizQuestion } | { kind: "invalid_state" } | { kind: "no_more_questions" } {
+        const game = this.activeGameIn("OPEN");
+        if (game === undefined) {
+            return { kind: "invalid_state" };
+        }
+        if (!this.quizQuestions.hasQuestionAt(game.quiz_id, game.current_question_index)) {
+            return { kind: "no_more_questions" };
+        }
+        return { kind: "coming", game, question: this.quizQuestions.questionAt(game.quiz_id, game.current_question_index) };
     }
 
     // The active game when it is QUESTION_BUZZED, with the SPEED question this hub knows and the buzz that holds it; undefined when the game is in another status or
