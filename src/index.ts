@@ -37,6 +37,9 @@ import { DefaultQuestionService } from './questions/default-question-service';
 import { ThemeRepositoryExistenceChecker } from './questions/theme-repository-existence-checker';
 import { RepositoriesQuestionUsage } from './questions/repositories-question-usage';
 import { SqliteQuestionRepository } from './questions/sqlite-question-repository';
+import { DefaultMediaService } from './questions/default-media-service';
+import { PinoMediaReporter } from './questions/pino-media-reporter';
+import { DiskMediaStorage } from './infrastructure/disk-media-storage';
 import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.interface';
 import { DefaultQuizService } from './quizzes/default-quiz-service';
 import { SqliteQuizRepository } from './quizzes/sqlite-quiz-repository';
@@ -123,6 +126,8 @@ function createServer(): QuizServer {
     const questionRouteConfiguration: QuestionRouteConfiguration = {
         ...adminProtection,
         questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), new RepositoriesQuestionUsage(quizRepository, gameRepository)),
+        // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database.
+        mediaService: new DefaultMediaService(clock, questionRepository, new DiskMediaStorage(resolve('uploads', 'questions')), new PinoMediaReporter(pino())),
         uuidValidator: new UuidFormatValidator()
     };
     const quizRouteConfiguration: QuizRouteConfiguration = {

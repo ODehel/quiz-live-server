@@ -212,6 +212,7 @@ Corps standard à trois champs, comme toute autre erreur de l'API (décision #34
 | Un **paramètre inconnu** (`; foo=bar`) est ignoré (décision #89) | Conforme |
 | Les routes **sans body** (GET, DELETE) ignorent le `Content-Type` | Quelle que soit sa valeur, aucune validation n'est effectuée |
 | Le serveur ne doit pas interpréter d'autres formats (XML, form-encoded, etc.) sur les routes qui attendent JSON | Rejeter avec `415` |
+| **Exception : la route d'upload des médias** (`POST /api/v1/questions/:id/media`, US-016, décision #198) exige `multipart/form-data` avec un `boundary` (type lu sans tenir compte de la casse) ; JSON, texte, formulaire, `multipart/mixed` ou un type absent → même `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` natif, après le `401` et le `403` | Le `charset` n'est pas jugé sur cette route |
 
 **Format de la réponse `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` :** corps natif de Fastify, non personnalisé (décision #11), identique sur toutes les routes JSON.
 

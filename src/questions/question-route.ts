@@ -15,6 +15,7 @@ import { QUESTION_IN_GAME, QUESTION_IN_QUIZ } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
 import { sendErrorBody } from "../common/send-error-body";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
+import questionMediaRoute from "./question-media-route";
 import Ajv from "ajv";
 
 const CONFLICT_RESPONSES = [
@@ -161,6 +162,8 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
             }
         });
     });
+
+    app.register(questionMediaRoute, options);
 
     // The schema has no other type violation than these five: the body itself, then the fields in the order of the decisions #10 and #25.
     function sendFirstTypeViolation(reply: FastifyReply, paths: string[]) {

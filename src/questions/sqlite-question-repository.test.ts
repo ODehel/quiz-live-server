@@ -358,3 +358,27 @@ describe("US-005/CA-34 - SqliteQuestionRepository updates a SPEED question", () 
         expect(found).not.toHaveProperty("choices");
     });
 });
+
+describe("US-016/CA-1 to CA-4, CA-15, CA-16, CA-22 and CA-23 - SqliteQuestionRepository persists the paths of the media of a question", () => {
+    it("should return the image path and the audio path that an update wrote", () => {
+        repository.insert(speedQuestion);
+        const updated: Question = {
+            ...speedQuestion,
+            image_path: "/uploads/questions/019d6c17-1c08-7161-9358-fe4a116fa388-image.jpg",
+            audio_path: "/uploads/questions/019d6c17-1c08-7161-9358-fe4a116fa388-audio.wav",
+            last_updated_at: "2026-12-07T10:00:00.000Z"
+        };
+
+        repository.update(updated);
+
+        expect(repository.getById(speedQuestion.id)).toEqual(updated);
+    });
+
+    it("should return null paths when an update wrote them back to null", () => {
+        repository.insert({ ...speedQuestion, image_path: "/uploads/questions/a-image.jpg", audio_path: "/uploads/questions/a-audio.wav" });
+
+        repository.update(speedQuestion);
+
+        expect(repository.getById(speedQuestion.id)).toMatchObject({ image_path: null, audio_path: null });
+    });
+});

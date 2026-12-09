@@ -22,20 +22,20 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-1 | Upload d'une image valide (jpeg, png, gif, webp) sur une question existante | `200 OK` — `image_path` mis à jour en base, chemin relatif retourné dans la réponse |
-| CA-2 | Upload d'un audio valide (mp3, wav, ogg) sur une question existante | `200 OK` — `audio_path` mis à jour en base, chemin relatif retourné dans la réponse |
+| CA-1 | Upload d'une image valide (`image/jpeg` seulement, décision #194) sur une question existante | `200 OK` — `image_path` mis à jour en base, chemin relatif retourné dans la réponse |
+| CA-2 | Upload d'un audio valide (`audio/wav` seulement, décision #194) sur une question existante | `200 OK` — `audio_path` mis à jour en base, chemin relatif retourné dans la réponse |
 | CA-3 | Upload d'une image alors qu'une image existe déjà | L'ancien fichier est supprimé physiquement, le nouveau le remplace, `image_path` mis à jour — `200 OK` |
 | CA-4 | Upload d'un audio alors qu'un audio existe déjà | L'ancien fichier est supprimé physiquement, le nouveau le remplace, `audio_path` mis à jour — `200 OK` |
 | CA-5 | Le fichier uploadé est nommé `<question_uuid>-<type>.<extension>` côté serveur | Pas de collision de noms entre questions |
 | CA-6 | Le champ `file` est absent du multipart | `400 VALIDATION_ERROR` |
 | CA-7 | Le champ `type` est absent du multipart | `400 VALIDATION_ERROR` |
 | CA-8 | Le champ `type` contient une valeur autre que `image` ou `audio` | `400 VALIDATION_ERROR` |
-| CA-9 | Le type MIME du fichier ne correspond pas au `type` déclaré (ex. : `type=image` avec un fichier mp3) | `400 INVALID_MEDIA_TYPE` |
-| CA-10 | Le type MIME du fichier n'est pas dans la liste des types acceptés | `400 INVALID_MEDIA_TYPE` |
+| CA-9 | Le fichier ne correspond pas au `type` déclaré (ex. : `type=image` avec un WAV) : le type annoncé par la partie `file` n'est pas celui du `type`, ou les octets ne sont pas ceux du format (décision #198) | `400 INVALID_MEDIA_TYPE` |
+| CA-10 | Le fichier n'est ni un JPEG ni un WAV (png, gif, webp, mp3, ogg…), quel que soit le `type` (décision #194) | `400 INVALID_MEDIA_TYPE` |
 | CA-11 | Le fichier dépasse la taille maximale autorisée (10 Mo) | `413 FILE_TOO_LARGE` |
 | CA-12 | L'ID de la question est inexistant | `404 NOT_FOUND` |
 | CA-13 | L'ID de la question est mal formé | `400 INVALID_UUID` |
-| CA-14 | Le `Content-Type` de la requête n'est pas `multipart/form-data` | `415 UNSUPPORTED_MEDIA_TYPE` |
+| CA-14 | Le `Content-Type` de la requête n'est pas `multipart/form-data` avec un `boundary` (absent, JSON, texte, formulaire, `multipart/mixed`…) | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE`, corps natif de Fastify (décision #198, voir [SECURITE-TRANSVERSALE](../shared/SECURITE-TRANSVERSALE.md)) |
 
 ### Suppression d'un média — `DELETE /api/v1/questions/:id/media/:type`
 
@@ -55,7 +55,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-22 | Après un upload réussi, `GET /api/v1/questions/:id` retourne le champ `image_path` ou `audio_path` mis à jour | Cohérence avec US-005 |
 | CA-23 | Après une suppression réussie, `GET /api/v1/questions/:id` retourne le champ correspondant à `null` | Cohérence avec US-005 |
-| CA-24 | `PATCH /api/v1/questions/:id` avec `image_path: null` supprime le fichier physique si un fichier existe | Cohérence avec US-007 — la suppression physique est déléguée à la logique commune |
+| CA-24 | `PATCH /api/v1/questions/:id` avec `image_path: null` supprime le fichier physique si un fichier existe | Cohérence avec US-007 — la suppression physique est déléguée à la logique commune. **Sans objet aujourd'hui (décision #198)** : le hub n'a pas de `PATCH` sur les questions (`405`), et le `PUT` d'US-005 refuse `image_path` et `audio_path` comme champs inconnus (`400 UNKNOWN_FIELDS`). La logique commune existe : `MediaService.remove`, que `DELETE …/media/:type` utilise ; un futur `PATCH` ou `PUT` qui accepte `null` l'appellera. Réouverture : une US qui rend ces champs modifiables |
 
 ### Sécurité et transversalité
 
@@ -68,7 +68,7 @@ Voir [Annexe — Critères de sécurité transversaux](../shared/SECURITE-TRANSV
 | CA-27 | Rate limiting (voir annexe CA-RateLimit) | Dépassement → `429 RATE_LIMIT_EXCEEDED` avec header `Retry-After: 60` |
 | CA-28 | Méthode HTTP (voir annexe CA-MethodNotAllowed) | `405 METHOD_NOT_ALLOWED` avec header `Allow` adapté |
 | CA-29 | Erreur serveur (voir annexe CA-InternalError) | `500 INTERNAL_SERVER_ERROR` sans détails techniques |
-| CA-30 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
+| CA-30 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% (livré : tests du service, de la route, du stockage, de l'adaptateur de journal, du serveur assemblé avec un vrai multipart et un vrai disque, et du processus réel) |
 
 ---
 
@@ -110,7 +110,7 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/questions/$QUES
 curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/questions/$QUESTION_ID/media" \
   -H "Authorization: Bearer $TOKEN" \
   -F "type=audio" \
-  -F "file=@/chemin/vers/audio.mp3"
+  -F "file=@/chemin/vers/audio.wav"
 ```
 
 **CA-6** — Champ `file` absent → `400 VALIDATION_ERROR`
@@ -138,13 +138,13 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/questions/$QUES
   -F "file=@/chemin/vers/video.mp4"
 ```
 
-**CA-9** — MIME incompatible avec le type déclaré → `400 INVALID_MEDIA_TYPE`
+**CA-9** — Fichier incompatible avec le type déclaré (un WAV envoyé pour une image) → `400 INVALID_MEDIA_TYPE`
 
 ```bash
 curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/questions/$QUESTION_ID/media" \
   -H "Authorization: Bearer $TOKEN" \
   -F "type=image" \
-  -F "file=@/chemin/vers/audio.mp3"
+  -F "file=@/chemin/vers/audio.wav"
 ```
 
 **CA-11** — Fichier > 10 Mo → `413 FILE_TOO_LARGE`
@@ -213,11 +213,11 @@ Cette US n'introduit aucune nouvelle table. Les colonnes `QST_IMAGE_PATH` et `QS
 ```
 uploads/
   questions/
-    <question_uuid>-image.<ext>   # ex. : 018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a-image.jpg
-    <question_uuid>-audio.<ext>   # ex. : 018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a-audio.mp3
+    <question_uuid>-image.<ext>   # <ext> = jpg ; ex. : 018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a-image.jpg
+    <question_uuid>-audio.<ext>   # <ext> = wav ; ex. : 018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a-audio.wav
 ```
 
-Le répertoire `uploads/questions/` est créé automatiquement au démarrage du serveur s'il n'existe pas.
+Le répertoire `uploads/questions/` est créé automatiquement au démarrage du serveur s'il n'existe pas (avec ses parents ; les fichiers qu'il contient déjà sont conservés). Il est relatif au répertoire de travail du hub, comme la base SQLite (`SQLITE_DB_PATH`), et n'est pas versionné (`.gitignore`).
 
 ### Chemin retourné en réponse
 
@@ -231,14 +231,26 @@ Le chemin stocké en base et retourné dans la réponse est **relatif à la raci
 }
 ```
 
-### Types MIME acceptés
+### Formats acceptés (décisions #194 et #198)
 
-| Type déclaré | MIME acceptés |
-|---|---|
-| `image` | `image/jpeg`, `image/png`, `image/gif`, `image/webp` |
-| `audio` | `audio/mpeg` (mp3), `audio/wav`, `audio/ogg` |
+| Type déclaré | MIME accepté | Octets magiques | Extension stockée |
+|---|---|---|---|
+| `image` | `image/jpeg` | `FF D8 FF` en tête | `.jpg` |
+| `audio` | `audio/wav` | `RIFF`, quatre octets de taille, puis `WAVE` (12 octets de tête) | `.wav` |
 
-La vérification du MIME est effectuée par `multer` via le `fileFilter`, **pas** uniquement sur l'extension du nom de fichier.
+Un fichier est accepté quand le type annoncé par sa partie multipart (comparé tel quel, sensible à la casse) **et** ses octets sont ceux du format du `type` déclaré. Ni l'extension du nom de fichier envoyé par le client, ni la seule déclaration ne comptent : une déclaration `image/jpeg` avec des octets de PNG est refusée. L'extension du fichier stocké est celle du format (`.jpg`, `.wav`), jamais celle du nom envoyé. Le hub ne vérifie ni la résolution, ni le débit, ni la durée.
+
+### Lecture du multipart (décision #198)
+
+La route lit le corps avec `@fastify/multipart` (le CDC disait `multer`, qui est une bibliothèque Express) :
+- l'ordre des parties est libre : `type` peut suivre `file` ;
+- un seul champ `file` : un second fichier répond `400 VALIDATION_ERROR` ; un `type` répété répond `400 VALIDATION_ERROR` ; un champ inconnu est ignoré ;
+- un champ `file` qui n'est pas un fichier (partie sans nom de fichier) vaut « absent » ; un champ `type` envoyé comme fichier vaut « absent » ;
+- le fichier est lu en mémoire (10 Mo au plus) ; au-delà, `413 FILE_TOO_LARGE` et rien n'est écrit.
+
+### Ordre des contrôles (décision #198)
+
+`429` (compteur), `401`, `403`, `415` (type du contenu), `400 INVALID_UUID` (`:id`), lecture du corps : `413` si le fichier dépasse 10 Mo, puis `400 VALIDATION_ERROR` (`type` faux ou répété, puis `type` absent, puis `file` absent, puis second fichier), puis `400 INVALID_MEDIA_TYPE`, puis `404 NOT_FOUND`. Le `413` et le second fichier sortent pendant la lecture du corps, donc avant les contrôles de champs. Sur `DELETE`, le corps est ignoré : `401`, `403`, `400 INVALID_UUID`, `400 VALIDATION_ERROR` (`:type`), puis `404 NOT_FOUND` (question inconnue, ou question sans ce média).
 
 ### Taille maximale
 
@@ -287,10 +299,12 @@ Les middlewares `authenticate` et `authorize('admin')` définis en [US-003](US-0
 
 | Événement | Niveau | Champs notables |
 |---|---|---|
-| `MEDIA_UPLOADED` | `INFO` | `question_id`, `media_type`, `filename`, `mime_type`, `size_bytes` |
-| `MEDIA_REPLACED` | `INFO` | `question_id`, `media_type`, `old_filename`, `new_filename` |
-| `MEDIA_DELETED` | `INFO` | `question_id`, `media_type`, `filename` |
-| `MEDIA_DELETE_FILE_ERROR` | `WARN` | `question_id`, `media_type`, `filename`, `error` — fichier physique introuvable lors d'une suppression (incohérence base/disque) |
+| `MEDIA_UPLOADED` | `INFO` | `question_id`, `media_type`, `filename`, `mime_type`, `size_bytes` — premier fichier de ce type pour la question |
+| `MEDIA_REPLACED` | `INFO` | `question_id`, `media_type`, `old_filename`, `new_filename` — remplace `MEDIA_UPLOADED` quand la question avait déjà un fichier de ce type (décision #198) |
+| `MEDIA_DELETED` | `INFO` | `question_id`, `media_type`, `filename` — émis aussi quand la suppression physique a échoué : le chemin est bien remis à `null` |
+| `MEDIA_DELETE_FILE_ERROR` | `WARN` | `question_id`, `media_type`, `filename`, `error` — le fichier physique n'a pas pu être supprimé, introuvable ou autre (incohérence base/disque) ; au remplacement comme à la suppression, l'opération continue |
+
+Chaque événement est un objet pino à la clé `event` (`{ "event": "MEDIA_UPLOADED", "question_id": …}`), comme les événements WebSocket.
 
 ---
 
@@ -312,12 +326,12 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 
 | Inclus | Exclu |
 |---|---|
-| Upload image et audio via `multipart/form-data` | Interface Angular |
+| Upload image (JPEG) et audio (WAV) via `multipart/form-data` | Interface Angular |
 | Remplacement d'un fichier existant (suppression physique de l'ancien) | Redimensionnement / transcodage des fichiers |
-| Suppression d'un fichier avec remise à `null` en base | Diffusion des fichiers aux buzzers (US-017) |
-| Validation du type MIME et de la taille | Gestion des médias des jingles (US-017) |
+| Suppression d'un fichier avec remise à `null` en base | Service des fichiers (`GET /uploads/...`) et message WebSocket `question_media` (tranche 5 de `JALON-images-et-sons.md`, décision #193) ; diffusion aux buzzers |
+| Validation du type (MIME annoncé et octets magiques) et de la taille | Gestion des médias des jingles (US-017) |
 | Convention de nommage sans collision (`<uuid>-<type>.<ext>`) | Déploiement / CI-CD |
-| Cohérence avec `GET /api/v1/questions/:id` (US-005) et `PATCH` (US-007) | |
+| Cohérence avec `GET /api/v1/questions/:id` (US-005) ; la suppression physique du `PATCH` (CA-24) est sans objet tant que le hub n'a pas de `PATCH` (décision #198) | Conversion, redimensionnement, autres formats (décision #194) |
 | Création automatique du répertoire `uploads/questions/` au démarrage | |
 | Logging structuré des opérations de fichiers | |
 | Tests unitaires et d'intégration (couverture ≥ 90%) | |
@@ -332,13 +346,26 @@ Lorsqu'un fichier est uploadé et qu'un fichier du même type existe déjà pour
 
 ### Cohérence base / disque sur le `PATCH` existant (US-007)
 
-Le handler `PATCH /api/v1/questions/:id` de l'US-007 accepte `image_path: null` et `audio_path: null` pour effacer les chemins. Depuis cette US-016, si un fichier physique est associé, la suppression du champ en base doit également déclencher la suppression physique du fichier. Cette logique doit être centralisée dans un service partagé (`MediaService`) pour éviter toute duplication (DRY).
+Le handler `PATCH /api/v1/questions/:id` de l'US-007 accepte `image_path: null` et `audio_path: null` pour effacer les chemins. Depuis cette US-016, si un fichier physique est associé, la suppression du champ en base doit également déclencher la suppression physique du fichier. Cette logique est centralisée dans un service partagé (`MediaService`, `DefaultMediaService`) pour éviter toute duplication (DRY). Aujourd'hui le hub n'a pas de `PATCH` sur les questions et le `PUT` refuse `image_path` et `audio_path` : seul `DELETE …/media/:type` appelle `MediaService.remove` (décision #198).
 
-### Validation MIME côté serveur obligatoire
+### Validation du type côté serveur obligatoire
 
-La validation du type MIME ne doit pas reposer uniquement sur l'extension du fichier fourni par le client, qui peut être falsifiée. `multer` doit inspecter les octets magiques du fichier ou utiliser une bibliothèque de détection MIME côté serveur.
+La validation ne repose ni sur l'extension du nom de fichier, ni sur la seule déclaration du client, qui peuvent être falsifiées : le service compare le type annoncé par la partie `file` au MIME du format du `type`, et inspecte les octets magiques (voir « Formats acceptés »). La validation est faite avant tout accès au disque ou à la base.
 
 ### Isolation du répertoire d'upload
 
-Le répertoire `uploads/questions/` ne doit pas être accessible en écriture par d'autres processus que le serveur. Le serveur expose ce répertoire en lecture statique (`express.static`) pour permettre aux clients (Angular, buzzers) de récupérer les fichiers via leur chemin relatif.
+Le répertoire `uploads/questions/` ne doit pas être accessible en écriture par d'autres processus que le serveur. Le service de ces fichiers en lecture (aux buzzers, avec leur jeton, décision #193) est la tranche 5 de `JALON-images-et-sons.md` : cette US ne sert aucun fichier, et le hub n'utilise pas `express.static` (le hub est Fastify).
 
+### Réalisation et constats reportés (décision #198)
+
+Livré par la tranche 4 de `JALON-images-et-sons.md` (`feat(questions): upload and delete the media of a question`). Aucun trou ne touche la partie jouée (joueur, écran, buzzer, score). Choix écrits tels quels, à challenger :
+
+1. `multer` (Express) est remplacé par `@fastify/multipart` (seule dépendance ajoutée, aucune dépendance native).
+2. CA-14 : `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` natif de Fastify, comme les autres routes à corps du hub, au lieu de `415 UNSUPPORTED_MEDIA_TYPE`.
+3. Le MIME est vérifié sur les octets magiques et sur le type annoncé de la partie, pas sur l'extension. L'extension stockée est `.jpg` ou `.wav`.
+4. CA-24 sans objet : le hub n'a pas de `PATCH` sur les questions et le `PUT` refuse `image_path` et `audio_path` (voir CA-24).
+5. Comportements absents du CDC, choisis au plus simple : ordre des parties libre ; un seul `file` (le second répond `400 VALIDATION_ERROR`) ; `type` répété = `400 VALIDATION_ERROR` ; champ inconnu ignoré ; ordre des contrôles (voir « Ordre des contrôles ») ; le `413` prime sur les erreurs de champs ; `MEDIA_REPLACED` remplace `MEDIA_UPLOADED` au remplacement ; `MEDIA_DELETED` est émis même si le fichier n'a pas pu être supprimé.
+6. `last_updated_at` de la question est renouvelé par un upload et par une suppression de média (le CDC ne dit rien ; la réponse du `POST` le porte).
+7. Le `404` d'un `DELETE` d'un média absent répond `NOT_FOUND` avec le message `"The question has no media of this type."` ; celui d'une question inconnue garde `"The requested question was not found."`.
+8. Le nom du fichier est `<uuid>-<type>.<ext>` : un remplacement écrit au même chemin que l'ancien. L'ancien fichier est supprimé avant l'écriture du nouveau (CDC) ; si l'écriture échoue ensuite (`500`), la base garde l'ancien chemin et le fichier a disparu.
+9. Supprimer une **question** (`DELETE /api/v1/questions/:id`, US-005) ne supprime pas ses fichiers (voir `DEBTS.md`).
