@@ -1167,7 +1167,7 @@ describe('hub startup: unusable database', () => {
     // US-001 CA-9, decision #58: the file is treated as a new database, so the tables are created in it. Born green: the behaviour
     // existed before this test (until now only the CA-8 test above saw the tables of such a file). The hub is stopped
     // before the file is read, so that the tables seen are those the startup left on disk.
-    it('US-001/CA-9 creates the tables of the hub, those of the quizzes and of the games included, in an existing database file of zero bytes and then listens', async () => {
+    it('US-001/CA-9 creates the tables of the hub, those of the quizzes, of the games and of the jingles included, in an existing database file of zero bytes and then listens', async () => {
         const emptyFile = join(workDirectory, 'empty.db')
         writeFileSync(emptyFile, '')
         const port = await freePort()
@@ -1178,7 +1178,7 @@ describe('hub startup: unusable database', () => {
         killProcessTree(hub)
         await hub.exited
 
-        expect(Object.keys(rowCounts(emptyFile)).sort()).toEqual(['T_GAME_ANSWER_GAA', 'T_GAME_GAM', 'T_GAME_PARTICIPANT_GPA', 'T_QUESTION_QST', 'T_QUIZ_QUESTION_QQN', 'T_QUIZ_QUZ', 'T_THEME_THM', 'T_USER_USR'])
+        expect(Object.keys(rowCounts(emptyFile)).sort()).toEqual(['T_GAME_ANSWER_GAA', 'T_GAME_GAM', 'T_GAME_PARTICIPANT_GPA', 'T_QUESTION_QST', 'T_QUIZ_QUESTION_QQN', 'T_QUIZ_QUZ', 'T_SOUND_SND', 'T_THEME_THM', 'T_USER_USR'])
         expect(hub.errors()).not.toMatch(STARTUP_FAILURE)
     }, TEST_TIMEOUT_MS)
 })
