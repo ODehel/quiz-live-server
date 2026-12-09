@@ -291,9 +291,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
         };
         // The admin plays a jingle: the buzzers are sent the absolute URL of its file.
-        const playJingle = ({ sound_id }: AcceptedFields) => {
+        const playJingle = ({ sound_id, targets }: AcceptedFields) => {
             const soundId = sound_id as string;
-            jinglePlayer.play(soundId, config.mediaBaseUrl + (config.jinglePaths.pathOf(soundId) as string), []);
+            jinglePlayer.play(soundId, config.mediaBaseUrl + (config.jinglePaths.pathOf(soundId) as string), (targets as string[] | undefined) ?? []);
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
