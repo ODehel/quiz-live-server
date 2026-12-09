@@ -70,6 +70,20 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 
 ---
 
+#### **Jingles (US-017)**
+
+Spécifiés par la décision #201 (tranches 6 et 7 de `JALON-images-et-sons.md`), pas encore émis par le hub.
+
+| Code erreur | Code HTTP | Message | Contexte |
+|---|---|---|---|
+| `SOUND_ALREADY_EXISTS` | `409` | `"A sound with this name already exists."` | Upload d'un jingle dont le `name` normalisé existe déjà (casse ASCII ignorée, `COLLATE NOCASE`) ; jugé après `INVALID_MEDIA_TYPE`, avant toute écriture du fichier (US-017 CA-9) |
+| `INVALID_MEDIA_TYPE` | `400` | `"File MIME type is not allowed for the declared media type."` | Repris tel quel d'US-016 : le fichier n'est pas un WAV (type annoncé autre que `audio/wav`, ou octets autres que `RIFF`…`WAVE`, US-017 CA-7) |
+| `FILE_TOO_LARGE` | `413` | `"File size exceeds the 10MB limit."` | Repris d'US-016 (US-017 CA-8) |
+| `NOT_FOUND` | `404` | `"The requested sound was not found."` | Jingle inconnu sur `GET` ou `DELETE /api/v1/sounds/:id` (US-017 CA-16, CA-19) |
+| `SOUND_NOT_FOUND` | WS `error` | `"The requested sound was not found."` | `play_sound` dont le `sound_id` ne correspond à aucune ligne en base ; jugé en base seulement, pas sur le disque (US-017 CA-25). Code WebSocket seulement, à l'admin émetteur |
+
+---
+
 #### **Quiz (US-008)**
 
 | Code erreur | Code HTTP | Message | Contexte |
@@ -102,7 +116,7 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 
 #### **Workflows & WebSocket (US-009, US-011, US-012)**
 
-> Codes spécifiques aux workflows MCQ/SPEED et WebSocket. Ils partent dans un message WebSocket `error` (`{ type, code, message }`), sans code HTTP : contextes et messages dans [US-011](US-011-mcq-question-workflow.md#catalogue-des-codes-derreur-websocket) et [US-012](US-012-speed-question-workflow.md#catalogue-des-codes-derreur-websocket) (§ Catalogue des codes d'erreur WebSocket) : `INVALID_STATE`, `NO_MORE_QUESTIONS`, `ANSWERS_PENDING`, `INVALID_MESSAGE`, `INTERNAL_ERROR`. Émis par le hub aujourd'hui (`src/common/error-codes.ts`) : `INVALID_STATE` et `ANSWERS_PENDING` ; `INTERNAL_ERROR` est repoussé (`DEBTS.md`). `INVALID_MESSAGE` n'est émis que pour `trigger_system_sound` (`sound_id` ou `targets` invalide : messages `Missing or invalid field: sound_id.` et `Missing or invalid field: targets.`) ; les autres messages mal formés sont ignorés (décision #165). `UNKNOWN_SYSTEM_SOUND` (`Unknown system sound identifier.`) est émis pour un `sound_id` hors catalogue, voir [US-018](US-018-system-sounds-trigger.md) et la décision #197. Émis depuis la décision #200 ([US-016](US-016-media-upload-questions.md) CA-44 à CA-48, spécifiés par #199) : `trigger_media` répond `INVALID_STATE` hors `OPEN`, `NO_MORE_QUESTIONS`, `INVALID_MESSAGE` (`Missing or invalid field: media.`) et le nouveau code `MEDIA_NOT_FOUND` (`The question has no media of this type.`), quand la question à venir n'a pas le média demandé. `MEDIA_NOT_FOUND` est un code WebSocket seulement : aucun code HTTP de ce nom n'existe.
+> Codes spécifiques aux workflows MCQ/SPEED et WebSocket. Ils partent dans un message WebSocket `error` (`{ type, code, message }`), sans code HTTP : contextes et messages dans [US-011](US-011-mcq-question-workflow.md#catalogue-des-codes-derreur-websocket) et [US-012](US-012-speed-question-workflow.md#catalogue-des-codes-derreur-websocket) (§ Catalogue des codes d'erreur WebSocket) : `INVALID_STATE`, `NO_MORE_QUESTIONS`, `ANSWERS_PENDING`, `INVALID_MESSAGE`, `INTERNAL_ERROR`. Émis par le hub aujourd'hui (`src/common/error-codes.ts`) : `INVALID_STATE` et `ANSWERS_PENDING` ; `INTERNAL_ERROR` est repoussé (`DEBTS.md`). `INVALID_MESSAGE` n'est émis que pour `trigger_system_sound` (`sound_id` ou `targets` invalide : messages `Missing or invalid field: sound_id.` et `Missing or invalid field: targets.`) ; les autres messages mal formés sont ignorés (décision #165). `UNKNOWN_SYSTEM_SOUND` (`Unknown system sound identifier.`) est émis pour un `sound_id` hors catalogue, voir [US-018](US-018-system-sounds-trigger.md) et la décision #197. Émis depuis la décision #200 ([US-016](US-016-media-upload-questions.md) CA-44 à CA-48, spécifiés par #199) : `trigger_media` répond `INVALID_STATE` hors `OPEN`, `NO_MORE_QUESTIONS`, `INVALID_MESSAGE` (`Missing or invalid field: media.`) et le nouveau code `MEDIA_NOT_FOUND` (`The question has no media of this type.`), quand la question à venir n'a pas le média demandé. `MEDIA_NOT_FOUND` est un code WebSocket seulement : aucun code HTTP de ce nom n'existe. Spécifiés par la décision #201 ([US-017](US-017-jingles-management.md) CA-25, CA-28), à émettre par la tranche 7 du jalon : `play_sound` répond `INVALID_MESSAGE` (`Missing or invalid field: sound_id.` ou `Missing or invalid field: targets.`) et le nouveau code `SOUND_NOT_FOUND` (`The requested sound was not found.`), à l'admin émetteur seul.
 
 ---
 
@@ -250,7 +264,7 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `IMMUTABLE_FIELD` | 400 | Toutes | Standard |
 | `INVALID_THEME` | 400 | US-005/006 | Questions |
 | `INVALID_FILTER` | 400 | US-005/006 | Questions |
-| `INVALID_MEDIA_TYPE` | 400 | US-016 | Questions |
+| `INVALID_MEDIA_TYPE` | 400 | US-016, US-017 | Questions, Jingles |
 | `INVALID_CREDENTIALS` | 401 | US-003 | Auth |
 | `UNAUTHORIZED` | 401 | Toutes | Standard |
 | `FORBIDDEN` | 403 | Toutes | Standard |
@@ -260,8 +274,8 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `QUIZ_NOT_FOUND` | 404 | US-010 | Game |
 | `PARTICIPANT_NOT_FOUND` | 404 | US-010 | Game |
 | `METHOD_NOT_ALLOWED` | 405 | Toutes | Standard |
-| `FILE_TOO_LARGE` | 413 | US-016 | Questions |
-| `FST_ERR_CTP_INVALID_MEDIA_TYPE` | 415 | Toutes | Standard (corps natif de Fastify) ; sur les routes d'upload, `Content-Type` autre que `multipart/form-data` (US-016, décision #198) |
+| `FILE_TOO_LARGE` | 413 | US-016, US-017 | Questions, Jingles |
+| `FST_ERR_CTP_INVALID_MEDIA_TYPE` | 415 | Toutes | Standard (corps natif de Fastify) ; sur les routes d'upload, `Content-Type` autre que `multipart/form-data` (US-016, décision #198 ; US-017, décision #201) |
 | `RATE_LIMIT_EXCEEDED` | 429 | Toutes | Standard |
 | `THEME_ALREADY_EXISTS` | 409 | US-004 | Theme |
 | `THEME_HAS_QUESTIONS` | 409 | US-004 | Theme |
@@ -272,7 +286,9 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `ACTIVE_GAME_EXISTS` | 409 | US-010 | Game |
 | `INVALID_TRANSITION` | 422 | US-010 | Game |
 | `GAME_NOT_COMPLETED` | 409 | US-013 | Game Results |
+| `SOUND_ALREADY_EXISTS` | 409 | US-017 | Jingles (décision #201) |
 | `MEDIA_NOT_FOUND` | WS `error` | US-016 | Médias (décision #199) |
+| `SOUND_NOT_FOUND` | WS `error` | US-017 | Jingles (décision #201) |
 | `TOKEN_MISMATCH` | WS 4001 | US-021 | Token Refresh |
 | `TOKEN_EXPIRED` | WS 4002 | US-021 | Token Refresh |
 | `TOKEN_INVALID` | WS 4001 | US-021 | Token Refresh |

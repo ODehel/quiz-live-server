@@ -81,6 +81,8 @@ router.delete('/api/v1/[ressource]/:id', authenticate, authorize('admin'), handl
 
 **Exception : le service des fichiers médias** (`GET /uploads/questions/:filename`, [US-016](../specs/US-016-media-upload-questions.md) CA-31 à CA-40, décisions #193 et #199) — première route lisible par le rôle `buzzer` : elle exige le même `Authorization: Bearer`, mais accepte les rôles `admin` **et** `buzzer` (tout jeton valide). Le buzzer y télécharge l'image ou le son annoncé par `question_media`. Un jeton valide dont le rôle ne se lit pas répond `403`, comme ailleurs. Comme sur les autres routes, le jeton est lu après les sept premiers caractères de l'en-tête, sans vérifier qu'ils valent `Bearer ` (constat reporté de #199).
 
+**Même exception pour les jingles** (`GET /uploads/sounds/:filename`, [US-017](../specs/US-017-jingles-management.md) CA-38 à CA-45, décision #201) : même jeton, rôles `admin` **et** `buzzer` ; le buzzer y télécharge le jingle annoncé par `play_sound_url`. Les routes `/api/v1/sounds` restent réservées au rôle `admin`.
+
 > **Réutilisabilité (DRY / SOLID)** — Les middlewares `authenticate` et `authorize` sont définis **une seule fois** dans l'[US-003](../specs/US-003-authentication-token.md) et réutilisés par toutes les US avec des routes protégées. Le middleware `authorize` accepte n'importe quel rôle en paramètre, permettant de supporter d'autres profils sans modification du middleware lui-même (**Open/Closed Principle — SOLID**).
 
 ---
