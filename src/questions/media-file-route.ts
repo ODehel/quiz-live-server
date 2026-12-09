@@ -1,4 +1,4 @@
-import { FastifyInstance } from "fastify";
+import { FastifyError, FastifyInstance } from "fastify";
 import { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
 import { NOT_FOUND } from "../common/error-codes";
 import { sendErrorBody } from "../common/send-error-body";
@@ -17,8 +17,16 @@ const CONTENT_TYPES = new Map(Object.values(MEDIA_FORMATS).map(format => [format
 // The media files are read with any valid token, admin or buzzer (decision #199); a name out of the pattern or without a file is not found.
 export default function mediaFileRoute(app: FastifyInstance, options: MediaFileRouteConfiguration) {
     readerAuthenticationMiddleware(app, options);
-    // A file that cannot be read is the standard 500, its cause logged and never sent.
-    app.setErrorHandler((error, _request, reply) => sendRefusal(reply, error, []));
+    // A file that cannot be read is the standard 500, its cause logged and never sent; the 429 of the rate limit is answered by the handler inherited.
+    const inheritedErrorHandler = app.errorHandler;
+    app.setErrorHandler<FastifyError>((error, request, reply) => {
+        const status = (error as { status?: number }).status ?? error.statusCode;
+        if (status !== undefined && status >= 400 && status < 500) {
+            inheritedErrorHandler.call(app, error, request, reply);
+        } else {
+            sendRefusal(reply, error, []);
+        }
+    });
     // The type of the content of the file, undefined when its name is not the one of a file of the uploads.
     const contentTypeOf = (filename: string): string | undefined => {
         const [, questionId = '', extension = ''] = MEDIA_FILE_NAME.exec(filename) ?? [];
