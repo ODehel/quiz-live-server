@@ -266,6 +266,9 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined) {
             return { kind: "invalid_state" };
         }
+        if (!this.quizQuestions.hasQuestionAt(game.quiz_id, game.current_question_index)) {
+            return { kind: "no_more_questions" };
+        }
         const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         return { kind: "found", question_index: game.current_question_index, path: (media === "image" ? question.image_path : question.audio_path) as string };
     }
