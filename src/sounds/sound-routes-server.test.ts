@@ -1,17 +1,9 @@
-import Database from "better-sqlite3";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import pino from "pino";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MediaStorage } from "../common/media-storage.interface";
-import { DiskMediaStorage } from "../infrastructure/disk-media-storage";
+import { beforeEach, describe, expect, it } from "vitest";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
-import { QuizServer } from "../quiz-server";
-import { buildHub, freePort } from "../test-support/assembled-hub";
-import { multipartRequest, MultipartPart } from "../test-support/multipart-payload";
-import { UserRole } from "../users/user-role";
-import { ConnectionRegistry } from "../websocket/connection-registry";
+import { MultipartPart } from "../test-support/multipart-payload";
+import { as, expectForbidden, expectMethodNotAllowed, expectTokenAndRoleBefore415, expectUnauthorized, filesIn, INTERNAL_ERROR, RATE_LIMITED, standardError, UNSUPPORTED_MEDIA_TYPE, uploadTo, useUploadFixture, wavOf } from "../test-support/upload-hub";
 import { DefaultSoundService } from "./default-sound-service";
 import { PinoSoundReporter } from "./pino-sound-reporter";
 import { SqliteSoundRepository } from "./sqlite-sound-repository";
@@ -20,55 +12,23 @@ import { SqliteSoundRepository } from "./sqlite-sound-repository";
 const SOUNDS_URL = "/api/v1/sounds";
 const FIRST_ID = "019d9a00-0000-7000-8000-000000000001";
 const NOW = new Date(Date.UTC(2026, 11, 9, 10, 0, 0));
-const wavOf = (size: number, fill = 2) => Buffer.concat([Buffer.from("RIFF"), Buffer.from([0, 0, 0, 0]), Buffer.from("WAVE"), Buffer.alloc(size - 12, fill)]);
 const file = (content: Buffer, contentType = "audio/wav", filename = "jingle.mp3"): MultipartPart => ({ name: "file", value: content, filename, contentType });
 const name = (value: string): MultipartPart => ({ name: "name", value });
 
-let database: Database.Database;
-let uploads: string;
-let server: QuizServer;
-let logger: { info: ReturnType<typeof vi.fn>, warn: ReturnType<typeof vi.fn> };
-let storage: MediaStorage;
-let ids: string[];
+const hub = useUploadFixture();
 
-async function startServer(maxRequestsPerMinute?: number): Promise<void> {
+function startServer(maxRequestsPerMinute?: number): Promise<void> {
     const clock = { now: () => NOW };
-    const generated = [...ids];
-    server = buildHub({
-        database, port: await freePort(), clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: () => "019d9a00-0000-7000-8000-0000000000ff" },
-        roles: { admin: UserRole.ADMIN, player: UserRole.PLAYER }, participantResolver: { resolve: () => Promise.reject(new Error("no ws")) }, buzzerUsernames: { usernameOf: sub => Promise.resolve(sub) },
+    const ids = [FIRST_ID, "019d9a00-0000-7000-8000-000000000002", "019d9a00-0000-7000-8000-000000000003", "019d9a00-0000-7000-8000-000000000004"];
+    const reporter = new PinoSoundReporter(hub.logger);
+    return hub.start(clock, {
         maxRequestsPerMinute,
-        soundRoute: {
-            uuidValidator: new UuidFormatValidator(),
-            soundService: new DefaultSoundService(clock, { generate: () => generated.shift() ?? "" }, new SqliteSoundRepository(database), storage, new PinoSoundReporter(logger as unknown as pino.Logger))
-        }
+        soundRoute: { uuidValidator: new UuidFormatValidator(), soundService: new DefaultSoundService(clock, { generate: () => ids.shift() ?? "" }, new SqliteSoundRepository(hub.database), hub.storage, reporter) }
     });
-    await server.start();
 }
 
-beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => { });
-    database = new Database(":memory:");
-    uploads = mkdtempSync(join(tmpdir(), "quiz-sounds-hub-"));
-    storage = new DiskMediaStorage(uploads);
-    logger = { info: vi.fn(), warn: vi.fn() };
-    ids = [FIRST_ID, "019d9a00-0000-7000-8000-000000000002", "019d9a00-0000-7000-8000-000000000003", "019d9a00-0000-7000-8000-000000000004"];
-});
-
-afterEach(async () => {
-    await server.stop();
-    database.close();
-    rmSync(uploads, { recursive: true, force: true });
-    vi.restoreAllMocks();
-});
-
-// A null token is a request without token.
-const as = (token: string | null) => token === null ? {} : { authorization: `Bearer ${token}` };
-const upload = async (parts: MultipartPart[], token: string | null = "admin", url = SOUNDS_URL) => {
-    const { headers, payload } = await multipartRequest(parts);
-    return server.inject({ method: "POST", url, headers: { ...as(token), ...headers }, payload });
-};
-const filesOnDisk = () => readdirSync(uploads).sort();
+const upload = (parts: MultipartPart[], token: string | null = "admin", url = SOUNDS_URL) => uploadTo(hub.server, url, parts, token);
+const filesOnDisk = () => filesIn(hub.uploads);
 
 describe("US-017/CA-1 and CA-2 - A jingle is uploaded on the assembled hub", () => {
     beforeEach(() => startServer());
@@ -86,18 +46,17 @@ describe("US-017/CA-1 and CA-2 - A jingle is uploaded on the assembled hub", () 
         await upload([file(content, "audio/wav", "../../jingle.mp3"), name("Générique intro")]);
 
         expect(filesOnDisk()).toEqual([`${FIRST_ID}.wav`]);
-        expect(readFileSync(join(uploads, `${FIRST_ID}.wav`)).equals(content)).toBe(true);
+        expect(readFileSync(join(hub.uploads, `${FIRST_ID}.wav`)).equals(content)).toBe(true);
     });
 
     it("logs SOUND_UPLOADED with the jingle, its name, its file and its size", async () => {
         await upload([name("Générique intro"), file(wavOf(2048))]);
 
-        expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_UPLOADED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav`, size_bytes: 2048 });
+        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_UPLOADED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav`, size_bytes: 2048 });
     });
 });
 
 const TEN_MEBIBYTES = 10 * 1024 * 1024;
-const standardError = (status: number, error: string, message: string) => ({ status, error, message });
 const validationError = (message: string) => standardError(400, "VALIDATION_ERROR", message);
 const INVALID_NAME = "Sound name must be 1 to 100 characters.";
 
@@ -190,7 +149,7 @@ describe("US-017/CA-7 and CA-8 - The format and the size of the file on the asse
         const response = await upload([name("Générique intro"), file(wavOf(TEN_MEBIBYTES))]);
 
         expect(response.statusCode).toBe(201);
-        expect(readFileSync(join(uploads, `${FIRST_ID}.wav`)).length).toBe(TEN_MEBIBYTES);
+        expect(readFileSync(join(hub.uploads, `${FIRST_ID}.wav`)).length).toBe(TEN_MEBIBYTES);
     });
 
     it("CA-8: answers 413 FILE_TOO_LARGE to a file of 10 MiB and one byte, before the name is judged, and writes nothing", async () => {
@@ -226,8 +185,6 @@ describe("US-017/CA-9 - A name taken by a jingle on the assembled hub", () => {
 describe("US-017/CA-10 - A body that is not multipart/form-data with a boundary on the assembled hub", () => {
     beforeEach(() => startServer());
 
-    const unsupportedMediaType = { code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", error: "Unsupported Media Type", message: "Unsupported Media Type", statusCode: 415 };
-
     it.each([
         ["application/json", JSON.stringify({ name: "Générique intro" })],
         ["text/plain", "Générique intro"],
@@ -235,17 +192,17 @@ describe("US-017/CA-10 - A body that is not multipart/form-data with a boundary 
         ["multipart/mixed; boundary=abc", "--abc--"],
         ["multipart/form-data", "--abc--"]
     ])("answers the native 415 FST_ERR_CTP_INVALID_MEDIA_TYPE to %s", async (contentType, payload) => {
-        const response = await server.inject({ method: "POST", url: SOUNDS_URL, headers: { ...as("admin"), "content-type": contentType }, payload });
+        const response = await hub.server.inject({ method: "POST", url: SOUNDS_URL, headers: { ...as("admin"), "content-type": contentType }, payload });
 
         expect(response.statusCode).toBe(415);
-        expect(response.json()).toEqual(unsupportedMediaType);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
     });
 
     it("answers the native 415 to a request without content type", async () => {
-        const response = await server.inject({ method: "POST", url: SOUNDS_URL, headers: as("admin") });
+        const response = await hub.server.inject({ method: "POST", url: SOUNDS_URL, headers: as("admin") });
 
         expect(response.statusCode).toBe(415);
-        expect(response.json()).toEqual(unsupportedMediaType);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
     });
 });
 
@@ -255,7 +212,7 @@ const resource = (id: string, soundName: string) => ({ id, name: soundName, file
 const NOT_FOUND = standardError(404, "NOT_FOUND", "The requested sound was not found.");
 const fileNotFound: unknown = expect.stringContaining("ENOENT");
 const INVALID_UUID = standardError(400, "INVALID_UUID", "The provided ID is not a valid UUID.");
-const call = (method: "GET" | "DELETE", url: string, token: string | null = "admin") => server.inject({ method, url, headers: as(token) });
+const call = (method: "GET" | "DELETE", url: string, token: string | null = "admin") => hub.server.inject({ method, url, headers: as(token) });
 
 describe("US-017/CA-11 to CA-14 - The jingles are listed by page on the assembled hub", () => {
     beforeEach(() => startServer());
@@ -300,7 +257,7 @@ describe("US-017/CA-15 to CA-17 - A jingle is read by its id on the assembled hu
     });
 
     it("CA-15: answers 200 with the jingle, its body and its content type ignored", async () => {
-        const response = await server.inject({ method: "GET", url: `${SOUNDS_URL}/${FIRST_ID}`, headers: { ...as("admin"), "content-type": "application/json" }, payload: "{ not json" });
+        const response = await hub.server.inject({ method: "GET", url: `${SOUNDS_URL}/${FIRST_ID}`, headers: { ...as("admin"), "content-type": "application/json" }, payload: "{ not json" });
 
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(resource(FIRST_ID, "Générique intro"));
@@ -326,18 +283,18 @@ describe("US-017/CA-18 to CA-21 - A jingle is deleted with its file on the assem
         await startServer();
         await upload([name("Générique intro"), file(wavOf(100))]);
         await upload([name("Applaudissements"), file(wavOf(100))]);
-        logger.info.mockClear();
+        hub.logger.info.mockClear();
     });
 
     it("CA-18: answers 204, removes the file and the jingle, keeps the other one, its body and its content type ignored", async () => {
-        const response = await server.inject({ method: "DELETE", url: `${SOUNDS_URL}/${FIRST_ID}`, headers: { ...as("admin"), "content-type": "text/xml" }, payload: "<sound/>" });
+        const response = await hub.server.inject({ method: "DELETE", url: `${SOUNDS_URL}/${FIRST_ID}`, headers: { ...as("admin"), "content-type": "text/xml" }, payload: "<sound/>" });
 
         expect(response.statusCode).toBe(204);
         expect(response.body).toBe("");
         expect(filesOnDisk()).toEqual([`${SECOND_ID}.wav`]);
         expect((await call("GET", `${SOUNDS_URL}/${FIRST_ID}`)).statusCode).toBe(404);
         expect((await call("GET", SOUNDS_URL)).json()).toMatchObject({ data: [resource(SECOND_ID, "Applaudissements")], total: 1 });
-        expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav` });
+        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav` });
     });
 
     it("CA-19: answers 404 NOT_FOUND to an id that no jingle has, and removes nothing", async () => {
@@ -357,14 +314,14 @@ describe("US-017/CA-18 to CA-21 - A jingle is deleted with its file on the assem
     });
 
     it("CA-21: answers 204 and deletes the jingle when its file is already absent, and logs SOUND_DELETE_FILE_ERROR at WARN then SOUND_DELETED", async () => {
-        rmSync(join(uploads, `${FIRST_ID}.wav`));
+        rmSync(join(hub.uploads, `${FIRST_ID}.wav`));
 
         const response = await call("DELETE", `${SOUNDS_URL}/${FIRST_ID}`);
 
         expect(response.statusCode).toBe(204);
         expect((await call("GET", `${SOUNDS_URL}/${FIRST_ID}`)).statusCode).toBe(404);
-        expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETE_FILE_ERROR", sound_id: FIRST_ID, filename: `${FIRST_ID}.wav`, error: fileNotFound });
-        expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav` });
+        expect(hub.logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETE_FILE_ERROR", sound_id: FIRST_ID, filename: `${FIRST_ID}.wav`, error: fileNotFound });
+        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav` });
     });
 });
 
@@ -378,28 +335,17 @@ describe("US-017/CA-31 and CA-32 - The token and the role are judged first on th
         method === "POST" ? upload([name("Générique intro"), file(wavOf(100))], token, url) : call(method, url, token);
 
     it.each(requests)("CA-31: answers 401 UNAUTHORIZED to a %s %s without token or with an invalid token, and writes nothing", async (method, url) => {
-        for (const token of [null, "unknown"]) {
-            const response = await send(method, url, token);
-            expect(response.statusCode).toBe(401);
-            expect(response.json()).toEqual(standardError(401, "UNAUTHORIZED", "Authentication token is missing or invalid."));
-        }
+        await expectUnauthorized(token => send(method, url, token));
         expect(filesOnDisk()).toEqual([]);
     });
 
     it.each(requests)("CA-32: answers 403 FORBIDDEN to a %s %s from a buzzer, and writes nothing", async (method, url) => {
-        const response = await send(method, url, "player");
-
-        expect(response.statusCode).toBe(403);
-        expect(response.json()).toEqual(standardError(403, "FORBIDDEN", "You do not have permission to perform this action."));
+        expectForbidden(await send(method, url, "player"));
         expect(filesOnDisk()).toEqual([]);
     });
 
     it("answers the 401 and the 403 to a JSON body before the 415", async () => {
-        const post = (token: string | null) => server.inject({ method: "POST", url: SOUNDS_URL, headers: { ...as(token), "content-type": "application/json" }, payload: "{}" });
-
-        expect((await post(null)).statusCode).toBe(401);
-        expect((await post("player")).statusCode).toBe(403);
-        expect((await post("admin")).statusCode).toBe(415);
+        await expectTokenAndRoleBefore415(hub.server, SOUNDS_URL);
     });
 });
 
@@ -411,7 +357,7 @@ describe("US-017/CA-33 - The routes of the jingles count against the common rate
 
         expect(answered.map(response => response.statusCode)).toEqual([201, 200, 204, 429]);
         expect(answered[3]?.headers["retry-after"]).toBe("60");
-        expect(answered[3]?.json()).toEqual(standardError(429, "RATE_LIMIT_EXCEEDED", "Too many requests. Please retry in 60 seconds."));
+        expect(answered[3]?.json()).toEqual(RATE_LIMITED);
     });
 
     it("answers the 429 before the 401", async () => {
@@ -429,24 +375,14 @@ describe("US-017/CA-34 - A method that the routes of the jingles do not support 
         ["PUT", SOUNDS_URL, "GET, POST"], ["PATCH", SOUNDS_URL, "GET, POST"], ["DELETE", SOUNDS_URL, "GET, POST"],
         ["POST", `${SOUNDS_URL}/${FIRST_ID}`, "GET, DELETE"], ["PUT", `${SOUNDS_URL}/${FIRST_ID}`, "GET, DELETE"], ["PATCH", `${SOUNDS_URL}/${FIRST_ID}`, "GET, DELETE"],
         ["POST", `${SOUNDS_URL}/`, "GET, DELETE"]
-    ])("answers 405 METHOD_NOT_ALLOWED with Allow to a %s %s", async (method, url, allow) => {
-        const response = await server.inject({ method: method as "PUT", url, headers: as("admin") });
-
-        expect(response.statusCode).toBe(405);
-        expect(response.headers.allow).toBe(allow);
-        expect(response.json()).toEqual(standardError(405, "METHOD_NOT_ALLOWED", `HTTP method ${method} is not allowed on this resource.`));
-    });
-
-    it("answers the 401 to an unsupported method without token, before the 405", async () => {
-        const response = await server.inject({ method: "PUT", url: SOUNDS_URL });
-
-        expect(response.statusCode).toBe(401);
+    ])("answers 401 without token, then 405 METHOD_NOT_ALLOWED with Allow, to a %s %s", async (method, url, allow) => {
+        await expectMethodNotAllowed(hub.server, method, url, allow);
     });
 });
 
 describe("US-017/CA-35 - A failure of the disk answers 500 without technical details on the assembled hub", () => {
     beforeEach(async () => {
-        storage = { write: () => Promise.reject(new Error("EACCES: permission denied, open '/srv/uploads/sounds/x.wav'")), remove: () => Promise.resolve() };
+        hub.storage = { write: () => Promise.reject(new Error("EACCES: permission denied, open '/srv/uploads/sounds/x.wav'")), remove: () => Promise.resolve() };
         await startServer();
     });
 
@@ -454,7 +390,7 @@ describe("US-017/CA-35 - A failure of the disk answers 500 without technical det
         const response = await upload([name("Générique intro"), file(wavOf(100))]);
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual(standardError(500, "INTERNAL_SERVER_ERROR", "An unexpected error occurred. Please try again later."));
+        expect(response.json()).toEqual(INTERNAL_ERROR);
         expect((await call("GET", SOUNDS_URL)).json()).toMatchObject({ data: [], total: 0 });
     });
 });
@@ -465,11 +401,11 @@ describe("US-017/CA-35 - A failure of the database answers 500 without technical
     it.each([
         ["GET", SOUNDS_URL], ["GET", `${SOUNDS_URL}/${FIRST_ID}`], ["DELETE", `${SOUNDS_URL}/${FIRST_ID}`]
     ] as const)("answers the standard 500 body to a %s %s", async (method, url) => {
-        database.exec("DROP TABLE T_SOUND_SND");
+        hub.database.exec("DROP TABLE T_SOUND_SND");
 
         const response = await call(method, url);
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual(standardError(500, "INTERNAL_SERVER_ERROR", "An unexpected error occurred. Please try again later."));
+        expect(response.json()).toEqual(INTERNAL_ERROR);
     });
 });
