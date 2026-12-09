@@ -10,7 +10,10 @@ import { QuestionRouteConfiguration } from "./question-route-configuration.inter
 type MediaFileRouteConfiguration = Pick<QuestionRouteConfiguration, "mediaFiles" | "uuidValidator" | "tokenValidator" | "tokenDecoder">;
 
 // The name of a file that an upload writes (US-016/CA-5): the UUID of the question, a type and the extension of a format; nothing else is served (CA-37).
-const MEDIA_FILE_NAME = /^(.+)-(?:image|audio)\.(jpg|wav)$/;
+const MEDIA_FILE_NAME = /^(?<questionId>.+)-(?:image|audio)\.(?<extension>jpg|wav)$/;
+
+// The two groups that the pattern always captures when it accepts a name.
+type MediaFileName = { questionId: string; extension: string };
 
 // The type of the content of a file is the one of the format of its extension (decision #199).
 const CONTENT_TYPES = new Map(Object.values(MEDIA_FORMATS).map(format => [format.extension, format.mimeType]));
@@ -29,8 +32,8 @@ export default function mediaFileRoute(app: FastifyInstance, options: MediaFileR
     });
     // The type of the content of the file, undefined when its name is not the one of a file of the uploads.
     const contentTypeOf = (filename: string): string | undefined => {
-        const [, questionId = '', extension = ''] = MEDIA_FILE_NAME.exec(filename) ?? [];
-        return options.uuidValidator.validate(questionId) ? CONTENT_TYPES.get(extension) : undefined;
+        const name = MEDIA_FILE_NAME.exec(filename)?.groups as MediaFileName | undefined;
+        return name !== undefined && options.uuidValidator.validate(name.questionId) ? CONTENT_TYPES.get(name.extension) : undefined;
     };
     app.get('/uploads/questions/:filename(^.+$)', async (request, reply) => {
         const { filename } = request.params as { filename: string };
