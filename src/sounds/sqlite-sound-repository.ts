@@ -1,10 +1,11 @@
 import { Database } from 'better-sqlite3';
 import { pageOffset } from "../common/page-offset";
+import { SoundRepository } from "./sound-repository.interface";
 import { StoredSound } from "./sound.interface";
 
 const COLUMNS = "SND_ID as id, SND_NAME as name, SND_FILENAME as filename, SND_CREATED_AT as created_at";
 
-export class SqliteSoundRepository {
+export class SqliteSoundRepository implements SoundRepository {
     constructor(private db: Database) {
         this.db.prepare(`CREATE TABLE IF NOT EXISTS T_SOUND_SND
         (
