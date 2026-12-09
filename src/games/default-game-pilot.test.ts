@@ -1770,3 +1770,18 @@ describe("US-016/CA-47 - DefaultGamePilot.questionMedia(media) of a question tha
         expect(pilot.questionMedia(media)).toEqual({ kind: "media_not_found" });
     });
 });
+
+describe("US-016/CA-48 - DefaultGamePilot.questionMedia(media) names the first refusal of a message that cumulates them", () => {
+    it.each([
+        ["INVALID_STATE before NO_MORE_QUESTIONS", "QUESTION_CLOSED", false, { image_path: IMAGE_PATH }, { kind: "invalid_state" }],
+        ["INVALID_STATE before MEDIA_NOT_FOUND", "QUESTION_CLOSED", true, { image_path: null }, { kind: "invalid_state" }],
+        ["INVALID_STATE before NO_MORE_QUESTIONS and MEDIA_NOT_FOUND", "PENDING", false, { image_path: null }, { kind: "invalid_state" }],
+        ["NO_MORE_QUESTIONS before MEDIA_NOT_FOUND", "OPEN", false, { image_path: null }, { kind: "no_more_questions" }]
+    ] as const)("should answer %s", (_case, status, hasQuestion, paths, refusal) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(hasQuestion);
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion(paths));
+
+        expect(pilot.questionMedia("image")).toEqual(refusal);
+    });
+});
