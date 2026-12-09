@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pino from "pino";
@@ -246,5 +246,131 @@ describe("US-017/CA-10 - A body that is not multipart/form-data with a boundary 
 
         expect(response.statusCode).toBe(415);
         expect(response.json()).toEqual(unsupportedMediaType);
+    });
+});
+
+const SECOND_ID = "019d9a00-0000-7000-8000-000000000002";
+const UNKNOWN_ID = "018e4f5a-0000-0000-0000-000000000000";
+const resource = (id: string, soundName: string) => ({ id, name: soundName, filename: `${id}.wav`, url: `/uploads/sounds/${id}.wav`, created_at: NOW.toISOString() });
+const NOT_FOUND = standardError(404, "NOT_FOUND", "The requested sound was not found.");
+const INVALID_UUID = standardError(400, "INVALID_UUID", "The provided ID is not a valid UUID.");
+const call = (method: "GET" | "DELETE", url: string, token: string | null = "admin") => server.inject({ method, url, headers: as(token) });
+
+describe("US-017/CA-11 to CA-14 - The jingles are listed by page on the assembled hub", () => {
+    beforeEach(() => startServer());
+
+    it("CA-14: answers 200 with no jingle and no page when there is none", async () => {
+        const response = await call("GET", SOUNDS_URL);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
+    });
+
+    it("CA-11 and CA-12: answers 200 with the jingles, the latest id first at the same date, and the metadata", async () => {
+        await upload([name("Générique intro"), file(wavOf(100))]);
+        await upload([name("Applaudissements"), file(wavOf(100))]);
+
+        const response = await call("GET", SOUNDS_URL);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ data: [resource(SECOND_ID, "Applaudissements"), resource(FIRST_ID, "Générique intro")], page: 1, limit: 20, total: 2, total_pages: 1 });
+    });
+
+    it("CA-12: answers 200 with no jingle, and the real total, to a page past the last one", async () => {
+        await upload([name("Générique intro"), file(wavOf(100))]);
+
+        const response = await call("GET", `${SOUNDS_URL}?page=3&limit=5`);
+
+        expect(response.json()).toEqual({ data: [], page: 3, limit: 5, total: 1, total_pages: 1 });
+    });
+
+    it.each(["page=0", "page=-1", "page=A", "limit=0", "limit=101", "limit=abc"])("CA-13: answers 400 INVALID_PAGINATION to ?%s", async (query) => {
+        const response = await call("GET", `${SOUNDS_URL}?${query}`);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual(standardError(400, "INVALID_PAGINATION", "Invalid pagination parameters."));
+    });
+});
+
+describe("US-017/CA-15 to CA-17 - A jingle is read by its id on the assembled hub", () => {
+    beforeEach(async () => {
+        await startServer();
+        await upload([name("Générique intro"), file(wavOf(100))]);
+    });
+
+    it("CA-15: answers 200 with the jingle, its body and its content type ignored", async () => {
+        const response = await server.inject({ method: "GET", url: `${SOUNDS_URL}/${FIRST_ID}`, headers: { ...as("admin"), "content-type": "application/json" }, payload: "{ not json" });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(resource(FIRST_ID, "Générique intro"));
+    });
+
+    it("CA-16: answers 404 NOT_FOUND to an id that no jingle has", async () => {
+        const response = await call("GET", `${SOUNDS_URL}/${UNKNOWN_ID}`);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
+    });
+
+    it.each(["not-a-uuid", `${FIRST_ID}x`, ""])("CA-17: answers 400 INVALID_UUID to the id %j", async (id) => {
+        const response = await call("GET", `${SOUNDS_URL}/${id}`);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual(INVALID_UUID);
+    });
+});
+
+describe("US-017/CA-18 to CA-21 - A jingle is deleted with its file on the assembled hub", () => {
+    beforeEach(async () => {
+        await startServer();
+        await upload([name("Générique intro"), file(wavOf(100))]);
+        await upload([name("Applaudissements"), file(wavOf(100))]);
+        logger.info.mockClear();
+    });
+
+    it("CA-18: answers 204, removes the file and the jingle, keeps the other one, its body and its content type ignored", async () => {
+        const response = await server.inject({ method: "DELETE", url: `${SOUNDS_URL}/${FIRST_ID}`, headers: { ...as("admin"), "content-type": "text/xml" }, payload: "<sound/>" });
+
+        expect(response.statusCode).toBe(204);
+        expect(response.body).toBe("");
+        expect(filesOnDisk()).toEqual([`${SECOND_ID}.wav`]);
+        expect((await call("GET", `${SOUNDS_URL}/${FIRST_ID}`)).statusCode).toBe(404);
+        expect((await call("GET", SOUNDS_URL)).json()).toMatchObject({ data: [resource(SECOND_ID, "Applaudissements")], total: 1 });
+        expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav` });
+    });
+
+    it("CA-19: answers 404 NOT_FOUND to an id that no jingle has, and removes nothing", async () => {
+        const response = await call("DELETE", `${SOUNDS_URL}/${UNKNOWN_ID}`);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
+        expect(filesOnDisk()).toHaveLength(2);
+    });
+
+    it.each(["not-a-uuid", ""])("CA-20: answers 400 INVALID_UUID to the id %j, and removes nothing", async (id) => {
+        const response = await call("DELETE", `${SOUNDS_URL}/${id}`);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual(INVALID_UUID);
+        expect(filesOnDisk()).toHaveLength(2);
+    });
+
+    it("CA-21: answers 204 and deletes the jingle when its file is already absent, and logs SOUND_DELETE_FILE_ERROR at WARN then SOUND_DELETED", async () => {
+        rmSync(join(uploads, `${FIRST_ID}.wav`));
+
+        const response = await call("DELETE", `${SOUNDS_URL}/${FIRST_ID}`);
+
+        expect(response.statusCode).toBe(204);
+        expect((await call("GET", `${SOUNDS_URL}/${FIRST_ID}`)).statusCode).toBe(404);
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETE_FILE_ERROR", sound_id: FIRST_ID, filename: `${FIRST_ID}.wav`, error: expect.stringContaining("ENOENT") });
+        expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav` });
+    });
+
+    it("leaves alone the files of the directory that are not those of the jingle", async () => {
+        writeFileSync(join(uploads, "other.wav"), "other");
+
+        await call("DELETE", `${SOUNDS_URL}/${FIRST_ID}`);
+
+        expect(existsSync(join(uploads, "other.wav"))).toBe(true);
     });
 });
