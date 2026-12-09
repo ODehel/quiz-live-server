@@ -81,3 +81,18 @@ describe("US-017/CA-30 - A buzzer that cannot be sent a jingle keeps neither the
         expect(reporter.soundSendFailed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, username: "user-A", error: "closed" });
     });
 });
+
+describe("US-017/CA-22 and CA-24 - JinglePlayer.play(soundId, url, usernames) plays the jingle on the buzzers named, and reports the ones that are not connected", () => {
+    it("should send the jingle to the buzzers named only, once each even when a username is given twice, and report the distinct usernames asked for", () => {
+        const named = connect("A", UserRole.PLAYER);
+        const other = connect("B", UserRole.PLAYER);
+        const alsoNamed = connect("C", UserRole.PLAYER);
+
+        jingles.play(SOUND_ID, URL, ["user-C", "user-A", "user-C"]);
+
+        expect(named).toHaveBeenCalledExactlyOnceWith(JINGLE_MESSAGE);
+        expect(alsoNamed).toHaveBeenCalledExactlyOnceWith(JINGLE_MESSAGE);
+        expect(other).not.toHaveBeenCalled();
+        expect(reporter.soundPlayed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, targets_requested: 2, targets_reached: 2 });
+    });
+});
