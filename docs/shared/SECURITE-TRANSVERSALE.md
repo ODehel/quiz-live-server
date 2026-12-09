@@ -36,6 +36,7 @@ Cette annexe centralise les **critères d'acceptation (CA) de sécurité transve
 | Critère | Résultat attendu |
 |---|---|
 | **Routes réservées aux administrateurs** | Rôle `buzzer` → `403 FORBIDDEN` |
+| **Exception : `GET /uploads/questions/:filename`** ([US-016](../specs/US-016-media-upload-questions.md) CA-31 à CA-35, décision #199) | Rôles `admin` et `buzzer` acceptés ; `401` sans jeton valide ; `403` seulement pour un jeton valide dont le rôle ne se lit pas |
 | Seuls les utilisateurs avec le rôle `admin` peuvent accéder aux routes protégées en écriture (POST, PUT, PATCH, DELETE) | Rôle insuffisant → `403 FORBIDDEN` avec message générique |
 
 **Format de la réponse `403 FORBIDDEN` :**
@@ -65,6 +66,8 @@ Cette annexe centralise les **critères d'acceptation (CA) de sécurité transve
 | Une requête **refusée** en `429` compte mais **ne prolonge pas** la fenêtre (décision #97) | Le client retrouve l'accès une minute après le début de la fenêtre, quel que soit le nombre de refus : `Retry-After: 60` est toujours suffisant |
 
 **La santé (décision #160)** : `GET /api/v1/health` (US-020, publique) est **hors du compteur commun** : elle n'y compte pas et n'est jamais refusée en `429`. Une méthode autre que `GET` sur la même URL répond `405` par le gestionnaire de route inconnue de l'API : elle **compte** dans le compteur, et le `429` passe avant elle. `/health`, ancienne URL, n'existe plus : `404`, compté.
+
+**Le service des fichiers médias (décision #199)** : `GET /uploads/questions/:filename` ([US-016](../specs/US-016-media-upload-questions.md) CA-31 à CA-40) est **dans** le compteur commun, bien qu'hors de `/api/v1/` : il y compte, et le `429` passe avant son `401`, son `403` et son `404`.
 
 **Non décidé** (décision #96, `DEBTS.md`) : `/ws` (US-009, qui fixe sa propre limite de 15 tentatives par minute, CA-26) est-il dans ou hors du compteur commun. Tant que ce n'est pas décidé, aucun texte ne dit que cette route y compte ou non. La fenêtre et l'adresse comptée sont décidées (décision #97).
 
@@ -108,7 +111,9 @@ Content-Type: application/json
 | Token valide, rôle `admin` | `405 METHOD_NOT_ALLOWED` avec header `Allow` |
 | Token valide, rôle `buzzer`, méthode qui n'est pas une méthode d'écriture (`GET`, `HEAD`, `OPTIONS`, etc.) | `405 METHOD_NOT_ALLOWED` avec header `Allow` |
 
-Une route **publique** (`/api/v1/token`, US-003 CA-16 ; `/api/v1/health`, US-020 CA-8) n'a ni `401` ni `403` : elle répond `405` directement. Le rate limiting (`429`) s'applique à toutes les routes, y compris sur une méthode non supportée.
+Une route **publique** (`/api/v1/token`, US-003 CA-16 ; `/api/v1/health`, US-020 CA-8) n'a ni `401` ni `403` : elle répond `405` directement.
+
+**Hors du catalogue des `405`** (décision #199) : le catalogue ne connaît que les URL de `/api/v1/`. `GET /uploads/questions/:filename` (US-016 CA-40) n'y est pas : une autre méthode (`POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) y répond `404 NOT_FOUND` de route inconnue, sans `Allow` ni jeton exigé ; laissé tel quel (constat reporté). Le rate limiting (`429`) s'applique à toutes les routes, y compris sur une méthode non supportée.
 
 **Le corps n'est jamais jugé sur une méthode non supportée** (décision #92, qui étend la décision #90 à toutes les routes protégées) — l'ordre des contrôles d'une méthode non supportée est : authentification (`401`), rôle (`403`), puis `405` avec `Allow` (le `429` passe avant ces trois contrôles, décision #96). Le corps de la requête (JSON invalide, vide, `Content-Type` non conforme ou `charset` autre qu'`utf-8`, ou valide sans effet) n'est jamais jugé : il ne produit ni `400` ni `415`, et ne change ni le `401`, ni le `403`, ni le `405`. Un `400 INVALID_JSON` ou un `415` ne se rend que sur une méthode supportée par la ressource.
 
@@ -156,6 +161,8 @@ Content-Type: application/json
   "message": "The requested resource was not found."
 }
 ```
+
+Sur `GET /uploads/questions/:filename` (US-016 CA-37, CA-38, décision #199), un nom hors du motif `<uuid>-(image|audio).(jpg|wav)` ou un fichier absent répond `404 NOT_FOUND` **après** le `401` et le `403` : la route existe, c'est son nom qui est jugé. Une URL qui n'atteint pas la route (sans nom, segment de plus) reste une route inconnue, `404` sans jeton.
 
 Une ressource qui existe mais dont l'identifiant est inconnu (`GET /api/v1/themes/<uuid>`) garde son message propre (« The requested theme was not found. »). Le `405` ne s'applique qu'à une ressource qui existe (#31 à #33).
 

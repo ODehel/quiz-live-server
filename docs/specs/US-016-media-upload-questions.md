@@ -70,6 +70,42 @@ Voir [Annexe — Critères de sécurité transversaux](../shared/SECURITE-TRANSV
 | CA-29 | Erreur serveur (voir annexe CA-InternalError) | `500 INTERNAL_SERVER_ERROR` sans détails techniques |
 | CA-30 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% (livré : tests du service, de la route, du stockage, de l'adaptateur de journal, du serveur assemblé avec un vrai multipart et un vrai disque, et du processus réel) |
 
+### Service des fichiers — `GET /uploads/questions/:filename` (décisions #193 et #199)
+
+Tranche 5 de `JALON-images-et-sons.md`. La route sert en lecture les fichiers écrits par l'upload (CA-1 à CA-5), à tout client qui présente un jeton valide : le buzzer qui reçoit `question_media` (CA-41) et l'admin.
+
+| # | Critère | Résultat attendu |
+|---|---|---|
+| CA-31 | Un client au jeton `buzzer` valide demande une image qui existe sur le disque (`GET /uploads/questions/<question_uuid>-image.jpg`, `Authorization: Bearer <token>`) | `200 OK` — le corps est le fichier tel qu'il est stocké, `Content-Type: image/jpeg`, `Content-Length` égal à sa taille en octets |
+| CA-32 | Même cas pour un son (`<question_uuid>-audio.wav`) | `200 OK` — le fichier, `Content-Type: audio/wav`, `Content-Length` égal à sa taille |
+| CA-33 | Même cas avec un jeton `admin` valide | Même réponse que CA-31 et CA-32 : la route accepte les deux rôles (première route du hub lisible par le rôle `buzzer`, voir [AUTHENTIFICATION](../shared/AUTHENTIFICATION.md)) |
+| CA-34 | Jeton absent, invalide ou expiré (annexe CA-Bearer) | `401 UNAUTHORIZED`, aucun fichier lu |
+| CA-35 | Jeton valide dont le rôle ne se lit ni `admin` ni `buzzer` (jeton valide mais indécodable, comme sur les autres routes protégées) | `403 FORBIDDEN`, aucun fichier lu |
+| CA-36 | Dépassement du compteur commun (annexe CA-RateLimit) | `429 RATE_LIMIT_EXCEEDED` avec `Retry-After: 60`, avant tout autre contrôle ; chaque requête de cette route compte dans le compteur commun, comme une requête de l'API |
+| CA-37 | `:filename` ne suit pas le motif `<uuid>-(image\|audio).(jpg\|wav)` (forme d'UUID jugée comme `UuidFormatValidator`, décision #1) : `..`, un nom encodé (`%2e%2e%2f…`), une autre extension, un nom qui n'est pas un UUID | `404 NOT_FOUND`, après le `401` et le `403` ; aucun accès au disque hors de `uploads/questions/` (aucune traversée de répertoire). Une URL qui n'atteint pas la route (`/uploads/questions/` sans nom, un segment de plus) est une route inconnue : `404` sans jeton exigé ([SECURITE-TRANSVERSALE](../shared/SECURITE-TRANSVERSALE.md), décision #35) |
+| CA-38 | `:filename` suit le motif, mais aucun fichier de ce nom n'est sur le disque (jamais uploadé, supprimé par CA-15 ou CA-16, remplacé par un autre type) | `404 NOT_FOUND` |
+| CA-39 | Le fichier d'une question supprimée (`DELETE /api/v1/questions/:id`, US-005) est encore sur le disque | `200 OK` — il est servi tant qu'il est sur le disque : la suppression d'une question ne supprime pas ses fichiers (`DEBTS.md`, constat reporté de #199) |
+| CA-40 | Une méthode autre que `GET` (`POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) sur `/uploads/questions/:filename` | `404 NOT_FOUND`, pas `405` : le catalogue des `405` ne couvre que les URL de `/api/v1/` (constat reporté de #199, voir [SECURITE-TRANSVERSALE](../shared/SECURITE-TRANSVERSALE.md)) |
+
+### Annonce du média — `trigger_media` et `question_media` (décision #199)
+
+Le maître du jeu fait afficher la photo, ou jouer le son, de la question à venir sur les buzzers, entre deux questions, avant son titre. Contrat aligné sur le firmware (décision firmware #63 ; US-FW-020 CA-1 à CA-10 ; US-FW-021 CA-7). « Question à venir » : la question du quiz au rang `current_question_index` de la partie, celle que `trigger_title` annoncerait (US-011 CA-5, US-012).
+
+| # | Critère | Résultat attendu |
+|---|---|---|
+| CA-41 | L'admin envoie `{ "type": "trigger_media", "media": "image" }`, la partie active est en `OPEN` et la question à venir a une image (`image_path` non `null`) | Chaque buzzer connecté et l'admin émetteur reçoivent `{ "type": "question_media", "question_index": <current_question_index>, "media": "image", "url": "<URL absolue>" }`, l'URL étant celle du fichier de l'image (CA-50, CA-51). L'état de la partie reste `OPEN` ; rien d'autre n'est envoyé |
+| CA-42 | Même cas avec `"media": "sound"`, la question à venir a un son (`audio_path` non `null`) | Même diffusion avec `"media": "sound"` et l'URL du fichier du son : le hub traduit le type `audio` de l'upload (CA-2) en `sound`, nom attendu par le firmware |
+| CA-43 | L'admin renvoie `trigger_media` pour la même question, autant de fois qu'il le veut, avec le même média ou l'autre | Chaque envoi accepté donne une nouvelle diffusion (CA-41 ou CA-42) ; une question qui a une image et un son se diffuse en deux messages, un par média. L'état reste `OPEN` : `trigger_title` annonce ensuite la question comme avant |
+| CA-44 | `trigger_media` hors de l'état `OPEN` (`PENDING`, `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`, `COMPLETED`, `IN_ERROR`) ou sans partie active | L'admin émetteur seul reçoit `{ "type": "error", "code": "INVALID_STATE", "message": "This action is not allowed in the current game state." }` ; rien n'est diffusé |
+| CA-45 | `trigger_media` en `OPEN` alors que le quiz n'a plus de question au rang `current_question_index` | L'admin émetteur seul reçoit `{ "type": "error", "code": "NO_MORE_QUESTIONS", "message": "There is no more question to play." }`, comme pour `trigger_title` ; rien n'est diffusé |
+| CA-46 | Le champ `media` est absent, n'est pas une chaîne, ou vaut autre chose que `image` ou `sound` (`audio`, `video`, `""`, `"IMAGE"`) | L'admin émetteur seul reçoit `{ "type": "error", "code": "INVALID_MESSAGE", "message": "Missing or invalid field: media." }` ; rien n'est diffusé |
+| CA-47 | `media` vaut `image` (ou `sound`) et la question à venir n'a pas d'image (ou de son) : `image_path` (ou `audio_path`) vaut `null` | L'admin émetteur seul reçoit `{ "type": "error", "code": "MEDIA_NOT_FOUND", "message": "The question has no media of this type." }` ; rien n'est diffusé |
+| CA-48 | Un message cumule plusieurs refus | `INVALID_MESSAGE` (champ `media` d'un mauvais type ou hors des valeurs) passe avant `MEDIA_NOT_FOUND` (média absent de la question), type d'abord puis absence (décisions #10 et #197). `MEDIA_NOT_FOUND` passe après `INVALID_STATE` et `NO_MORE_QUESTIONS`, qui disent qu'il n'y a pas de question à venir. **Point ouvert** : la place d'`INVALID_MESSAGE` par rapport à `INVALID_STATE` et `NO_MORE_QUESTIONS` n'est pas décidée (voir « Constats reportés (décision #199) ») |
+| CA-49 | `trigger_media` envoyé par un client au rôle `buzzer` | Ignoré, sans réponse — log `WARN WEBSOCKET_MESSAGE_IGNORED` (`reason: not_permitted_for_role`), comme tout message réservé à l'admin (US-018 CA-15) |
+| CA-50 | `SERVER_BASE_URL` est définie (ex. `http://192.168.1.10:3000`) | `url` = la valeur de `SERVER_BASE_URL` suivie du chemin stocké en base (`/uploads/questions/<question_uuid>-image.jpg` ou `-audio.wav`), sans autre transformation |
+| CA-51 | `SERVER_BASE_URL` est absente | `url` = `http://<première IPv4 non interne>:<PORT>` suivi du chemin stocké : même calcul que la ligne d'écoute du démarrage (US-001 CA-3, `quiz-server.ts`) ; sans IPv4 non interne, `http://localhost:<PORT>`, comme le repli du démarrage (US-001 CA-4) |
+| CA-52 | Une diffusion de `question_media` est faite (CA-41, CA-42) | Log `INFO QUESTION_MEDIA_SENT` (`question_index`, `media`, `targets_reached` : nombre de buzzers connectés à qui le message est envoyé, 0 compris). Sans buzzer connecté, l'admin émetteur reçoit quand même `question_media` |
+
 ---
 
 ## 🔄 Diagramme de flux
@@ -198,6 +234,30 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X DELETE "$BASE_URL/api/v1/questions/$QU
   -H "Authorization: Bearer $TOKEN"
 ```
 
+### Service des fichiers — `GET /uploads/questions/:filename`
+
+> `TOKEN_BUZZER` : jeton d'un compte `quiz_buzzer_NN`, obtenu via `POST /api/v1/token`.
+
+**CA-31** — Image servie à un buzzer → `200 OK`, `Content-Type: image/jpeg`
+
+```bash
+curl -s -o /tmp/image.jpg -D - -w "\n→ HTTP %{http_code}\n" "$BASE_URL/uploads/questions/$QUESTION_ID-image.jpg" \
+  -H "Authorization: Bearer $TOKEN_BUZZER"
+```
+
+**CA-34** — Sans jeton → `401 UNAUTHORIZED`
+
+```bash
+curl -s -w "\n→ HTTP %{http_code}\n" "$BASE_URL/uploads/questions/$QUESTION_ID-image.jpg"
+```
+
+**CA-37** — Nom hors motif → `404 NOT_FOUND`
+
+```bash
+curl -s -w "\n→ HTTP %{http_code}\n" "$BASE_URL/uploads/questions/%2e%2e%2f%2e%2e%2fpackage.json" \
+  -H "Authorization: Bearer $TOKEN_BUZZER"
+```
+
 ---
 
 ## 🔧 Spécifications techniques
@@ -269,6 +329,58 @@ La route lit le corps avec `@fastify/multipart` (le CDC disait `multer`, qui est
 }
 ```
 
+### Service des fichiers (décision #199)
+
+- **Enregistrement** : la route est enregistrée avec l'authentification et le compteur commun du `429` (comme les routes de `/api/v1/`), mais hors de `/api/v1/` : le catalogue des `405` ne la connaît pas (CA-40).
+- **Rôles** : tout jeton valide, `admin` ou `buzzer` (CA-31 à CA-35). Le jeton est lu comme sur les autres routes protégées : les sept premiers caractères de `Authorization` sont retirés sans vérifier qu'ils valent `Bearer ` (constat reporté, repris tel quel).
+- **Ordre des contrôles** : `429`, `401`, `403`, `404` (nom hors motif), `404` (fichier absent), `200`.
+- **Réponse** : `Content-Type` selon l'extension (`.jpg` → `image/jpeg`, `.wav` → `audio/wav`) et `Content-Length` sont le contrat. Ni réponse partielle (`Range`, `206`) ni en-têtes de cache ne sont exigés ; leur présence n'est pas un contrat. Le moyen (`@fastify/static` ou lecture en flux) est un choix du temps CODE.
+- **Répertoire** : `uploads/questions/` du répertoire de travail du hub, celui où l'upload écrit (« Stockage des fichiers »). Aucun autre répertoire n'est servi.
+
+### Format des messages WebSocket (décision #199)
+
+**`trigger_media` (Admin → Serveur)** — accepté en `OPEN` seulement, renvoyable :
+
+```json
+{ "type": "trigger_media", "media": "image" }
+```
+
+| Champ | Type | Valeurs |
+|---|---|---|
+| `media` | `string` | `image` ou `sound` (obligatoire) |
+
+**`question_media` (Serveur → chaque buzzer connecté et l'admin émetteur)** — un message par média :
+
+```json
+{
+  "type": "question_media",
+  "question_index": 2,
+  "media": "image",
+  "url": "http://192.168.1.10:3000/uploads/questions/018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a-image.jpg"
+}
+```
+
+| Champ | Type | Valeur |
+|---|---|---|
+| `question_index` | entier ≥ 0 | `current_question_index` de la partie : la question à venir, même valeur que le `question_index` du `question_title` ou du `question_open` qui suivra |
+| `media` | `string` | `image` (fichier `image_path`) ou `sound` (fichier `audio_path`, type `audio` à l'upload) |
+| `url` | `string` | URL absolue du fichier : base (CA-50, CA-51) suivie du chemin stocké `/uploads/questions/...` |
+
+Envoi comme `question_title` : le même texte à chaque buzzer connecté puis à l'admin émetteur (`sendToBuzzersAnd` de `ws-route.ts`). Rien n'est rejoué à un buzzer qui se connecte après l'envoi (`DEBTS.md`).
+
+**`error` (Serveur → admin émetteur seul)** :
+
+| Cas | `code` | `message` |
+|---|---|---|
+| Hors `OPEN`, ou sans partie active (CA-44) | `INVALID_STATE` | `This action is not allowed in the current game state.` |
+| Plus de question (CA-45) | `NO_MORE_QUESTIONS` | `There is no more question to play.` |
+| `media` absent, d'un autre type, ou hors `image` / `sound` (CA-46) | `INVALID_MESSAGE` | `Missing or invalid field: media.` |
+| La question à venir n'a pas ce média (CA-47) | `MEDIA_NOT_FOUND` | `The question has no media of this type.` |
+
+### URL absolue et `SERVER_BASE_URL` (décision #199)
+
+`SERVER_BASE_URL` est facultative ([tableau des variables](../shared/CONVENTIONS-TECHNIQUES.md#-variables-denvironnement)). Définie, elle est la base de l'URL, écrite telle quelle devant le chemin stocké (CA-50). Absente, la base est `http://<première IPv4 non interne>:<PORT>`, calculée comme la ligne `Listening on` du démarrage, avec le même repli `http://localhost:<PORT>` (CA-51). Le chemin stocké commence par `/` : une base qui finit par `/` donnerait `//uploads/...`. **Non décidé** (point ouvert de #199) : le sort d'une `SERVER_BASE_URL` définie mais vide ou mal formée (refus au démarrage, ou défaut).
+
 ---
 
 ## 📡 Endpoints
@@ -277,6 +389,7 @@ La route lit le corps avec `@fastify/multipart` (le CDC disait `multer`, qui est
 |---|---|---|---|---|
 | `POST` | `/api/v1/questions/:id/media` | Uploader un fichier image ou audio | Bearer (admin) | `200 OK` |
 | `DELETE` | `/api/v1/questions/:id/media/:type` | Supprimer un fichier image ou audio | Bearer (admin) | `204 No Content` |
+| `GET` | `/uploads/questions/:filename` | Lire le fichier d'une image ou d'un son (décision #199) | Bearer (admin ou buzzer) | `200 OK` |
 
 ### Headers `Allow` par ressource
 
@@ -285,13 +398,23 @@ La route lit le corps avec `@fastify/multipart` (le CDC disait `multer`, qui est
 | `/api/v1/questions/:id/media` | `POST` |
 | `/api/v1/questions/:id/media/:type` | `DELETE` |
 
+`/uploads/questions/:filename` n'a pas de header `Allow` : hors de `/api/v1/`, une autre méthode que `GET` répond `404` (CA-40).
+
+### Message WebSocket
+
+| Message | Émetteur | Destinataires | Réponse |
+|---|---|---|---|
+| `trigger_media` | admin | — | `question_media` à chaque buzzer connecté et à l'admin émetteur, ou `error` à l'admin émetteur seul |
+
 ---
 
 ## 🔐 Authentification et autorisation
 
 Voir l'[Annexe — Authentification et autorisation](../shared/AUTHENTIFICATION.md) pour le mécanisme JWT, la structure du payload et l'architecture middleware.
 
-Les middlewares `authenticate` et `authorize('admin')` définis en [US-003](US-003-authentication-token.md) sont réutilisés sur toutes les routes de cette US.
+Les middlewares `authenticate` et `authorize('admin')` définis en [US-003](US-003-authentication-token.md) sont réutilisés sur les routes `POST` et `DELETE` de cette US.
+
+`GET /uploads/questions/:filename` (décisions #193 et #199) exige le même jeton `Authorization: Bearer`, mais accepte les rôles `admin` **et** `buzzer` : c'est la première route du hub lisible par un buzzer. Un jeton valide dont le rôle ne se lit pas répond `403` (CA-35).
 
 ---
 
@@ -303,6 +426,7 @@ Les middlewares `authenticate` et `authorize('admin')` définis en [US-003](US-0
 | `MEDIA_REPLACED` | `INFO` | `question_id`, `media_type`, `old_filename`, `new_filename` — remplace `MEDIA_UPLOADED` quand la question avait déjà un fichier de ce type (décision #198) |
 | `MEDIA_DELETED` | `INFO` | `question_id`, `media_type`, `filename` — émis aussi quand la suppression physique a échoué : le chemin est bien remis à `null` |
 | `MEDIA_DELETE_FILE_ERROR` | `WARN` | `question_id`, `media_type`, `filename`, `error` — le fichier physique n'a pas pu être supprimé, introuvable ou autre (incohérence base/disque) ; au remplacement comme à la suppression, l'opération continue |
+| `QUESTION_MEDIA_SENT` | `INFO` | `question_index`, `media` (`image` ou `sound`), `targets_reached` (buzzers connectés à qui `question_media` est envoyé, 0 compris) — une ligne par diffusion acceptée (CA-52, décision #199). Un refus (`error` à l'admin) n'a pas de ligne propre, comme pour `trigger_title` |
 
 Chaque événement est un objet pino à la clé `event` (`{ "event": "MEDIA_UPLOADED", "question_id": …}`), comme les événements WebSocket.
 
@@ -320,6 +444,17 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 | `INVALID_MEDIA_TYPE` | `400` | `"File MIME type is not allowed for the declared media type."` | MIME incompatible avec le `type` déclaré ou MIME non autorisé |
 | `FILE_TOO_LARGE` | `413` | `"File size exceeds the 10MB limit."` | Fichier dépassant 10 Mo |
 
+### Codes WebSocket de `trigger_media` (décision #199)
+
+Envoyés dans un message `error` (`{ type, code, message }`) à l'admin émetteur seul, sans code HTTP :
+
+| Code erreur | Message | Contexte |
+|---|---|---|
+| `INVALID_STATE` | `"This action is not allowed in the current game state."` | Partie hors `OPEN`, ou aucune partie active (CA-44) |
+| `NO_MORE_QUESTIONS` | `"There is no more question to play."` | Plus de question au rang `current_question_index` (CA-45) |
+| `INVALID_MESSAGE` | `"Missing or invalid field: media."` | `media` absent, d'un autre type que chaîne, ou hors `image` / `sound` (CA-46) |
+| `MEDIA_NOT_FOUND` | `"The question has no media of this type."` | La question à venir n'a pas ce média (`image_path` ou `audio_path` à `null`, CA-47) ; nouveau code |
+
 ---
 
 ## 📐 Périmètre
@@ -328,12 +463,14 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 |---|---|
 | Upload image (JPEG) et audio (WAV) via `multipart/form-data` | Interface Angular |
 | Remplacement d'un fichier existant (suppression physique de l'ancien) | Redimensionnement / transcodage des fichiers |
-| Suppression d'un fichier avec remise à `null` en base | Service des fichiers (`GET /uploads/...`) et message WebSocket `question_media` (tranche 5 de `JALON-images-et-sons.md`, décision #193) ; diffusion aux buzzers |
+| Suppression d'un fichier avec remise à `null` en base | Rejeu de `question_media` à un buzzer qui se connecte après l'envoi ; médias dans `game_state_sync` ; son système joint à l'annonce ; `GET` restreint aux médias de la question en cours (`DEBTS.md`, décision #199) |
 | Validation du type (MIME annoncé et octets magiques) et de la taille | Gestion des médias des jingles (US-017) |
 | Convention de nommage sans collision (`<uuid>-<type>.<ext>`) | Déploiement / CI-CD |
 | Cohérence avec `GET /api/v1/questions/:id` (US-005) ; la suppression physique du `PATCH` (CA-24) est sans objet tant que le hub n'a pas de `PATCH` (décision #198) | Conversion, redimensionnement, autres formats (décision #194) |
-| Création automatique du répertoire `uploads/questions/` au démarrage | |
-| Logging structuré des opérations de fichiers | |
+| Création automatique du répertoire `uploads/questions/` au démarrage | Réponses partielles (`Range`) et cache du `GET` |
+| Logging structuré des opérations de fichiers | Déclencheur côté Angular (cadrage Angular) ; affichage et lecture côté buzzer (US-FW-020, US-FW-021) |
+| Service des fichiers `GET /uploads/questions/:filename` aux rôles `admin` et `buzzer` (CA-31 à CA-40, tranche 5 de `JALON-images-et-sons.md`, décisions #193 et #199) | |
+| Message `trigger_media` et diffusion de `question_media` aux buzzers et à l'admin (CA-41 à CA-52) ; URL absolue par `SERVER_BASE_URL` ou son défaut | |
 | Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
@@ -354,7 +491,7 @@ La validation ne repose ni sur l'extension du nom de fichier, ni sur la seule d�
 
 ### Isolation du répertoire d'upload
 
-Le répertoire `uploads/questions/` ne doit pas être accessible en écriture par d'autres processus que le serveur. Le service de ces fichiers en lecture (aux buzzers, avec leur jeton, décision #193) est la tranche 5 de `JALON-images-et-sons.md` : cette US ne sert aucun fichier, et le hub n'utilise pas `express.static` (le hub est Fastify).
+Le répertoire `uploads/questions/` ne doit pas être accessible en écriture par d'autres processus que le serveur. Il est servi en lecture par `GET /uploads/questions/:filename` (CA-31 à CA-40, décisions #193 et #199), avec un jeton, et seulement pour un nom qui suit le motif `<uuid>-(image|audio).(jpg|wav)` : aucun autre fichier, aucune traversée de répertoire. Le hub n'utilise pas `express.static` (le hub est Fastify).
 
 ### Réalisation et constats reportés (décision #198)
 
@@ -369,3 +506,18 @@ Livré par la tranche 4 de `JALON-images-et-sons.md` (`feat(questions): upload a
 7. Le `404` d'un `DELETE` d'un média absent répond `NOT_FOUND` avec le message `"The question has no media of this type."` ; celui d'une question inconnue garde `"The requested question was not found."`.
 8. Le nom du fichier est `<uuid>-<type>.<ext>` : un remplacement écrit au même chemin que l'ancien. L'ancien fichier est supprimé avant l'écriture du nouveau (CDC) ; si l'écriture échoue ensuite (`500`), la base garde l'ancien chemin et le fichier a disparu.
 9. Supprimer une **question** (`DELETE /api/v1/questions/:id`, US-005) ne supprime pas ses fichiers (voir `DEBTS.md`).
+
+### Annonce du média et service des fichiers : constats reportés (décision #199)
+
+Spécifiés par `docs(specs): specify announcing the media of a question to the buzzers` (tranche 5 de `JALON-images-et-sons.md`), sur les choix d'Olivier du 2026-12-09 (déclencheur, contenu, destinataires, refus, URL, rôles, emplacement). Constats reportés d'office, à challenger :
+
+1. La route `GET` est enregistrée avec l'authentification et le compteur du `429` ; nom accepté par motif strict, sinon `404` (CA-37) ; fichier absent : `404 NOT_FOUND` (CA-38).
+2. Le catalogue des `405` ne couvre que `/api/v1/` : un `POST` sur `/uploads/...` répond `404` (CA-40), laissé tel quel.
+3. Réponse : `Content-Type` selon l'extension et `Content-Length` ; ni `Range` ni cache exigés. Le moyen est un choix du temps CODE.
+4. Le fichier d'une question supprimée reste servi tant qu'il est sur le disque (CA-39) : la condition de réouverture de la dette « Supprimer une question laisse ses fichiers » (`DEBTS.md`) est atteinte ; aucune correction dans cette tranche.
+5. Taille maximale de 10 Mo et mémoire du buzzer : reste ouvert (§ 4 du jalon).
+6. Le jeton est lu par `substring(7)` sans vérifier le préfixe `Bearer ` : repris tel quel.
+7. Journal : `QUESTION_MEDIA_SENT` (CA-52), une ligne par diffusion, sur le modèle plus simple de `GAME_INTERMEDIATE_RANKING_REQUESTED` (US-014) plutôt que celui de `SYSTEM_SOUND_SENT` (US-018, qui porte aussi `NO_TARGETS`, `SEND_FAILED` et une capture par socket) : la diffusion passe par le même envoi que `question_title`.
+8. Le `JALON-images-et-sons.md` du firmware (décision D6) vise le CrowPanel Advance et dit que le Basic ne reçoit pas les médias, alors que le jalon du hub tient sur le Basic (#192) : sans effet côté hub, qui diffuse à tout buzzer connecté.
+9. `MEDIA_NOT_FOUND` se juge sur le chemin stocké en base (`image_path` ou `audio_path` à `null`) : le hub ne vérifie pas que le fichier est sur le disque avant de diffuser ; un fichier absent donne au buzzer un `404` au `GET` (CA-38), que le firmware traite comme un échec de chargement (US-FW-020 CA-8).
+10. **Point ouvert** : la place d'`INVALID_MESSAGE` par rapport à `INVALID_STATE` et `NO_MORE_QUESTIONS` (CA-48) ; le sort d'une `SERVER_BASE_URL` vide ou mal formée. À trancher par Olivier avant le temps CODE.

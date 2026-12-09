@@ -335,7 +335,7 @@ Le répertoire `uploads/sounds/` est créé automatiquement au démarrage du ser
 
 ### Résolution de l'URL absolue
 
-Le serveur construit l'URL absolue à partir de la variable d'environnement `SERVER_BASE_URL` (ex. : `http://192.168.1.10:3000`). Cette variable est définie dans le fichier `.env` et doit être renseignée lors du déploiement.
+Le serveur construit l'URL absolue à partir de la variable d'environnement `SERVER_BASE_URL` (ex. : `http://192.168.1.10:3000`). Cette variable est définie dans le fichier `.env` et doit être renseignée lors du déploiement. *Renvoi (décision #199)* : la variable est désormais spécifiée par [US-016](US-016-media-upload-questions.md) (CA-50, CA-51) et le [tableau des variables](../shared/CONVENTIONS-TECHNIQUES.md#-variables-denvironnement) : facultative, avec un défaut calculé ; le service des fichiers (`GET /uploads/questions/:filename`, rôles `admin` et `buzzer`) y est spécifié pour les médias des questions.
 
 ```
 SERVER_BASE_URL=http://192.168.1.10:3000
