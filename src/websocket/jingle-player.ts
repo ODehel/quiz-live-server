@@ -7,6 +7,8 @@ export class JinglePlayer {
 
     play(soundId: string, url: string, _usernames: string[]): void {
         const message = JSON.stringify({ type: "play_sound_url", sound_id: soundId, url });
-        this.registry.players().forEach(buzzer => buzzer.ws.send(message));
+        const buzzers = this.registry.players();
+        buzzers.forEach(buzzer => buzzer.ws.send(message));
+        this.reporter.soundPlayed({ sound_id: soundId, targets_requested: 0, targets_reached: buzzers.length });
     }
 }
