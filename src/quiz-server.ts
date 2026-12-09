@@ -17,6 +17,7 @@ import { GameRouteConfiguration } from './games/game-route-configuration.interfa
 import gameRoute from './games/game-route';
 import notFoundRoute from './routes/not-found-route';
 import { RouteCatalog } from './routes/route-catalog';
+import { firstExternalIpv4 } from './common/first-external-ipv4';
 
 export class QuizServer {
     private app: FastifyInstance;
@@ -99,10 +100,9 @@ export class QuizServer {
     }
 
     private formatMessageWithIpAndPort() {
-        const allInterfaces = Object.values(this.configuration.network.networkInterfaces()).flat();
-        const firstInterface = allInterfaces.find(iface => iface?.family === 'IPv4' && !iface.internal);
-        if (!firstInterface) return `⚠️ No network interface found, listening on http://localhost:${this.configuration.port}`;
+        const address = firstExternalIpv4(this.configuration.network);
+        if (address === undefined) return `⚠️ No network interface found, listening on http://localhost:${this.configuration.port}`;
 
-        return `📡 Listening on http://${firstInterface.address}:${this.configuration.port}`;
+        return `📡 Listening on http://${address}:${this.configuration.port}`;
     }
 }
