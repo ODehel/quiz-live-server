@@ -9,13 +9,14 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { SoundAlreadyExistsError } from "./sound-already-exists-error";
 import { SoundReporter } from "./sound-reporter.interface";
 import { SoundRepository } from "./sound-repository.interface";
+import { SoundService } from "./sound-service.interface";
 import { Sound, StoredSound } from "./sound.interface";
 
 const URL_PATH = '/uploads/sounds/';
 
 const withUrl = (sound: StoredSound): Sound => ({ ...sound, url: URL_PATH + sound.filename });
 
-export class DefaultSoundService {
+export class DefaultSoundService implements SoundService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private soundRepository: SoundRepository, private storage: MediaStorage, private reporter: SoundReporter) {
     }
 
