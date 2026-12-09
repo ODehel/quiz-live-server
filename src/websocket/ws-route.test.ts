@@ -58,6 +58,7 @@ describe("WebSocket", () => {
     let mockWsRouteConfiguration: WsRouteConfiguration;
     let registry: ConnectionRegistry;
     let gamePilot: GamePilot;
+    let jinglePaths: { pathOf: ReturnType<typeof vi.fn> };
     let mockQuestionRouteConfiguration: QuestionRouteConfiguration;
     let server: QuizServer;
 
@@ -176,6 +177,7 @@ describe("WebSocket", () => {
         };
         registry = new ConnectionRegistry(mockClock);
         gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), questionMedia: vi.fn() };
+        jinglePaths = { pathOf: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
             gamePilot,
@@ -188,7 +190,8 @@ describe("WebSocket", () => {
             wsEventReporter: mockWsEventReporter,
             wsConnectionPolicy: new WsConnectionPolicy(),
             maxConnections: maxConnections,
-            mediaBaseUrl: MEDIA_BASE_URL
+            mediaBaseUrl: MEDIA_BASE_URL,
+            jinglePaths
         };
         mockQuestionRouteConfiguration = {
             uuidValidator: new UuidFormatValidator(),
@@ -1423,6 +1426,16 @@ describe("WebSocket", () => {
         const outcome = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: 42, targets: 42 });
 
         expectRefusedToTheAdminAlone(outcome, INVALID_SOUND_ID_MESSAGE);
+    });
+    it("US-017/CA-23 and CA-37 sends play_sound_url with the jingle and the absolute URL of its file to every buzzer, and nothing to the admin, when the admin plays a jingle of the database without targets", async () => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID });
+
+        const jingle = { type: "play_sound_url", sound_id: JINGLE_ID, url: MEDIA_BASE_URL + JINGLE_PATH };
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[jingle, GAME_STATE_SYNC], [jingle, GAME_STATE_SYNC]]);
+        expect(jinglePaths.pathOf).toHaveBeenCalledExactlyOnceWith(JINGLE_ID);
     });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
@@ -2991,6 +3004,8 @@ const INTERMEDIATE_RANKING = [
 const MEDIA_BASE_URL = "http://192.168.1.10:3000";
 const IMAGE_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-image.jpg";
 const AUDIO_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-audio.wav";
+const JINGLE_ID = "019d9a00-0000-7000-8000-000000000001";
+const JINGLE_PATH = `/uploads/sounds/${JINGLE_ID}.wav`;
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {
