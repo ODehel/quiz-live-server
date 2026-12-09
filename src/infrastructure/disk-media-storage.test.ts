@@ -1,4 +1,4 @@
-import { mkdtempSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -91,5 +91,11 @@ describe('US-016/CA-31, CA-32 and CA-38 - The storage reads a file by its name',
 
     it('reads nothing, without refusing, when no file has that name', async () => {
         await expect(new DiskMediaStorage(root).read('missing-image.jpg')).resolves.toBeUndefined();
+    });
+
+    it('refuses a name that cannot be read for another reason than its absence: a directory', async () => {
+        mkdirSync(join(root, 'id-image.jpg'));
+
+        await expect(new DiskMediaStorage(root).read('id-image.jpg')).rejects.toMatchObject({ code: 'EISDIR' });
     });
 });
