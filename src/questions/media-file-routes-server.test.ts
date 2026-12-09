@@ -88,6 +88,17 @@ describe("US-016/CA-34 and CA-35 - A client without a valid token is refused", (
 
 const NOT_FOUND = { status: 404, error: "NOT_FOUND", message: "The requested resource was not found." };
 
+// A buzzer asks for the name: the route answers its 404 and reads no file.
+async function expectNotFoundAndUnread(filename: string): Promise<void> {
+    const read = vi.spyOn(DiskMediaStorage.prototype, "read");
+
+    const response = await fetchFile(filename);
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual(NOT_FOUND);
+    expect(read).not.toHaveBeenCalled();
+}
+
 describe("US-016/CA-37 - A name out of the pattern <uuid>-(image|audio).(jpg|wav) is not found", () => {
     it.each([
         ["a file of the directory with another name", "kept.jpg"],
@@ -100,24 +111,14 @@ describe("US-016/CA-37 - A name out of the pattern <uuid>-(image|audio).(jpg|wav
         ["no dash before the type", `${QUESTION_ID}image.jpg`]
     ])("answers 404 NOT_FOUND to %s, and reads no file, though the file is on the disk", async (_case, filename) => {
         writeFileSync(join(uploads, filename), JPEG);
-        const read = vi.spyOn(DiskMediaStorage.prototype, "read");
 
-        const response = await fetchFile(filename);
-
-        expect(response.statusCode).toBe(404);
-        expect(response.json()).toEqual(NOT_FOUND);
-        expect(read).not.toHaveBeenCalled();
+        await expectNotFoundAndUnread(filename);
     });
 
     it.each(["..", "%2e%2e", `%2e%2e%2f${IMAGE_FILE}`, `..%2F${IMAGE_FILE}`, `%2E%2E%5C${IMAGE_FILE}`])("answers 404 NOT_FOUND to the name %s, and serves no file out of the directory of the uploads", async (filename) => {
         writeFileSync(join(root, IMAGE_FILE), JPEG);
-        const read = vi.spyOn(DiskMediaStorage.prototype, "read");
 
-        const response = await fetchFile(filename);
-
-        expect(response.statusCode).toBe(404);
-        expect(response.json()).toEqual(NOT_FOUND);
-        expect(read).not.toHaveBeenCalled();
+        await expectNotFoundAndUnread(filename);
     });
 });
 
