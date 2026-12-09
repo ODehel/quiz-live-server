@@ -70,7 +70,7 @@ describe("US-016/CA-31 to CA-33 - A buzzer or the admin reads the image or the s
     });
 });
 
-describe("US-016/CA-34 and CA-35 - A client without a valid token is refused", () => {
+describe("US-016/CA-34 - A client without a valid token is refused", () => {
     it.each([
         ["without token", null],
         ["with a token that is not valid", "unknown"]
