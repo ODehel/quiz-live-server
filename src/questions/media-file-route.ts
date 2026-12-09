@@ -22,10 +22,11 @@ export default function mediaFileRoute(app: FastifyInstance, options: Pick<Quest
     };
     app.get('/uploads/questions/:filename', async (request, reply) => {
         const { filename } = request.params as { filename: string };
-        if (!isMediaFileName(filename)) {
+        const content = isMediaFileName(filename) ? await options.mediaFiles.read(filename) : undefined;
+        if (content === undefined) {
             sendErrorBody(reply, { status: 404, error: NOT_FOUND, message: 'The requested resource was not found.' });
             return;
         }
-        reply.type(contentTypeOf(filename) ?? '').send(await options.mediaFiles.read(filename));
+        reply.type(contentTypeOf(filename) ?? '').send(content);
     });
 }
