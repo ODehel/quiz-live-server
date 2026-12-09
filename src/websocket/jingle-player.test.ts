@@ -95,4 +95,18 @@ describe("US-017/CA-22 and CA-24 - JinglePlayer.play(soundId, url, usernames) pl
         expect(other).not.toHaveBeenCalled();
         expect(reporter.soundPlayed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, targets_requested: 2, targets_reached: 2 });
     });
+
+    it("should report each username that is no buzzer connected once, with the jingle, and send the jingle to the others named", () => {
+        const named = connect("A", UserRole.PLAYER);
+        const admin = connect("admin", UserRole.ADMIN);
+
+        jingles.play(SOUND_ID, URL, ["user-A", "user-Z", "user-admin", "user-Z"]);
+
+        expect(named).toHaveBeenCalledExactlyOnceWith(JINGLE_MESSAGE);
+        expect(admin).not.toHaveBeenCalled();
+        expect(reporter.soundTargetNotConnected).toHaveBeenCalledTimes(2);
+        expect(reporter.soundTargetNotConnected).toHaveBeenCalledWith({ sound_id: SOUND_ID, username: "user-Z" });
+        expect(reporter.soundTargetNotConnected).toHaveBeenCalledWith({ sound_id: SOUND_ID, username: "user-admin" });
+        expect(reporter.soundPlayed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, targets_requested: 3, targets_reached: 1 });
+    });
 });
