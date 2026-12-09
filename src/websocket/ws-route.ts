@@ -297,6 +297,10 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify(WS_ERROR_INVALID_SOUND_ID));
                 return;
             }
+            if (targets !== undefined && !(Array.isArray(targets) && targets.every(target => typeof target === "string"))) {
+                socket.send(JSON.stringify(WS_ERROR_INVALID_TARGETS));
+                return;
+            }
             const soundId = sound_id;
             const path = config.jinglePaths.pathOf(soundId);
             if (path === undefined) {
