@@ -118,4 +118,5 @@ export interface WsEventReporter {
     questionMediaSent(media: SentQuestionMedia): void;
     soundPlayed(sound: PlayedSound): void;
     soundNoTargets(sound: { sound_id: string }): void;
+    soundTargetNotConnected(target: UnreachedSystemSoundTarget): void;
 }
