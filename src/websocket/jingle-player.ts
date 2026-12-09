@@ -9,6 +9,10 @@ export class JinglePlayer {
         const message = JSON.stringify({ type: "play_sound_url", sound_id: soundId, url });
         const buzzers = this.registry.players();
         buzzers.forEach(buzzer => buzzer.ws.send(message));
-        this.reporter.soundPlayed({ sound_id: soundId, targets_requested: 0, targets_reached: buzzers.length });
+        if (buzzers.length === 0) {
+            this.reporter.soundNoTargets({ sound_id: soundId });
+        } else {
+            this.reporter.soundPlayed({ sound_id: soundId, targets_requested: 0, targets_reached: buzzers.length });
+        }
     }
 }
