@@ -4,7 +4,7 @@ import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
-import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
+import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, SOUND_NOT_FOUND, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
@@ -23,6 +23,7 @@ const WS_ERROR_INVALID_SOUND_ID = { type: "error", code: INVALID_MESSAGE, messag
 const WS_ERROR_INVALID_TARGETS = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: targets." } as const;
 const WS_ERROR_MEDIA_NOT_FOUND = { type: "error", code: MEDIA_NOT_FOUND, message: "The question has no media of this type." } as const;
 const WS_ERROR_INVALID_MEDIA = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: media." } as const;
+const WS_ERROR_SOUND_NOT_FOUND = { type: "error", code: SOUND_NOT_FOUND, message: "The requested sound was not found." } as const;
 const WS_ERROR_UNKNOWN_SYSTEM_SOUND = { type: "error", code: UNKNOWN_SYSTEM_SOUND, message: "Unknown system sound identifier." } as const;
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
@@ -293,7 +294,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The admin plays a jingle: the buzzers are sent the absolute URL of its file.
         const playJingle = ({ sound_id, targets }: AcceptedFields) => {
             const soundId = sound_id as string;
-            jinglePlayer.play(soundId, config.mediaBaseUrl + (config.jinglePaths.pathOf(soundId) as string), (targets as string[] | undefined) ?? []);
+            const path = config.jinglePaths.pathOf(soundId);
+            if (path === undefined) {
+                socket.send(JSON.stringify(WS_ERROR_SOUND_NOT_FOUND));
+                return;
+            }
+            jinglePlayer.play(soundId, config.mediaBaseUrl + path, (targets as string[] | undefined) ?? []);
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
