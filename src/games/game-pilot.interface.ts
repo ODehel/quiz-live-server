@@ -187,6 +187,7 @@ export type AnnouncedMedia = "image" | "sound";
 // The file of the media of the question to come, as stored, with the index of that question.
 export type MediaLookup =
     | { kind: "found", question_index: number, path: string }
+    | { kind: "media_not_found" }
     | { kind: "no_more_questions" }
     | { kind: "invalid_state" };
 

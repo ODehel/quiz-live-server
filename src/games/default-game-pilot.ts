@@ -270,7 +270,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return { kind: "no_more_questions" };
         }
         const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        return { kind: "found", question_index: game.current_question_index, path: (media === "image" ? question.image_path : question.audio_path) as string };
+        const path = media === "image" ? question.image_path : question.audio_path;
+        return path === null ? { kind: "media_not_found" } : { kind: "found", question_index: game.current_question_index, path };
     }
 
     // The active game when it is QUESTION_BUZZED, with the SPEED question this hub knows and the buzz that holds it; undefined when the game is in another status or
