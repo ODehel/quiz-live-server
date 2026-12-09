@@ -57,7 +57,7 @@ export interface HubParts {
     // The most buzzers that the hub keeps connected; 10 when it is not given.
     maxConnections?: number;
     // What the routes of the questions need besides the protection of the admin: they have no service when it is not given.
-    questionRoute?: Pick<QuestionRouteConfiguration, "questionService" | "mediaService" | "uuidValidator">;
+    questionRoute?: Partial<Pick<QuestionRouteConfiguration, "questionService" | "mediaService" | "mediaFiles" | "uuidValidator">>;
     // The requests of a minute that the hub accepts from one address; no limit when it is not given.
     maxRequestsPerMinute?: number;
 }
