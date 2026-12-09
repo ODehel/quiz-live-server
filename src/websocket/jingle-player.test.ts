@@ -59,3 +59,16 @@ describe("US-017/CA-30 - A jingle without any buzzer connected to receive it is 
         expect(admin).not.toHaveBeenCalled();
     });
 });
+
+describe("US-017/CA-30 - A buzzer that cannot be sent a jingle keeps neither the others from it nor the master from playing", () => {
+    it("should not throw, report the failure with the jingle, the buzzer and the error, and send the jingle to the other buzzers", () => {
+        connect("A", UserRole.PLAYER, vi.fn(() => { throw new Error("socket broken"); }));
+        const healthy = connect("B", UserRole.PLAYER);
+
+        expect(() => jingles.play(SOUND_ID, URL, [])).not.toThrow();
+
+        expect(healthy).toHaveBeenCalledExactlyOnceWith(JINGLE_MESSAGE);
+        expect(reporter.soundSendFailed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, username: "user-A", error: "socket broken" });
+        expect(reporter.soundPlayed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, targets_requested: 0, targets_reached: 1 });
+    });
+});
