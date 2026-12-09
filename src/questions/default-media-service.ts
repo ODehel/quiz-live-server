@@ -2,7 +2,7 @@ import { Clock } from "../common/clock.interface";
 import { MediaStorage } from "../common/media-storage.interface";
 import { NotFoundError } from "../common/not-found-error";
 import { InvalidMediaTypeError } from "./invalid-media-type-error";
-import { MEDIA_FORMATS, MediaType } from "./media-format";
+import { MEDIA_FORMATS, mediaFilename, MediaType } from "./media-format";
 import { MediaNotFoundError } from "./media-not-found-error";
 import { MediaReporter } from "./media-reporter.interface";
 import { MediaService, UploadedMedia } from "./media-service.interface";
@@ -31,7 +31,7 @@ export class DefaultMediaService implements MediaService {
 
         const question = this.getExistingQuestion(questionId);
         const previousPath = pathOf(question, type);
-        const filename = `${questionId}-${type}.${format.extension}`;
+        const filename = mediaFilename(questionId, type);
 
         if (previousPath !== null) {
             await this.removeFile(questionId, type, filenameOf(previousPath));
