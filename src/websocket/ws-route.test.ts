@@ -2096,6 +2096,24 @@ describe("WebSocket", () => {
         expect(buzzerMessages).toEqual([[questionMedia, GAME_STATE_SYNC], [questionMedia, GAME_STATE_SYNC]]);
         expect(gamePilot.questionMedia).toHaveBeenCalledExactlyOnceWith(media);
     });
+    it("US-016/CA-52 reports the media sent with the index of the question, the media and the two buzzers reached", async () => {
+        await triggerMediaWithTwoBuzzers("sound", { kind: "found", question_index: 4, path: AUDIO_PATH });
+
+        expect(mockWsEventReporter.questionMediaSent).toHaveBeenCalledExactlyOnceWith({ question_index: 4, media: "sound", targets_reached: 2 });
+    });
+    it("US-016/CA-52 sends question_media to the admin, and reports no buzzer reached, when no buzzer is connected", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.questionMedia).mockReturnValue({ kind: "found", question_index: 0, path: IMAGE_PATH });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const reception = receiveUntil(admin, "game_state_sync");
+
+        admin.send(JSON.stringify({ type: "trigger_media", media: "image" }));
+        admin.send(JSON.stringify({ type: "request_game_state" }));
+
+        expect(await reception).toEqual([{ type: "question_media", question_index: 0, media: "image", url: MEDIA_BASE_URL + IMAGE_PATH }, GAME_STATE_SYNC]);
+        expect(mockWsEventReporter.questionMediaSent).toHaveBeenCalledExactlyOnceWith({ question_index: 0, media: "image", targets_reached: 0 });
+        admin.close();
+    });
     it("US-012/CA-27 reports the scores saved, the winner's row alone, when the pilot validates the answer", async () => {
         await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
 
