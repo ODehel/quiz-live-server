@@ -47,3 +47,15 @@ describe("US-017/CA-30 - A jingle played is reported with the usernames asked fo
         expect(reporter.soundNoTargets).not.toHaveBeenCalled();
     });
 });
+
+describe("US-017/CA-30 - A jingle without any buzzer connected to receive it is not an error", () => {
+    it("should only report that there is no target, without throwing, when no buzzer but the admin is connected", () => {
+        const admin = connect("admin", UserRole.ADMIN);
+
+        expect(() => jingles.play(SOUND_ID, URL, [])).not.toThrow();
+
+        expect(reporter.soundNoTargets).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID });
+        expect(reporter.soundPlayed).not.toHaveBeenCalled();
+        expect(admin).not.toHaveBeenCalled();
+    });
+});
