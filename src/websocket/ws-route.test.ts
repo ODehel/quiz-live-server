@@ -1452,6 +1452,16 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.soundTargetNotConnected).toHaveBeenCalledWith({ sound_id: JINGLE_ID, username: "unknown_buzzer" });
         expect(mockWsEventReporter.soundPlayed).toHaveBeenCalledExactlyOnceWith({ sound_id: JINGLE_ID, targets_requested: 3, targets_reached: 1 });
     });
+    it("US-017/CA-25 sends a SOUND_NOT_FOUND error to the admin alone, and plays nothing, when no jingle of the database has the sound_id", async () => {
+        jinglePaths.pathOf.mockReturnValue(undefined);
+
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID });
+
+        expectRefusedToTheAdminAlone(outcome, SOUND_NOT_FOUND_MESSAGE);
+        expect(jinglePaths.pathOf).toHaveBeenCalledExactlyOnceWith(JINGLE_ID);
+        expect(mockWsEventReporter.soundPlayed).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.soundNoTargets).not.toHaveBeenCalled();
+    });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
@@ -3021,6 +3031,7 @@ const IMAGE_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-imag
 const AUDIO_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-audio.wav";
 const JINGLE_ID = "019d9a00-0000-7000-8000-000000000001";
 const JINGLE_PATH = `/uploads/sounds/${JINGLE_ID}.wav`;
+const SOUND_NOT_FOUND_MESSAGE = { type: "error", code: "SOUND_NOT_FOUND", message: "The requested sound was not found." };
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {
