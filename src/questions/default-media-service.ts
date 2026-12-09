@@ -1,11 +1,12 @@
 import { Clock } from "../common/clock.interface";
+import { InvalidMediaTypeError } from "../common/invalid-media-type-error";
+import { isOfFormat, UploadedMedia } from "../common/media-formats";
 import { MediaStorage } from "../common/media-storage.interface";
 import { NotFoundError } from "../common/not-found-error";
-import { InvalidMediaTypeError } from "./invalid-media-type-error";
 import { MEDIA_FORMATS, mediaFilename, MediaType } from "./media-format";
 import { MediaNotFoundError } from "./media-not-found-error";
 import { MediaReporter } from "./media-reporter.interface";
-import { MediaService, UploadedMedia } from "./media-service.interface";
+import { MediaService } from "./media-service.interface";
 import { QuestionRepository } from "./question-repository.interface";
 import { Question } from "./question.interface";
 
@@ -23,9 +24,7 @@ export class DefaultMediaService implements MediaService {
     }
 
     async upload(questionId: string, type: MediaType, file: UploadedMedia): Promise<Question> {
-        const format = MEDIA_FORMATS[type];
-
-        if (file.mimeType !== format.mimeType || !format.hasSignature(file.content)) {
+        if (!isOfFormat(file, MEDIA_FORMATS[type])) {
             throw new InvalidMediaTypeError();
         }
 

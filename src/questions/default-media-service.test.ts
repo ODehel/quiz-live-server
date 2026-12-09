@@ -4,7 +4,7 @@ import { MediaStorage } from "../common/media-storage.interface";
 import { NotFoundError } from "../common/not-found-error";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { DefaultMediaService } from "./default-media-service";
-import { InvalidMediaTypeError } from "./invalid-media-type-error";
+import { InvalidMediaTypeError } from "../common/invalid-media-type-error";
 import { MediaNotFoundError } from "./media-not-found-error";
 import { MediaReporter } from "./media-reporter.interface";
 import { Question } from "./question.interface";

@@ -4,7 +4,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
 import { multipartRequest, MultipartPart } from "../test-support/multipart-payload";
-import { InvalidMediaTypeError } from "./invalid-media-type-error";
+import { InvalidMediaTypeError } from "../common/invalid-media-type-error";
 import { MediaNotFoundError } from "./media-not-found-error";
 import { MediaService } from "./media-service.interface";
 import questionRoute from "./question-route";
