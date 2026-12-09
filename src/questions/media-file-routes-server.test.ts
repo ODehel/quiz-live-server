@@ -181,3 +181,20 @@ describe("US-016/CA-37 - The URL that do not reach the route", () => {
         expect(response.json()).toEqual(NOT_FOUND);
     });
 });
+
+describe("US-016/CA-37 and CA-40 - The 401 comes before the 404 of a name, and the other methods are unknown", () => {
+    it("CA-37: answers 401, not 404, to a name out of the pattern without token", async () => {
+        const response = await fetchFile("kept.jpg", null);
+
+        expect(response.statusCode).toBe(401);
+    });
+
+    it.each(["POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const)("CA-40: answers 404 NOT_FOUND, without Allow, to a %s of a file on the disk with a valid token", async (method) => {
+        writeFileSync(join(uploads, IMAGE_FILE), JPEG);
+
+        const response = await server.inject({ method, url: `/uploads/questions/${IMAGE_FILE}`, headers: { authorization: "Bearer admin" } });
+
+        expect(response.statusCode).toBe(404);
+        expect(response.headers.allow).toBeUndefined();
+    });
+});
