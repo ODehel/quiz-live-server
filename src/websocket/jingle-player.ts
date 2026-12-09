@@ -8,6 +8,9 @@ export class JinglePlayer {
 
     play(soundId: string, url: string, usernames: string[]): void {
         const buzzers = this.registry.players();
+        [...new Set(usernames)]
+            .filter(username => !buzzers.some(buzzer => buzzer.username === username))
+            .forEach(username => this.reporter.soundTargetNotConnected({ sound_id: soundId, username }));
         const targets = usernames.length === 0 ? buzzers : buzzers.filter(buzzer => usernames.includes(buzzer.username));
         deliver(targets, JSON.stringify({ type: "play_sound_url", sound_id: soundId, url }), {
             sendFailed: (username, error) => this.reporter.soundSendFailed({ sound_id: soundId, username, error }),
