@@ -2132,6 +2132,16 @@ describe("WebSocket", () => {
         expect(gamePilot.questionMedia).not.toHaveBeenCalled();
         expect(mockWsEventReporter.questionMediaSent).not.toHaveBeenCalled();
     });
+    it.each([
+        ["CA-44", { kind: "invalid_state" }, INVALID_STATE_MESSAGE],
+        ["CA-45", { kind: "no_more_questions" }, NO_MORE_QUESTIONS_MESSAGE],
+        ["CA-47", { kind: "media_not_found" }, { type: "error", code: "MEDIA_NOT_FOUND", message: "The question has no media of this type." }]
+    ] as const)("US-016/%s sends the error to the admin alone, and reports nothing, when the pilot answers %o", async (_ca, lookup, error) => {
+        const outcome = await triggerMediaWithTwoBuzzers("image", lookup);
+
+        expectRefusedToTheAdminAlone(outcome, error);
+        expect(mockWsEventReporter.questionMediaSent).not.toHaveBeenCalled();
+    });
     it("US-012/CA-27 reports the scores saved, the winner's row alone, when the pilot validates the answer", async () => {
         await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
 
