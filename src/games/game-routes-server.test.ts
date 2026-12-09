@@ -5,6 +5,7 @@ import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.int
 import { WsRouteConfiguration } from "../websocket/ws-route-configuration.interface";
 import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
+import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.interface";
 import { GameRouteConfiguration } from "./game-route-configuration.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
@@ -56,7 +57,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
         rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) }
     };
     return new QuizServer(hubConfiguration, {} as TokenRouteConfiguration, adminProtection as unknown as ThemeRouteConfiguration, {} as WsRouteConfiguration,
-        adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, gameRouteConfiguration);
+        adminProtection as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, gameRouteConfiguration, adminProtection as unknown as SoundRouteConfiguration);
 }
 
 beforeEach(async () => {

@@ -25,6 +25,7 @@ import { QuestionService } from './questions/question-service.interface'
 import { MediaService } from './questions/media-service.interface'
 import { QuestionRouteConfiguration } from './questions/question-route-configuration.interface'
 import { GameRouteConfiguration } from './games/game-route-configuration.interface'
+import { SoundRouteConfiguration } from './sounds/sound-route-configuration.interface'
 import SqliteDatabase, { Database } from 'better-sqlite3'
 import { SqliteThemeRepository } from './themes/sqlite-theme-repository'
 import { SqliteQuestionRepository } from './questions/sqlite-question-repository'
@@ -195,6 +196,13 @@ const mockGameRouteConfiguration: GameRouteConfiguration = {
 	uuidValidator: mockUuidValidator,
 	middleware: mockMiddleware
 }
+const mockSoundRouteConfiguration: SoundRouteConfiguration = {
+	tokenValidator: mockTokenValidator,
+	tokenDecoder: mockTokenDecoder,
+	soundService: { upload: vi.fn(), getAll: vi.fn(), getById: vi.fn(), remove: vi.fn() },
+	uuidValidator: mockUuidValidator,
+	middleware: mockMiddleware
+}
 const mockQuizRouteConfiguration: QuizRouteConfiguration = {
 	tokenValidator: mockTokenValidator,
 	tokenDecoder: mockTokenDecoder,
@@ -226,7 +234,7 @@ describe('CA-1 - Le serveur démarre sans erreur', () => {
 	let configuredPort: number
 	beforeEach(async () => {
 		configuredPort = await reserveFreePort()
-		server = new QuizServer({ ...mockQuizServerConfiguration, port: configuredPort }, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration);
+		server = new QuizServer({ ...mockQuizServerConfiguration, port: configuredPort }, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration);
 	})
 	it('should start and answer a real request on the configured port', async () => {
 		await server.start()
@@ -257,12 +265,12 @@ describe('CA-2 - La console affiche l`heure de lancement', () => {
 	let server: QuizServer
 	let spy: MockInstance<typeof console.log>
 	function aServerStartedAt(time: string): QuizServer {
-		return new QuizServer({ ...mockQuizServerConfiguration, clock: { now: () => new Date(`2026-04-02T${time}`) } }, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		return new QuizServer({ ...mockQuizServerConfiguration, clock: { now: () => new Date(`2026-04-02T${time}`) } }, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	}
 	beforeEach(() => {
 		spy = vi.spyOn(console, 'log')
 		spy.mockClear() // les appels des autres blocs ne doivent pas valider ces assertions
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration);
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration);
 	})
 	it('should display a message with current hour within console', async () => {
 		await server.start()
@@ -284,12 +292,12 @@ describe('CA-3 - La console affiche l`adresse IP et le port', () => {
 	let server: QuizServer
 	let spy: MockInstance<typeof console.log>
 	function aServerOn(network: Network, port: number): QuizServer {
-		return new QuizServer({ ...mockQuizServerConfiguration, network, port }, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		return new QuizServer({ ...mockQuizServerConfiguration, network, port }, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	}
 	beforeEach(() => {
 		spy = vi.spyOn(console, 'log')
 		spy.mockClear() // les appels des autres blocs ne doivent pas valider ces assertions
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration);
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration);
 	})
 	it('should display the IP address and the port within console', async () => {
 		await server.stop()
@@ -324,7 +332,7 @@ describe('CA-4 - Message de fallback si pas d`adresse IP trouvée', () => {
 	let server: QuizServer
 	let spy: MockInstance<typeof console.log>
 	function aServerOn(network: Network, port: number): QuizServer {
-		return new QuizServer({ ...mockQuizServerConfiguration, network, port }, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		return new QuizServer({ ...mockQuizServerConfiguration, network, port }, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	}
 	beforeEach(() => {
 		spy = vi.spyOn(console, 'log')
@@ -377,7 +385,7 @@ describe('US-005/CA-1 - Question creation reachable on the assembled server', ()
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
 		};
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, creationRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration);
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, creationRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration);
 	});
 	it('creates a question through the running server', async () => {
 		const input = {
@@ -437,7 +445,7 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
 		};
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, listingRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, listingRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	it('lists the most recently created question first', async () => {
 		await server.start()
@@ -477,7 +485,7 @@ const assembledServerWithRealQuestionService = (questionRepository: SqliteQuesti
 		tokenDecoder: mockTokenDecoder,
 		middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ces tests
 	}
-	return new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, questionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+	return new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, questionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 }
 
 describe('US-005/CA-8 - A malformed theme_id is refused with INVALID_UUID on the assembled server', () => {
@@ -611,7 +619,7 @@ describe('US-004/CA-14- The theme list is ordered most recent first on the assem
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
 		};
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, listingRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, listingRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	it('lists the most recently created theme first', async () => {
 		await server.start()
@@ -640,7 +648,7 @@ const assembledServerWithRealThemeService = (database: Database): QuizServer => 
 		tokenDecoder: mockTokenDecoder,
 		middleware: mockMiddleware
 	}
-	return new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, themeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+	return new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, themeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 }
 
 describe('US-004/CA-25 - An unknown theme answers 404 on PUT on the assembled server', () => {
@@ -748,7 +756,7 @@ const unknownRouteBody = { status: 404, error: 'NOT_FOUND', message: 'The reques
 describe('CA-UnknownRoute (decision #35) - An unknown route answers 404 NOT_FOUND on the assembled server', () => {
 	let server: QuizServer
 	beforeEach(() => {
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	it('answers 404 NOT_FOUND with the standard body, without a token', async () => {
 		await server.start()
@@ -770,7 +778,7 @@ describe('CA-UnknownRoute (decision #35) - An unknown route is answered before a
 		tokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
 		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
 		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	it('keeps the authentication live on a known route (control)', async () => {
 		await server.start()
@@ -808,7 +816,7 @@ describe('CA-UnknownRoute (decision #35) - An unknown route is rate limited on t
 			...mockQuizServerConfiguration,
 			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 2 }) }
 		}
-		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	it('answers 429 RATE_LIMIT_EXCEEDED once the limit is passed, with Retry-After and the standard body', async () => {
 		await server.start()
@@ -837,7 +845,7 @@ describe('US-004/CA-8 and CA-26 - A theme write without content-type is refused 
 			...mockQuizServerConfiguration,
 			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
 		}
-		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -888,7 +896,7 @@ describe('US-004/CA-8 and CA-26 - A theme write with a charset other than utf-8 
 			...mockQuizServerConfiguration,
 			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
 		}
-		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -941,7 +949,7 @@ describe('US-005/CA-20 and CA-41 - A question write without content-type is refu
 			...mockQuizServerConfiguration,
 			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
 		}
-		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -992,7 +1000,7 @@ describe('US-005/CA-20 and CA-41 - A question write with a charset other than ut
 			...mockQuizServerConfiguration,
 			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
 		}
-		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -1045,7 +1053,7 @@ describe('US-003/CA-13 - CA-RateLimit (decision #96) - One counter per address i
 			...mockQuizServerConfiguration,
 			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
 		}
-		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -1170,7 +1178,7 @@ describe('US-003/CA-13 - CA-RateLimit (decision #97) - The counted address is th
 			...mockQuizServerConfiguration,
 			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
 		}
-		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -1262,7 +1270,7 @@ describe('US-003/CA-13 - CA-RateLimit (decision #36) - A rate limited request an
 			...mockQuizServerConfiguration,
 			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
 		}
-		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -1296,7 +1304,7 @@ describe('US-005/CA-53 - US-004/CA-35 - US-003/CA-16 (decisions #31 to #33) - An
 		tokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
 		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
 		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	it('answers 401 UNAUTHORIZED, without an Allow header, when the token is missing', async () => {
 		await server.start()
@@ -1399,7 +1407,7 @@ describe('US-005/CA-53 - US-004/CA-35 - US-003/CA-16 (decisions #31 to #33) - An
 	let server: QuizServer
 	beforeEach(() => {
 		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, middleware: authenticationMiddleware }
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	it('answers 405 METHOD_NOT_ALLOWED with Allow: POST on the token route, without a token', async () => {
 		await server.start()
@@ -1430,7 +1438,7 @@ describe('US-003/CA-16 (decisions #90 and #93) - A method other than POST on the
 	]
 	const methods = ['PUT', 'DELETE', 'PATCH', 'OPTIONS'] as const
 	beforeEach(() => {
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	describe.each(methods)('%s', (method) => {
 		it.each(bodies)('answers 405 METHOD_NOT_ALLOWED with Allow: POST and the standard body with application/json and %s', async (_label, payload) => {
@@ -1459,7 +1467,7 @@ describe('US-003/CA-16 (decisions #90 and #93) - A method other than POST on the
 			...mockQuizServerConfiguration,
 			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 2 }) }
 		}
-		const limitedServer = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		const limitedServer = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 		await limitedServer.start()
 		try {
 			const send = () => limitedServer.inject({ method, url: '/api/v1/token', headers: { 'content-type': 'application/json' }, payload: '{bad' })
@@ -1498,7 +1506,7 @@ describe('US-003/CA-16 (decisions #90 and #93) - A method other than POST on the
 describe('US-003/CA-16 (decision #93) - HEAD on the token route answers 405 whatever the body on the assembled server', () => {
 	let server: QuizServer
 	beforeEach(() => {
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	it.each([
 		['an invalid JSON body', '{bad'],
@@ -1540,7 +1548,7 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
 		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
 		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, protectedThemeConfiguration, mockWsRouteConfiguration, protectedQuestionConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 	})
 	const themeId = '018e4f5a-0000-0000-0000-000000000000'
 	const resources = [
@@ -1652,7 +1660,7 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 			...mockQuizServerConfiguration,
 			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 2 }) }
 		}
-		const limitedServer = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration)
+		const limitedServer = new QuizServer(limitedConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration)
 		await limitedServer.start()
 		try {
 			const send = () => limitedServer.inject({ method: 'PATCH', url: '/api/v1/themes', headers: { 'content-type': 'application/json' }, payload: '{bad' })

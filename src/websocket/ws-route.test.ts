@@ -30,6 +30,7 @@ import { QuestionRouteConfiguration } from "../questions/question-route-configur
 import { QuestionService } from "../questions/question-service.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
+import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.interface";
 import { AnswerIgnoredReason, GamePilot, GameState, ParticipantOutcome } from "../games/game-pilot.interface";
 
 describe("WebSocket", () => {
@@ -208,7 +209,14 @@ describe("WebSocket", () => {
             tokenDecoder: mockTokenDecoder,
             middleware: mockMiddleware
         };
-        server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration);
+        const mockSoundRouteConfiguration: SoundRouteConfiguration = {
+            soundService: { upload: vi.fn(), getAll: vi.fn(), getById: vi.fn(), remove: vi.fn() },
+            uuidValidator: new UuidFormatValidator(),
+            tokenValidator: mockTokenValidator,
+            tokenDecoder: mockTokenDecoder,
+            middleware: mockMiddleware
+        };
+        server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration);
         await server.start();
     });
     it("can connect to web socket", async () => {
