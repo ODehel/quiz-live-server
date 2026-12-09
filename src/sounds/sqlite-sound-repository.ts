@@ -1,4 +1,5 @@
 import { Database } from 'better-sqlite3';
+import { pageOffset } from "../common/page-offset";
 import { StoredSound } from "./sound.interface";
 
 const COLUMNS = "SND_ID as id, SND_NAME as name, SND_FILENAME as filename, SND_CREATED_AT as created_at";
@@ -20,5 +21,13 @@ export class SqliteSoundRepository {
 
     getById(id: string): StoredSound | undefined {
         return this.db.prepare(`SELECT ${COLUMNS} FROM T_SOUND_SND WHERE SND_ID = ?`).get(id) as StoredSound | undefined;
+    }
+
+    getAll(page: number, limit: number): StoredSound[] {
+        return this.db.prepare(`SELECT ${COLUMNS} FROM T_SOUND_SND ORDER BY SND_CREATED_AT DESC, SND_ID DESC LIMIT ? OFFSET ?`).all(limit, pageOffset(page, limit)) as StoredSound[];
+    }
+
+    count(): number {
+        return this.db.prepare("SELECT COUNT(SND_ID) FROM T_SOUND_SND").pluck().get() as number;
     }
 }
