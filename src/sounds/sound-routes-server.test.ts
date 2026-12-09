@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { MultipartPart } from "../test-support/multipart-payload";
-import { as, expectForbidden, expectMethodNotAllowed, expectTokenAndRoleBefore415, expectUnauthorized, filesIn, INTERNAL_ERROR, RATE_LIMITED, standardError, UNSUPPORTED_MEDIA_TYPE, uploadTo, useUploadFixture, wavOf } from "../test-support/upload-hub";
+import { as, expectForbidden, expectMethodNotAllowed, expectTokenAndRoleBefore415, expectUnauthorized, filesIn, INTERNAL_ERROR, RATE_LIMITED, standardError, UNSUPPORTED_MEDIA_TYPE, uploadInCapitalsTo, uploadTo, useUploadFixture, wavOf } from "../test-support/upload-hub";
 import { DefaultSoundService } from "./default-sound-service";
 import { PinoSoundReporter } from "./pino-sound-reporter";
 import { SqliteSoundRepository } from "./sqlite-sound-repository";
@@ -144,6 +144,13 @@ describe("US-017/CA-7 and CA-8 - The format and the size of the file on the asse
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual(standardError(400, "INVALID_MEDIA_TYPE", "File MIME type is not allowed for the declared media type."));
         expect(filesOnDisk()).toEqual([]);
+    });
+
+    it("CA-7: accepts a WAV announced as AUDIO/WAV, the multipart parser lowering the announced type before the hub compares it", async () => {
+        const response = await uploadInCapitalsTo(hub.server, SOUNDS_URL, [name("Générique intro"), file(wavOf(100))], "audio/wav");
+
+        expect(response.statusCode).toBe(201);
+        expect(filesOnDisk()).toEqual([`${FIRST_ID}.wav`]);
     });
 
     it("CA-8: accepts a file of exactly 10 MiB, stored whole", async () => {

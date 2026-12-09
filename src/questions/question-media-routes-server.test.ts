@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { MultipartPart } from "../test-support/multipart-payload";
-import { as, expectForbidden, expectMethodNotAllowed, expectTokenAndRoleBefore415, expectUnauthorized, filesIn, INTERNAL_ERROR, RATE_LIMITED, standardError, UNSUPPORTED_MEDIA_TYPE, uploadTo, useUploadFixture, wavOf } from "../test-support/upload-hub";
+import { as, expectForbidden, expectMethodNotAllowed, expectTokenAndRoleBefore415, expectUnauthorized, filesIn, INTERNAL_ERROR, RATE_LIMITED, standardError, UNSUPPORTED_MEDIA_TYPE, uploadInCapitalsTo, uploadTo, useUploadFixture, wavOf } from "../test-support/upload-hub";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { DefaultMediaService } from "./default-media-service";
 import { DefaultQuestionService } from "./default-question-service";
@@ -77,6 +77,16 @@ describe("US-016/CA-1, CA-2, CA-5 and CA-22 - A media is uploaded to a question 
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual({ id: QUESTION_ID, image_path: null, audio_path: AUDIO_PATH, last_updated_at: NOW.toISOString() });
         expect(readFileSync(join(hub.uploads, AUDIO_FILE)).equals(content)).toBe(true);
+    });
+
+    it.each([
+        ["an image announced as IMAGE/JPEG", "image", jpegOf(100), "image/jpeg", IMAGE_PATH],
+        ["a WAV announced as AUDIO/WAV", "audio", wavOf(100), "audio/wav", AUDIO_PATH]
+    ])("CA-9: accepts %s, the multipart parser lowering the announced type before the hub compares it", async (_name, kind, content, contentType, path) => {
+        const response = await uploadInCapitalsTo(hub.server, MEDIA_URL, [type(kind), { name: "file", value: content, filename: "media", contentType }], contentType);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({ [`${kind}_path`]: path });
     });
 
     it("CA-22: GET /api/v1/questions/:id returns the path of the image and of the audio that were uploaded", async () => {

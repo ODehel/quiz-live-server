@@ -66,6 +66,13 @@ export async function uploadTo(server: QuizServer, url: string, parts: Multipart
     return server.inject({ method: "POST", url, headers: { ...as(token), ...headers }, payload });
 }
 
+// The Blob of the platform lowers the type of a part: the type is put back in capitals in the body, as a client may send it.
+export async function uploadInCapitalsTo(server: QuizServer, url: string, parts: MultipartPart[], contentType: string): Promise<LightMyRequestResponse> {
+    const { headers, payload } = await multipartRequest(parts);
+    const announced = payload.toString("latin1").replace(`Content-Type: ${contentType}`, `Content-Type: ${contentType.toUpperCase()}`);
+    return server.inject({ method: "POST", url, headers: { ...as("admin"), ...headers }, payload: Buffer.from(announced, "latin1") });
+}
+
 export const filesIn = (directory: string) => readdirSync(directory).sort();
 
 // The bytes of a WAV of the size given: RIFF, four bytes of size, WAVE, then the filling.
