@@ -62,3 +62,31 @@ describe("US-017/CA-11, CA-12 and CA-14 - The jingles are listed by page, the ne
         expect(new SqliteSoundRepository(new Database(":memory:")).count()).toBe(0);
     });
 });
+
+describe("US-017/CA-9 - A name is taken by a jingle whatever the case of its ASCII letters", () => {
+    beforeEach(() => {
+        repository.insert(sound("019d9a00-0000-7000-8000-000000000001", "Générique intro"));
+    });
+
+    it.each(["Générique intro", "générique intro", "GéNéRIQUE INTRO"])("finds %s taken", (name) => {
+        expect(repository.isNameTaken(name)).toBe(true);
+    });
+
+    it.each(["GÉNÉRIQUE INTRO", "Générique", "Générique intro 2"])("finds %s free", (name) => {
+        expect(repository.isNameTaken(name)).toBe(false);
+    });
+});
+
+describe("US-017/CA-18 - A jingle is deleted by its id", () => {
+    const SECOND = sound("019d9a00-0000-7000-8000-000000000002", "Applaudissements");
+
+    it("deletes the row of the jingle and keeps the others", () => {
+        repository.insert(FIRST);
+        repository.insert(SECOND);
+
+        repository.delete(FIRST.id);
+
+        expect(repository.getById(FIRST.id)).toBeUndefined();
+        expect(repository.getAll(1, 20)).toEqual([SECOND]);
+    });
+});
