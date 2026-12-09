@@ -1735,3 +1735,17 @@ describe("US-016/CA-41 and CA-42 - DefaultGamePilot.questionMedia(media) finds t
         expect(quizQuestions.questionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
     });
 });
+
+describe("US-016/CA-44 - DefaultGamePilot.questionMedia(media) refuses a game that is not between two questions, before its title", () => {
+    it.each<GameStatus>(["PENDING", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "COMPLETED", "IN_ERROR"])("should refuse a game whose status is %s, read nothing and write nothing", (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expectRefusedWithoutReadOrWrite(() => pilot.questionMedia("image"));
+    });
+
+    it("should refuse when there is no active game, read nothing and write nothing", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+
+        expectRefusedWithoutReadOrWrite(() => pilot.questionMedia("sound"));
+    });
+});
