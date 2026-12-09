@@ -101,7 +101,7 @@ describe("US-011/CA-2 - DefaultGamePilot.announceTitle() reads the question befo
 
 // A SPEED question has no title step: the game opens it at once, with a start date.
 function aSpeedQuestionAtTheCurrentIndex(): void {
-    vi.mocked(quizQuestions.questionAt).mockReturnValue({ id: QUESTION_ID, type: "SPEED", title: "Quel est le plus grand ocean du monde ?", time_limit: 15, choices: [], correct_answer: "Pacifique", points: 20 });
+    vi.mocked(quizQuestions.questionAt).mockReturnValue({ id: QUESTION_ID, type: "SPEED", title: "Quel est le plus grand ocean du monde ?", time_limit: 15, choices: [], correct_answer: "Pacifique", points: 20, image_path: null, audio_path: null });
 }
 
 describe("US-012/CA-4 and CA-5 - DefaultGamePilot.announceTitle() opens a SPEED question", () => {
@@ -1109,7 +1109,7 @@ function expectNothingReadNorSaved(): void {
 
 // The question of the quiz as the pilot reads it, with the fields the test is about.
 function quizQuestion(overrides: Partial<QuizQuestion> = {}): QuizQuestion {
-    return { id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, ...overrides };
+    return { id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10, image_path: null, audio_path: null, ...overrides };
 }
 
 const PARTICIPANT_NAMES = ["Alice", "Bob", "Charlie", "Dave"];
