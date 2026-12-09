@@ -1522,6 +1522,32 @@ describe("WebSocket", () => {
         expectRefusedToTheAdminAlone(outcome, INVALID_TARGETS_MESSAGE);
         expect(jinglePaths.pathOf).not.toHaveBeenCalled();
     });
+    it("US-017/CA-26 reports an ignored message, plays nothing and answers nothing when a buzzer sends play_sound", async () => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("buzzer", { type: "play_sound", sound_id: JINGLE_ID });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role");
+        expect(jinglePaths.pathOf).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.soundPlayed).not.toHaveBeenCalled();
+    });
+    it("US-017/CA-27 (aligned on US-009/CA-10 and CA-11, #201) closes the connection with 4001, and plays nothing, when the first message of a client is a play_sound", async () => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const buzzerTypes = collectTypes(buzzer);
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const closing = closeOf(client);
+        client.once('open', () => client.send(JSON.stringify({ type: "play_sound", sound_id: JINGLE_ID })));
+
+        await expect(closing).resolves.toEqual({ code: 4001, reason: "Invalid token." });
+        await requestGameState(buzzer);
+        expect(buzzerTypes).toEqual(["game_state_sync"]);
+        expect(jinglePaths.pathOf).not.toHaveBeenCalled();
+        buzzer.close();
+    });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
