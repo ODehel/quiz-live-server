@@ -136,7 +136,8 @@ describe("US-017/CA-7 and CA-8 - The format and the size of the file on the asse
         ["a WAV announced as audio/wave", file(wavOf(100), "audio/wave")],
         ["an MP3 announced as audio/mpeg", file(Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0, 0, 0]), "audio/mpeg")],
         ["an OGG announced as audio/wav", file(Buffer.from("OggS" + "\0".repeat(20)), "audio/wav")],
-        ["a JPEG announced as audio/wav", file(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]), "audio/wav")]
+        ["a JPEG announced as audio/wav", file(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]), "audio/wav")],
+        ["a RIFF whose form type is AVI announced as audio/wav", file(Buffer.concat([Buffer.from("RIFF"), Buffer.from([4, 0, 0, 0]), Buffer.from("AVI "), Buffer.alloc(20, 1)]), "audio/wav")]
     ])("CA-7: answers 400 INVALID_MEDIA_TYPE to %s, and writes nothing", async (_name, part) => {
         const response = await upload([name("Générique intro"), part]);
 
