@@ -1,9 +1,10 @@
 import { mkdirSync } from 'node:fs';
-import { unlink, writeFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { MediaFiles } from '../common/media-files.interface';
 import { MediaStorage } from '../common/media-storage.interface';
 
-export class DiskMediaStorage implements MediaStorage {
+export class DiskMediaStorage implements MediaStorage, MediaFiles {
     constructor(private directory: string) {
         mkdirSync(directory, { recursive: true });
     }
@@ -14,5 +15,9 @@ export class DiskMediaStorage implements MediaStorage {
 
     remove(filename: string): Promise<void> {
         return unlink(join(this.directory, filename));
+    }
+
+    read(filename: string): Promise<Buffer | undefined> {
+        return readFile(join(this.directory, filename));
     }
 }
