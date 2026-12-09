@@ -6,10 +6,12 @@ import { WsEventReporter } from "./ws-event-reporter.interface";
 export class JinglePlayer {
     constructor(private readonly registry: ConnectionRegistry, private readonly reporter: Pick<WsEventReporter, "soundPlayed" | "soundNoTargets" | "soundTargetNotConnected" | "soundSendFailed">) { }
 
-    play(soundId: string, url: string, _usernames: string[]): void {
-        deliver(this.registry.players(), JSON.stringify({ type: "play_sound_url", sound_id: soundId, url }), {
+    play(soundId: string, url: string, usernames: string[]): void {
+        const buzzers = this.registry.players();
+        const targets = usernames.length === 0 ? buzzers : buzzers.filter(buzzer => usernames.includes(buzzer.username));
+        deliver(targets, JSON.stringify({ type: "play_sound_url", sound_id: soundId, url }), {
             sendFailed: (username, error) => this.reporter.soundSendFailed({ sound_id: soundId, username, error }),
-            sent: targetsReached => this.reporter.soundPlayed({ sound_id: soundId, targets_requested: 0, targets_reached: targetsReached }),
+            sent: targetsReached => this.reporter.soundPlayed({ sound_id: soundId, targets_requested: new Set(usernames).size, targets_reached: targetsReached }),
             noTargets: () => this.reporter.soundNoTargets({ sound_id: soundId })
         });
     }
