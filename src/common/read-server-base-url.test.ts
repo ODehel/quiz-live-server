@@ -34,4 +34,14 @@ describe("US-016/CA-51 - Without SERVER_BASE_URL, the base is the address of the
     ])("uses http, the first IPv4 address that is not internal and the port when SERVER_BASE_URL is %s", (_case, source) => {
         expect(readServerBaseUrl(source, 8080, MACHINE)).toBe("http://10.0.0.7:8080");
     });
+
+    it.each([
+        ["no interface", {}],
+        ["a loopback and a link-local IPv6 only", {
+            lo: [{ address: "127.0.0.1", netmask: "255.0.0.0", family: "IPv4", mac: "00:00:00:00:00:00", internal: true, cidr: "127.0.0.1/8" }],
+            eth0: [{ address: "fe80::1", netmask: "ffff:ffff:ffff:ffff::", family: "IPv6", mac: "00:00:00:00:00:01", internal: false, cidr: "fe80::1/64", scopeid: 1 }]
+        }]
+    ] as [string, NodeJS.Dict<NetworkInterfaceInfo[]>][])("falls back to http://localhost and the port, as the startup does, on a machine with %s", (_case, interfaces) => {
+        expect(readServerBaseUrl({}, 3000, networkOf(interfaces))).toBe("http://localhost:3000");
+    });
 });
