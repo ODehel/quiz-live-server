@@ -192,7 +192,8 @@ describe("WebSocket", () => {
             wsConnectionPolicy: new WsConnectionPolicy(),
             maxConnections: maxConnections,
             mediaBaseUrl: MEDIA_BASE_URL,
-            jinglePaths
+            jinglePaths,
+            uuidValidator: new UuidFormatValidator()
         };
         mockQuestionRouteConfiguration = {
             uuidValidator: new UuidFormatValidator(),
@@ -1499,6 +1500,14 @@ describe("WebSocket", () => {
         const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", ...fields });
 
         expectRefusedToTheAdminAlone(outcome, INVALID_TARGETS_MESSAGE);
+    });
+    it.each(["not-a-uuid", `${JINGLE_ID}0`, ` ${JINGLE_ID}`, "019d9a00000070008000000000000001", "WAITING"])("US-017/CA-28 sends an INVALID_MESSAGE error naming sound_id to the admin alone, and looks for no jingle, when sound_id is %j, which is not a UUID", async (soundId) => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: soundId });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_SOUND_ID_MESSAGE);
+        expect(jinglePaths.pathOf).not.toHaveBeenCalled();
     });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
