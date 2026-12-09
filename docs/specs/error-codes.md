@@ -102,7 +102,7 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 
 #### **Workflows & WebSocket (US-009, US-011, US-012)**
 
-> Codes spécifiques aux workflows MCQ/SPEED et WebSocket. Ils partent dans un message WebSocket `error` (`{ type, code, message }`), sans code HTTP : contextes et messages dans [US-011](US-011-mcq-question-workflow.md#catalogue-des-codes-derreur-websocket) et [US-012](US-012-speed-question-workflow.md#catalogue-des-codes-derreur-websocket) (§ Catalogue des codes d'erreur WebSocket) : `INVALID_STATE`, `NO_MORE_QUESTIONS`, `ANSWERS_PENDING`, `INVALID_MESSAGE`, `INTERNAL_ERROR`. Émis par le hub aujourd'hui (`src/common/error-codes.ts`) : `INVALID_STATE` et `ANSWERS_PENDING` ; `INTERNAL_ERROR` est repoussé (`DEBTS.md`). `INVALID_MESSAGE` n'est émis que pour `trigger_system_sound` (`sound_id` ou `targets` invalide : messages `Missing or invalid field: sound_id.` et `Missing or invalid field: targets.`) ; les autres messages mal formés sont ignorés (décision #165). `UNKNOWN_SYSTEM_SOUND` (`Unknown system sound identifier.`) est émis pour un `sound_id` hors catalogue, voir [US-018](US-018-system-sounds-trigger.md) et la décision #197.
+> Codes spécifiques aux workflows MCQ/SPEED et WebSocket. Ils partent dans un message WebSocket `error` (`{ type, code, message }`), sans code HTTP : contextes et messages dans [US-011](US-011-mcq-question-workflow.md#catalogue-des-codes-derreur-websocket) et [US-012](US-012-speed-question-workflow.md#catalogue-des-codes-derreur-websocket) (§ Catalogue des codes d'erreur WebSocket) : `INVALID_STATE`, `NO_MORE_QUESTIONS`, `ANSWERS_PENDING`, `INVALID_MESSAGE`, `INTERNAL_ERROR`. Émis par le hub aujourd'hui (`src/common/error-codes.ts`) : `INVALID_STATE` et `ANSWERS_PENDING` ; `INTERNAL_ERROR` est repoussé (`DEBTS.md`). `INVALID_MESSAGE` n'est émis que pour `trigger_system_sound` (`sound_id` ou `targets` invalide : messages `Missing or invalid field: sound_id.` et `Missing or invalid field: targets.`) ; les autres messages mal formés sont ignorés (décision #165). `UNKNOWN_SYSTEM_SOUND` (`Unknown system sound identifier.`) est émis pour un `sound_id` hors catalogue, voir [US-018](US-018-system-sounds-trigger.md) et la décision #197. **Spécifiés, pas encore émis** (décision #199, [US-016](US-016-media-upload-questions.md) CA-44 à CA-48) : `trigger_media` répond `INVALID_STATE` hors `OPEN`, `NO_MORE_QUESTIONS`, `INVALID_MESSAGE` (`Missing or invalid field: media.`) et le nouveau code `MEDIA_NOT_FOUND` (`The question has no media of this type.`), quand la question à venir n'a pas le média demandé. `MEDIA_NOT_FOUND` est un code WebSocket seulement : aucun code HTTP de ce nom n'existe.
 
 ---
 
@@ -272,6 +272,7 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `ACTIVE_GAME_EXISTS` | 409 | US-010 | Game |
 | `INVALID_TRANSITION` | 422 | US-010 | Game |
 | `GAME_NOT_COMPLETED` | 409 | US-013 | Game Results |
+| `MEDIA_NOT_FOUND` | WS `error` | US-016 | Médias (décision #199) |
 | `TOKEN_MISMATCH` | WS 4001 | US-021 | Token Refresh |
 | `TOKEN_EXPIRED` | WS 4002 | US-021 | Token Refresh |
 | `TOKEN_INVALID` | WS 4001 | US-021 | Token Refresh |

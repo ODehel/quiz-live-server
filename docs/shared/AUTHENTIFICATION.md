@@ -79,6 +79,8 @@ router.put('/api/v1/[ressource]/:id',    authenticate, authorize('admin'), handl
 router.delete('/api/v1/[ressource]/:id', authenticate, authorize('admin'), handler);
 ```
 
+**Exception : le service des fichiers médias** (`GET /uploads/questions/:filename`, [US-016](../specs/US-016-media-upload-questions.md) CA-31 à CA-40, décisions #193 et #199) — première route lisible par le rôle `buzzer` : elle exige le même `Authorization: Bearer`, mais accepte les rôles `admin` **et** `buzzer` (tout jeton valide). Le buzzer y télécharge l'image ou le son annoncé par `question_media`. Un jeton valide dont le rôle ne se lit pas répond `403`, comme ailleurs. Comme sur les autres routes, le jeton est lu après les sept premiers caractères de l'en-tête, sans vérifier qu'ils valent `Bearer ` (constat reporté de #199).
+
 > **Réutilisabilité (DRY / SOLID)** — Les middlewares `authenticate` et `authorize` sont définis **une seule fois** dans l'[US-003](../specs/US-003-authentication-token.md) et réutilisés par toutes les US avec des routes protégées. Le middleware `authorize` accepte n'importe quel rôle en paramètre, permettant de supporter d'autres profils sans modification du middleware lui-même (**Open/Closed Principle — SOLID**).
 
 ---
@@ -90,6 +92,7 @@ Le token JWT émis par `POST /api/v1/token` (../hub/US-003) est utilisé dans de
 | Contexte | Mécanisme | US associée |
 |---|---|---|
 | **API REST** | Header `Authorization: Bearer <token>` à chaque requête | US-004 et suivantes |
+| **Fichiers médias** | Header `Authorization: Bearer <token>`, rôle `admin` ou `buzzer` | [US-016](../specs/US-016-media-upload-questions.md) (CA-31 à CA-40, décision #199) |
 | **WebSocket** | Authentification post-connexion (premier message `{ "type": "auth", "token": "<JWT>" }`) | [US-009](../specs/US-009-websocket-connection.md) |
 
 > **Note :** L'expiration du token dans la réponse `auth_success` WebSocket est **calculée dynamiquement** comme `Math.floor(token.exp - Date.now() / 1000)`, pour refléter le temps réel restant et non l'expiration initiale.
