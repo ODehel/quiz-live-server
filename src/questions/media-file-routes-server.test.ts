@@ -66,3 +66,19 @@ describe("US-016/CA-31 to CA-33 - A buzzer or the admin reads the image or the s
         expect(response.headers["content-length"]).toBe(String(content.length));
     });
 });
+
+describe("US-016/CA-34 and CA-35 - A client without a valid token is refused", () => {
+    it.each([
+        ["without token", null],
+        ["with a token that is not valid", "unknown"]
+    ])("CA-34: answers 401 UNAUTHORIZED %s, and reads no file", async (_case, token) => {
+        writeFileSync(join(uploads, IMAGE_FILE), JPEG);
+        const read = vi.spyOn(DiskMediaStorage.prototype, "read");
+
+        const response = await fetchFile(IMAGE_FILE, token);
+
+        expect(response.statusCode).toBe(401);
+        expect(response.json()).toEqual({ status: 401, error: "UNAUTHORIZED", message: "Authentication token is missing or invalid." });
+        expect(read).not.toHaveBeenCalled();
+    });
+});
