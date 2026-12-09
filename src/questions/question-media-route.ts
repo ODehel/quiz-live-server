@@ -2,6 +2,7 @@ import multipart, { MultipartFile } from "@fastify/multipart";
 import { errorCodes, FastifyError, FastifyInstance, FastifyReply, FastifyRequest, HookHandlerDoneFunction } from "fastify";
 import { FILE_TOO_LARGE, INTERNAL_SERVER_ERROR, INVALID_MEDIA_TYPE, INVALID_UUID, NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
 import { ignoreRequestBody } from "../common/ignore-request-body";
+import { isClientError } from "../common/is-client-error";
 import { NotFoundError } from "../common/not-found-error";
 import { ErrorBody, sendErrorBody } from "../common/send-error-body";
 import { InvalidMediaTypeError } from "./invalid-media-type-error";
@@ -37,12 +38,6 @@ const refusalFor = (error: FastifyError): ErrorBody | undefined => {
     if (byType !== undefined) return byType.body;
     if (error instanceof ValidationError) return { status: 400, error: VALIDATION_ERROR, message: error.message };
     return CODE_REFUSALS[error.code];
-};
-
-// The native answers of Fastify (decision #198) and the 429 of the rate limit are client errors: the rate limit throws its status as `status`, Fastify as `statusCode`.
-const isClientError = (error: FastifyError): boolean => {
-    const status = (error as { status?: number }).status ?? error.statusCode;
-    return status !== undefined && status >= 400 && status < 500;
 };
 
 // The handler of a plugin of the media: its own refusals, then the answer of the handler it inherits for the client errors, then the 500.

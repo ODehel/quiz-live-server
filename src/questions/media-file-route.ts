@@ -1,6 +1,7 @@
 import { FastifyError, FastifyInstance } from "fastify";
 import { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
 import { NOT_FOUND } from "../common/error-codes";
+import { isClientError } from "../common/is-client-error";
 import { sendErrorBody } from "../common/send-error-body";
 import { sendRefusal } from "../common/send-refusal";
 import { MEDIA_FORMATS } from "./media-format";
@@ -20,8 +21,7 @@ export default function mediaFileRoute(app: FastifyInstance, options: MediaFileR
     // A file that cannot be read is the standard 500, its cause logged and never sent; the 429 of the rate limit is answered by the handler inherited.
     const inheritedErrorHandler = app.errorHandler;
     app.setErrorHandler<FastifyError>((error, request, reply) => {
-        const status = (error as { status?: number }).status ?? error.statusCode;
-        if (status !== undefined && status >= 400 && status < 500) {
+        if (isClientError(error)) {
             inheritedErrorHandler.call(app, error, request, reply);
         } else {
             sendRefusal(reply, error, []);
