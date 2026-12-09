@@ -28,10 +28,21 @@ export default function authenticationMiddleware(app: FastifyInstance, options: 
     });
 }
 
-function getToken(authorization: string | undefined): string | undefined {
-    return  authorization?.substring(7);
+// The media files (US-016/CA-33, decision #199) are read by the buzzers and by the admin.
+export function readerAuthenticationMiddleware(app: FastifyInstance, options: { tokenValidator: TokenValidator, tokenDecoder: TokenDecoder }) {
+    const { tokenValidator } = options;
+    app.addHook('onRequest', async (request, reply) => {
+        const token = getToken(request.headers.authorization);
+        if (token === undefined || !tokenValidator.validateToken(token)) {
+            sendErrorBody(reply, {
+                status: 401,
+                error: UNAUTHORIZED,
+                message: 'Authentication token is missing or invalid.'
+            });
+        }
+    });
 }
 
-// The media files (US-016/CA-33, decision #199) are read by the buzzers and by the admin.
-export function readerAuthenticationMiddleware(_app: FastifyInstance, _options: { tokenValidator: TokenValidator, tokenDecoder: TokenDecoder }) {
+function getToken(authorization: string | undefined): string | undefined {
+    return  authorization?.substring(7);
 }
