@@ -1,4 +1,4 @@
-import { ClientIdentity, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
+import { ClientIdentity, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentQuestionMedia, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
 
 export class PinoWsEventReporter implements WsEventReporter {
@@ -105,6 +105,10 @@ export class PinoWsEventReporter implements WsEventReporter {
 
     systemSoundTargetNotConnected(target: UnreachedSystemSoundTarget): void {
         this.logger.warn({ event: "SYSTEM_SOUND_TARGET_NOT_CONNECTED", sound_id: target.sound_id, username: target.username });
+    }
+
+    questionMediaSent(media: SentQuestionMedia): void {
+        this.logger.info({ event: "QUESTION_MEDIA_SENT", question_index: media.question_index, media: media.media, targets_reached: media.targets_reached });
     }
 
     private reportIgnored(event: string, ignored: IgnoredAnswer | IgnoredBuzz): void {

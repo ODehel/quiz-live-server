@@ -1,4 +1,4 @@
-import { AnswerIgnoredReason, BuzzIgnoredReason } from "../games/game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, BuzzIgnoredReason } from "../games/game-pilot.interface";
 import { GameStatus } from "../games/game-status.interface";
 
 export type IgnoredMessageReason = "invalid_message" | "unknown_type" | "not_permitted_for_role";
@@ -77,6 +77,13 @@ export interface UnreachedSystemSoundTarget {
     username: string;
 }
 
+// The media of the question to come that the master had sent (US-016/CA-52): the index of the question, the media and the number of buzzers sent it.
+export interface SentQuestionMedia {
+    question_index: number;
+    media: AnnouncedMedia;
+    targets_reached: number;
+}
+
 export interface WsEventReporter {
     connected(clientIp: string): void;
     tokenExpired(clientIp: string): void;
@@ -101,4 +108,5 @@ export interface WsEventReporter {
     systemSoundNoTargets(sound: SystemSoundTrigger): void;
     systemSoundSendFailed(failure: FailedSystemSound): void;
     systemSoundTargetNotConnected(target: UnreachedSystemSoundTarget): void;
+    questionMediaSent(media: SentQuestionMedia): void;
 }
