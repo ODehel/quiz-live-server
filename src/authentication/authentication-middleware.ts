@@ -31,3 +31,7 @@ export default function authenticationMiddleware(app: FastifyInstance, options: 
 function getToken(authorization: string | undefined): string | undefined {
     return  authorization?.substring(7);
 }
+
+// The media files (US-016/CA-33, decision #199) are read by the buzzers and by the admin.
+export function readerAuthenticationMiddleware(_app: FastifyInstance, _options: { tokenValidator: TokenValidator, tokenDecoder: TokenDecoder }) {
+}
