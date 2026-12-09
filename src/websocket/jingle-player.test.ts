@@ -71,4 +71,13 @@ describe("US-017/CA-30 - A buzzer that cannot be sent a jingle keeps neither the
         expect(reporter.soundSendFailed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, username: "user-A", error: "socket broken" });
         expect(reporter.soundPlayed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, targets_requested: 0, targets_reached: 1 });
     });
+
+    it("should report what is thrown as text when it is not an error", () => {
+        const throwText = (): never => { throw "closed" as unknown; };
+        connect("A", UserRole.PLAYER, vi.fn(throwText));
+
+        jingles.play(SOUND_ID, URL, []);
+
+        expect(reporter.soundSendFailed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, username: "user-A", error: "closed" });
+    });
 });
