@@ -1167,7 +1167,7 @@ describe('hub startup: unusable database', () => {
     // US-001 CA-9, decision #58: the file is treated as a new database, so the tables are created in it. Born green: the behaviour
     // existed before this test (until now only the CA-8 test above saw the tables of such a file). The hub is stopped
     // before the file is read, so that the tables seen are those the startup left on disk.
-    it('US-001/CA-9 creates the tables of the hub, those of the quizzes and of the games included, in an existing database file of zero bytes and then listens', async () => {
+    it('US-001/CA-9 creates the tables of the hub, those of the quizzes, of the games and of the jingles included, in an existing database file of zero bytes and then listens', async () => {
         const emptyFile = join(workDirectory, 'empty.db')
         writeFileSync(emptyFile, '')
         const port = await freePort()
@@ -1178,7 +1178,7 @@ describe('hub startup: unusable database', () => {
         killProcessTree(hub)
         await hub.exited
 
-        expect(Object.keys(rowCounts(emptyFile)).sort()).toEqual(['T_GAME_ANSWER_GAA', 'T_GAME_GAM', 'T_GAME_PARTICIPANT_GPA', 'T_QUESTION_QST', 'T_QUIZ_QUESTION_QQN', 'T_QUIZ_QUZ', 'T_THEME_THM', 'T_USER_USR'])
+        expect(Object.keys(rowCounts(emptyFile)).sort()).toEqual(['T_GAME_ANSWER_GAA', 'T_GAME_GAM', 'T_GAME_PARTICIPANT_GPA', 'T_QUESTION_QST', 'T_QUIZ_QUESTION_QQN', 'T_QUIZ_QUZ', 'T_SOUND_SND', 'T_THEME_THM', 'T_USER_USR'])
         expect(hub.errors()).not.toMatch(STARTUP_FAILURE)
     }, TEST_TIMEOUT_MS)
 })
@@ -2141,6 +2141,53 @@ describe('hub media of a question (US-016)', () => {
         await startHubForAdmin({})
 
         expect(readFileSync(join(workDirectory, 'uploads', 'questions', 'kept.jpg'), 'utf8')).toBe('kept')
+    }, TEST_TIMEOUT_MS)
+})
+
+// A jingle uploaded by the real API (US-017 CA-1), with the token given.
+function uploadSoundAs(port: number, token: string, name: string, file: Buffer): Promise<Response> {
+    const form = new FormData()
+    form.append('name', name)
+    form.append('file', new Blob([new Uint8Array(file)], { type: 'audio/wav' }), 'jingle.wav')
+    return fetch('http://127.0.0.1:' + port + '/api/v1/sounds', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
+}
+
+describe('hub jingles (US-017)', () => {
+    it('US-017 creates the directory uploads/sounds of the working directory at startup, empty', async () => {
+        await startHubForAdmin({})
+
+        expect(readdirSync(join(workDirectory, 'uploads', 'sounds'))).toEqual([])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-017/CA-1, CA-2, CA-11, CA-15 and CA-18 stores a jingle under uploads/sounds, lists it, reads it and deletes it with its file', async () => {
+        const { port, token } = await startHubForAdmin({})
+        const request = requestAs(port, token)
+        const directory = join(workDirectory, 'uploads', 'sounds')
+
+        const uploaded = await uploadSoundAs(port, token, '  Générique   intro ', WAV)
+        const sound = await uploaded.json() as { id: string }
+        const listed: unknown = await (await request('GET', '/api/v1/sounds')).json()
+        const read = await request('GET', '/api/v1/sounds/' + sound.id)
+
+        expect(uploaded.status).toBe(201)
+        expect(sound).toMatchObject({ name: 'Générique intro', filename: sound.id + '.wav', url: '/uploads/sounds/' + sound.id + '.wav' })
+        expect(listed).toMatchObject({ data: [sound], page: 1, limit: 20, total: 1, total_pages: 1 })
+        expect([read.status, await read.json()]).toEqual([200, sound])
+        expect(readFileSync(join(directory, sound.id + '.wav')).equals(WAV)).toBe(true)
+
+        expect((await request('DELETE', '/api/v1/sounds/' + sound.id)).status).toBe(204)
+        expect(readdirSync(directory)).toEqual([])
+        expect((await request('GET', '/api/v1/sounds/' + sound.id)).status).toBe(404)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-017/CA-9 keeps the jingles of the database for a second hub that starts on it, and refuses their names', async () => {
+        const first = await startHubForAdmin({})
+        expect((await uploadSoundAs(first.port, first.token, 'Générique intro', WAV)).status).toBe(201)
+
+        const second = await startHubForAdmin({})
+        const refused = await uploadSoundAs(second.port, second.token, 'générique INTRO', WAV)
+
+        expect(refused.status).toBe(409)
     }, TEST_TIMEOUT_MS)
 })
 

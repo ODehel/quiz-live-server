@@ -54,6 +54,10 @@ import { QuizRepositoryQuizSummaries } from './games/quiz-repository-quiz-summar
 import { DefaultGamePilot } from './games/default-game-pilot';
 import { UserRepositoryBuzzerUsernames } from './games/user-repository-buzzer-usernames';
 import { RepositoryQuizQuestions } from './games/repository-quiz-questions';
+import { SoundRouteConfiguration } from './sounds/sound-route-configuration.interface';
+import { DefaultSoundService } from './sounds/default-sound-service';
+import { SqliteSoundRepository } from './sounds/sqlite-sound-repository';
+import { PinoSoundReporter } from './sounds/pino-sound-reporter';
 import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readPort } from './common/read-port';
@@ -148,7 +152,13 @@ function createServer(): QuizServer {
             new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
         uuidValidator: gameUuidValidator
     };
-    return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration);
+    // The jingles have their own directory of the uploads, created at startup beside the one of the questions (US-017).
+    const soundRouteConfiguration: SoundRouteConfiguration = {
+        ...adminProtection,
+        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), new SqliteSoundRepository(database), new DiskMediaStorage(resolve('uploads', 'sounds')), new PinoSoundReporter(pino())),
+        uuidValidator: new UuidFormatValidator()
+    };
+    return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration, soundRouteConfiguration);
 }
 
 let server: QuizServer;

@@ -16,6 +16,8 @@ import quizRoute from './quizzes/quiz-route';
 import { GameRouteConfiguration } from './games/game-route-configuration.interface';
 import gameRoute from './games/game-route';
 import notFoundRoute from './routes/not-found-route';
+import { SoundRouteConfiguration } from './sounds/sound-route-configuration.interface';
+import soundRoute from './sounds/sound-route';
 import { RouteCatalog } from './routes/route-catalog';
 import { firstExternalIpv4 } from './common/first-external-ipv4';
 
@@ -28,6 +30,7 @@ export class QuizServer {
     private questionRouteConfiguration: QuestionRouteConfiguration;
     private quizRouteConfiguration: QuizRouteConfiguration;
     private gameRouteConfiguration: GameRouteConfiguration;
+    private soundRouteConfiguration: SoundRouteConfiguration;
     private routeCatalog: RouteCatalog = new RouteCatalog();
 
     constructor(configuration: QuizServerConfiguration,
@@ -36,7 +39,8 @@ export class QuizServer {
         wsRouteConfiguration: WsRouteConfiguration,
         questionRouteConfiguration: QuestionRouteConfiguration,
         quizRouteConfiguration: QuizRouteConfiguration,
-        gameRouteConfiguration: GameRouteConfiguration) {
+        gameRouteConfiguration: GameRouteConfiguration,
+        soundRouteConfiguration: SoundRouteConfiguration) {
         this.app = Fastify({ logger: true, exposeHeadRoutes: false });
         this.configuration = configuration;
         this.tokenRouteConfiguration = tokenRouteConfiguration;
@@ -45,6 +49,7 @@ export class QuizServer {
         this.questionRouteConfiguration = questionRouteConfiguration;
         this.quizRouteConfiguration = quizRouteConfiguration;
         this.gameRouteConfiguration = gameRouteConfiguration;
+        this.soundRouteConfiguration = soundRouteConfiguration;
     }
 
     async start(): Promise<void> {
@@ -88,6 +93,7 @@ export class QuizServer {
         api.register(mediaFileRoute, this.questionRouteConfiguration);
         api.register(quizRoute, this.quizRouteConfiguration);
         api.register(gameRoute, this.gameRouteConfiguration);
+        api.register(soundRoute, this.soundRouteConfiguration);
     }
 
     private formatDateNow() {

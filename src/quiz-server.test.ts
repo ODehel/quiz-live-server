@@ -4,6 +4,7 @@ import { ThemeRouteConfiguration } from "./themes/theme-route-configuration.inte
 import { QuestionRouteConfiguration } from "./questions/question-route-configuration.interface";
 import { QuizRouteConfiguration } from "./quizzes/quiz-route-configuration.interface";
 import { GameRouteConfiguration } from "./games/game-route-configuration.interface";
+import { SoundRouteConfiguration } from "./sounds/sound-route-configuration.interface";
 import { TokenRouteConfiguration } from "./authentication/token-route-configuration.interface";
 import { WsRouteConfiguration } from "./websocket/ws-route-configuration.interface";
 
@@ -19,7 +20,8 @@ describe("The assembled hub", () => {
             {} as WsRouteConfiguration,
             routeConfiguration as unknown as QuestionRouteConfiguration,
             routeConfiguration as unknown as QuizRouteConfiguration,
-            routeConfiguration as unknown as GameRouteConfiguration
+            routeConfiguration as unknown as GameRouteConfiguration,
+            routeConfiguration as unknown as SoundRouteConfiguration
         );
     });
     afterEach(async () => {

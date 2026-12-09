@@ -1,18 +1,10 @@
-import Database from "better-sqlite3";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import pino from "pino";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MediaStorage } from "../common/media-storage.interface";
-import { DiskMediaStorage } from "../infrastructure/disk-media-storage";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
-import { QuizServer } from "../quiz-server";
-import { buildHub, freePort } from "../test-support/assembled-hub";
-import { multipartRequest, MultipartPart } from "../test-support/multipart-payload";
+import { MultipartPart } from "../test-support/multipart-payload";
+import { as, expectForbidden, expectMethodNotAllowed, expectTokenAndRoleBefore415, expectUnauthorized, filesIn, INTERNAL_ERROR, RATE_LIMITED, standardError, UNSUPPORTED_MEDIA_TYPE, uploadInCapitalsTo, uploadTo, useUploadFixture, wavOf } from "../test-support/upload-hub";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
-import { UserRole } from "../users/user-role";
-import { ConnectionRegistry } from "../websocket/connection-registry";
 import { DefaultMediaService } from "./default-media-service";
 import { DefaultQuestionService } from "./default-question-service";
 import { PinoMediaReporter } from "./pino-media-reporter";
@@ -30,65 +22,38 @@ const IMAGE_PATH = `/uploads/questions/${IMAGE_FILE}`;
 const AUDIO_PATH = `/uploads/questions/${AUDIO_FILE}`;
 const TEN_MEBIBYTES = 10 * 1024 * 1024;
 const jpegOf = (size: number, fill = 1) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(size - 4, fill)]);
-const wavOf = (size: number, fill = 2) => Buffer.concat([Buffer.from("RIFF"), Buffer.from([0, 0, 0, 0]), Buffer.from("WAVE"), Buffer.alloc(size - 12, fill)]);
 const image = (content: Buffer, contentType = "image/jpeg"): MultipartPart => ({ name: "file", value: content, filename: "photo", contentType });
 const audio = (content: Buffer, contentType = "audio/wav"): MultipartPart => ({ name: "file", value: content, filename: "sound", contentType });
 const type = (value: string): MultipartPart => ({ name: "type", value });
-const standardError = (status: number, error: string, message: string) => ({ status, error, message });
 const fileNotFound: unknown = expect.stringContaining("ENOENT");
-const unsupportedMediaType = { code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", error: "Unsupported Media Type", message: "Unsupported Media Type", statusCode: 415 };
 
-let database: Database.Database;
-let uploads: string;
-let server: QuizServer;
-let logger: { info: ReturnType<typeof vi.fn>, warn: ReturnType<typeof vi.fn> };
-let storage: MediaStorage;
+const hub = useUploadFixture();
 
-async function startServer(maxRequestsPerMinute?: number): Promise<void> {
-    const questionRepository = new SqliteQuestionRepository(database);
+function startServer(maxRequestsPerMinute?: number): Promise<void> {
+    const questionRepository = new SqliteQuestionRepository(hub.database);
     const clock = { now: () => NOW };
-    server = buildHub({
-        database, port: await freePort(), clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: () => "019d9a00-0000-7000-8000-000000000001" },
-        roles: { admin: UserRole.ADMIN, player: UserRole.PLAYER }, participantResolver: { resolve: () => Promise.reject(new Error("no ws")) }, buzzerUsernames: { usernameOf: sub => Promise.resolve(sub) },
+    return hub.start(clock, {
         maxRequestsPerMinute,
         questionRoute: {
             uuidValidator: new UuidFormatValidator(),
-            questionService: new DefaultQuestionService(clock, { generate: vi.fn() }, questionRepository, new ThemeRepositoryExistenceChecker(new SqliteThemeRepository(database)), new UuidFormatValidator(), unusedQuestionUsage()),
-            mediaService: new DefaultMediaService(clock, questionRepository, storage, new PinoMediaReporter(logger as unknown as pino.Logger))
+            questionService: new DefaultQuestionService(clock, { generate: vi.fn() }, questionRepository, new ThemeRepositoryExistenceChecker(new SqliteThemeRepository(hub.database)), new UuidFormatValidator(), unusedQuestionUsage()),
+            mediaService: new DefaultMediaService(clock, questionRepository, hub.storage, new PinoMediaReporter(hub.logger))
         }
     });
-    await server.start();
 }
 
 beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => { });
-    database = new Database(":memory:");
-    new SqliteThemeRepository(database).insert({ id: THEME_ID, name: "Theme parent", created_at: "2026-12-01T00:00:00.000Z", last_updated_at: null });
-    new SqliteQuestionRepository(database).insert({
+    new SqliteThemeRepository(hub.database).insert({ id: THEME_ID, name: "Theme parent", created_at: "2026-12-01T00:00:00.000Z", last_updated_at: null });
+    new SqliteQuestionRepository(hub.database).insert({
         id: QUESTION_ID, type: "SPEED", theme_id: THEME_ID, title: "Quelle est la capitale de la France", correct_answer: "Paris",
         level: 3, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: "2026-12-01T10:00:00.000Z", last_updated_at: null
     });
-    uploads = mkdtempSync(join(tmpdir(), "quiz-media-hub-"));
-    storage = new DiskMediaStorage(uploads);
-    logger = { info: vi.fn(), warn: vi.fn() };
 });
 
-afterEach(async () => {
-    await server.stop();
-    database.close();
-    rmSync(uploads, { recursive: true, force: true });
-    vi.restoreAllMocks();
-});
-
-// A null token is a request without token.
-const as = (token: string | null) => token === null ? {} : { authorization: `Bearer ${token}` };
-const upload = async (parts: MultipartPart[], token: string | null = "admin", url = MEDIA_URL) => {
-    const { headers, payload } = await multipartRequest(parts);
-    return server.inject({ method: "POST", url, headers: { ...as(token), ...headers }, payload });
-};
-const remove = (kind: string, token: string | null = "admin") => server.inject({ method: "DELETE", url: `${MEDIA_URL}/${kind}`, headers: as(token) });
-const read = () => server.inject({ method: "GET", url: `/api/v1/questions/${QUESTION_ID}`, headers: as("admin") });
-const filesOnDisk = () => readdirSync(uploads).sort();
+const upload = (parts: MultipartPart[], token: string | null = "admin", url = MEDIA_URL) => uploadTo(hub.server, url, parts, token);
+const remove = (kind: string, token: string | null = "admin") => hub.server.inject({ method: "DELETE", url: `${MEDIA_URL}/${kind}`, headers: as(token) });
+const read = () => hub.server.inject({ method: "GET", url: `/api/v1/questions/${QUESTION_ID}`, headers: as("admin") });
+const filesOnDisk = () => filesIn(hub.uploads);
 
 describe("US-016/CA-1, CA-2, CA-5 and CA-22 - A media is uploaded to a question on the assembled hub", () => {
     beforeEach(() => startServer());
@@ -101,7 +66,7 @@ describe("US-016/CA-1, CA-2, CA-5 and CA-22 - A media is uploaded to a question 
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual({ id: QUESTION_ID, image_path: IMAGE_PATH, audio_path: null, last_updated_at: NOW.toISOString() });
         expect(filesOnDisk()).toEqual([IMAGE_FILE]);
-        expect(readFileSync(join(uploads, IMAGE_FILE)).equals(content)).toBe(true);
+        expect(readFileSync(join(hub.uploads, IMAGE_FILE)).equals(content)).toBe(true);
     });
 
     it("CA-2 and CA-5: answers 200, writes the WAV under <question uuid>-audio.wav and returns the path", async () => {
@@ -111,7 +76,17 @@ describe("US-016/CA-1, CA-2, CA-5 and CA-22 - A media is uploaded to a question 
 
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual({ id: QUESTION_ID, image_path: null, audio_path: AUDIO_PATH, last_updated_at: NOW.toISOString() });
-        expect(readFileSync(join(uploads, AUDIO_FILE)).equals(content)).toBe(true);
+        expect(readFileSync(join(hub.uploads, AUDIO_FILE)).equals(content)).toBe(true);
+    });
+
+    it.each([
+        ["an image announced as IMAGE/JPEG", "image", jpegOf(100), "image/jpeg", IMAGE_PATH],
+        ["a WAV announced as AUDIO/WAV", "audio", wavOf(100), "audio/wav", AUDIO_PATH]
+    ])("CA-9: accepts %s, the multipart parser lowering the announced type before the hub compares it", async (_name, kind, content, contentType, path) => {
+        const response = await uploadInCapitalsTo(hub.server, MEDIA_URL, [type(kind), { name: "file", value: content, filename: "media", contentType }], contentType);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({ [`${kind}_path`]: path });
     });
 
     it("CA-22: GET /api/v1/questions/:id returns the path of the image and of the audio that were uploaded", async () => {
@@ -127,13 +102,13 @@ describe("US-016/CA-1, CA-2, CA-5 and CA-22 - A media is uploaded to a question 
         const response = await upload([type("image"), image(jpegOf(TEN_MEBIBYTES))]);
 
         expect(response.statusCode).toBe(200);
-        expect(statSync(join(uploads, IMAGE_FILE)).size).toBe(TEN_MEBIBYTES);
+        expect(statSync(join(hub.uploads, IMAGE_FILE)).size).toBe(TEN_MEBIBYTES);
     });
 
     it("logs MEDIA_UPLOADED with the question, the type, the file, the MIME type and the size", async () => {
         await upload([type("image"), image(jpegOf(2048))]);
 
-        expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_UPLOADED", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE, mime_type: "image/jpeg", size_bytes: 2048 });
+        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_UPLOADED", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE, mime_type: "image/jpeg", size_bytes: 2048 });
     });
 });
 
@@ -151,28 +126,28 @@ describe.each([
         expect(response.statusCode).toBe(200);
         expect(response.json()).toMatchObject({ [`${kind}_path`]: path });
         expect(filesOnDisk()).toEqual([file]);
-        expect(readFileSync(join(uploads, file)).equals(second)).toBe(true);
+        expect(readFileSync(join(hub.uploads, file)).equals(second)).toBe(true);
     });
 
     it(`${ca}: logs MEDIA_REPLACED, and no second MEDIA_UPLOADED`, async () => {
         await upload([type(kind), part(first)]);
-        logger.info.mockClear();
+        hub.logger.info.mockClear();
 
         await upload([type(kind), part(second)]);
 
-        expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_REPLACED", question_id: QUESTION_ID, media_type: kind, old_filename: file, new_filename: file });
-        expect(logger.warn).not.toHaveBeenCalled();
+        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_REPLACED", question_id: QUESTION_ID, media_type: kind, old_filename: file, new_filename: file });
+        expect(hub.logger.warn).not.toHaveBeenCalled();
     });
 
     it(`${ca}: goes on when the old file is already absent from the disk, and logs MEDIA_DELETE_FILE_ERROR at WARN`, async () => {
         await upload([type(kind), part(first)]);
-        rmSync(join(uploads, file));
+        rmSync(join(hub.uploads, file));
 
         const response = await upload([type(kind), part(second)]);
 
         expect(response.statusCode).toBe(200);
-        expect(readFileSync(join(uploads, file)).equals(second)).toBe(true);
-        expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: kind, filename: file, error: fileNotFound });
+        expect(readFileSync(join(hub.uploads, file)).equals(second)).toBe(true);
+        expect(hub.logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: kind, filename: file, error: fileNotFound });
     });
 });
 
@@ -213,21 +188,21 @@ describe("US-016/CA-15 to CA-18, CA-23 and CA-20 - A media is deleted from a que
     });
 
     it("CA-20: answers 404 NOT_FOUND to a question that does not exist", async () => {
-        const response = await server.inject({ method: "DELETE", url: "/api/v1/questions/019d6c17-1c08-7161-9358-fe4a116fa999/media/image", headers: as("admin") });
+        const response = await hub.server.inject({ method: "DELETE", url: "/api/v1/questions/019d6c17-1c08-7161-9358-fe4a116fa999/media/image", headers: as("admin") });
 
         expect(response.statusCode).toBe(404);
         expect(response.json()).toEqual(standardError(404, "NOT_FOUND", "The requested question was not found."));
     });
 
     it("goes on when the file is already absent from the disk, and logs MEDIA_DELETE_FILE_ERROR at WARN then MEDIA_DELETED", async () => {
-        rmSync(join(uploads, IMAGE_FILE));
-        logger.info.mockClear();
+        rmSync(join(hub.uploads, IMAGE_FILE));
+        hub.logger.info.mockClear();
 
         const response = await remove("image");
 
         expect(response.statusCode).toBe(204);
-        expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE, error: fileNotFound });
-        expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETED", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE });
+        expect(hub.logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE, error: fileNotFound });
+        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETED", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE });
     });
 });
 
@@ -285,7 +260,7 @@ describe("US-016/CA-9, CA-10, CA-11, CA-12 and CA-13 (decision #194) - A refused
 
         expect(response.statusCode).toBe(400);
         expect(filesOnDisk()).toEqual([IMAGE_FILE]);
-        expect(readFileSync(join(uploads, IMAGE_FILE)).equals(jpegOf(100, 5))).toBe(true);
+        expect(readFileSync(join(hub.uploads, IMAGE_FILE)).equals(jpegOf(100, 5))).toBe(true);
     });
 });
 
@@ -293,17 +268,17 @@ describe("US-016/CA-14 and CA-6 to CA-8 (decision #198) - The body of an upload 
     beforeEach(() => startServer());
 
     it("CA-14: answers the native 415 FST_ERR_CTP_INVALID_MEDIA_TYPE to a JSON body", async () => {
-        const response = await server.inject({ method: "POST", url: MEDIA_URL, headers: { ...as("admin"), "content-type": "application/json" }, payload: JSON.stringify({ type: "image" }) });
+        const response = await hub.server.inject({ method: "POST", url: MEDIA_URL, headers: { ...as("admin"), "content-type": "application/json" }, payload: JSON.stringify({ type: "image" }) });
 
         expect(response.statusCode).toBe(415);
-        expect(response.json()).toEqual(unsupportedMediaType);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
     });
 
     it("CA-14: answers the native 415 to a request without content type", async () => {
-        const response = await server.inject({ method: "POST", url: MEDIA_URL, headers: as("admin") });
+        const response = await hub.server.inject({ method: "POST", url: MEDIA_URL, headers: as("admin") });
 
         expect(response.statusCode).toBe(415);
-        expect(response.json()).toEqual(unsupportedMediaType);
+        expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
     });
 
     it.each([
@@ -322,31 +297,20 @@ describe("US-016/CA-25 and CA-26 - The token and the role are judged before the 
     beforeEach(() => startServer());
 
     const routes = [["POST", MEDIA_URL], ["DELETE", `${MEDIA_URL}/image`]] as const;
-    const call = (method: "POST" | "DELETE", url: string, token: string | null) => method === "POST" ? upload([type("image"), image(jpegOf(100))], token, url) : server.inject({ method, url, headers: as(token) });
+    const call = (method: "POST" | "DELETE", url: string, token: string | null) => method === "POST" ? upload([type("image"), image(jpegOf(100))], token, url) : hub.server.inject({ method, url, headers: as(token) });
 
     it.each(routes)("CA-25: answers 401 UNAUTHORIZED to a %s %s without token, with an invalid token, and writes nothing", async (method, url) => {
-        for (const token of [null, "unknown"]) {
-            const response = await call(method, url, token);
-            expect(response.statusCode).toBe(401);
-            expect(response.json()).toEqual(standardError(401, "UNAUTHORIZED", "Authentication token is missing or invalid."));
-        }
+        await expectUnauthorized(token => call(method, url, token));
         expect(filesOnDisk()).toEqual([]);
     });
 
     it.each(routes)("CA-26: answers 403 FORBIDDEN to a %s %s from a player, and writes nothing", async (method, url) => {
-        const response = await call(method, url, "player");
-
-        expect(response.statusCode).toBe(403);
-        expect(response.json()).toEqual(standardError(403, "FORBIDDEN", "You do not have permission to perform this action."));
+        expectForbidden(await call(method, url, "player"));
         expect(filesOnDisk()).toEqual([]);
     });
 
     it("answers the 401 and the 403 to a JSON body before the 415", async () => {
-        const send = (token: string | null) => server.inject({ method: "POST", url: MEDIA_URL, headers: { ...as(token), "content-type": "application/json" }, payload: "{}" });
-
-        expect((await send(null)).statusCode).toBe(401);
-        expect((await send("player")).statusCode).toBe(403);
-        expect((await send("admin")).statusCode).toBe(415);
+        await expectTokenAndRoleBefore415(hub.server, MEDIA_URL);
     });
 });
 
@@ -356,18 +320,8 @@ describe("US-016/CA-28 - A method that the media routes do not support answers 4
     it.each([
         ["GET", MEDIA_URL, "POST"], ["PUT", MEDIA_URL, "POST"], ["PATCH", MEDIA_URL, "POST"], ["DELETE", MEDIA_URL, "POST"],
         ["GET", `${MEDIA_URL}/image`, "DELETE"], ["POST", `${MEDIA_URL}/image`, "DELETE"], ["PUT", `${MEDIA_URL}/image`, "DELETE"], ["PATCH", `${MEDIA_URL}/audio`, "DELETE"]
-    ])("answers 405 METHOD_NOT_ALLOWED with Allow to a %s %s", async (method, url, allow) => {
-        const response = await server.inject({ method: method as "GET", url, headers: as("admin") });
-
-        expect(response.statusCode).toBe(405);
-        expect(response.headers.allow).toBe(allow);
-        expect(response.json()).toEqual(standardError(405, "METHOD_NOT_ALLOWED", `HTTP method ${method} is not allowed on this resource.`));
-    });
-
-    it("answers the 401 to an unsupported method without token, before the 405", async () => {
-        const response = await server.inject({ method: "GET", url: MEDIA_URL });
-
-        expect(response.statusCode).toBe(401);
+    ])("answers 401 without token, then 405 METHOD_NOT_ALLOWED with Allow, to a %s %s", async (method, url, allow) => {
+        await expectMethodNotAllowed(hub.server, method, url, allow);
     });
 });
 
@@ -380,7 +334,7 @@ describe("US-016/CA-27 - The uploads and the deletions count against the rate li
 
         expect(answered.map(response => response.statusCode)).toEqual([200, 200, 200, 429]);
         expect(answered[3]?.headers["retry-after"]).toBe("60");
-        expect(answered[3]?.json()).toEqual(standardError(429, "RATE_LIMIT_EXCEEDED", "Too many requests. Please retry in 60 seconds."));
+        expect(answered[3]?.json()).toEqual(RATE_LIMITED);
     });
 
     it("counts the deletions with the uploads", async () => {
@@ -392,7 +346,7 @@ describe("US-016/CA-27 - The uploads and the deletions count against the rate li
 
 describe("US-016/CA-29 - A failure of the disk answers 500 without technical details on the assembled hub", () => {
     beforeEach(async () => {
-        storage = { write: () => Promise.reject(new Error("EACCES: permission denied, open '/srv/uploads/questions/x'")), remove: () => Promise.resolve() };
+        hub.storage = { write: () => Promise.reject(new Error("EACCES: permission denied, open '/srv/uploads/questions/x'")), remove: () => Promise.resolve() };
         await startServer();
     });
 
@@ -400,21 +354,21 @@ describe("US-016/CA-29 - A failure of the disk answers 500 without technical det
         const response = await upload([type("image"), image(jpegOf(100))]);
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual(standardError(500, "INTERNAL_SERVER_ERROR", "An unexpected error occurred. Please try again later."));
+        expect(response.json()).toEqual(INTERNAL_ERROR);
         expect((await read()).json()).toMatchObject({ image_path: null });
     });
 });
 
-describe("US-016 (directory of the uploads) - A file written by the hub next to files that it does not know", () => {
+describe("US-016 (directory of the hub.uploads) - A file written by the hub next to files that it does not know", () => {
     beforeEach(() => startServer());
 
     it("leaves the other files of the directory alone", async () => {
-        writeFileSync(join(uploads, "other-image.jpg"), "other");
+        writeFileSync(join(hub.uploads, "other-image.jpg"), "other");
 
         await upload([type("image"), image(jpegOf(100))]);
         await remove("image");
 
-        expect(existsSync(join(uploads, "other-image.jpg"))).toBe(true);
+        expect(existsSync(join(hub.uploads, "other-image.jpg"))).toBe(true);
         expect(filesOnDisk()).toEqual(["other-image.jpg"]);
     });
 });

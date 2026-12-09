@@ -1,5 +1,6 @@
 import { Clock } from "../common/clock.interface";
 import { Transaction } from "../common/transaction.interface";
+import { normalizeName } from "../common/normalize-name";
 import { NotFoundError } from "../common/not-found-error";
 import { paginate } from "../common/paginate";
 import { Pagination } from "../common/pagination.interface";
@@ -153,7 +154,7 @@ export class DefaultQuizService implements QuizService {
     }
 
     private formatName(name: string): string {
-        const trimmedName = name.trim().replace(/\s+/g, ' ');
+        const trimmedName = normalizeName(name);
         if (!/^[\p{Lu}][\p{L}\p{N} '-]{1,38}[\p{L}\p{N}]$/u.test(trimmedName)) {
             throw new ValidationError("Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.");
         }

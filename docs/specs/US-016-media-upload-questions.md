@@ -298,7 +298,7 @@ Le chemin stocké en base et retourné dans la réponse est **relatif à la raci
 | `image` | `image/jpeg` | `FF D8 FF` en tête | `.jpg` |
 | `audio` | `audio/wav` | `RIFF`, quatre octets de taille, puis `WAVE` (12 octets de tête) | `.wav` |
 
-Un fichier est accepté quand le type annoncé par sa partie multipart (comparé tel quel, sensible à la casse) **et** ses octets sont ceux du format du `type` déclaré. Ni l'extension du nom de fichier envoyé par le client, ni la seule déclaration ne comptent : une déclaration `image/jpeg` avec des octets de PNG est refusée. L'extension du fichier stocké est celle du format (`.jpg`, `.wav`), jamais celle du nom envoyé. Le hub ne vérifie ni la résolution, ni le débit, ni la durée.
+Un fichier est accepté quand le type annoncé par sa partie multipart **et** ses octets sont ceux du format du `type` déclaré. Le type annoncé est comparé à celui du format après sa mise en minuscules par le parseur multipart (`@fastify/busboy`, sous `@fastify/multipart`) : `IMAGE/JPEG` et `AUDIO/WAV` sont acceptés ; `image/png`, `audio/x-wav`, `audio/wave` ou `audio/mpeg` sont refusés (décision #202, choix d'Olivier du 2026-12-09). Ni l'extension du nom de fichier envoyé par le client, ni la seule déclaration ne comptent : une déclaration `image/jpeg` avec des octets de PNG est refusée. L'extension du fichier stocké est celle du format (`.jpg`, `.wav`), jamais celle du nom envoyé. Le hub ne vérifie ni la résolution, ni le débit, ni la durée.
 
 ### Lecture du multipart (décision #198)
 
