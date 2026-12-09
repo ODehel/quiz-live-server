@@ -1298,14 +1298,15 @@ describe("WebSocket", () => {
         await expectIgnored(role, raw, "invalid_message");
     });
     it.each([
-        "trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer", "trigger_intermediate_ranking"
+        "trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer", "trigger_intermediate_ranking", "trigger_media"
     ])("reports an ignored message when a buzzer sends the control message %s", async (type) => {
-        await expectIgnored(UserRole.PLAYER, JSON.stringify({ type }), "not_permitted_for_role");
+        await expectIgnored(UserRole.PLAYER, JSON.stringify({ type, media: "image" }), "not_permitted_for_role");
         expect(gamePilot.announceTitle).not.toHaveBeenCalled();
         expect(gamePilot.revealChoices).not.toHaveBeenCalled();
         expect(gamePilot.correctQuestion).not.toHaveBeenCalled();
         expect(gamePilot.moveToNextQuestion).not.toHaveBeenCalled();
         expect(gamePilot.intermediateRanking).not.toHaveBeenCalled();
+        expect(gamePilot.questionMedia).not.toHaveBeenCalled();
     });
     it("US-018/CA-15 reports an ignored message, plays nothing and answers nothing when a buzzer sends trigger_system_sound", async () => {
         const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("buzzer", { type: "trigger_system_sound", sound_id: "WAITING" });
