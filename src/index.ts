@@ -86,7 +86,6 @@ function createServer(): QuizServer {
     const questionRepository = new SqliteQuestionRepository(database);
     const quizRepository = new SqliteQuizRepository(database);
     const gameRepository = new SqliteGameRepository(database);
-    const soundRepository = new SqliteSoundRepository(database);
     const clock = new SystemClock();
     const registry = new ConnectionRegistry(clock);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
@@ -119,6 +118,8 @@ function createServer(): QuizServer {
     };
     // One pilot for the whole hub: the WebSocket route drives it, and the deletion of a game has it forget the question.
     const gamePilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers, new Uuidv7Generator(), new UserRepositoryBuzzerUsernames(userRepository));
+    // The jingles are read by the WebSocket route and by the routes of the jingles in the same table.
+    const soundRepository = new SqliteSoundRepository(database);
     const wsRouteConfiguration: WsRouteConfiguration = {
         registry,
         gamePilot,
@@ -132,7 +133,6 @@ function createServer(): QuizServer {
         wsConnectionPolicy: new WsConnectionPolicy(),
         maxConnections: 10,
         mediaBaseUrl,
-        // The jingles that the master plays are read in the table of the routes of the jingles (US-017/CA-25).
         jinglePaths: new SoundRepositoryJinglePaths(soundRepository),
         uuidValidator: new UuidFormatValidator()
     };
