@@ -1438,6 +1438,20 @@ describe("WebSocket", () => {
         expect(buzzerMessages).toEqual([[jingle, GAME_STATE_SYNC], [jingle, GAME_STATE_SYNC]]);
         expect(jinglePaths.pathOf).toHaveBeenCalledExactlyOnceWith(JINGLE_ID);
     });
+    it("US-017/CA-22 and CA-24 sends play_sound_url only to the buzzers named in targets, and reports the usernames that are no buzzer connected, as warnings", async () => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+        const targets = ["user of token-C", "user of token-A", "unknown_buzzer", "user of token-C"];
+
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID, targets });
+
+        const jingle = { type: "play_sound_url", sound_id: JINGLE_ID, url: MEDIA_BASE_URL + JINGLE_PATH };
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [jingle, GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.soundTargetNotConnected).toHaveBeenCalledTimes(2);
+        expect(mockWsEventReporter.soundTargetNotConnected).toHaveBeenCalledWith({ sound_id: JINGLE_ID, username: "user of token-A" });
+        expect(mockWsEventReporter.soundTargetNotConnected).toHaveBeenCalledWith({ sound_id: JINGLE_ID, username: "unknown_buzzer" });
+        expect(mockWsEventReporter.soundPlayed).toHaveBeenCalledExactlyOnceWith({ sound_id: JINGLE_ID, targets_requested: 3, targets_reached: 1 });
+    });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
