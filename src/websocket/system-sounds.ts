@@ -1,3 +1,4 @@
+import { Buzzer, deliver } from "./buzzer-delivery";
 import { ConnectionRegistry } from "./connection-registry";
 import { SystemSoundTrigger, WsEventReporter } from "./ws-event-reporter.interface";
 
@@ -32,8 +33,6 @@ export function parseSoundRequest(soundId: unknown, targets: unknown): SoundRequ
     return isSystemSoundId(soundId) ? { kind: "valid", soundId, usernames: isStringArray(targets) ? targets : [] } : { kind: "unknown_sound" };
 }
 
-type Buzzer = ReturnType<ConnectionRegistry["players"]>[number];
-
 // The sounds that the server plays on the buzzers on its own, on the events of a game (US-018): a message after the message of the event, never to the admin.
 export class SystemSounds {
     constructor(private readonly registry: ConnectionRegistry, private readonly reporter: Pick<WsEventReporter, "systemSoundSent" | "systemSoundNoTargets" | "systemSoundSendFailed" | "systemSoundTargetNotConnected">) { }
@@ -63,23 +62,10 @@ export class SystemSounds {
     }
 
     private play(soundId: SystemSoundId, targets: Buzzer[], trigger: SystemSoundTrigger["trigger"] = "auto"): void {
-        const message = JSON.stringify({ type: "play_system_sound", sound_id: soundId });
-        const reached = targets.filter(player => this.send(player, soundId, message));
-        if (targets.length === 0) {
-            this.reporter.systemSoundNoTargets({ sound_id: soundId, trigger });
-        } else {
-            this.reporter.systemSoundSent({ sound_id: soundId, trigger, targets_reached: reached.length });
-        }
-    }
-
-    // The event that the sound goes with is told already: a buzzer that cannot be sent the sound is reported, and nothing is thrown.
-    private send(player: Buzzer, soundId: SystemSoundId, message: string): boolean {
-        try {
-            player.ws.send(message);
-            return true;
-        } catch (error) {
-            this.reporter.systemSoundSendFailed({ sound_id: soundId, username: player.username, error: error instanceof Error ? error.message : String(error) });
-            return false;
-        }
+        deliver(targets, JSON.stringify({ type: "play_system_sound", sound_id: soundId }), {
+            sendFailed: (username, error) => this.reporter.systemSoundSendFailed({ sound_id: soundId, username, error }),
+            sent: targetsReached => this.reporter.systemSoundSent({ sound_id: soundId, trigger, targets_reached: targetsReached }),
+            noTargets: () => this.reporter.systemSoundNoTargets({ sound_id: soundId, trigger })
+        });
     }
 }
