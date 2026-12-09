@@ -32,7 +32,7 @@ export default function mediaFileRoute(app: FastifyInstance, options: MediaFileR
         const [, questionId = '', extension = ''] = MEDIA_FILE_NAME.exec(filename) ?? [];
         return options.uuidValidator.validate(questionId) ? CONTENT_TYPES.get(extension) : undefined;
     };
-    app.get('/uploads/questions/:filename', async (request, reply) => {
+    app.get('/uploads/questions/:filename(^.+$)', async (request, reply) => {
         const { filename } = request.params as { filename: string };
         const contentType = contentTypeOf(filename);
         const content = contentType === undefined ? undefined : await options.mediaFiles.read(filename);
