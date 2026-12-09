@@ -6,5 +6,5 @@ export function readServerBaseUrl(source: Record<string, string | undefined>, po
         return source.SERVER_BASE_URL;
     }
     const firstInterface = Object.values(network.networkInterfaces()).flat().find(iface => iface?.family === 'IPv4' && !iface.internal);
-    return `http://${firstInterface?.address}:${port}`;
+    return `http://${firstInterface?.address ?? 'localhost'}:${port}`;
 }
