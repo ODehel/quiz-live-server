@@ -182,7 +182,8 @@ describe("WebSocket", () => {
             clock: mockClock,
             wsEventReporter: mockWsEventReporter,
             wsConnectionPolicy: new WsConnectionPolicy(),
-            maxConnections: maxConnections
+            maxConnections: maxConnections,
+            mediaBaseUrl: MEDIA_BASE_URL
         };
         mockQuestionRouteConfiguration = {
             uuidValidator: new UuidFormatValidator(),
@@ -2084,6 +2085,17 @@ describe("WebSocket", () => {
 
         await expectAdminClosedOnInternalError("trigger_intermediate_ranking");
     });
+    it.each([
+        ["CA-41", "image", IMAGE_PATH],
+        ["CA-42", "sound", AUDIO_PATH]
+    ] as const)("US-016/%s sends the same question_media with the %s and the URL of its file to the admin and to every buzzer connected when the pilot finds it", async (_ca, media, path) => {
+        const { adminMessages, buzzerMessages } = await triggerMediaWithTwoBuzzers(media, { kind: "found", question_index: 4, path });
+
+        const questionMedia = { type: "question_media", question_index: 4, media, url: MEDIA_BASE_URL + path };
+        expect(adminMessages).toEqual([questionMedia, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[questionMedia, GAME_STATE_SYNC], [questionMedia, GAME_STATE_SYNC]]);
+        expect(gamePilot.questionMedia).toHaveBeenCalledExactlyOnceWith(media);
+    });
     it("US-012/CA-27 reports the scores saved, the winner's row alone, when the pilot validates the answer", async () => {
         await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
 
@@ -2652,6 +2664,10 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.intermediateRanking).mockResolvedValue(outcome);
         return await sendWithTwoBuzzers("admin", { type: "trigger_intermediate_ranking" });
     }
+    async function triggerMediaWithTwoBuzzers(media: unknown, lookup: ReturnType<GamePilot["questionMedia"]>) {
+        vi.mocked(gamePilot.questionMedia).mockReturnValue(lookup);
+        return await sendWithTwoBuzzers("admin", { type: "trigger_media", media });
+    }
     async function triggerNextQuestionWithTwoBuzzers(move: ReturnType<GamePilot["moveToNextQuestion"]>) {
         vi.mocked(gamePilot.moveToNextQuestion).mockReturnValue(move);
         return await sendWithTwoBuzzers("admin", { type: "trigger_next_question" });
@@ -2913,6 +2929,9 @@ const INTERMEDIATE_RANKING = [
     { rank: 1, participant_name: "Alice", participant_order: 1, buzzer_username: "user of token-B", cumulative_score: 10, total_time_ms: 4000 },
     { rank: 2, participant_name: "Bob", participant_order: 2, buzzer_username: null, cumulative_score: 0, total_time_ms: 20000 }
 ];
+const MEDIA_BASE_URL = "http://192.168.1.10:3000";
+const IMAGE_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-image.jpg";
+const AUDIO_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-audio.wav";
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {
