@@ -1492,6 +1492,14 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.soundPlayed).not.toHaveBeenCalled();
         expect(mockWsEventReporter.soundTargetNotConnected).not.toHaveBeenCalled();
     });
+    it.each([
+        ["a missing sound_id", { targets: 42 }],
+        ["an empty sound_id", { sound_id: "", targets: 42 }]
+    ])("US-017/CA-28 reports targets, which is mistyped, before %s (decisions #10 and #197)", async (_case, fields) => {
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", ...fields });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_TARGETS_MESSAGE);
+    });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
