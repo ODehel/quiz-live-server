@@ -123,6 +123,10 @@ export class PinoWsEventReporter implements WsEventReporter {
         this.logger.warn({ event: "SOUND_TARGET_NOT_CONNECTED", sound_id: target.sound_id, username: target.username });
     }
 
+    soundSendFailed(failure: FailedSystemSound): void {
+        this.logger.warn({ event: "SOUND_SEND_FAILED", sound_id: failure.sound_id, username: failure.username, error: failure.error });
+    }
+
     private reportIgnored(event: string, ignored: IgnoredAnswer | IgnoredBuzz): void {
         this.logger.warn({ event, reason: ignored.reason, participant_order: ignored.participant_order, game_id: ignored.game_id, sub: ignored.sub });
     }

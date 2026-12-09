@@ -119,4 +119,5 @@ export interface WsEventReporter {
     soundPlayed(sound: PlayedSound): void;
     soundNoTargets(sound: { sound_id: string }): void;
     soundTargetNotConnected(target: UnreachedSystemSoundTarget): void;
+    soundSendFailed(failure: FailedSystemSound): void;
 }
