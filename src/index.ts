@@ -121,7 +121,8 @@ function createServer(): QuizServer {
         clock: clock,
         wsEventReporter,
         wsConnectionPolicy: new WsConnectionPolicy(),
-        maxConnections: 10
+        maxConnections: 10,
+        mediaBaseUrl: ''
     };
     // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database; its files are served from it.
     const mediaStorage = new DiskMediaStorage(resolve('uploads', 'questions'));

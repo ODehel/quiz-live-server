@@ -167,7 +167,8 @@ const mockWsRouteConfiguration: WsRouteConfiguration = {
 	clock: mockClock,
 	wsEventReporter: mockWsEventReporter,
 	wsConnectionPolicy: new WsConnectionPolicy(),
-	maxConnections: 10
+	maxConnections: 10,
+	mediaBaseUrl: ''
 };
 
 const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {

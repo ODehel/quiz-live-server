@@ -5,7 +5,7 @@ import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, NO_MORE_QUESTIONS, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
-import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
+import { AnnouncedMedia, ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
@@ -265,6 +265,13 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify(request.field === "targets" ? WS_ERROR_INVALID_TARGETS : WS_ERROR_INVALID_SOUND_ID));
             }
         };
+        // The media of the question to come goes to every buzzer and to the admin, whose message it answers, with the absolute URL of its file.
+        const announceMedia = ({ media }: AcceptedFields) => {
+            const lookup = config.gamePilot.questionMedia(media as AnnouncedMedia);
+            if (lookup.kind === "found") {
+                sendToBuzzersAnd(socket, { type: "question_media", question_index: lookup.question_index, media, url: config.mediaBaseUrl + lookup.path });
+            }
+        };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
             ["trigger_title", announceTitle],
@@ -275,6 +282,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["invalidate_answer", invalidateAnswer],
             ["trigger_intermediate_ranking", sendIntermediateRanking],
             ["trigger_system_sound", playRequestedSound],
+            ["trigger_media", announceMedia],
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);
