@@ -18,6 +18,11 @@ export class DiskMediaStorage implements MediaStorage, MediaFiles {
     }
 
     read(filename: string): Promise<Buffer | undefined> {
-        return readFile(join(this.directory, filename)).catch(() => undefined);
+        return readFile(join(this.directory, filename)).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') {
+                return undefined;
+            }
+            throw error;
+        });
     }
 }
