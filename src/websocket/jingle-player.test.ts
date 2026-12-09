@@ -34,3 +34,16 @@ describe("US-017/CA-23 - JinglePlayer.play(soundId, url, []) plays the jingle on
         expect(admin).not.toHaveBeenCalled();
     });
 });
+
+describe("US-017/CA-30 - A jingle played is reported with the usernames asked for and the buzzers reached", () => {
+    it("should report the jingle as played on every buzzer, with no username asked for and the number of buzzers connected that it reached", () => {
+        connect("A", UserRole.PLAYER);
+        connect("admin", UserRole.ADMIN);
+        connect("B", UserRole.PLAYER);
+
+        jingles.play(SOUND_ID, URL, []);
+
+        expect(reporter.soundPlayed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, targets_requested: 0, targets_reached: 2 });
+        expect(reporter.soundNoTargets).not.toHaveBeenCalled();
+    });
+});
