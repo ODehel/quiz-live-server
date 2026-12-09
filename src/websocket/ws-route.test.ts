@@ -189,6 +189,7 @@ describe("WebSocket", () => {
             tokenDecoder: mockTokenDecoder,
             questionService: mockQuestionService,
             mediaService: { upload: vi.fn(), remove: vi.fn() },
+            mediaFiles: { read: vi.fn() },
             middleware: mockMiddleware
         };
         const mockQuizRouteConfiguration: QuizRouteConfiguration = {

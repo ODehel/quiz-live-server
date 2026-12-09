@@ -10,6 +10,7 @@ import { ThemeRouteConfiguration } from './themes/theme-route-configuration.inte
 import { WsRouteConfiguration } from './websocket/ws-route-configuration.interface';
 import { QuestionRouteConfiguration } from './questions/question-route-configuration.interface';
 import questionRoute from './questions/question-route';
+import mediaFileRoute from './questions/media-file-route';
 import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.interface';
 import quizRoute from './quizzes/quiz-route';
 import { GameRouteConfiguration } from './games/game-route-configuration.interface';
@@ -83,6 +84,7 @@ export class QuizServer {
     private registerResourceRoutes(api: FastifyInstance) {
         api.register(themeRoute, this.themeRouteConfiguration);
         api.register(questionRoute, this.questionRouteConfiguration);
+        api.register(mediaFileRoute, this.questionRouteConfiguration);
         api.register(quizRoute, this.quizRouteConfiguration);
         api.register(gameRoute, this.gameRouteConfiguration);
     }

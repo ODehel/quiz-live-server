@@ -175,6 +175,7 @@ const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {
 	tokenDecoder: mockTokenDecoder,
 	questionService: mockQuestionService,
 	mediaService: mockMediaService,
+	mediaFiles: { read: vi.fn() },
 	middleware: mockMiddleware
 }
 
@@ -369,6 +370,7 @@ describe('US-005/CA-1 - Question creation reachable on the assembled server', ()
 			uuidValidator: new UuidFormatValidator(),
 			questionService: creationQuestionService,
 			mediaService: mockMediaService,
+			mediaFiles: { read: vi.fn() },
 			tokenValidator: mockTokenValidator,
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
@@ -428,6 +430,7 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 			uuidValidator: new UuidFormatValidator(),
 			questionService: listingQuestionService,
 			mediaService: mockMediaService,
+			mediaFiles: { read: vi.fn() },
 			tokenValidator: mockTokenValidator,
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
@@ -467,6 +470,7 @@ const assembledServerWithRealQuestionService = (questionRepository: SqliteQuesti
 		uuidValidator: new UuidFormatValidator(),
 		questionService,
 		mediaService: mockMediaService,
+		mediaFiles: { read: vi.fn() },
 		tokenValidator: mockTokenValidator,
 		tokenDecoder: mockTokenDecoder,
 		middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ces tests

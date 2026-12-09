@@ -123,11 +123,13 @@ function createServer(): QuizServer {
         wsConnectionPolicy: new WsConnectionPolicy(),
         maxConnections: 10
     };
+    // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database; its files are served from it.
+    const mediaStorage = new DiskMediaStorage(resolve('uploads', 'questions'));
     const questionRouteConfiguration: QuestionRouteConfiguration = {
         ...adminProtection,
         questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), new RepositoriesQuestionUsage(quizRepository, gameRepository)),
-        // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database.
-        mediaService: new DefaultMediaService(clock, questionRepository, new DiskMediaStorage(resolve('uploads', 'questions')), new PinoMediaReporter(pino())),
+        mediaService: new DefaultMediaService(clock, questionRepository, mediaStorage, new PinoMediaReporter(pino())),
+        mediaFiles: mediaStorage,
         uuidValidator: new UuidFormatValidator()
     };
     const quizRouteConfiguration: QuizRouteConfiguration = {
