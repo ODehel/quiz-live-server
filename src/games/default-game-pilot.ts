@@ -3,7 +3,7 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnswerIgnoredReason, AnswerRecording, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -259,6 +259,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             cumulative_score: standing.cumulative_score, total_time_ms: standing.total_time_ms
         })));
         return { kind: "ranked", game_id: game.id, game_status: game.status, ranking };
+    }
+
+    questionMedia(media: AnnouncedMedia): MediaLookup {
+        const game = this.games.getActive() as PilotedGame;
+        const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        return { kind: "found", question_index: game.current_question_index, path: (media === "image" ? question.image_path : question.audio_path) as string };
     }
 
     // The active game when it is QUESTION_BUZZED, with the SPEED question this hub knows and the buzz that holds it; undefined when the game is in another status or
