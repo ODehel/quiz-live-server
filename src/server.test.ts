@@ -140,7 +140,8 @@ const mockWsEventReporter: WsEventReporter = {
 	systemSoundNoTargets: vi.fn(),
 	systemSoundSendFailed: vi.fn(),
 	systemSoundTargetNotConnected: vi.fn(),
-	questionMediaSent: vi.fn()
+	questionMediaSent: vi.fn(),
+	soundPlayed: vi.fn()
 };
 const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
 
