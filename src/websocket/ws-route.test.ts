@@ -1336,18 +1336,9 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.systemSoundNoTargets).not.toHaveBeenCalled();
     });
     it("US-018/CA-16 and CA-19 (aligned on US-009/CA-10 and CA-11, #197) closes the connection with 4001, and plays nothing, when the first message of a client is a trigger_system_sound", async () => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
-        const { client: buzzer } = await connectAuthenticated(port, "token-B");
-        const buzzerTypes = collectTypes(buzzer);
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
-        const closing = closeOf(client);
-        client.once('open', () => client.send(JSON.stringify({ type: "trigger_system_sound", sound_id: "WAITING" })));
+        await expectClosedBeforeAuthentication({ type: "trigger_system_sound", sound_id: "WAITING" });
 
-        await expect(closing).resolves.toEqual({ code: 4001, reason: "Invalid token." });
-        await requestGameState(buzzer);
-        expect(buzzerTypes).toEqual(["game_state_sync"]);
         expect(mockWsEventReporter.systemSoundSent).not.toHaveBeenCalled();
-        buzzer.close();
     });
     it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
@@ -1465,12 +1456,12 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.soundNoTargets).not.toHaveBeenCalled();
     });
     it.each([
-        ["is absent", {}],
-        ["is empty", { sound_id: "" }],
-        ["is null", { sound_id: null }],
-        ["is a number", { sound_id: 42 }],
-        ["is an array", { sound_id: [JINGLE_ID] }]
-    ])("US-017/CA-28 sends an INVALID_MESSAGE error naming sound_id to the admin alone, and plays nothing, when sound_id %s", async (_case, fields) => {
+        ["missing", {}],
+        ["an empty string", { sound_id: "" }],
+        ["null", { sound_id: null }],
+        ["a number", { sound_id: 42 }],
+        ["an array of the id", { sound_id: [JINGLE_ID] }]
+    ])("US-017/CA-28 sends an INVALID_MESSAGE error naming sound_id to the admin alone, and plays nothing, when sound_id is %s", async (_case, fields) => {
         jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
 
         const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", ...fields });
@@ -1536,18 +1527,10 @@ describe("WebSocket", () => {
     });
     it("US-017/CA-27 (aligned on US-009/CA-10 and CA-11, #201) closes the connection with 4001, and plays nothing, when the first message of a client is a play_sound", async () => {
         jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
-        const { client: buzzer } = await connectAuthenticated(port, "token-B");
-        const buzzerTypes = collectTypes(buzzer);
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
-        const closing = closeOf(client);
-        client.once('open', () => client.send(JSON.stringify({ type: "play_sound", sound_id: JINGLE_ID })));
 
-        await expect(closing).resolves.toEqual({ code: 4001, reason: "Invalid token." });
-        await requestGameState(buzzer);
-        expect(buzzerTypes).toEqual(["game_state_sync"]);
+        await expectClosedBeforeAuthentication({ type: "play_sound", sound_id: JINGLE_ID });
+
         expect(jinglePaths.pathOf).not.toHaveBeenCalled();
-        buzzer.close();
     });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
@@ -2913,6 +2896,20 @@ describe("WebSocket", () => {
 
         [admin, first, second].forEach(client => client.close());
         return { adminMessages, buzzerMessages: [firstMessages, secondMessages] };
+    }
+    // A client whose first message is the one given is closed with 4001 (US-009/CA-10 and CA-11), and a buzzer connected is sent nothing but its game_state_sync.
+    async function expectClosedBeforeAuthentication(message: object) {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const buzzerTypes = collectTypes(buzzer);
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const closing = closeOf(client);
+        client.once('open', () => client.send(JSON.stringify(message)));
+
+        await expect(closing).resolves.toEqual({ code: 4001, reason: "Invalid token." });
+        await requestGameState(buzzer);
+        expect(buzzerTypes).toEqual(["game_state_sync"]);
+        buzzer.close();
     }
     // The admin received the error and the buzzers nothing but their game_state_sync.
     function expectRefusedToTheAdminAlone({ adminMessages, buzzerMessages }: { adminMessages: unknown[], buzzerMessages: unknown[] }, error: object = INVALID_STATE_MESSAGE) {

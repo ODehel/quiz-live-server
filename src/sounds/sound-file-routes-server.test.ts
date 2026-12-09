@@ -36,6 +36,16 @@ describe("US-017/CA-38 and CA-39 - A buzzer or the admin reads the file of a jin
 
 const UNKNOWN_RESOURCE = standardError(404, "NOT_FOUND", "The requested resource was not found.");
 
+// A buzzer asks for the name: the route answers the 404 of an unknown resource and reads no file.
+async function expectUnknownAndUnread(filename: string): Promise<void> {
+    const read = vi.spyOn(DiskMediaStorage.prototype, "read");
+
+    const response = await fetchJingle(filename);
+
+    expect([response.statusCode, response.json()]).toEqual([404, UNKNOWN_RESOURCE]);
+    expect(read).not.toHaveBeenCalled();
+}
+
 describe("US-017/CA-44 - A name out of the pattern <uuid>.wav is not found, and no file is read", () => {
     beforeEach(() => startServer());
 
@@ -49,21 +59,12 @@ describe("US-017/CA-44 - A name out of the pattern <uuid>.wav is not found, and 
         ["a suffix after the extension", `${SOUND_FILE}.bak`]
     ])("answers 404 NOT_FOUND to %s, though the file is on the disk", async (_case, filename) => {
         writeFileSync(join(hub.uploads, filename), wavOf(100));
-        const read = vi.spyOn(DiskMediaStorage.prototype, "read");
 
-        const response = await fetchJingle(filename);
-
-        expect([response.statusCode, response.json()]).toEqual([404, UNKNOWN_RESOURCE]);
-        expect(read).not.toHaveBeenCalled();
+        await expectUnknownAndUnread(filename);
     });
 
     it.each(["..", "%2e%2e", `..%2F${SOUND_FILE}`, `%2E%2E%5C${SOUND_FILE}`])("answers 404 NOT_FOUND to the name %s, and reads nothing out of the directory of the jingles", async (filename) => {
-        const read = vi.spyOn(DiskMediaStorage.prototype, "read");
-
-        const response = await fetchJingle(filename);
-
-        expect([response.statusCode, response.json()]).toEqual([404, UNKNOWN_RESOURCE]);
-        expect(read).not.toHaveBeenCalled();
+        await expectUnknownAndUnread(filename);
     });
 });
 
