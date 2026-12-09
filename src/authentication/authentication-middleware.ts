@@ -5,7 +5,12 @@ import { UserRole } from "../users/user-role";
 import { FORBIDDEN, UNAUTHORIZED } from "../common/error-codes";
 import { sendErrorBody } from "../common/send-error-body";
 
-export default function authenticationMiddleware(app: FastifyInstance, options: { tokenValidator: TokenValidator, tokenDecoder: TokenDecoder }) {
+interface ProtectionOptions {
+    tokenValidator: TokenValidator;
+    tokenDecoder: TokenDecoder;
+}
+
+export default function authenticationMiddleware(app: FastifyInstance, options: ProtectionOptions) {
     const { tokenValidator, tokenDecoder } = options;
     app.addHook('onRequest', async (request, reply) => {
         const token = getToken(request.headers.authorization);
@@ -29,8 +34,8 @@ export default function authenticationMiddleware(app: FastifyInstance, options: 
 }
 
 // The media files (US-016/CA-33, decision #199) are read by the buzzers and by the admin.
-export function readerAuthenticationMiddleware(app: FastifyInstance, options: { tokenValidator: TokenValidator, tokenDecoder: TokenDecoder }) {
-    const { tokenValidator } = options;
+export function readerAuthenticationMiddleware(app: FastifyInstance, options: ProtectionOptions) {
+    const { tokenValidator, tokenDecoder } = options;
     app.addHook('onRequest', async (request, reply) => {
         const token = getToken(request.headers.authorization);
         if (token === undefined || !tokenValidator.validateToken(token)) {
@@ -38,6 +43,12 @@ export function readerAuthenticationMiddleware(app: FastifyInstance, options: { 
                 status: 401,
                 error: UNAUTHORIZED,
                 message: 'Authentication token is missing or invalid.'
+            });
+        } else if (tokenDecoder.decode(token) === undefined) {
+            sendErrorBody(reply, {
+                status: 403,
+                error: FORBIDDEN,
+                message: 'You do not have permission to perform this action.'
             });
         }
     });
