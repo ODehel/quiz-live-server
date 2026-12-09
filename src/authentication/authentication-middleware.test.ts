@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import { TokenValidator } from "./token-validator.interface";
 import Fastify, { FastifyInstance } from "fastify";
 import authenticationMiddleware, { readerAuthenticationMiddleware } from "./authentication-middleware";
@@ -189,12 +189,12 @@ describe("US-004/CA-33 - Valid token that cannot be decoded", () => {
 
 // US-016/CA-31 to CA-35 (decision #199): the media files are read with any valid token, admin or buzzer.
 describe("US-016/CA-33 to CA-35 - The middleware of the readers of the media files", () => {
-    let validateToken: ReturnType<typeof vi.fn>;
-    let decode: ReturnType<typeof vi.fn>;
+    let validateToken: Mock<TokenValidator["validateToken"]>;
+    let decode: Mock<TokenDecoder["decode"]>;
     let reader: FastifyInstance;
     beforeEach(() => {
-        validateToken = vi.fn().mockReturnValue(true);
-        decode = vi.fn().mockReturnValue({ role: UserRole.PLAYER });
+        validateToken = vi.fn<TokenValidator["validateToken"]>().mockReturnValue(true);
+        decode = vi.fn<TokenDecoder["decode"]>().mockReturnValue({ role: UserRole.PLAYER });
         reader = Fastify();
         readerAuthenticationMiddleware(reader, { tokenValidator: { validateToken, inspectToken: vi.fn() }, tokenDecoder: { decode } });
         reader.get("/uploads/questions/:filename", () => "the file");
