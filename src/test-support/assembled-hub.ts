@@ -25,6 +25,7 @@ import { SqliteQuestionRepository } from "../questions/sqlite-question-repositor
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
+import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.interface";
 import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
@@ -58,6 +59,8 @@ export interface HubParts {
     maxConnections?: number;
     // What the routes of the questions need besides the protection of the admin: they have no service when it is not given.
     questionRoute?: Partial<Pick<QuestionRouteConfiguration, "questionService" | "mediaService" | "mediaFiles" | "uuidValidator">>;
+    // What the routes of the jingles need besides the protection of the admin: they have no service when it is not given.
+    soundRoute?: Partial<Pick<SoundRouteConfiguration, "soundService" | "uuidValidator">>;
     // The requests of a minute that the hub accepts from one address; no limit when it is not given.
     maxRequestsPerMinute?: number;
 }
@@ -101,7 +104,7 @@ export function buildHub(parts: HubParts): QuizServer {
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,
                 new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
             uuidValidator: new UuidFormatValidator()
-        });
+        }, { ...adminProtection, ...parts.soundRoute } as unknown as SoundRouteConfiguration);
 }
 
 // A client that authenticates with the token and keeps what it receives; it is added to the clients, which the test closes. It resolves on auth_success.
