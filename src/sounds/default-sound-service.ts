@@ -11,10 +11,9 @@ import { SoundReporter } from "./sound-reporter.interface";
 import { SoundRepository } from "./sound-repository.interface";
 import { SoundService } from "./sound-service.interface";
 import { Sound, StoredSound } from "./sound.interface";
+import { soundUrl } from "./sound-url";
 
-const URL_PATH = '/uploads/sounds/';
-
-const withUrl = (sound: StoredSound): Sound => ({ ...sound, url: URL_PATH + sound.filename });
+const withUrl = (sound: StoredSound): Sound => ({ ...sound, url: soundUrl(sound.filename) });
 
 export class DefaultSoundService implements SoundService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private soundRepository: SoundRepository, private storage: MediaStorage, private reporter: SoundReporter) {
