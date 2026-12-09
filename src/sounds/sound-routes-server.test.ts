@@ -253,6 +253,7 @@ const SECOND_ID = "019d9a00-0000-7000-8000-000000000002";
 const UNKNOWN_ID = "018e4f5a-0000-0000-0000-000000000000";
 const resource = (id: string, soundName: string) => ({ id, name: soundName, filename: `${id}.wav`, url: `/uploads/sounds/${id}.wav`, created_at: NOW.toISOString() });
 const NOT_FOUND = standardError(404, "NOT_FOUND", "The requested sound was not found.");
+const fileNotFound: unknown = expect.stringContaining("ENOENT");
 const INVALID_UUID = standardError(400, "INVALID_UUID", "The provided ID is not a valid UUID.");
 const call = (method: "GET" | "DELETE", url: string, token: string | null = "admin") => server.inject({ method, url, headers: as(token) });
 
@@ -362,7 +363,7 @@ describe("US-017/CA-18 to CA-21 - A jingle is deleted with its file on the assem
 
         expect(response.statusCode).toBe(204);
         expect((await call("GET", `${SOUNDS_URL}/${FIRST_ID}`)).statusCode).toBe(404);
-        expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETE_FILE_ERROR", sound_id: FIRST_ID, filename: `${FIRST_ID}.wav`, error: expect.stringContaining("ENOENT") });
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETE_FILE_ERROR", sound_id: FIRST_ID, filename: `${FIRST_ID}.wav`, error: fileNotFound });
         expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav` });
     });
 });
