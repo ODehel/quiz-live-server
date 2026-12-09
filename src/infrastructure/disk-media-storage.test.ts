@@ -88,4 +88,8 @@ describe('US-016/CA-31, CA-32 and CA-38 - The storage reads a file by its name',
 
         expect([...content ?? []]).toEqual([0xff, 0xd8, 0xff, 0x01]);
     });
+
+    it('reads nothing, without refusing, when no file has that name', async () => {
+        await expect(new DiskMediaStorage(root).read('missing-image.jpg')).resolves.toBeUndefined();
+    });
 });
