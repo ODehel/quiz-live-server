@@ -208,4 +208,16 @@ describe("US-016/CA-33 to CA-35 - The middleware of the readers of the media fil
 
         expect([response.statusCode, response.body]).toEqual([200, "the file"]);
     });
+
+    it.each([
+        ["without a token", {}, true],
+        ["with a token that is not valid", { authorization: "Bearer a-token" }, false]
+    ])("US-016/CA-34 answers 401 UNAUTHORIZED %s", async (_case, headers, valid) => {
+        validateToken.mockReturnValue(valid);
+
+        const response = await readWith(headers);
+
+        expect(response.statusCode).toBe(401);
+        expect(response.json()).toEqual(unauthorizedBody);
+    });
 });
