@@ -1759,3 +1759,14 @@ describe("US-016/CA-45 - DefaultGamePilot.questionMedia(media) has no question t
         expect(quizQuestions.questionAt).not.toHaveBeenCalled();
     });
 });
+
+describe("US-016/CA-47 - DefaultGamePilot.questionMedia(media) of a question that has not that media", () => {
+    it.each([
+        ["image", quizQuestion({ image_path: null, audio_path: AUDIO_PATH })],
+        ["sound", quizQuestion({ image_path: IMAGE_PATH, audio_path: null })]
+    ] as const)("should say the %s is not found when its path is null, whatever the other", (media, question) => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(question);
+
+        expect(pilot.questionMedia(media)).toEqual({ kind: "media_not_found" });
+    });
+});
