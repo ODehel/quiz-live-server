@@ -1,0 +1,12 @@
+import { ConnectionRegistry } from "./connection-registry";
+import { WsEventReporter } from "./ws-event-reporter.interface";
+
+// The jingles that the master plays on the buzzers (US-017): the url of the file goes to the buzzers, never to the admin.
+export class JinglePlayer {
+    constructor(private readonly registry: ConnectionRegistry, private readonly reporter: Pick<WsEventReporter, "soundPlayed" | "soundNoTargets" | "soundTargetNotConnected" | "soundSendFailed">) { }
+
+    play(soundId: string, url: string, _usernames: string[]): void {
+        const message = JSON.stringify({ type: "play_sound_url", sound_id: soundId, url });
+        this.registry.players().forEach(buzzer => buzzer.ws.send(message));
+    }
+}
