@@ -1749,3 +1749,13 @@ describe("US-016/CA-44 - DefaultGamePilot.questionMedia(media) refuses a game th
         expectRefusedWithoutReadOrWrite(() => pilot.questionMedia("sound"));
     });
 });
+
+describe("US-016/CA-45 - DefaultGamePilot.questionMedia(media) has no question to come", () => {
+    it("should say there is no more question when the quiz has none at the current index, and read no question", () => {
+        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+
+        expect(pilot.questionMedia("image")).toEqual({ kind: "no_more_questions" });
+        expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
+        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+    });
+});
