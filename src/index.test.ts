@@ -2049,17 +2049,18 @@ describe('hub deletion of a quiz with its finished games (US-008 CA-36 to CA-42,
     }, TEST_TIMEOUT_MS)
 })
 
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
+const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.from([4, 0, 0, 0]), Buffer.from('WAVE'), Buffer.from([1, 2, 3, 4])])
+
+// The media of a question uploaded by the real API (US-016 CA-1 and CA-2), with the token given.
+function uploadAs(port: number, token: string, questionId: string, type: string, file: Buffer, mimeType: string): Promise<Response> {
+    const form = new FormData()
+    form.append('type', type)
+    form.append('file', new Blob([new Uint8Array(file)], { type: mimeType }), 'media')
+    return fetch('http://127.0.0.1:' + port + '/api/v1/questions/' + questionId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
+}
+
 describe('hub media of a question (US-016)', () => {
-    const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
-    const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.from([4, 0, 0, 0]), Buffer.from('WAVE'), Buffer.from([1, 2, 3, 4])])
-
-    function uploadAs(port: number, token: string, questionId: string, type: string, file: Buffer, mimeType: string): Promise<Response> {
-        const form = new FormData()
-        form.append('type', type)
-        form.append('file', new Blob([new Uint8Array(file)], { type: mimeType }), 'media')
-        return fetch('http://127.0.0.1:' + port + '/api/v1/questions/' + questionId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
-    }
-
     it('US-016 creates the directory uploads/questions of the working directory at startup, empty', async () => {
         await startHubForAdmin({})
 
