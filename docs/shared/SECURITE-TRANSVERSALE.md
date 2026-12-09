@@ -36,7 +36,7 @@ Cette annexe centralise les **critères d'acceptation (CA) de sécurité transve
 | Critère | Résultat attendu |
 |---|---|
 | **Routes réservées aux administrateurs** | Rôle `buzzer` → `403 FORBIDDEN` |
-| **Exception : `GET /uploads/questions/:filename`** ([US-016](../specs/US-016-media-upload-questions.md) CA-31 à CA-35, décision #199) | Rôles `admin` et `buzzer` acceptés ; `401` sans jeton valide ; `403` seulement pour un jeton valide dont le rôle ne se lit pas |
+| **Exception : `GET /uploads/questions/:filename`** ([US-016](../specs/US-016-media-upload-questions.md) CA-31 à CA-35, décision #199) et **`GET /uploads/sounds/:filename`** ([US-017](../specs/US-017-jingles-management.md) CA-38 à CA-42, décision #201) | Rôles `admin` et `buzzer` acceptés ; `401` sans jeton valide ; `403` seulement pour un jeton valide dont le rôle ne se lit pas |
 | Seuls les utilisateurs avec le rôle `admin` peuvent accéder aux routes protégées en écriture (POST, PUT, PATCH, DELETE) | Rôle insuffisant → `403 FORBIDDEN` avec message générique |
 
 **Format de la réponse `403 FORBIDDEN` :**
@@ -67,7 +67,7 @@ Cette annexe centralise les **critères d'acceptation (CA) de sécurité transve
 
 **La santé (décision #160)** : `GET /api/v1/health` (US-020, publique) est **hors du compteur commun** : elle n'y compte pas et n'est jamais refusée en `429`. Une méthode autre que `GET` sur la même URL répond `405` par le gestionnaire de route inconnue de l'API : elle **compte** dans le compteur, et le `429` passe avant elle. `/health`, ancienne URL, n'existe plus : `404`, compté.
 
-**Le service des fichiers médias (décision #199)** : `GET /uploads/questions/:filename` ([US-016](../specs/US-016-media-upload-questions.md) CA-31 à CA-40) est **dans** le compteur commun, bien qu'hors de `/api/v1/` : il y compte, et le `429` passe avant son `401`, son `403` et son `404`.
+**Le service des fichiers médias (décisions #199 et #201)** : `GET /uploads/questions/:filename` ([US-016](../specs/US-016-media-upload-questions.md) CA-31 à CA-40) et `GET /uploads/sounds/:filename` ([US-017](../specs/US-017-jingles-management.md) CA-43) sont **dans** le compteur commun, bien qu'hors de `/api/v1/` : il y compte, et le `429` passe avant son `401`, son `403` et son `404`.
 
 **Non décidé** (décision #96, `DEBTS.md`) : `/ws` (US-009, qui fixe sa propre limite de 15 tentatives par minute, CA-26) est-il dans ou hors du compteur commun. Tant que ce n'est pas décidé, aucun texte ne dit que cette route y compte ou non. La fenêtre et l'adresse comptée sont décidées (décision #97).
 
@@ -113,7 +113,9 @@ Content-Type: application/json
 
 Une route **publique** (`/api/v1/token`, US-003 CA-16 ; `/api/v1/health`, US-020 CA-8) n'a ni `401` ni `403` : elle répond `405` directement.
 
-**Hors du catalogue des `405`** (décision #199) : le catalogue ne connaît que les URL de `/api/v1/`. `GET /uploads/questions/:filename` (US-016 CA-40) n'y est pas : une autre méthode (`POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) y répond `404 NOT_FOUND` de route inconnue, sans `Allow` ni jeton exigé ; laissé tel quel (constat reporté). Le rate limiting (`429`) s'applique à toutes les routes, y compris sur une méthode non supportée.
+**Hors du catalogue des `405`** (décisions #199 et #201) : le catalogue ne connaît que les URL de `/api/v1/`. `GET /uploads/questions/:filename` (US-016 CA-40) et `GET /uploads/sounds/:filename` (US-017 CA-45) n'y sont pas : une autre méthode (`POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) y répond `404 NOT_FOUND` de route inconnue, sans `Allow` ni jeton exigé ; laissé tel quel (constat reporté). Le rate limiting (`429`) s'applique à toutes les routes, y compris sur une méthode non supportée.
+
+**Catalogue des jingles** (décision #201, [US-017](../specs/US-017-jingles-management.md) CA-34) : `/api/v1/sounds` (`Allow: GET, POST`) et `/api/v1/sounds/:id` (`Allow: GET, DELETE`) entrent au catalogue avec la tranche 6 de `JALON-images-et-sons.md` ; `/api/v1/sounds/` est un `:id` vide (décision #93).
 
 **Le corps n'est jamais jugé sur une méthode non supportée** (décision #92, qui étend la décision #90 à toutes les routes protégées) — l'ordre des contrôles d'une méthode non supportée est : authentification (`401`), rôle (`403`), puis `405` avec `Allow` (le `429` passe avant ces trois contrôles, décision #96). Le corps de la requête (JSON invalide, vide, `Content-Type` non conforme ou `charset` autre qu'`utf-8`, ou valide sans effet) n'est jamais jugé : il ne produit ni `400` ni `415`, et ne change ni le `401`, ni le `403`, ni le `405`. Un `400 INVALID_JSON` ou un `415` ne se rend que sur une méthode supportée par la ressource.
 
@@ -162,7 +164,7 @@ Content-Type: application/json
 }
 ```
 
-Sur `GET /uploads/questions/:filename` (US-016 CA-37, CA-38, décision #199), un nom hors du motif `<uuid>-(image|audio).(jpg|wav)` ou un fichier absent répond `404 NOT_FOUND` **après** le `401` et le `403` : la route existe, c'est son nom qui est jugé. Une URL qui n'atteint pas la route (sans nom, segment de plus) reste une route inconnue, `404` sans jeton.
+Sur `GET /uploads/questions/:filename` (US-016 CA-37, CA-38, décision #199), un nom hors du motif `<uuid>-(image|audio).(jpg|wav)` ou un fichier absent répond `404 NOT_FOUND` **après** le `401` et le `403` ; de même sur `GET /uploads/sounds/:filename` (US-017 CA-40, CA-44, décision #201) pour un nom hors du motif `<uuid>.wav` : la route existe, c'est son nom qui est jugé. Une URL qui n'atteint pas la route (sans nom, segment de plus) reste une route inconnue, `404` sans jeton.
 
 Une ressource qui existe mais dont l'identifiant est inconnu (`GET /api/v1/themes/<uuid>`) garde son message propre (« The requested theme was not found. »). Le `405` ne s'applique qu'à une ressource qui existe (#31 à #33).
 
@@ -219,7 +221,7 @@ Corps standard à trois champs, comme toute autre erreur de l'API (décision #34
 | Un **paramètre inconnu** (`; foo=bar`) est ignoré (décision #89) | Conforme |
 | Les routes **sans body** (GET, DELETE) ignorent le `Content-Type` | Quelle que soit sa valeur, aucune validation n'est effectuée |
 | Le serveur ne doit pas interpréter d'autres formats (XML, form-encoded, etc.) sur les routes qui attendent JSON | Rejeter avec `415` |
-| **Exception : la route d'upload des médias** (`POST /api/v1/questions/:id/media`, US-016, décision #198) exige `multipart/form-data` avec un `boundary` (type lu sans tenir compte de la casse) ; JSON, texte, formulaire, `multipart/mixed` ou un type absent → même `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` natif, après le `401` et le `403` | Le `charset` n'est pas jugé sur cette route |
+| **Exception : les routes d'upload** (`POST /api/v1/questions/:id/media`, US-016, décision #198 ; `POST /api/v1/sounds`, US-017 CA-10, décision #201) exigent `multipart/form-data` avec un `boundary` (type lu sans tenir compte de la casse) ; JSON, texte, formulaire, `multipart/mixed` ou un type absent → même `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` natif, après le `401` et le `403` | Le `charset` n'est pas jugé sur ces routes |
 
 **Format de la réponse `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` :** corps natif de Fastify, non personnalisé (décision #11), identique sur toutes les routes JSON.
 
