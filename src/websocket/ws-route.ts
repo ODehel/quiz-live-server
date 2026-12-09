@@ -5,7 +5,7 @@ import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, NO_MORE_QUESTIONS, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
-import { AnnouncedMedia, ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
+import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
@@ -20,6 +20,7 @@ const WS_ERROR_ANSWERS_PENDING = { type: "error", code: ANSWERS_PENDING, message
 
 const WS_ERROR_INVALID_SOUND_ID = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: sound_id." } as const;
 const WS_ERROR_INVALID_TARGETS = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: targets." } as const;
+const WS_ERROR_INVALID_MEDIA = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: media." } as const;
 const WS_ERROR_UNKNOWN_SYSTEM_SOUND = { type: "error", code: UNKNOWN_SYSTEM_SOUND, message: "Unknown system sound identifier." } as const;
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
@@ -270,10 +271,14 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         // The media of the question to come goes to every buzzer and to the admin, whose message it answers, with the absolute URL of its file.
         const announceMedia = ({ media }: AcceptedFields) => {
-            const lookup = config.gamePilot.questionMedia(media as AnnouncedMedia);
+            if (media !== "image" && media !== "sound") {
+                socket.send(JSON.stringify(WS_ERROR_INVALID_MEDIA));
+                return;
+            }
+            const lookup = config.gamePilot.questionMedia(media);
             if (lookup.kind === "found") {
                 const targetsReached = sendToBuzzersAnd(socket, { type: "question_media", question_index: lookup.question_index, media, url: config.mediaBaseUrl + lookup.path });
-                config.wsEventReporter.questionMediaSent({ question_index: lookup.question_index, media: media as AnnouncedMedia, targets_reached: targetsReached });
+                config.wsEventReporter.questionMediaSent({ question_index: lookup.question_index, media, targets_reached: targetsReached });
             }
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
