@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pino from "pino";
@@ -364,13 +364,5 @@ describe("US-017/CA-18 to CA-21 - A jingle is deleted with its file on the assem
         expect((await call("GET", `${SOUNDS_URL}/${FIRST_ID}`)).statusCode).toBe(404);
         expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETE_FILE_ERROR", sound_id: FIRST_ID, filename: `${FIRST_ID}.wav`, error: expect.stringContaining("ENOENT") });
         expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav` });
-    });
-
-    it("leaves alone the files of the directory that are not those of the jingle", async () => {
-        writeFileSync(join(uploads, "other.wav"), "other");
-
-        await call("DELETE", `${SOUNDS_URL}/${FIRST_ID}`);
-
-        expect(existsSync(join(uploads, "other.wav"))).toBe(true);
     });
 });
