@@ -295,11 +295,16 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
-        // The admin plays a jingle: the buzzers are sent the absolute URL of its file.
+        // The admin plays a jingle: the buzzers connected that it names, or every one when it names none, are sent the absolute URL of its file; the admin is told
+        // nothing, but when its request is refused: a field of the wrong type, a sound_id missing or not a UUID, then a jingle that is not in the database.
         const playJingle = ({ sound_id, targets }: AcceptedFields) => {
             const fields = readSoundFields(sound_id, targets);
-            if (fields.kind === "invalid_field" || !config.uuidValidator.validate(fields.soundId)) {
-                refuseSoundField(fields.kind === "invalid_field" ? fields.field : "sound_id");
+            if (fields.kind === "invalid_field") {
+                refuseSoundField(fields.field);
+                return;
+            }
+            if (!config.uuidValidator.validate(fields.soundId)) {
+                refuseSoundField("sound_id");
                 return;
             }
             const { soundId, usernames } = fields;
