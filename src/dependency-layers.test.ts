@@ -248,6 +248,25 @@ const layerCases: Case[] = [
         violations: ['error feature-does-not-import-concrete-of-another-feature: src/quizzes/a.ts -> src/games/default-game-service.ts']
     },
     {
+        name: 'the sounds feature imports common and the interfaces of another feature',
+        files: {
+            'src/sounds/a.ts': VALUE('../common/leaf') + TYPE_ONLY('../questions/question-repository.interface'),
+            'src/common/leaf.ts': LEAF,
+            'src/questions/question-repository.interface.ts': 'export interface T {}\n'
+        },
+        violations: []
+    },
+    {
+        name: 'the sounds feature imports a concrete file of another feature',
+        files: { 'src/sounds/a.ts': VALUE('../questions/default-media-service'), 'src/questions/default-media-service.ts': LEAF },
+        violations: ['error feature-does-not-import-concrete-of-another-feature: src/sounds/a.ts -> src/questions/default-media-service.ts']
+    },
+    {
+        name: 'another feature imports a concrete file of the sounds feature',
+        files: { 'src/websocket/a.ts': VALUE('../sounds/sqlite-sound-repository'), 'src/sounds/sqlite-sound-repository.ts': LEAF },
+        violations: ['error feature-does-not-import-concrete-of-another-feature: src/websocket/a.ts -> src/sounds/sqlite-sound-repository.ts']
+    },
+    {
         name: 'tests import concrete files of another feature and of their own feature',
         files: {
             'src/questions/a.test.ts': VALUE('../themes/sqlite-theme-repository') + VALUE('./sqlite-question-repository', 'second'),
