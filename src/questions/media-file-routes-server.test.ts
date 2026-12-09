@@ -18,6 +18,8 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7, 7, 7]);
 const WAV = Buffer.concat([Buffer.from("RIFF"), Buffer.from([4, 0, 0, 0]), Buffer.from("WAVE"), Buffer.from([9, 9, 9])]);
 
 let database: Database.Database;
+// The directory of the hub, which holds the directory of the uploads: a file beside the uploads is out of reach.
+let root: string;
 let uploads: string;
 let server: QuizServer;
 
@@ -34,14 +36,15 @@ async function startHub(): Promise<void> {
 beforeEach(async () => {
     vi.spyOn(console, "log").mockImplementation(() => { });
     database = new Database(":memory:");
-    uploads = mkdtempSync(join(tmpdir(), "quiz-media-files-"));
+    root = mkdtempSync(join(tmpdir(), "quiz-media-files-"));
+    uploads = join(root, "questions");
     await startHub();
 });
 
 afterEach(async () => {
     await server.stop();
     database.close();
-    rmSync(uploads, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
     vi.restoreAllMocks();
 });
 
@@ -79,6 +82,41 @@ describe("US-016/CA-34 and CA-35 - A client without a valid token is refused", (
 
         expect(response.statusCode).toBe(401);
         expect(response.json()).toEqual({ status: 401, error: "UNAUTHORIZED", message: "Authentication token is missing or invalid." });
+        expect(read).not.toHaveBeenCalled();
+    });
+});
+
+const NOT_FOUND = { status: 404, error: "NOT_FOUND", message: "The requested resource was not found." };
+
+describe("US-016/CA-37 - A name out of the pattern <uuid>-(image|audio).(jpg|wav) is not found", () => {
+    it.each([
+        ["a file of the directory with another name", "kept.jpg"],
+        ["another extension", `${QUESTION_ID}-image.png`],
+        ["another type", `${QUESTION_ID}-video.jpg`],
+        ["a type in capitals", `${QUESTION_ID}-IMAGE.jpg`],
+        ["a name that is not a UUID", "not-a-uuid-image.jpg"],
+        ["a UUID with a prefix", `x${QUESTION_ID}-image.jpg`],
+        ["a suffix after the extension", `${QUESTION_ID}-image.jpg.bak`],
+        ["no dash before the type", `${QUESTION_ID}image.jpg`]
+    ])("answers 404 NOT_FOUND to %s, and reads no file, though the file is on the disk", async (_case, filename) => {
+        writeFileSync(join(uploads, filename), JPEG);
+        const read = vi.spyOn(DiskMediaStorage.prototype, "read");
+
+        const response = await fetchFile(filename);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
+        expect(read).not.toHaveBeenCalled();
+    });
+
+    it.each(["..", "%2e%2e", `%2e%2e%2f${IMAGE_FILE}`, `..%2F${IMAGE_FILE}`, `%2E%2E%5C${IMAGE_FILE}`])("answers 404 NOT_FOUND to the name %s, and serves no file out of the directory of the uploads", async (filename) => {
+        writeFileSync(join(root, IMAGE_FILE), JPEG);
+        const read = vi.spyOn(DiskMediaStorage.prototype, "read");
+
+        const response = await fetchFile(filename);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
         expect(read).not.toHaveBeenCalled();
     });
 });
