@@ -119,6 +119,6 @@ describe("US-017/CA-22 and CA-24 - JinglePlayer.play(soundId, url, usernames) pl
         expect(reporter.soundTargetNotConnected).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, username: "user-Z" });
         expect(reporter.soundNoTargets).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID });
         expect(reporter.soundPlayed).not.toHaveBeenCalled();
-        expect(vi.mocked(reporter.soundTargetNotConnected).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(reporter.soundNoTargets).mock.invocationCallOrder[0]);
+        expect(reporter.soundTargetNotConnected).toHaveBeenCalledBefore(vi.mocked(reporter.soundNoTargets));
     });
 });
