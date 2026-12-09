@@ -9,6 +9,13 @@ export interface DeliveryReports {
     noTargets(): void;
 }
 
+// The buzzers that the master asks for a sound: every buzzer connected when no username is given, else the buzzers connected that the usernames name, once each.
+// A username that is no buzzer connected (the admin's, or an unknown one) is given to notConnected, once.
+export function requestedBuzzers(buzzers: Buzzer[], usernames: string[], notConnected: (username: string) => void): Buzzer[] {
+    [...new Set(usernames)].filter(username => !buzzers.some(buzzer => buzzer.username === username)).forEach(notConnected);
+    return usernames.length === 0 ? buzzers : buzzers.filter(buzzer => usernames.includes(buzzer.username));
+}
+
 // The message goes to each buzzer given. The event that the sound goes with is told already: a buzzer that cannot be sent the message is reported,
 // nothing is thrown, and the others are sent it.
 export function deliver(buzzers: Buzzer[], message: string, reports: DeliveryReports): void {

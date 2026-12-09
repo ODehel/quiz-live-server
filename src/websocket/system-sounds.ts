@@ -1,4 +1,4 @@
-import { Buzzer, deliver } from "./buzzer-delivery";
+import { Buzzer, deliver, requestedBuzzers } from "./buzzer-delivery";
 import { ConnectionRegistry } from "./connection-registry";
 import { SystemSoundTrigger, WsEventReporter } from "./ws-event-reporter.interface";
 
@@ -47,18 +47,10 @@ export class SystemSounds {
         this.play(soundId, this.registry.players().filter(player => !exceptSubs?.includes(player.sub)));
     }
 
-    // The master asks for the sound: every buzzer connected is sent it when no username is given, else the buzzers connected that the usernames name, once each.
-    // A username that is no buzzer connected (the admin's, or an unknown one) is reported, once; the others are sent the sound.
+    // The master asks for the sound: the buzzers it names, or every one when it names none; a username that is no buzzer connected is reported.
     requested(soundId: SystemSoundId, usernames: string[]): void {
-        if (usernames.length === 0) {
-            this.play(soundId, this.registry.players(), "manual");
-            return;
-        }
-        const buzzers = this.registry.players();
-        [...new Set(usernames)]
-            .filter(username => !buzzers.some(buzzer => buzzer.username === username))
-            .forEach(username => this.reporter.systemSoundTargetNotConnected({ sound_id: soundId, username }));
-        this.play(soundId, buzzers.filter(buzzer => usernames.includes(buzzer.username)), "manual");
+        const targets = requestedBuzzers(this.registry.players(), usernames, username => this.reporter.systemSoundTargetNotConnected({ sound_id: soundId, username }));
+        this.play(soundId, targets, "manual");
     }
 
     private play(soundId: SystemSoundId, targets: Buzzer[], trigger: SystemSoundTrigger["trigger"] = "auto"): void {
