@@ -23,7 +23,7 @@ export class JinglePlayer {
             buzzer.ws.send(message);
             return true;
         } catch (error) {
-            this.reporter.soundSendFailed({ sound_id: soundId, username: buzzer.username, error: (error as Error).message });
+            this.reporter.soundSendFailed({ sound_id: soundId, username: buzzer.username, error: error instanceof Error ? error.message : String(error) });
             return false;
         }
     }
