@@ -2114,6 +2114,24 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.questionMediaSent).toHaveBeenCalledExactlyOnceWith({ question_index: 0, media: "image", targets_reached: 0 });
         admin.close();
     });
+    it.each([
+        ["is absent", {}],
+        ["is null", { media: null }],
+        ["is a number", { media: 1 }],
+        ["is an array", { media: ["image"] }],
+        ["is empty", { media: "" }],
+        ["is audio, the name of the upload", { media: "audio" }],
+        ["is video", { media: "video" }],
+        ["is in capitals", { media: "IMAGE" }]
+    ])("US-016/CA-46 and CA-48 sends an INVALID_MESSAGE error to the admin alone, and asks the pilot nothing, when media %s", async (_case, fields) => {
+        vi.mocked(gamePilot.questionMedia).mockReturnValue({ kind: "invalid_state" });
+
+        const outcome = await sendWithTwoBuzzers("admin", { type: "trigger_media", ...fields });
+
+        expectRefusedToTheAdminAlone(outcome, { type: "error", code: "INVALID_MESSAGE", message: "Missing or invalid field: media." });
+        expect(gamePilot.questionMedia).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.questionMediaSent).not.toHaveBeenCalled();
+    });
     it("US-012/CA-27 reports the scores saved, the winner's row alone, when the pilot validates the answer", async () => {
         await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
 
