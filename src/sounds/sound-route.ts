@@ -50,7 +50,12 @@ function readFile(part: Part | Part[] | undefined): MultipartFile {
     return part;
 }
 
-export default async function soundRoute(app: FastifyInstance, options: SoundRouteConfiguration) {
+export default function soundRoute(app: FastifyInstance, options: SoundRouteConfiguration) {
+    app.register(adminRoutes, options);
+}
+
+// The routes of /api/v1/sounds, for the admin only.
+async function adminRoutes(app: FastifyInstance, options: SoundRouteConfiguration) {
     const { soundService, uuidValidator, tokenValidator, tokenDecoder, middleware } = options;
 
     await middleware(app, { tokenValidator, tokenDecoder });
