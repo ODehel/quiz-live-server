@@ -306,7 +306,7 @@ Le répertoire `uploads/sounds/` est relatif au répertoire de travail du hub, c
 |---|---|---|
 | `audio/wav` | `RIFF`, quatre octets de taille, puis `WAVE` (12 octets de tête) | `.wav` |
 
-Un fichier est accepté quand le type annoncé par sa partie multipart **et** ses octets sont ceux d'un WAV. Le type annoncé est comparé à `audio/wav` après sa mise en minuscules par le parseur multipart (`@fastify/busboy`, sous `@fastify/multipart`) : `AUDIO/WAV` est accepté ; `audio/x-wav` et `audio/wave`, que certains navigateurs annoncent, ou `audio/mpeg`, sont refusés (décision #202, choix proposé en attente de la confirmation d'Olivier, comme US-016). Ni l'extension du nom envoyé ni la seule déclaration ne comptent. Le hub ne vérifie ni la fréquence, ni le débit, ni la durée.
+Un fichier est accepté quand le type annoncé par sa partie multipart **et** ses octets sont ceux d'un WAV. Le type annoncé est comparé à `audio/wav` après sa mise en minuscules par le parseur multipart (`@fastify/busboy`, sous `@fastify/multipart`) : `AUDIO/WAV` est accepté ; `audio/x-wav` et `audio/wave`, que certains navigateurs annoncent, ou `audio/mpeg`, sont refusés (décision #202, choix d'Olivier du 2026-12-09, comme US-016). Ni l'extension du nom envoyé ni la seule déclaration ne comptent. Le hub ne vérifie ni la fréquence, ni le débit, ni la durée.
 
 ### Lecture du multipart (décisions #198 et #201)
 
@@ -541,7 +541,7 @@ Livrée par `feat(sounds): upload, list and delete the jingles` : CA-1 à 21 et 
 1. Le `name` compte de 1 à 100 **points de code** Unicode après normalisation (CA-3, CA-4), comme les noms de thèmes (US-004) : `"🎵"` compte pour un caractère.
 2. Messages de `VALIDATION_ERROR`, sur le modèle d'US-016 : `"Sound name must be 1 to 100 characters."` (nom invalide, ou donné deux fois), `"Sound name is required."` (absent, ou envoyé comme fichier), `"Sound file is required."` (absent, ou sans nom de fichier), `"Only one file can be uploaded."` (second fichier, repris d'US-016).
 3. Le fichier est écrit avant la ligne : un fichier qui ne peut pas être écrit après le contrôle du `409` répond le `500` standard, et aucun jingle n'est stocké (comme US-016). Si l'insertion échouait après l'écriture, le fichier resterait seul sur le disque (`DEBTS.md`).
-4. Casse du type annoncé : le parseur multipart le met en minuscules avant que le hub le lise ; `AUDIO/WAV` est accepté, comme pour les médias des questions. Le § « Format accepté » et CA-7 sont alignés sur ce comportement, en attente de la confirmation d'Olivier (choix proposé : accepter).
+4. Casse du type annoncé : le parseur multipart le met en minuscules avant que le hub le lise ; `AUDIO/WAV` est accepté, comme pour les médias des questions. Le § « Format accepté » et CA-7 sont alignés sur ce comportement, choix d'Olivier du 2026-12-09 (accepter).
 5. Le corps et le `Content-Type` de `GET /api/v1/sounds` sont ignorés, comme ceux de `GET /:id` et `DELETE /:id` (décision #82).
 6. Une panne de la base ou un fichier illisible répond le `500` standard du hub, sans détail (CA-35).
 7. `GET /api/v1/sounds/` (id vide) répond `400 INVALID_UUID` ; `POST /api/v1/sounds/` répond `405` avec `Allow: GET, DELETE` (CA-34).
