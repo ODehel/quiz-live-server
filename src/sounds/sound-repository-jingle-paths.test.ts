@@ -25,4 +25,10 @@ describe("US-017/CA-25 and CA-37 - The path of the file of a jingle is read in t
 
         expect(paths.pathOf(SOUND_ID)).toBe("/uploads/sounds/stored-name.wav");
     });
+
+    it("gives no path for an id that no jingle has", () => {
+        repository.insert({ id: SOUND_ID, name: "Générique intro", filename: `${SOUND_ID}.wav`, created_at: "2026-12-09T10:00:00.000Z" });
+
+        expect(paths.pathOf("019d9a00-0000-7000-8000-000000000999")).toBeUndefined();
+    });
 });
