@@ -13,7 +13,9 @@ import { ConnectionRegistry } from "../websocket/connection-registry";
 // US-016/CA-31 to CA-40 (decision #199) on the assembled hub: the real routes, the real middlewares and the real disk, the tokens of the admin and of a buzzer.
 const QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
 const IMAGE_FILE = `${QUESTION_ID}-image.jpg`;
+const AUDIO_FILE = `${QUESTION_ID}-audio.wav`;
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7, 7, 7]);
+const WAV = Buffer.concat([Buffer.from("RIFF"), Buffer.from([4, 0, 0, 0]), Buffer.from("WAVE"), Buffer.from([9, 9, 9])]);
 
 let database: Database.Database;
 let uploads: string;
@@ -47,15 +49,20 @@ afterEach(async () => {
 const fetchFile = (filename: string, token: string | null = "buzzer") =>
     server.inject({ method: "GET", url: `/uploads/questions/${filename}`, headers: token === null ? {} : { authorization: `Bearer ${token}` } });
 
-describe("US-016/CA-31 - A buzzer reads the image of a question", () => {
-    it("answers 200 with the bytes of the file as stored, Content-Type image/jpeg and Content-Length its size", async () => {
-        writeFileSync(join(uploads, IMAGE_FILE), JPEG);
+describe("US-016/CA-31 to CA-33 - A buzzer or the admin reads the image or the sound of a question", () => {
+    it.each([
+        ["CA-31", "buzzer", IMAGE_FILE, JPEG, "image/jpeg"],
+        ["CA-32", "buzzer", AUDIO_FILE, WAV, "audio/wav"],
+        ["CA-33", "admin", IMAGE_FILE, JPEG, "image/jpeg"],
+        ["CA-33", "admin", AUDIO_FILE, WAV, "audio/wav"]
+    ])("%s: answers 200 to the %s with the bytes of %s as stored, its Content-Type and Content-Length its size", async (_ca, token, filename, content, contentType) => {
+        writeFileSync(join(uploads, filename), content);
 
-        const response = await fetchFile(IMAGE_FILE);
+        const response = await fetchFile(filename, token);
 
         expect(response.statusCode).toBe(200);
-        expect(response.rawPayload.equals(JPEG)).toBe(true);
-        expect(response.headers["content-type"]).toBe("image/jpeg");
-        expect(response.headers["content-length"]).toBe(String(JPEG.length));
+        expect(response.headers["content-type"]).toBe(contentType);
+        expect(response.rawPayload.equals(content)).toBe(true);
+        expect(response.headers["content-length"]).toBe(String(content.length));
     });
 });
