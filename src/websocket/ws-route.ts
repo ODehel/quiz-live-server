@@ -43,10 +43,13 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             sendGameState(await (session.role === UserRole.ADMIN ? config.gamePilot.adminGameState() : config.gamePilot.gameState()));
         };
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
-        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]) => {
+        // Returns the number of buzzers it was sent to.
+        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]): number => {
             const text = JSON.stringify(message);
-            registry.players().filter(player => !exceptSubs?.includes(player.sub)).forEach(player => player.ws.send(text));
+            const buzzers = registry.players().filter(player => !exceptSubs?.includes(player.sub));
+            buzzers.forEach(player => player.ws.send(text));
             admin?.send(text);
+            return buzzers.length;
         };
         // The buzzer with that subject is sent the message when it is connected; nothing is sent, and nothing is replayed later, when it is not or when no buzzer is assigned.
         const sendToBuzzerOf = (sub: string | null, message: object) => {
@@ -269,7 +272,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const announceMedia = ({ media }: AcceptedFields) => {
             const lookup = config.gamePilot.questionMedia(media as AnnouncedMedia);
             if (lookup.kind === "found") {
-                sendToBuzzersAnd(socket, { type: "question_media", question_index: lookup.question_index, media, url: config.mediaBaseUrl + lookup.path });
+                const targetsReached = sendToBuzzersAnd(socket, { type: "question_media", question_index: lookup.question_index, media, url: config.mediaBaseUrl + lookup.path });
+                config.wsEventReporter.questionMediaSent({ question_index: lookup.question_index, media: media as AnnouncedMedia, targets_reached: targetsReached });
             }
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
