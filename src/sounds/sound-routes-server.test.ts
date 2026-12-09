@@ -367,3 +367,109 @@ describe("US-017/CA-18 to CA-21 - A jingle is deleted with its file on the assem
         expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav` });
     });
 });
+
+describe("US-017/CA-31 and CA-32 - The token and the role are judged first on the assembled hub", () => {
+    beforeEach(() => startServer());
+
+    const requests = [
+        ["POST", SOUNDS_URL], ["GET", SOUNDS_URL], ["GET", `${SOUNDS_URL}/${FIRST_ID}`], ["DELETE", `${SOUNDS_URL}/${FIRST_ID}`], ["GET", `${SOUNDS_URL}/not-a-uuid`]
+    ] as const;
+    const send = (method: "POST" | "GET" | "DELETE", url: string, token: string | null) =>
+        method === "POST" ? upload([name("Générique intro"), file(wavOf(100))], token, url) : call(method, url, token);
+
+    it.each(requests)("CA-31: answers 401 UNAUTHORIZED to a %s %s without token or with an invalid token, and writes nothing", async (method, url) => {
+        for (const token of [null, "unknown"]) {
+            const response = await send(method, url, token);
+            expect(response.statusCode).toBe(401);
+            expect(response.json()).toEqual(standardError(401, "UNAUTHORIZED", "Authentication token is missing or invalid."));
+        }
+        expect(filesOnDisk()).toEqual([]);
+    });
+
+    it.each(requests)("CA-32: answers 403 FORBIDDEN to a %s %s from a buzzer, and writes nothing", async (method, url) => {
+        const response = await send(method, url, "player");
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json()).toEqual(standardError(403, "FORBIDDEN", "You do not have permission to perform this action."));
+        expect(filesOnDisk()).toEqual([]);
+    });
+
+    it("answers the 401 and the 403 to a JSON body before the 415", async () => {
+        const post = (token: string | null) => server.inject({ method: "POST", url: SOUNDS_URL, headers: { ...as(token), "content-type": "application/json" }, payload: "{}" });
+
+        expect((await post(null)).statusCode).toBe(401);
+        expect((await post("player")).statusCode).toBe(403);
+        expect((await post("admin")).statusCode).toBe(415);
+    });
+});
+
+describe("US-017/CA-33 - The routes of the jingles count against the common rate limit on the assembled hub", () => {
+    beforeEach(() => startServer(3));
+
+    it("answers the fourth request of a minute with 429 RATE_LIMIT_EXCEEDED and Retry-After 60, uploads, readings and deletions counted together", async () => {
+        const answered = [await upload([name("Générique intro"), file(wavOf(100))]), await call("GET", SOUNDS_URL), await call("DELETE", `${SOUNDS_URL}/${FIRST_ID}`), await call("GET", `${SOUNDS_URL}/${FIRST_ID}`)];
+
+        expect(answered.map(response => response.statusCode)).toEqual([201, 200, 204, 429]);
+        expect(answered[3]?.headers["retry-after"]).toBe("60");
+        expect(answered[3]?.json()).toEqual(standardError(429, "RATE_LIMIT_EXCEEDED", "Too many requests. Please retry in 60 seconds."));
+    });
+
+    it("answers the 429 before the 401", async () => {
+        const answered = [];
+        for (let attempt = 0; attempt < 4; attempt++) answered.push(await call("GET", SOUNDS_URL, null));
+
+        expect(answered.map(response => response.statusCode)).toEqual([401, 401, 401, 429]);
+    });
+});
+
+describe("US-017/CA-34 - A method that the routes of the jingles do not support answers 405 with Allow on the assembled hub", () => {
+    beforeEach(() => startServer());
+
+    it.each([
+        ["PUT", SOUNDS_URL, "GET, POST"], ["PATCH", SOUNDS_URL, "GET, POST"], ["DELETE", SOUNDS_URL, "GET, POST"],
+        ["POST", `${SOUNDS_URL}/${FIRST_ID}`, "GET, DELETE"], ["PUT", `${SOUNDS_URL}/${FIRST_ID}`, "GET, DELETE"], ["PATCH", `${SOUNDS_URL}/${FIRST_ID}`, "GET, DELETE"],
+        ["POST", `${SOUNDS_URL}/`, "GET, DELETE"]
+    ])("answers 405 METHOD_NOT_ALLOWED with Allow to a %s %s", async (method, url, allow) => {
+        const response = await server.inject({ method: method as "PUT", url, headers: as("admin") });
+
+        expect(response.statusCode).toBe(405);
+        expect(response.headers.allow).toBe(allow);
+        expect(response.json()).toEqual(standardError(405, "METHOD_NOT_ALLOWED", `HTTP method ${method} is not allowed on this resource.`));
+    });
+
+    it("answers the 401 to an unsupported method without token, before the 405", async () => {
+        const response = await server.inject({ method: "PUT", url: SOUNDS_URL });
+
+        expect(response.statusCode).toBe(401);
+    });
+});
+
+describe("US-017/CA-35 - A failure of the disk answers 500 without technical details on the assembled hub", () => {
+    beforeEach(async () => {
+        storage = { write: () => Promise.reject(new Error("EACCES: permission denied, open '/srv/uploads/sounds/x.wav'")), remove: () => Promise.resolve() };
+        await startServer();
+    });
+
+    it("answers the standard 500 body to an upload whose file cannot be written, and stores no jingle", async () => {
+        const response = await upload([name("Générique intro"), file(wavOf(100))]);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual(standardError(500, "INTERNAL_SERVER_ERROR", "An unexpected error occurred. Please try again later."));
+        expect((await call("GET", SOUNDS_URL)).json()).toMatchObject({ data: [], total: 0 });
+    });
+});
+
+describe("US-017/CA-35 - A failure of the database answers 500 without technical details on the assembled hub", () => {
+    beforeEach(() => startServer());
+
+    it.each([
+        ["GET", SOUNDS_URL], ["GET", `${SOUNDS_URL}/${FIRST_ID}`], ["DELETE", `${SOUNDS_URL}/${FIRST_ID}`]
+    ] as const)("answers the standard 500 body to a %s %s", async (method, url) => {
+        database.exec("DROP TABLE T_SOUND_SND");
+
+        const response = await call(method, url);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual(standardError(500, "INTERNAL_SERVER_ERROR", "An unexpected error occurred. Please try again later."));
+    });
+});
