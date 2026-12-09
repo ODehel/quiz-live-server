@@ -120,3 +120,18 @@ describe("US-016/CA-37 - A name out of the pattern <uuid>-(image|audio).(jpg|wav
         expect(read).not.toHaveBeenCalled();
     });
 });
+
+describe("US-016/CA-38 - A name of the pattern without a file is not found", () => {
+    it.each([
+        ["never uploaded", IMAGE_FILE, []],
+        ["of the type that the question has not, though it has the other", AUDIO_FILE, [IMAGE_FILE]],
+        ["of the pattern whose type has no file of that extension", `${QUESTION_ID}-image.wav`, [IMAGE_FILE, AUDIO_FILE]]
+    ])("answers 404 NOT_FOUND to a file %s", async (_case, filename, onDisk) => {
+        onDisk.forEach(name => writeFileSync(join(uploads, name), JPEG));
+
+        const response = await fetchFile(filename);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
+    });
+});
