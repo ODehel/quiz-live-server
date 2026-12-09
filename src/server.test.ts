@@ -174,7 +174,8 @@ const mockWsRouteConfiguration: WsRouteConfiguration = {
 	wsConnectionPolicy: new WsConnectionPolicy(),
 	maxConnections: 10,
 	mediaBaseUrl: '',
-	jinglePaths: { pathOf: vi.fn() }
+	jinglePaths: { pathOf: vi.fn() },
+	uuidValidator: new UuidFormatValidator()
 };
 
 const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {

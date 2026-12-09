@@ -9,6 +9,7 @@ import { ConnectionRegistry } from "./connection-registry";
 import { GamePilot } from "../games/game-pilot.interface";
 import { WsEventReporter } from "./ws-event-reporter.interface";
 import { JinglePaths } from "./jingle-paths.interface";
+import { UuidValidator } from "../common/uuid-validator.interface";
 
 export interface WsRouteConfiguration {
     registry: ConnectionRegistry;
@@ -25,4 +26,6 @@ export interface WsRouteConfiguration {
     // The base of the absolute URL of a media file announced to the buzzers, written before the path stored (US-016/CA-50 and CA-51).
     mediaBaseUrl: string;
     jinglePaths: JinglePaths;
+    // The form of the sound_id of a jingle is judged as the ids of the routes are (US-017/CA-28, decision #1).
+    uuidValidator: UuidValidator;
 }

@@ -133,7 +133,8 @@ function createServer(): QuizServer {
         maxConnections: 10,
         mediaBaseUrl,
         // The jingles that the master plays are read in the table of the routes of the jingles (US-017/CA-25).
-        jinglePaths: new SoundRepositoryJinglePaths(soundRepository)
+        jinglePaths: new SoundRepositoryJinglePaths(soundRepository),
+        uuidValidator: new UuidFormatValidator()
     };
     // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database; its files are served from it.
     const mediaStorage = new DiskMediaStorage(resolve('uploads', 'questions'));

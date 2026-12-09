@@ -298,8 +298,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The admin plays a jingle: the buzzers are sent the absolute URL of its file.
         const playJingle = ({ sound_id, targets }: AcceptedFields) => {
             const fields = readSoundFields(sound_id, targets);
-            if (fields.kind === "invalid_field") {
-                refuseSoundField(fields.field);
+            if (fields.kind === "invalid_field" || !config.uuidValidator.validate(fields.soundId)) {
+                refuseSoundField(fields.kind === "invalid_field" ? fields.field : "sound_id");
                 return;
             }
             const { soundId, usernames } = fields;
