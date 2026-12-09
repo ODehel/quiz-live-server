@@ -23,12 +23,12 @@ let root: string;
 let uploads: string;
 let server: QuizServer;
 
-async function startHub(): Promise<void> {
+async function startHub(maxRequestsPerMinute?: number): Promise<void> {
     const clock = { now: () => new Date(Date.UTC(2026, 11, 9, 10, 0, 0)) };
     server = buildHub({
         database, port: await freePort(), clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: vi.fn() },
         roles: { admin: UserRole.ADMIN, buzzer: UserRole.PLAYER }, participantResolver: { resolve: vi.fn() }, buzzerUsernames: { usernameOf: vi.fn() },
-        questionRoute: { uuidValidator: new UuidFormatValidator(), mediaFiles: new DiskMediaStorage(uploads) }
+        questionRoute: { uuidValidator: new UuidFormatValidator(), mediaFiles: new DiskMediaStorage(uploads) }, maxRequestsPerMinute
     });
     await server.start();
 }
@@ -144,5 +144,31 @@ describe("US-016 (annex CA-InternalError) - A file that cannot be read", () => {
 
         expect(response.statusCode).toBe(500);
         expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+    });
+});
+
+describe("US-016/CA-36 - The requests of the media files count in the common counter", () => {
+    const RATE_LIMITED = { status: 429, error: "RATE_LIMIT_EXCEEDED", message: "Too many requests. Please retry in 60 seconds." };
+
+    beforeEach(async () => {
+        await server.stop();
+        await startHub(3);
+        writeFileSync(join(uploads, IMAGE_FILE), JPEG);
+    });
+
+    it("answers the fourth request of a minute with 429 RATE_LIMIT_EXCEEDED and Retry-After 60, before the 401 of a request without token", async () => {
+        for (let attempt = 0; attempt < 3; attempt++) expect((await fetchFile(IMAGE_FILE)).statusCode).toBe(200);
+
+        const response = await fetchFile(IMAGE_FILE, null);
+
+        expect([response.statusCode, response.headers["retry-after"], response.json()]).toEqual([429, "60", RATE_LIMITED]);
+    });
+
+    it("counts the requests of the API with the ones of the media files", async () => {
+        for (let attempt = 0; attempt < 3; attempt++) await server.inject({ method: "GET", url: "/api/v1/themes", headers: { authorization: "Bearer admin" } });
+
+        const response = await fetchFile(IMAGE_FILE);
+
+        expect(response.statusCode).toBe(429);
     });
 });
