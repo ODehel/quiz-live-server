@@ -115,6 +115,10 @@ export class PinoWsEventReporter implements WsEventReporter {
         this.logger.info({ event: "SOUND_PLAYED", sound_id: sound.sound_id, targets_requested: sound.targets_requested, targets_reached: sound.targets_reached });
     }
 
+    soundNoTargets(sound: { sound_id: string }): void {
+        this.logger.info({ event: "SOUND_NO_TARGETS", sound_id: sound.sound_id });
+    }
+
     private reportIgnored(event: string, ignored: IgnoredAnswer | IgnoredBuzz): void {
         this.logger.warn({ event, reason: ignored.reason, participant_order: ignored.participant_order, game_id: ignored.game_id, sub: ignored.sub });
     }
