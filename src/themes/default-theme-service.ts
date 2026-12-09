@@ -1,5 +1,6 @@
 import { Clock } from "../common/clock.interface";
 import { paginate } from "../common/paginate";
+import { normalizeName } from "../common/normalize-name";
 import { NotFoundError } from "../common/not-found-error";
 import { Pagination } from "../common/pagination.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
@@ -67,12 +68,8 @@ export class DefaultThemeService implements ThemeService {
         this.themeRepository.delete(id);
     }
 
-    private trimBlanks(name: string): string {
-        return name.trim().replace(/\s+/g, ' ');
-    }
-
     private formatName(name: string) {
-        const trimmedName = this.trimBlanks(name);
+        const trimmedName = normalizeName(name);
         if (!/^[\p{Lu}][\p{L}\p{N} '-]{1,38}[\p{L}\p{N}]$/u.test(trimmedName)) {
             throw new ValidationError("Theme name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.");
         }
