@@ -26,6 +26,8 @@ import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.inte
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
 import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.interface";
+import { SoundRepositoryJinglePaths } from "../sounds/sound-repository-jingle-paths";
+import { SqliteSoundRepository } from "../sounds/sqlite-sound-repository";
 import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
@@ -98,7 +100,8 @@ export function buildHub(parts: HubParts): QuizServer {
         adminProtection as unknown as ThemeRouteConfiguration, {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
             participantResolver: parts.participantResolver, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
-            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: ''
+            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: '',
+            jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database))
         }, { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
             ...adminProtection,
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,

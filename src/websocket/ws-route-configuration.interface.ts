@@ -8,6 +8,7 @@ import { WsConnectionPolicy } from "./ws-connection-policy";
 import { ConnectionRegistry } from "./connection-registry";
 import { GamePilot } from "../games/game-pilot.interface";
 import { WsEventReporter } from "./ws-event-reporter.interface";
+import { JinglePaths } from "./jingle-paths.interface";
 
 export interface WsRouteConfiguration {
     registry: ConnectionRegistry;
@@ -23,4 +24,5 @@ export interface WsRouteConfiguration {
     maxConnections: number;
     // The base of the absolute URL of a media file announced to the buzzers, written before the path stored (US-016/CA-50 and CA-51).
     mediaBaseUrl: string;
+    jinglePaths: JinglePaths;
 }

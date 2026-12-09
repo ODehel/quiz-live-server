@@ -173,7 +173,8 @@ const mockWsRouteConfiguration: WsRouteConfiguration = {
 	wsEventReporter: mockWsEventReporter,
 	wsConnectionPolicy: new WsConnectionPolicy(),
 	maxConnections: 10,
-	mediaBaseUrl: ''
+	mediaBaseUrl: '',
+	jinglePaths: { pathOf: vi.fn() }
 };
 
 const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {

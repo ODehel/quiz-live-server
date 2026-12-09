@@ -58,6 +58,7 @@ import { SoundRouteConfiguration } from './sounds/sound-route-configuration.inte
 import { DefaultSoundService } from './sounds/default-sound-service';
 import { SqliteSoundRepository } from './sounds/sqlite-sound-repository';
 import { PinoSoundReporter } from './sounds/pino-sound-reporter';
+import { SoundRepositoryJinglePaths } from './sounds/sound-repository-jingle-paths';
 import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readPort } from './common/read-port';
@@ -85,6 +86,7 @@ function createServer(): QuizServer {
     const questionRepository = new SqliteQuestionRepository(database);
     const quizRepository = new SqliteQuizRepository(database);
     const gameRepository = new SqliteGameRepository(database);
+    const soundRepository = new SqliteSoundRepository(database);
     const clock = new SystemClock();
     const registry = new ConnectionRegistry(clock);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
@@ -129,7 +131,9 @@ function createServer(): QuizServer {
         wsEventReporter,
         wsConnectionPolicy: new WsConnectionPolicy(),
         maxConnections: 10,
-        mediaBaseUrl
+        mediaBaseUrl,
+        // The jingles that the master plays are read in the table of the routes of the jingles (US-017/CA-25).
+        jinglePaths: new SoundRepositoryJinglePaths(soundRepository)
     };
     // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database; its files are served from it.
     const mediaStorage = new DiskMediaStorage(resolve('uploads', 'questions'));
@@ -155,7 +159,7 @@ function createServer(): QuizServer {
     // The jingles have their own directory of the uploads, created at startup beside the one of the questions (US-017).
     const soundRouteConfiguration: SoundRouteConfiguration = {
         ...adminProtection,
-        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), new SqliteSoundRepository(database), new DiskMediaStorage(resolve('uploads', 'sounds')), new PinoSoundReporter(pino())),
+        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), soundRepository, new DiskMediaStorage(resolve('uploads', 'sounds')), new PinoSoundReporter(pino())),
         uuidValidator: new UuidFormatValidator()
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration, soundRouteConfiguration);

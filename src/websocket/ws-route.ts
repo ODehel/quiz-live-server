@@ -10,6 +10,7 @@ import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
 import { parseSoundRequest, SystemSounds } from "./system-sounds";
+import { JinglePlayer } from "./jingle-player";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
@@ -28,6 +29,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
     const { registry } = config;
     // The sound of an event is sent after the message of the event, so that each buzzer is told what happens before it hears it.
     const systemSounds = new SystemSounds(registry, config.wsEventReporter);
+    const jinglePlayer = new JinglePlayer(registry, config.wsEventReporter);
     // The timer of the question open now belongs to the game, not to the connection that revealed the choices: any admin connection may close the question.
     // Each timer is started for a question, which the pilot is given when it ends: a timer that outlives its question (a game deleted meanwhile) acts on nothing.
     let questionTimer: CancelHandle | undefined;
@@ -288,6 +290,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
+        // The admin plays a jingle: the buzzers are sent the absolute URL of its file.
+        const playJingle = ({ sound_id }: AcceptedFields) => {
+            const soundId = sound_id as string;
+            jinglePlayer.play(soundId, config.mediaBaseUrl + (config.jinglePaths.pathOf(soundId) as string), []);
+        };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
             ["trigger_title", announceTitle],
@@ -299,6 +306,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["trigger_intermediate_ranking", sendIntermediateRanking],
             ["trigger_system_sound", playRequestedSound],
             ["trigger_media", announceMedia],
+            ["play_sound", playJingle],
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);

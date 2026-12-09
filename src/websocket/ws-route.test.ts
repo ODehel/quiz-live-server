@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import { QuizServer } from "../quiz-server";
 import { rawDataToString } from "./raw-data-to-string";
 import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
@@ -17,6 +17,7 @@ import { ThemeService } from "../themes/theme-service.interface";
 import { UserRole } from "../users/user-role";
 import WebSocket from "ws";
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
+import { JinglePaths } from "./jingle-paths.interface";
 import { Scheduler } from "../common/scheduler.interface";
 import { SubjectExtractor } from "../authentication/subject-extractor.interface";
 import { ParticipantResolver } from "../authentication/participant-resolver.interface";
@@ -58,7 +59,7 @@ describe("WebSocket", () => {
     let mockWsRouteConfiguration: WsRouteConfiguration;
     let registry: ConnectionRegistry;
     let gamePilot: GamePilot;
-    let jinglePaths: { pathOf: ReturnType<typeof vi.fn> };
+    let jinglePaths: { pathOf: Mock<JinglePaths["pathOf"]> };
     let mockQuestionRouteConfiguration: QuestionRouteConfiguration;
     let server: QuizServer;
 

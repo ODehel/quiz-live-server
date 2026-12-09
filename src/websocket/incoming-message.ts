@@ -26,6 +26,7 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
     ["trigger_intermediate_ranking", UserRole.ADMIN],
     ["trigger_system_sound", UserRole.ADMIN],
     ["trigger_media", UserRole.ADMIN],
+    ["play_sound", UserRole.ADMIN],
     ["answer", UserRole.PLAYER],
     ["buzz", UserRole.PLAYER]
 ]);
