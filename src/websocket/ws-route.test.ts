@@ -1477,6 +1477,21 @@ describe("WebSocket", () => {
         expect(jinglePaths.pathOf).not.toHaveBeenCalled();
         expect(mockWsEventReporter.soundPlayed).not.toHaveBeenCalled();
     });
+    it.each([
+        ["is a string", "user of token-B"],
+        ["is null", null],
+        ["is an object", { 0: "user of token-B" }],
+        ["holds a number", ["user of token-B", 42]],
+        ["holds an array", [["user of token-B"]]]
+    ])("US-017/CA-28 sends an INVALID_MESSAGE error naming targets to the admin alone, and plays nothing, when targets %s", async (_case, targets) => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID, targets });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_TARGETS_MESSAGE);
+        expect(mockWsEventReporter.soundPlayed).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.soundTargetNotConnected).not.toHaveBeenCalled();
+    });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
