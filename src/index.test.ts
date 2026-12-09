@@ -2474,18 +2474,19 @@ describe('hub games (US-010, US-011)', () => {
         }
     }, TEST_TIMEOUT_MS)
 
-    // US-016/CA-41, CA-43 and CA-50 to CA-52 on the real process: index.ts gives the WebSocket route the base of the URL read from SERVER_BASE_URL, or the address
+    // US-016/CA-41 to CA-43 and CA-50 to CA-52 on the real process: index.ts gives the WebSocket route the base of the URL read from SERVER_BASE_URL, or the address
     // of the startup, and the pilot the media of the question; a buzzer then reads the file at the URL announced with its own token (CA-31).
     it.each([
         ['absent, on a machine without a non-loopback IPv4 interface', LOOPBACK_ONLY_NETWORK, (port: number) => 'http://localhost:' + port],
         ['set', { SERVER_BASE_URL: 'http://quiz.local:4000' }, () => 'http://quiz.local:4000']
-    ])('US-016/CA-41, CA-43 and CA-50 to CA-52 announces the image of the question to come to the buzzers and to the admin, as often as asked, when SERVER_BASE_URL is %s', async (_case, overrides, baseOf) => {
+    ])('US-016/CA-41 to CA-43 and CA-50 to CA-52 announces the image and the sound of the question to come to the buzzers and to the admin, as often as asked, then its title, when SERVER_BASE_URL is %s', async (_case, overrides, baseOf) => {
         const port = await startSeededHub(overrides)
         const token = await loginAs(port, ADMIN)
         const request = requestAs(port, token)
         const ids = await createTenQuestions(request, 'MCQ')
         const quiz = await createQuizOfQuestions(request, ids)
         await uploadAs(port, token, ids[0] ?? '', 'image', JPEG, 'image/jpeg')
+        await uploadAs(port, token, ids[0] ?? '', 'audio', WAV, 'audio/wav')
         const created = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
         const buzzers = [listenTo(await connectBuzzer(port, 'quiz_buzzer_01', 1)), listenTo(await connectBuzzer(port, 'quiz_buzzer_02', 2))]
         const admin = listenTo(await connectAs(port, ADMIN))
@@ -2494,18 +2495,24 @@ describe('hub games (US-010, US-011)', () => {
             await request('POST', '/api/v1/games/' + created.id + '/start')
             admin.socket.send(JSON.stringify({ type: 'trigger_media', media: 'image' }))
             admin.socket.send(JSON.stringify({ type: 'trigger_media', media: 'image' }))
+            admin.socket.send(JSON.stringify({ type: 'trigger_media', media: 'sound' }))
             const announced = [await drain(admin), ...await Promise.all(buzzers.map(drain))]
             const status = (await (await request('GET', '/api/v1/games/' + created.id)).json() as { status: string }).status
+            admin.socket.send(JSON.stringify({ type: 'trigger_title' }))
+            const titled = [await drain(admin), ...await Promise.all(buzzers.map(drain))]
             const file = await fetch('http://127.0.0.1:' + port + path, { headers: { Authorization: 'Bearer ' + await loginAs(port, { username: 'quiz_buzzer_01', password: 'a-buzzer-password-1' }) } })
 
-            const questionMedia = { type: 'question_media', question_index: 0, media: 'image', url: baseOf(port) + path }
-            expect(announced).toEqual([[questionMedia, questionMedia], [questionMedia, questionMedia], [questionMedia, questionMedia]])
+            const image = { type: 'question_media', question_index: 0, media: 'image', url: baseOf(port) + path }
+            const sound = { type: 'question_media', question_index: 0, media: 'sound', url: baseOf(port) + '/uploads/questions/' + ids[0] + '-audio.wav' }
+            expect(announced).toEqual([[image, image, sound], [image, image, sound], [image, image, sound]])
             expect(status).toBe('OPEN')
+            expect(titled).toEqual([[FIRST_QUESTION_TITLE], [FIRST_QUESTION_TITLE], [FIRST_QUESTION_TITLE]])
             expect([file.status, file.headers.get('content-type'), Buffer.from(await file.arrayBuffer()).equals(JPEG)]).toEqual([200, 'image/jpeg', true])
             const hub = hubs.at(-1) as Hub
-            await vi.waitFor(() => expect(loggedEvents(hub, 'QUESTION_MEDIA_SENT')).toHaveLength(2))
+            await vi.waitFor(() => expect(loggedEvents(hub, 'QUESTION_MEDIA_SENT')).toHaveLength(3))
             expect(loggedEvents(hub, 'QUESTION_MEDIA_SENT').map(({ level, question_index, media, targets_reached }) => ({ level, question_index, media, targets_reached }))).toEqual([
-                { level: 30, question_index: 0, media: 'image', targets_reached: 2 }, { level: 30, question_index: 0, media: 'image', targets_reached: 2 }
+                { level: 30, question_index: 0, media: 'image', targets_reached: 2 }, { level: 30, question_index: 0, media: 'image', targets_reached: 2 },
+                { level: 30, question_index: 0, media: 'sound', targets_reached: 2 }
             ])
         } finally {
             [admin, ...buzzers].forEach(inbox => inbox.socket.close())
