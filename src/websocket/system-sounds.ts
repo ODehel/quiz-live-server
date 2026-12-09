@@ -1,5 +1,6 @@
 import { Buzzer, deliver, requestedBuzzers } from "./buzzer-delivery";
 import { ConnectionRegistry } from "./connection-registry";
+import { readSoundFields } from "./sound-request";
 import { SystemSoundTrigger, WsEventReporter } from "./ws-event-reporter.interface";
 
 // The catalogue of the system sounds (US-018): the ones that the server plays on the events of a game, and the ones that only the master triggers.
@@ -15,22 +16,13 @@ export type SoundRequest =
 
 const isSystemSoundId = (value: string): value is SystemSoundId => SYSTEM_SOUND_IDS.some(id => id === value);
 
-const isMistypedSoundId = (soundId: unknown) => soundId !== undefined && typeof soundId !== "string";
-
-const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
-
-// A field of the wrong type is refused before a sound_id that is missing or unknown (decision #10), sound_id before targets.
+// A field of the wrong type, or a sound_id missing, is refused before a sound_id out of the catalogue (decision #10).
 export function parseSoundRequest(soundId: unknown, targets: unknown): SoundRequest {
-    if (isMistypedSoundId(soundId)) {
-        return { kind: "invalid_field", field: "sound_id" };
+    const fields = readSoundFields(soundId, targets);
+    if (fields.kind === "invalid_field") {
+        return fields;
     }
-    if (targets !== undefined && !isStringArray(targets)) {
-        return { kind: "invalid_field", field: "targets" };
-    }
-    if (typeof soundId !== "string" || soundId === "") {
-        return { kind: "invalid_field", field: "sound_id" };
-    }
-    return isSystemSoundId(soundId) ? { kind: "valid", soundId, usernames: isStringArray(targets) ? targets : [] } : { kind: "unknown_sound" };
+    return isSystemSoundId(fields.soundId) ? { kind: "valid", soundId: fields.soundId, usernames: fields.usernames } : { kind: "unknown_sound" };
 }
 
 // The sounds that the server plays on the buzzers on its own, on the events of a game (US-018): a message after the message of the event, never to the admin.

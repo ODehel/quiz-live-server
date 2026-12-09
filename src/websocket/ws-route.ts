@@ -11,6 +11,7 @@ import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
 import { parseSoundRequest, SystemSounds } from "./system-sounds";
 import { JinglePlayer } from "./jingle-player";
+import { readSoundFields } from "./sound-request";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
@@ -261,6 +262,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }));
             announceAllAnswered();
         };
+        const refuseSoundField = (field: "sound_id" | "targets") => {
+            socket.send(JSON.stringify(field === "targets" ? WS_ERROR_INVALID_TARGETS : WS_ERROR_INVALID_SOUND_ID));
+        };
         // The admin asks for a sound: the buzzers connected that it names, or every one when it names none, are played it; the admin is told nothing, but when its
         // request is refused: a field of the wrong type, a sound_id missing or out of the catalogue.
         const playRequestedSound = ({ sound_id, targets }: AcceptedFields) => {
@@ -270,7 +274,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             } else if (request.kind === "unknown_sound") {
                 socket.send(JSON.stringify(WS_ERROR_UNKNOWN_SYSTEM_SOUND));
             } else {
-                socket.send(JSON.stringify(request.field === "targets" ? WS_ERROR_INVALID_TARGETS : WS_ERROR_INVALID_SOUND_ID));
+                refuseSoundField(request.field);
             }
         };
         // The media of the question to come goes to every buzzer and to the admin, whose message it answers, with the absolute URL of its file.
@@ -293,25 +297,18 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         // The admin plays a jingle: the buzzers are sent the absolute URL of its file.
         const playJingle = ({ sound_id, targets }: AcceptedFields) => {
-            if (sound_id !== undefined && typeof sound_id !== "string") {
-                socket.send(JSON.stringify(WS_ERROR_INVALID_SOUND_ID));
+            const fields = readSoundFields(sound_id, targets);
+            if (fields.kind === "invalid_field") {
+                refuseSoundField(fields.field);
                 return;
             }
-            if (targets !== undefined && !(Array.isArray(targets) && targets.every(target => typeof target === "string"))) {
-                socket.send(JSON.stringify(WS_ERROR_INVALID_TARGETS));
-                return;
-            }
-            if (typeof sound_id !== "string" || sound_id === "") {
-                socket.send(JSON.stringify(WS_ERROR_INVALID_SOUND_ID));
-                return;
-            }
-            const soundId = sound_id;
+            const { soundId, usernames } = fields;
             const path = config.jinglePaths.pathOf(soundId);
             if (path === undefined) {
                 socket.send(JSON.stringify(WS_ERROR_SOUND_NOT_FOUND));
                 return;
             }
-            jinglePlayer.play(soundId, config.mediaBaseUrl + path, (targets as string[] | undefined) ?? []);
+            jinglePlayer.play(soundId, config.mediaBaseUrl + path, usernames);
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
