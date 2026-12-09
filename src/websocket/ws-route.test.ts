@@ -1509,6 +1509,19 @@ describe("WebSocket", () => {
         expectRefusedToTheAdminAlone(outcome, INVALID_SOUND_ID_MESSAGE);
         expect(jinglePaths.pathOf).not.toHaveBeenCalled();
     });
+    it("US-017/CA-28 reports sound_id, before targets, when both are mistyped", async () => {
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: 42, targets: 42 });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_SOUND_ID_MESSAGE);
+    });
+    it("US-017/CA-28 reports mistyped targets before a jingle that is not in the database, which is not looked for", async () => {
+        jinglePaths.pathOf.mockReturnValue(undefined);
+
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID, targets: 42 });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_TARGETS_MESSAGE);
+        expect(jinglePaths.pathOf).not.toHaveBeenCalled();
+    });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
