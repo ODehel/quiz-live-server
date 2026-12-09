@@ -220,6 +220,7 @@ describe("WebSocket", () => {
         };
         const mockSoundRouteConfiguration: SoundRouteConfiguration = {
             soundService: { upload: vi.fn(), getAll: vi.fn(), getById: vi.fn(), remove: vi.fn() },
+            soundFiles: { read: vi.fn() },
             uuidValidator: new UuidFormatValidator(),
             tokenValidator: mockTokenValidator,
             tokenDecoder: mockTokenDecoder,

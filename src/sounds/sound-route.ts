@@ -11,6 +11,7 @@ import { sendPage } from "../common/send-page";
 import { findRefusal, invalidUuidRefusal, Refusal, sendRefusal, validationRefusal } from "../common/send-refusal";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { SoundAlreadyExistsError } from "./sound-already-exists-error";
+import soundFileRoute from "./sound-file-route";
 import { SoundRouteConfiguration } from "./sound-route-configuration.interface";
 import { ValidationError } from "./validation-error";
 
@@ -52,6 +53,7 @@ function readFile(part: Part | Part[] | undefined): MultipartFile {
 
 export default function soundRoute(app: FastifyInstance, options: SoundRouteConfiguration) {
     app.register(adminRoutes, options);
+    app.register(soundFileRoute, options);
 }
 
 // The routes of /api/v1/sounds, for the admin only.

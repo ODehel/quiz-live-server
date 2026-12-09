@@ -206,6 +206,7 @@ const mockSoundRouteConfiguration: SoundRouteConfiguration = {
 	tokenValidator: mockTokenValidator,
 	tokenDecoder: mockTokenDecoder,
 	soundService: { upload: vi.fn(), getAll: vi.fn(), getById: vi.fn(), remove: vi.fn() },
+	soundFiles: { read: vi.fn() },
 	uuidValidator: mockUuidValidator,
 	middleware: mockMiddleware
 }

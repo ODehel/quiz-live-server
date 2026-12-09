@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { DiskMediaStorage } from "../infrastructure/disk-media-storage";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { as, useUploadFixture, wavOf } from "../test-support/upload-hub";
 
@@ -11,7 +12,7 @@ const SOUND_FILE = `${SOUND_ID}.wav`;
 const hub = useUploadFixture();
 
 function startServer(maxRequestsPerMinute?: number): Promise<void> {
-    return hub.start({ now: () => new Date(Date.UTC(2026, 11, 9, 10, 0, 0)) }, { maxRequestsPerMinute, soundRoute: { uuidValidator: new UuidFormatValidator(), soundFiles: hub.storage } });
+    return hub.start({ now: () => new Date(Date.UTC(2026, 11, 9, 10, 0, 0)) }, { maxRequestsPerMinute, soundRoute: { uuidValidator: new UuidFormatValidator(), soundFiles: new DiskMediaStorage(hub.uploads) } });
 }
 
 // The token of a buzzer is the player's; a null token is a request without token.

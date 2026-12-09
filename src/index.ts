@@ -157,10 +157,12 @@ function createServer(): QuizServer {
             new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
         uuidValidator: gameUuidValidator
     };
-    // The jingles have their own directory of the uploads, created at startup beside the one of the questions (US-017).
+    // The jingles have their own directory of the uploads, created at startup beside the one of the questions (US-017); its files are served from it.
+    const soundStorage = new DiskMediaStorage(resolve('uploads', 'sounds'));
     const soundRouteConfiguration: SoundRouteConfiguration = {
         ...adminProtection,
-        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), soundRepository, new DiskMediaStorage(resolve('uploads', 'sounds')), new PinoSoundReporter(pino())),
+        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), soundRepository, soundStorage, new PinoSoundReporter(pino())),
+        soundFiles: soundStorage,
         uuidValidator: new UuidFormatValidator()
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration, soundRouteConfiguration);
