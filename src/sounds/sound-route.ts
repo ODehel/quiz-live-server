@@ -1,15 +1,14 @@
 import { MultipartFile } from "@fastify/multipart";
 import { FastifyError, FastifyInstance, FastifyRequest } from "fastify";
-import { INVALID_MEDIA_TYPE, INVALID_UUID, NOT_FOUND, SOUND_ALREADY_EXISTS, VALIDATION_ERROR } from "../common/error-codes";
+import { NOT_FOUND, SOUND_ALREADY_EXISTS } from "../common/error-codes";
 import { ignoreRequestBody } from "../common/ignore-request-body";
-import { InvalidMediaTypeError } from "../common/invalid-media-type-error";
-import { acceptOneFile, isFile, Part, Parts, requireMultipart, uploadLimitRefusal } from "../common/multipart-upload";
+import { acceptOneFile, isFile, Part, Parts, requireMultipart, uploadRefusal } from "../common/multipart-upload";
 import { normalizeName } from "../common/normalize-name";
 import { NotFoundError } from "../common/not-found-error";
 import { useRefusingErrorHandler } from "../common/refusing-error-handler";
 import { ErrorBody } from "../common/send-error-body";
 import { sendPage } from "../common/send-page";
-import { sendRefusal } from "../common/send-refusal";
+import { findRefusal, invalidUuidRefusal, Refusal, sendRefusal, validationRefusal } from "../common/send-refusal";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { SoundAlreadyExistsError } from "./sound-already-exists-error";
 import { SoundRouteConfiguration } from "./sound-route-configuration.interface";
@@ -19,18 +18,15 @@ import { ValidationError } from "./validation-error";
 const NAME = /^.{1,100}$/u;
 const INVALID_NAME = 'Sound name must be 1 to 100 characters.';
 
-// The refusals of the routes of the jingles, in the bodies of the other routes of the hub.
-const REFUSALS: { type: new () => Error, body: ErrorBody }[] = [
-    { type: InvalidUuidError, body: { status: 400, error: INVALID_UUID, message: 'The provided ID is not a valid UUID.' } },
-    { type: NotFoundError, body: { status: 404, error: NOT_FOUND, message: 'The requested sound was not found.' } },
-    { type: InvalidMediaTypeError, body: { status: 400, error: INVALID_MEDIA_TYPE, message: 'File MIME type is not allowed for the declared media type.' } },
-    { type: SoundAlreadyExistsError, body: { status: 409, error: SOUND_ALREADY_EXISTS, message: 'A sound with this name already exists.' } }
+// The refusals of the routes of the jingles, in the bodies of the other routes of the hub; then those of any upload.
+const REFUSALS: Refusal[] = [
+    validationRefusal(ValidationError),
+    invalidUuidRefusal(InvalidUuidError),
+    { type: NotFoundError, status: 404, error: NOT_FOUND, message: 'The requested sound was not found.' },
+    { type: SoundAlreadyExistsError, status: 409, error: SOUND_ALREADY_EXISTS, message: 'A sound with this name already exists.' }
 ];
 
-const refusalFor = (error: FastifyError): ErrorBody | undefined => {
-    if (error instanceof ValidationError) return { status: 400, error: VALIDATION_ERROR, message: error.message };
-    return REFUSALS.find(({ type }) => error instanceof type)?.body ?? uploadLimitRefusal(error);
-};
+const refusalFor = (error: FastifyError): ErrorBody | undefined => findRefusal(error, REFUSALS) ?? uploadRefusal(error);
 
 // A name given twice is invalid; a name absent or sent as a file is missing (US-017/CA-4 and CA-6).
 function readName(part: Part | Part[] | undefined): string {

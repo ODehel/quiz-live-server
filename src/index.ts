@@ -85,7 +85,6 @@ function createServer(): QuizServer {
     const questionRepository = new SqliteQuestionRepository(database);
     const quizRepository = new SqliteQuizRepository(database);
     const gameRepository = new SqliteGameRepository(database);
-    const soundRepository = new SqliteSoundRepository(database);
     const clock = new SystemClock();
     const registry = new ConnectionRegistry(clock);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
@@ -156,7 +155,7 @@ function createServer(): QuizServer {
     // The jingles have their own directory of the uploads, created at startup beside the one of the questions (US-017).
     const soundRouteConfiguration: SoundRouteConfiguration = {
         ...adminProtection,
-        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), soundRepository, new DiskMediaStorage(resolve('uploads', 'sounds')), new PinoSoundReporter(pino())),
+        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), new SqliteSoundRepository(database), new DiskMediaStorage(resolve('uploads', 'sounds')), new PinoSoundReporter(pino())),
         uuidValidator: new UuidFormatValidator()
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration, soundRouteConfiguration);

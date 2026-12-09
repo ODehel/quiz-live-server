@@ -1,6 +1,7 @@
 import multipart, { MultipartFile } from "@fastify/multipart";
 import { errorCodes, FastifyError, FastifyInstance, FastifyReply, FastifyRequest, HookHandlerDoneFunction } from "fastify";
-import { FILE_TOO_LARGE, VALIDATION_ERROR } from "./error-codes";
+import { FILE_TOO_LARGE, INVALID_MEDIA_TYPE, VALIDATION_ERROR } from "./error-codes";
+import { InvalidMediaTypeError } from "./invalid-media-type-error";
 import { ErrorBody } from "./send-error-body";
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
@@ -20,7 +21,10 @@ const LIMIT_REFUSALS: Record<string, ErrorBody> = {
     FST_FILES_LIMIT: { status: 400, error: VALIDATION_ERROR, message: 'Only one file can be uploaded.' }
 };
 
-export const uploadLimitRefusal = (error: FastifyError): ErrorBody | undefined => LIMIT_REFUSALS[error.code];
+const INVALID_MEDIA_TYPE_REFUSAL: ErrorBody = { status: 400, error: INVALID_MEDIA_TYPE, message: 'File MIME type is not allowed for the declared media type.' };
+
+// The refusals of an upload that every upload route answers alike: a file of another format, too large, or a second file.
+export const uploadRefusal = (error: FastifyError): ErrorBody | undefined => error instanceof InvalidMediaTypeError ? INVALID_MEDIA_TYPE_REFUSAL : LIMIT_REFUSALS[error.code];
 
 // The routes of the plugin read a multipart body of one file of 10 MiB at most, in memory, its parts attached to the body.
 export async function acceptOneFile(plugin: FastifyInstance): Promise<void> {

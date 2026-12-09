@@ -1,9 +1,8 @@
 import { MultipartFile } from "@fastify/multipart";
 import { FastifyError, FastifyInstance, FastifyReply, FastifyRequest, HookHandlerDoneFunction } from "fastify";
-import { INVALID_MEDIA_TYPE, INVALID_UUID, NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
+import { INVALID_UUID, NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
 import { ignoreRequestBody } from "../common/ignore-request-body";
-import { InvalidMediaTypeError } from "../common/invalid-media-type-error";
-import { acceptOneFile, isFile, Part, Parts, requireMultipart, uploadLimitRefusal } from "../common/multipart-upload";
+import { acceptOneFile, isFile, Part, Parts, requireMultipart, uploadRefusal } from "../common/multipart-upload";
 import { NotFoundError } from "../common/not-found-error";
 import { useRefusingErrorHandler } from "../common/refusing-error-handler";
 import { ErrorBody } from "../common/send-error-body";
@@ -16,7 +15,6 @@ import { ValidationError } from "./validation-error";
 // The errors that the plugins of the media answer by themselves, in the same bodies as the other routes of the questions.
 const REFUSALS: { type: new () => Error, body: ErrorBody }[] = [
     { type: InvalidUuidError, body: { status: 400, error: INVALID_UUID, message: 'The provided ID is not a valid UUID.' } },
-    { type: InvalidMediaTypeError, body: { status: 400, error: INVALID_MEDIA_TYPE, message: 'File MIME type is not allowed for the declared media type.' } },
     { type: NotFoundError, body: { status: 404, error: NOT_FOUND, message: 'The requested question was not found.' } },
     { type: MediaNotFoundError, body: { status: 404, error: NOT_FOUND, message: 'The question has no media of this type.' } }
 ];
@@ -25,7 +23,7 @@ const refusalFor = (error: FastifyError): ErrorBody | undefined => {
     const byType = REFUSALS.find(({ type }) => error instanceof type);
     if (byType !== undefined) return byType.body;
     if (error instanceof ValidationError) return { status: 400, error: VALIDATION_ERROR, message: error.message };
-    return uploadLimitRefusal(error);
+    return uploadRefusal(error);
 };
 
 function requireMediaType(value: unknown): MediaType {
