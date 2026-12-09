@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DiskMediaStorage } from "../infrastructure/disk-media-storage";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
-import { as, expectUnauthorized, INTERNAL_ERROR, standardError, useUploadFixture, wavOf } from "../test-support/upload-hub";
+import { as, expectUnauthorized, INTERNAL_ERROR, RATE_LIMITED, standardError, useUploadFixture, wavOf } from "../test-support/upload-hub";
 
 // US-017/CA-37 to CA-45 (decision #201) on the assembled hub: the real routes, the real middlewares and the real disk, the tokens of the admin and of a buzzer.
 const SOUND_ID = "019d9a00-0000-7000-8000-000000000001";
@@ -104,5 +104,48 @@ describe("US-017 (annex CA-InternalError) - A file of a jingle that cannot be re
         const response = await fetchJingle(SOUND_FILE);
 
         expect([response.statusCode, response.json()]).toEqual([500, INTERNAL_ERROR]);
+    });
+});
+
+describe("US-017/CA-43 - The requests of the files of the jingles count in the common counter", () => {
+    beforeEach(async () => {
+        await startServer(3);
+        writeFileSync(join(hub.uploads, SOUND_FILE), wavOf(100));
+    });
+
+    it("answers the fourth request of a minute with 429 RATE_LIMIT_EXCEEDED and Retry-After 60, before the 401 of a request without token", async () => {
+        const statuses = [];
+        for (let attempt = 0; attempt < 3; attempt++) statuses.push((await fetchJingle(SOUND_FILE)).statusCode);
+
+        const refused = await fetchJingle(SOUND_FILE, null);
+
+        expect(statuses).toEqual([200, 200, 200]);
+        expect([refused.statusCode, refused.headers["retry-after"], refused.json()]).toEqual([429, "60", RATE_LIMITED]);
+    });
+
+    it("counts the requests of the API and of the files of the questions with the ones of the jingles", async () => {
+        await hub.server.inject({ method: "GET", url: "/api/v1/sounds", headers: as("admin") });
+        await hub.server.inject({ method: "GET", url: `/uploads/questions/${SOUND_ID}-image.jpg`, headers: as("admin") });
+        await fetchJingle(SOUND_FILE);
+
+        expect((await fetchJingle(SOUND_FILE)).statusCode).toBe(429);
+    });
+});
+
+describe("US-017/CA-44 and CA-45 - The URL that do not reach the route, and the other methods", () => {
+    beforeEach(() => startServer());
+
+    it.each(["/uploads/sounds/", `/uploads/sounds/${SOUND_ID}/${SOUND_FILE}`, "/uploads/sounds"])("CA-44: answers 404 NOT_FOUND without token to %s, which does not reach the route", async (url) => {
+        const response = await hub.server.inject({ method: "GET", url });
+
+        expect([response.statusCode, response.json()]).toEqual([404, UNKNOWN_RESOURCE]);
+    });
+
+    it.each(["POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const)("CA-45: answers 404 NOT_FOUND, without Allow, to a %s of a file of a jingle on the disk with a valid token", async (method) => {
+        writeFileSync(join(hub.uploads, SOUND_FILE), wavOf(100));
+
+        const response = await hub.server.inject({ method, url: `/uploads/sounds/${SOUND_FILE}`, headers: as("admin") });
+
+        expect([response.statusCode, response.headers.allow]).toEqual([404, undefined]);
     });
 });
