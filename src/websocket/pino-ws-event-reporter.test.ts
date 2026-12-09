@@ -179,6 +179,11 @@ describe("Pino websocket event reporter", () => {
         expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_NO_TARGETS", sound_id: "019d9a00-0000-7000-8000-000000000002" });
     });
 
+    it("US-017/CA-24 reports a username asked for a jingle that is no buzzer connected with the jingle and the username, as a warning", () => {
+        reporter.soundTargetNotConnected({ sound_id: "019d9a00-0000-7000-8000-000000000003", username: "quiz_buzzer_07" });
+        expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_TARGET_NOT_CONNECTED", sound_id: "019d9a00-0000-7000-8000-000000000003", username: "quiz_buzzer_07" });
+    });
+
     it.each([["image", 2], ["sound", 0]] as const)("US-016/CA-52 reports the %s of a question sent with its index and the number of buzzers reached (%i), as information", (media, targetsReached) => {
         reporter.questionMediaSent({ question_index: 3, media, targets_reached: targetsReached });
         expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "QUESTION_MEDIA_SENT", question_index: 3, media, targets_reached: targetsReached });
