@@ -293,7 +293,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         // The admin plays a jingle: the buzzers are sent the absolute URL of its file.
         const playJingle = ({ sound_id, targets }: AcceptedFields) => {
-            const soundId = sound_id as string;
+            if (typeof sound_id !== "string" || sound_id === "") {
+                socket.send(JSON.stringify(WS_ERROR_INVALID_SOUND_ID));
+                return;
+            }
+            const soundId = sound_id;
             const path = config.jinglePaths.pathOf(soundId);
             if (path === undefined) {
                 socket.send(JSON.stringify(WS_ERROR_SOUND_NOT_FOUND));
