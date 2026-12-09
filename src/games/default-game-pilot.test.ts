@@ -1720,3 +1720,18 @@ describe("US-014/CA-13 - DefaultGamePilot.intermediateRanking() changes nothing 
         expect(games.closeQuestion).not.toHaveBeenCalled();
     });
 });
+
+const IMAGE_PATH = `/uploads/questions/${QUESTION_ID}-image.jpg`;
+const AUDIO_PATH = `/uploads/questions/${QUESTION_ID}-audio.wav`;
+
+describe("US-016/CA-41 and CA-42 - DefaultGamePilot.questionMedia(media) finds the media of the question to come", () => {
+    it.each([
+        ["image", IMAGE_PATH],
+        ["sound", AUDIO_PATH]
+    ] as const)("should find the %s of the question at the current index of the quiz of the game, with that index", (media, path) => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: AUDIO_PATH }));
+
+        expect(pilot.questionMedia(media)).toEqual({ kind: "found", question_index: 2, path });
+        expect(quizQuestions.questionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
+    });
+});
