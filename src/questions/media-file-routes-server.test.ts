@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -133,5 +133,16 @@ describe("US-016/CA-38 - A name of the pattern without a file is not found", () 
 
         expect(response.statusCode).toBe(404);
         expect(response.json()).toEqual(NOT_FOUND);
+    });
+});
+
+describe("US-016 (annex CA-InternalError) - A file that cannot be read", () => {
+    it("answers the standard 500 body, without the cause, when the name is the one of a directory", async () => {
+        mkdirSync(join(uploads, IMAGE_FILE));
+
+        const response = await fetchFile(IMAGE_FILE);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
     });
 });
