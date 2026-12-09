@@ -168,4 +168,9 @@ describe("Pino websocket event reporter", () => {
         reporter.systemSoundSent({ sound_id: "SUSPENSE", trigger: "manual", targets_reached: 2 });
         expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "SYSTEM_SOUND_SENT", sound_id: "SUSPENSE", trigger: "manual", targets_reached: 2 });
     });
+
+    it.each([["image", 2], ["sound", 0]] as const)("US-016/CA-52 reports the %s of a question sent with its index and the number of buzzers reached (%i), as information", (media, targetsReached) => {
+        reporter.questionMediaSent({ question_index: 3, media, targets_reached: targetsReached });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "QUESTION_MEDIA_SENT", question_index: 3, media, targets_reached: targetsReached });
+    });
 });
