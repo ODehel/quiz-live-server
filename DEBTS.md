@@ -380,7 +380,6 @@ Surplus de la partie jouée laissé par la spec des jingles (décision #201, cho
 
 Laissé par la tranche 6 (décision #202) :
 
-- **`AUDIO/WAV` accepté à l'upload (#202)** — le parseur multipart met le type annoncé en minuscules avant le hub, contre le « sensible à la casse » d'US-017 (même chose pour les médias des questions). Réouverture : un client qui annonce un type en majuscules et doit être refusé. *Pas séparé* : `docs(specs)` alignant US-017 sur le parseur, ou lecture des en-têtes bruts de la partie.
 - **Fichier d'un jingle orphelin si l'insertion échoue après l'écriture (#202)** — le fichier est écrit avant la ligne ; une insertion refusée (deux uploads simultanés du même nom passés tous deux par le contrôle du `409`) laisse le fichier sur le disque et répond `500`. Réouverture : un fichier sans ligne observé dans `uploads/sounds/`.
 - **Message d'une erreur quelconque écrit cinq fois (#202)** — `error instanceof Error ? error.message : String(error)` dans `index.ts`, `seed.ts`, `system-sounds.ts`, `default-media-service.ts` et `default-sound-service.ts`. *Pas séparé* : `refactor(common)` avec une fonction `messageOf`.
 - **`media-file-route.ts` garde son propre gestionnaire d'erreur (#202)** — le même que `useRefusingErrorHandler` sans refus nommé. *Pas séparé* : `refactor(questions)` le remplaçant par `useRefusingErrorHandler(app, () => undefined)`.
