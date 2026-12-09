@@ -72,7 +72,7 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 
 #### **Jingles (US-017)**
 
-Spécifiés par la décision #201 (tranches 6 et 7 de `JALON-images-et-sons.md`), pas encore émis par le hub.
+Spécifiés par la décision #201 (tranches 6 et 7 de `JALON-images-et-sons.md`). Émis depuis la décision #202 (tranche 6) : `SOUND_ALREADY_EXISTS`, `INVALID_MEDIA_TYPE`, `FILE_TOO_LARGE` et `NOT_FOUND` des routes `/api/v1/sounds`. `SOUND_NOT_FOUND` attend la tranche 7.
 
 | Code erreur | Code HTTP | Message | Contexte |
 |---|---|---|---|
@@ -286,7 +286,7 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `ACTIVE_GAME_EXISTS` | 409 | US-010 | Game |
 | `INVALID_TRANSITION` | 422 | US-010 | Game |
 | `GAME_NOT_COMPLETED` | 409 | US-013 | Game Results |
-| `SOUND_ALREADY_EXISTS` | 409 | US-017 | Jingles (décision #201) |
+| `SOUND_ALREADY_EXISTS` | 409 | US-017 | Jingles (décision #201, émis depuis #202) |
 | `MEDIA_NOT_FOUND` | WS `error` | US-016 | Médias (décision #199) |
 | `SOUND_NOT_FOUND` | WS `error` | US-017 | Jingles (décision #201) |
 | `TOKEN_MISMATCH` | WS 4001 | US-021 | Token Refresh |
