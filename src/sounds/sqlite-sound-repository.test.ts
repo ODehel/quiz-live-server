@@ -30,3 +30,35 @@ describe("US-017/CA-1 and CA-15 - A jingle is stored, then read by its id", () =
         expect(repository.getById("019d9a00-0000-7000-8000-000000000999")).toBeUndefined();
     });
 });
+
+describe("US-017/CA-11, CA-12 and CA-14 - The jingles are listed by page, the newest first", () => {
+    const OLDEST = sound("019d9a00-0000-7000-8000-000000000001", "Un", "2026-12-09T09:00:00.000Z");
+    const SAME_DATE_LOW_ID = sound("019d9a00-0000-7000-8000-000000000002", "Deux", "2026-12-09T10:00:00.000Z");
+    const SAME_DATE_HIGH_ID = sound("019d9a00-0000-7000-8000-000000000003", "Trois", "2026-12-09T10:00:00.000Z");
+    const NEWEST = sound("019d9a00-0000-7000-8000-000000000000", "Quatre", "2026-12-09T11:00:00.000Z");
+
+    beforeEach(() => {
+        [SAME_DATE_LOW_ID, OLDEST, NEWEST, SAME_DATE_HIGH_ID].forEach(stored => repository.insert(stored));
+    });
+
+    it("sorts by date of creation descending, then by id descending", () => {
+        expect(repository.getAll(1, 20)).toEqual([NEWEST, SAME_DATE_HIGH_ID, SAME_DATE_LOW_ID, OLDEST]);
+    });
+
+    it.each([
+        [1, 3, [NEWEST, SAME_DATE_HIGH_ID, SAME_DATE_LOW_ID]],
+        [2, 3, [OLDEST]],
+        [2, 2, [SAME_DATE_LOW_ID, OLDEST]],
+        [3, 2, []]
+    ])("gives the page %i of %i jingles", (page, limit, expected) => {
+        expect(repository.getAll(page, limit)).toEqual(expected);
+    });
+
+    it("counts every jingle", () => {
+        expect(repository.count()).toBe(4);
+    });
+
+    it("counts no jingle in an empty table", () => {
+        expect(new SqliteSoundRepository(new Database(":memory:")).count()).toBe(0);
+    });
+});
