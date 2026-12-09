@@ -109,4 +109,16 @@ describe("US-017/CA-22 and CA-24 - JinglePlayer.play(soundId, url, usernames) pl
         expect(reporter.soundTargetNotConnected).toHaveBeenCalledWith({ sound_id: SOUND_ID, username: "user-admin" });
         expect(reporter.soundPlayed).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, targets_requested: 3, targets_reached: 1 });
     });
+
+    it("should report the usernames that are not connected, then that there is no target, and send nothing, when none of the buzzers named is connected", () => {
+        const notNamed = connect("A", UserRole.PLAYER);
+
+        expect(() => jingles.play(SOUND_ID, URL, ["user-Z"])).not.toThrow();
+
+        expect(notNamed).not.toHaveBeenCalled();
+        expect(reporter.soundTargetNotConnected).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID, username: "user-Z" });
+        expect(reporter.soundNoTargets).toHaveBeenCalledExactlyOnceWith({ sound_id: SOUND_ID });
+        expect(reporter.soundPlayed).not.toHaveBeenCalled();
+        expect(vi.mocked(reporter.soundTargetNotConnected).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(reporter.soundNoTargets).mock.invocationCallOrder[0]);
+    });
 });
