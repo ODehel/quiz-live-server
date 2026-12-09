@@ -19,3 +19,19 @@ describe("US-016/CA-50 - The base of the URL of the media files is SERVER_BASE_U
         expect(readServerBaseUrl({ SERVER_BASE_URL: value }, 3000, LAN)).toBe(value);
     });
 });
+
+describe("US-016/CA-51 - Without SERVER_BASE_URL, the base is the address of the line of the startup", () => {
+    const MACHINE = networkOf({
+        lo: [{ address: "127.0.0.1", netmask: "255.0.0.0", family: "IPv4", mac: "00:00:00:00:00:00", internal: true, cidr: "127.0.0.1/8" }],
+        eth0: [{ address: "fe80::1", netmask: "ffff:ffff:ffff:ffff::", family: "IPv6", mac: "00:00:00:00:00:01", internal: false, cidr: "fe80::1/64", scopeid: 1 }],
+        wlan0: [{ address: "10.0.0.7", netmask: "255.255.255.0", family: "IPv4", mac: "00:00:00:00:00:02", internal: false, cidr: "10.0.0.7/24" }],
+        eth1: [{ address: "192.168.1.42", netmask: "255.255.255.0", family: "IPv4", mac: "00:00:00:00:00:03", internal: false, cidr: "192.168.1.42/24" }]
+    });
+
+    it.each([
+        ["absent", {}],
+        ["empty, which counts as absent (decision #199)", { SERVER_BASE_URL: "" }]
+    ])("uses http, the first IPv4 address that is not internal and the port when SERVER_BASE_URL is %s", (_case, source) => {
+        expect(readServerBaseUrl(source, 8080, MACHINE)).toBe("http://10.0.0.7:8080");
+    });
+});
