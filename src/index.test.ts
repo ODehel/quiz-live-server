@@ -2109,6 +2109,31 @@ describe('hub media of a question (US-016)', () => {
         expect(refused.status).toBe(401)
     }, TEST_TIMEOUT_MS)
 
+    it('US-016/CA-31, CA-33 to CA-35, CA-37 and CA-39 serves the image uploaded to a buzzer and to the admin, refuses a client without a valid token or role and a name that leaves the directory, and serves the file of a deleted question', async () => {
+        const { port, token } = await startHubForAdmin({})
+        const request = requestAs(port, token)
+        const [id = ''] = await createQuestions(request, ['SPEED'], 30)
+        await uploadAs(port, token, id, 'image', JPEG, 'image/jpeg')
+        const path = `/uploads/questions/${id}-image.jpg`
+        const tokenOf = (role: string) => jwt.sign({ sub: 'a-' + role, role }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
+        const read = (url: string, bearer?: string) => fetch('http://127.0.0.1:' + port + url, { headers: bearer === undefined ? {} : { Authorization: 'Bearer ' + bearer } })
+        const contentOf = async (response: Response) => [response.status, response.headers.get('content-type'), response.headers.get('content-length'), Buffer.from(await response.arrayBuffer()).equals(JPEG)]
+
+        const byBuzzer = await read(path, tokenOf('buzzer'))
+        const byAdmin = await read(path, token)
+        const withoutToken = await read(path)
+        const unknownRole = await read(path, tokenOf('superuser'))
+        // From uploads/questions, ../../hub.db is the database of the hub, in the working directory.
+        const outOfTheDirectory = await read('/uploads/questions/%2e%2e%2f%2e%2e%2fhub.db', tokenOf('buzzer'))
+        const deletion = await request('DELETE', '/api/v1/questions/' + id)
+        const afterDeletion = await read(path, tokenOf('buzzer'))
+
+        expect(await contentOf(byBuzzer)).toEqual([200, 'image/jpeg', String(JPEG.length), true])
+        expect(await contentOf(byAdmin)).toEqual([200, 'image/jpeg', String(JPEG.length), true])
+        expect([withoutToken.status, unknownRole.status, outOfTheDirectory.status]).toEqual([401, 403, 404])
+        expect([deletion.status, await contentOf(afterDeletion)]).toEqual([204, [200, 'image/jpeg', String(JPEG.length), true]])
+    }, TEST_TIMEOUT_MS)
+
     it('US-016 starts when the directory uploads/questions exists already, and keeps its files', async () => {
         mkdirSync(join(workDirectory, 'uploads', 'questions'), { recursive: true })
         writeFileSync(join(workDirectory, 'uploads', 'questions', 'kept.jpg'), 'kept')
