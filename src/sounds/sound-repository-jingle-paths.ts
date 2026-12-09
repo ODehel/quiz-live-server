@@ -5,6 +5,7 @@ export class SoundRepositoryJinglePaths implements JinglePaths {
     constructor(private readonly repository: SoundRepository) { }
 
     pathOf(soundId: string): string | undefined {
-        return '/uploads/sounds/' + (this.repository.getById(soundId) as { filename: string }).filename;
+        const sound = this.repository.getById(soundId);
+        return sound === undefined ? undefined : '/uploads/sounds/' + sound.filename;
     }
 }
