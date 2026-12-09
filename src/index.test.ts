@@ -2144,6 +2144,53 @@ describe('hub media of a question (US-016)', () => {
     }, TEST_TIMEOUT_MS)
 })
 
+// A jingle uploaded by the real API (US-017 CA-1), with the token given.
+function uploadSoundAs(port: number, token: string, name: string, file: Buffer): Promise<Response> {
+    const form = new FormData()
+    form.append('name', name)
+    form.append('file', new Blob([new Uint8Array(file)], { type: 'audio/wav' }), 'jingle.wav')
+    return fetch('http://127.0.0.1:' + port + '/api/v1/sounds', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
+}
+
+describe('hub jingles (US-017)', () => {
+    it('US-017 creates the directory uploads/sounds of the working directory at startup, empty', async () => {
+        await startHubForAdmin({})
+
+        expect(readdirSync(join(workDirectory, 'uploads', 'sounds'))).toEqual([])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-017/CA-1, CA-2, CA-11, CA-15 and CA-18 stores a jingle under uploads/sounds, lists it, reads it and deletes it with its file', async () => {
+        const { port, token } = await startHubForAdmin({})
+        const request = requestAs(port, token)
+        const directory = join(workDirectory, 'uploads', 'sounds')
+
+        const uploaded = await uploadSoundAs(port, token, '  Générique   intro ', WAV)
+        const sound = await uploaded.json() as { id: string }
+        const listed: unknown = await (await request('GET', '/api/v1/sounds')).json()
+        const read = await request('GET', '/api/v1/sounds/' + sound.id)
+
+        expect(uploaded.status).toBe(201)
+        expect(sound).toMatchObject({ name: 'Générique intro', filename: sound.id + '.wav', url: '/uploads/sounds/' + sound.id + '.wav' })
+        expect(listed).toMatchObject({ data: [sound], page: 1, limit: 20, total: 1, total_pages: 1 })
+        expect([read.status, await read.json()]).toEqual([200, sound])
+        expect(readFileSync(join(directory, sound.id + '.wav')).equals(WAV)).toBe(true)
+
+        expect((await request('DELETE', '/api/v1/sounds/' + sound.id)).status).toBe(204)
+        expect(readdirSync(directory)).toEqual([])
+        expect((await request('GET', '/api/v1/sounds/' + sound.id)).status).toBe(404)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-017/CA-9 keeps the jingles of the database for a second hub that starts on it, and refuses their names', async () => {
+        const first = await startHubForAdmin({})
+        expect((await uploadSoundAs(first.port, first.token, 'Générique intro', WAV)).status).toBe(201)
+
+        const second = await startHubForAdmin({})
+        const refused = await uploadSoundAs(second.port, second.token, 'générique INTRO', WAV)
+
+        expect(refused.status).toBe(409)
+    }, TEST_TIMEOUT_MS)
+})
+
 describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-44a)', () => {
     const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'Paris', 3100, '2026-11-29T10:00:32.000Z')"
 
