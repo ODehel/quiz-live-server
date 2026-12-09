@@ -1,0 +1,36 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { connectTo, newRegistry } from "../test-support/system-sound-buzzers";
+import { UserRole } from "../users/user-role";
+import { ConnectionRegistry } from "./connection-registry";
+import { JinglePlayer } from "./jingle-player";
+import { WsEventReporter } from "./ws-event-reporter.interface";
+
+const SOUND_ID = "019d9a00-0000-7000-8000-000000000001";
+const URL = `http://192.168.1.10:3000/uploads/sounds/${SOUND_ID}.wav`;
+const JINGLE_MESSAGE = JSON.stringify({ type: "play_sound_url", sound_id: SOUND_ID, url: URL });
+
+let registry: ConnectionRegistry;
+let reporter: Pick<WsEventReporter, "soundPlayed" | "soundNoTargets" | "soundTargetNotConnected" | "soundSendFailed">;
+let jingles: JinglePlayer;
+
+beforeEach(() => {
+    registry = newRegistry();
+    reporter = { soundPlayed: vi.fn(), soundNoTargets: vi.fn(), soundTargetNotConnected: vi.fn(), soundSendFailed: vi.fn() };
+    jingles = new JinglePlayer(registry, reporter);
+});
+
+const connect = (sub: string, role: UserRole, send = vi.fn()) => connectTo(registry, sub, role, send);
+
+describe("US-017/CA-23 - JinglePlayer.play(soundId, url, []) plays the jingle on every buzzer connected", () => {
+    it("should send play_sound_url with the jingle and its url to each buzzer connected, and nothing to the admin", () => {
+        const first = connect("A", UserRole.PLAYER);
+        const admin = connect("admin", UserRole.ADMIN);
+        const second = connect("B", UserRole.PLAYER);
+
+        jingles.play(SOUND_ID, URL, []);
+
+        expect(first).toHaveBeenCalledExactlyOnceWith(JINGLE_MESSAGE);
+        expect(second).toHaveBeenCalledExactlyOnceWith(JINGLE_MESSAGE);
+        expect(admin).not.toHaveBeenCalled();
+    });
+});
