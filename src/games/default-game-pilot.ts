@@ -262,7 +262,10 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     questionMedia(media: AnnouncedMedia): MediaLookup {
-        const game = this.games.getActive() as PilotedGame;
+        const game = this.activeGameIn("OPEN");
+        if (game === undefined) {
+            return { kind: "invalid_state" };
+        }
         const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         return { kind: "found", question_index: game.current_question_index, path: (media === "image" ? question.image_path : question.audio_path) as string };
     }
