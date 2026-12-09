@@ -62,7 +62,7 @@ export interface HubParts {
     // What the routes of the questions need besides the protection of the admin: they have no service when it is not given.
     questionRoute?: Partial<Pick<QuestionRouteConfiguration, "questionService" | "mediaService" | "mediaFiles" | "uuidValidator">>;
     // What the routes of the jingles need besides the protection of the admin: they have no service when it is not given.
-    soundRoute?: Partial<Pick<SoundRouteConfiguration, "soundService" | "uuidValidator">>;
+    soundRoute?: Partial<Pick<SoundRouteConfiguration, "soundService" | "soundFiles" | "uuidValidator">>;
     // The requests of a minute that the hub accepts from one address; no limit when it is not given.
     maxRequestsPerMinute?: number;
 }
