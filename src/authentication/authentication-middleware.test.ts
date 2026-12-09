@@ -220,4 +220,13 @@ describe("US-016/CA-33 to CA-35 - The middleware of the readers of the media fil
         expect(response.statusCode).toBe(401);
         expect(response.json()).toEqual(unauthorizedBody);
     });
+
+    it("US-016/CA-35 answers 403 FORBIDDEN to a valid token whose role cannot be read", async () => {
+        decode.mockReturnValue(undefined);
+
+        const response = await readWith({ authorization: "Bearer a-token" });
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json()).toEqual(forbiddenBody);
+    });
 });
