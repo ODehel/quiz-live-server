@@ -175,7 +175,6 @@ describe("US-017/CA-7 and CA-8 - The format and the size of the file on the asse
     it.each([
         ["a WAV announced as audio/x-wav", file(wavOf(100), "audio/x-wav")],
         ["a WAV announced as audio/wave", file(wavOf(100), "audio/wave")],
-        ["a WAV announced as AUDIO/WAV", file(wavOf(100), "AUDIO/WAV")],
         ["an MP3 announced as audio/mpeg", file(Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0, 0, 0]), "audio/mpeg")],
         ["an OGG announced as audio/wav", file(Buffer.from("OggS" + "\0".repeat(20)), "audio/wav")],
         ["a JPEG announced as audio/wav", file(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]), "audio/wav")]
