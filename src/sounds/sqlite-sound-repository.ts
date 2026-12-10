@@ -16,8 +16,10 @@ export class SqliteSoundRepository implements SoundRepository {
         )`).run();
     }
 
-    insert(sound: StoredSound): void {
-        this.db.prepare("INSERT INTO T_SOUND_SND (SND_ID, SND_NAME, SND_FILENAME, SND_CREATED_AT) VALUES (?, ?, ?, ?)").run(sound.id, sound.name, sound.filename, sound.created_at);
+    // A name taken (COLLATE NOCASE, US-017/CA-9) stores nothing and answers false; any other refusal of the database is thrown.
+    insert(sound: StoredSound): boolean {
+        return this.db.prepare("INSERT INTO T_SOUND_SND (SND_ID, SND_NAME, SND_FILENAME, SND_CREATED_AT) VALUES (?, ?, ?, ?) ON CONFLICT (SND_NAME) DO NOTHING")
+            .run(sound.id, sound.name, sound.filename, sound.created_at).changes > 0;
     }
 
     getById(id: string): StoredSound | undefined {
