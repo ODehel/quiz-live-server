@@ -56,8 +56,10 @@ export default function soundRoute(app: FastifyInstance, options: SoundRouteConf
     app.register(soundFileRoute, options);
 }
 
+type AdminRouteConfiguration = Pick<SoundRouteConfiguration, "soundService" | "uuidValidator" | "tokenValidator" | "tokenDecoder" | "middleware">;
+
 // The routes of /api/v1/sounds, for the admin only.
-async function adminRoutes(app: FastifyInstance, options: SoundRouteConfiguration) {
+async function adminRoutes(app: FastifyInstance, options: AdminRouteConfiguration) {
     const { soundService, uuidValidator, tokenValidator, tokenDecoder, middleware } = options;
 
     await middleware(app, { tokenValidator, tokenDecoder });
