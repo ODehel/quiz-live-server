@@ -39,7 +39,7 @@ import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.inter
 import { DefaultThemeService } from './themes/default-theme-service'
 import { Theme } from './themes/theme.interface'
 import { UuidFormatValidator } from './infrastructure/uuid-format-validator'
-import authenticationMiddleware from './authentication/authentication-middleware'
+import authenticationMiddleware, { readerAuthenticationMiddleware } from './authentication/authentication-middleware'
 import rateLimitMiddleware from './infrastructure/rate-limit-middleware'
 import { ConnectionRegistry } from './websocket/connection-registry'
 
@@ -184,7 +184,6 @@ const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {
 	tokenDecoder: mockTokenDecoder,
 	questionService: mockQuestionService,
 	mediaService: mockMediaService,
-	mediaFiles: { read: vi.fn() },
 	middleware: mockMiddleware
 }
 
@@ -207,6 +206,7 @@ const mockSoundRouteConfiguration: SoundRouteConfiguration = {
 	tokenDecoder: mockTokenDecoder,
 	soundService: { upload: vi.fn(), getAll: vi.fn(), getById: vi.fn(), remove: vi.fn() },
 	soundFiles: { read: vi.fn() },
+	readerMiddleware: readerAuthenticationMiddleware,
 	uuidValidator: mockUuidValidator,
 	middleware: mockMiddleware
 }
@@ -224,6 +224,7 @@ const mockConfigurations: QuizServerConfigurations = {
 	theme: mockThemeRouteConfiguration,
 	ws: mockWsRouteConfiguration,
 	question: mockQuestionRouteConfiguration,
+	mediaFile: { mediaFiles: { read: vi.fn() }, uuidValidator: new UuidFormatValidator(), tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, middleware: readerAuthenticationMiddleware },
 	quiz: mockQuizRouteConfiguration,
 	game: mockGameRouteConfiguration,
 	sound: mockSoundRouteConfiguration
@@ -398,7 +399,6 @@ describe('US-005/CA-1 - Question creation reachable on the assembled server', ()
 			uuidValidator: new UuidFormatValidator(),
 			questionService: creationQuestionService,
 			mediaService: mockMediaService,
-			mediaFiles: { read: vi.fn() },
 			tokenValidator: mockTokenValidator,
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
@@ -458,7 +458,6 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 			uuidValidator: new UuidFormatValidator(),
 			questionService: listingQuestionService,
 			mediaService: mockMediaService,
-			mediaFiles: { read: vi.fn() },
 			tokenValidator: mockTokenValidator,
 			tokenDecoder: mockTokenDecoder,
 			middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ce test
@@ -498,7 +497,6 @@ const assembledServerWithRealQuestionService = (questionRepository: SqliteQuesti
 		uuidValidator: new UuidFormatValidator(),
 		questionService,
 		mediaService: mockMediaService,
-		mediaFiles: { read: vi.fn() },
 		tokenValidator: mockTokenValidator,
 		tokenDecoder: mockTokenDecoder,
 		middleware: mockMiddleware // no-op : l'authentification n'est pas l'objet de ces tests

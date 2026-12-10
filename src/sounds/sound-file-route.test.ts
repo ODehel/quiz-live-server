@@ -1,5 +1,6 @@
 import Fastify, { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import soundFileRoute from "./sound-file-route";
 
@@ -10,7 +11,7 @@ const soundFiles = { read: vi.fn() };
 beforeEach(() => {
     soundFiles.read = vi.fn().mockResolvedValue(Buffer.from("RIFF"));
     app = Fastify();
-    app.register(soundFileRoute, { soundFiles, uuidValidator: new UuidFormatValidator(), tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined } });
+    app.register(soundFileRoute, { soundFiles, uuidValidator: new UuidFormatValidator(), tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined }, readerMiddleware: readerAuthenticationMiddleware });
 });
 
 afterEach(() => app.close());

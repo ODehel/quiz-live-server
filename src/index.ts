@@ -18,7 +18,7 @@ import { Uuidv7Generator } from './infrastructure/uuidv7-generator';
 import { SqliteThemeRepository } from './themes/sqlite-theme-repository';
 import { UuidFormatValidator } from './infrastructure/uuid-format-validator';
 import { JwtValidator } from './authentication/jwt-validator';
-import authenticationMiddleware from './authentication/authentication-middleware';
+import authenticationMiddleware, { readerAuthenticationMiddleware } from './authentication/authentication-middleware';
 import { ProcessEnvironment } from './common/process-environment';
 import { JwtDecoder } from './authentication/jwt-decoder';
 import rateLimitMiddleware from './infrastructure/rate-limit-middleware';
@@ -33,6 +33,7 @@ import pino from 'pino';
 import { WsConnectionPolicy } from './websocket/ws-connection-policy';
 import { ConnectionRegistry } from './websocket/connection-registry';
 import { QuestionRouteConfiguration } from './questions/question-route-configuration.interface';
+import { MediaFileRouteConfiguration } from './questions/media-file-route-configuration.interface';
 import { DefaultQuestionService } from './questions/default-question-service';
 import { ThemeRepositoryExistenceChecker } from './questions/theme-repository-existence-checker';
 import { RepositoriesQuestionUsage } from './questions/repositories-question-usage';
@@ -142,7 +143,13 @@ function createServer(): QuizServer {
         ...adminProtection,
         questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), new RepositoriesQuestionUsage(quizRepository, gameRepository)),
         mediaService: new DefaultMediaService(clock, questionRepository, mediaStorage, new PinoMediaReporter(pino())),
+        uuidValidator: new UuidFormatValidator()
+    };
+    const mediaFileRouteConfiguration: MediaFileRouteConfiguration = {
+        tokenValidator: adminProtection.tokenValidator,
+        tokenDecoder: adminProtection.tokenDecoder,
         mediaFiles: mediaStorage,
+        middleware: readerAuthenticationMiddleware,
         uuidValidator: new UuidFormatValidator()
     };
     const quizRouteConfiguration: QuizRouteConfiguration = {
@@ -163,11 +170,12 @@ function createServer(): QuizServer {
         ...adminProtection,
         soundService: new DefaultSoundService(clock, new Uuidv7Generator(), soundRepository, soundStorage, new PinoSoundReporter(pino())),
         soundFiles: soundStorage,
+        readerMiddleware: readerAuthenticationMiddleware,
         uuidValidator: new UuidFormatValidator()
     };
     return new QuizServer({
         server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
-        question: questionRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration
+        question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration
     });
 }
 

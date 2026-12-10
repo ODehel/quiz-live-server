@@ -6,6 +6,7 @@ import { TokenRouteConfiguration } from './authentication/token-route-configurat
 import { ThemeRouteConfiguration } from './themes/theme-route-configuration.interface'
 import { WsRouteConfiguration } from './websocket/ws-route-configuration.interface'
 import { QuestionRouteConfiguration } from './questions/question-route-configuration.interface'
+import { MediaFileRouteConfiguration } from './questions/media-file-route-configuration.interface'
 import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.interface'
 import { GameRouteConfiguration } from './games/game-route-configuration.interface'
 import { SoundRouteConfiguration } from './sounds/sound-route-configuration.interface'
@@ -26,6 +27,7 @@ export interface QuizServerConfigurations {
     theme : ThemeRouteConfiguration
     ws : WsRouteConfiguration
     question : QuestionRouteConfiguration
+    mediaFile : MediaFileRouteConfiguration
     quiz : QuizRouteConfiguration
     game : GameRouteConfiguration
     sound : SoundRouteConfiguration

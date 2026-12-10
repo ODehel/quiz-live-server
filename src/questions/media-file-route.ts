@@ -1,9 +1,7 @@
 import { FastifyInstance } from "fastify";
 import { serveFiles } from "../routes/file-serving";
 import { MEDIA_FILENAME_PATTERN, MEDIA_FORMATS } from "./media-format";
-import { QuestionRouteConfiguration } from "./question-route-configuration.interface";
-
-type MediaFileRouteConfiguration = Pick<QuestionRouteConfiguration, "mediaFiles" | "uuidValidator" | "tokenValidator" | "tokenDecoder">;
+import { MediaFileRouteConfiguration } from "./media-file-route-configuration.interface";
 
 // The two groups that the pattern always captures when it accepts a name.
 type MediaFileName = { questionId: string; extension: string };
@@ -18,5 +16,5 @@ export default function mediaFileRoute(app: FastifyInstance, options: MediaFileR
         const name = MEDIA_FILENAME_PATTERN.exec(filename)?.groups as MediaFileName | undefined;
         return name !== undefined && options.uuidValidator.validate(name.questionId) ? CONTENT_TYPES.get(name.extension) : undefined;
     };
-    serveFiles(app, '/uploads/questions/', contentTypeOf, { files: options.mediaFiles, tokenValidator: options.tokenValidator, tokenDecoder: options.tokenDecoder });
+    serveFiles(app, '/uploads/questions/', contentTypeOf, { files: options.mediaFiles, tokenValidator: options.tokenValidator, tokenDecoder: options.tokenDecoder, middleware: options.middleware });
 }

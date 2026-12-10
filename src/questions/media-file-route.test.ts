@@ -1,5 +1,6 @@
 import Fastify, { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
 import { MediaFiles } from "../common/media-files.interface";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import mediaFileRoute from "./media-file-route";
@@ -16,7 +17,7 @@ beforeEach(() => {
     app = Fastify();
     app.register(mediaFileRoute, {
         mediaFiles, uuidValidator: new UuidFormatValidator(),
-        tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined }
+        tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined }, middleware: readerAuthenticationMiddleware
     });
 });
 

@@ -3,7 +3,7 @@ import Database from "better-sqlite3";
 import { FastifyInstance } from "fastify";
 import { vi } from "vitest";
 import { ClientOptions, WebSocket } from "ws";
-import authenticationMiddleware from "../authentication/authentication-middleware";
+import authenticationMiddleware, { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
 import { ParticipantResolver } from "../authentication/participant-resolver.interface";
 import { Clock } from "../common/clock.interface";
 import { Scheduler } from "../common/scheduler.interface";
@@ -19,6 +19,7 @@ import { RepositoryQuizQuestions } from "../games/repository-quiz-questions";
 import { SqliteGameRepository } from "../games/sqlite-game-repository";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
+import { MediaFileRouteConfiguration } from "../questions/media-file-route-configuration.interface";
 import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
@@ -58,7 +59,9 @@ export interface HubParts {
     // The most buzzers that the hub keeps connected; 10 when it is not given.
     maxConnections?: number;
     // What the routes of the questions need besides the protection of the admin: they have no service when it is not given.
-    questionRoute?: Partial<Pick<QuestionRouteConfiguration, "questionService" | "mediaService" | "mediaFiles" | "uuidValidator">>;
+    questionRoute?: Partial<Pick<QuestionRouteConfiguration, "questionService" | "mediaService" | "uuidValidator">>;
+    // What the route of the media files of the questions needs besides the protection: it has no files when it is not given.
+    mediaFileRoute?: Partial<Pick<MediaFileRouteConfiguration, "mediaFiles" | "uuidValidator">>;
     // What the routes of the jingles need besides the protection of the admin: they have no service when it is not given.
     soundRoute?: Partial<Pick<SoundRouteConfiguration, "soundService" | "soundFiles" | "uuidValidator">>;
     // The requests of a minute that the hub accepts from one address; no limit when it is not given.
@@ -104,13 +107,14 @@ export function buildHub(parts: HubParts): QuizServer {
             jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator()
         },
         question: { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration,
+        mediaFile: { ...adminProtection, middleware: readerAuthenticationMiddleware, ...parts.mediaFileRoute } as unknown as MediaFileRouteConfiguration,
         game: {
             ...adminProtection,
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,
                 new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
             uuidValidator: new UuidFormatValidator()
         },
-        sound: { ...adminProtection, ...parts.soundRoute } as unknown as SoundRouteConfiguration
+        sound: { ...adminProtection, readerMiddleware: readerAuthenticationMiddleware, ...parts.soundRoute } as unknown as SoundRouteConfiguration
     });
 }
 

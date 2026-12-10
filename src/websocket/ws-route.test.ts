@@ -32,6 +32,8 @@ import { QuestionService } from "../questions/question-service.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
 import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.interface";
+import { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
+import { MediaFileRouteConfiguration } from "../questions/media-file-route-configuration.interface";
 import { AnswerIgnoredReason, GamePilot, GameState, ParticipantOutcome } from "../games/game-pilot.interface";
 
 describe("WebSocket", () => {
@@ -201,7 +203,6 @@ describe("WebSocket", () => {
             tokenDecoder: mockTokenDecoder,
             questionService: mockQuestionService,
             mediaService: { upload: vi.fn(), remove: vi.fn() },
-            mediaFiles: { read: vi.fn() },
             middleware: mockMiddleware
         };
         const mockQuizRouteConfiguration: QuizRouteConfiguration = {
@@ -221,14 +222,22 @@ describe("WebSocket", () => {
         const mockSoundRouteConfiguration: SoundRouteConfiguration = {
             soundService: { upload: vi.fn(), getAll: vi.fn(), getById: vi.fn(), remove: vi.fn() },
             soundFiles: { read: vi.fn() },
+            readerMiddleware: readerAuthenticationMiddleware,
             uuidValidator: new UuidFormatValidator(),
             tokenValidator: mockTokenValidator,
             tokenDecoder: mockTokenDecoder,
             middleware: mockMiddleware
         };
+        const mockMediaFileRouteConfiguration: MediaFileRouteConfiguration = {
+            mediaFiles: { read: vi.fn() },
+            uuidValidator: new UuidFormatValidator(),
+            tokenValidator: mockTokenValidator,
+            tokenDecoder: mockTokenDecoder,
+            middleware: readerAuthenticationMiddleware
+        };
         server = new QuizServer({
             server: mockQuizServerConfiguration, token: mockTokenRouteConfiguration, theme: mockThemeRouteConfiguration, ws: mockWsRouteConfiguration,
-            question: mockQuestionRouteConfiguration, quiz: mockQuizRouteConfiguration, game: mockGameRouteConfiguration, sound: mockSoundRouteConfiguration
+            question: mockQuestionRouteConfiguration, mediaFile: mockMediaFileRouteConfiguration, quiz: mockQuizRouteConfiguration, game: mockGameRouteConfiguration, sound: mockSoundRouteConfiguration
         });
         await server.start();
     });

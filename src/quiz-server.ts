@@ -62,7 +62,7 @@ export class QuizServer {
     private registerResourceRoutes(api: FastifyInstance) {
         api.register(themeRoute, this.configurations.theme);
         api.register(questionRoute, this.configurations.question);
-        api.register(mediaFileRoute, this.configurations.question);
+        api.register(mediaFileRoute, this.configurations.mediaFile);
         api.register(quizRoute, this.configurations.quiz);
         api.register(gameRoute, this.configurations.game);
         api.register(soundRoute, this.configurations.sound);
