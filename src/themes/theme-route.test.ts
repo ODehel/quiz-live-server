@@ -9,6 +9,7 @@ import { UuidValidator } from '../common/uuid-validator.interface';
 import { Pagination } from '../common/pagination.interface';
 import { NotFoundError } from '../common/not-found-error';
 import { ThemeHasQuestionsError } from './theme-has-questions-error';
+import { ProtectionMiddleware } from '../authentication/protection-middleware.interface';
 import { TokenValidator } from '../authentication/token-validator.interface';
 import authenticationMiddleware from '../authentication/authentication-middleware';
 import { TokenDecoder } from '../authentication/token-decoder.interface';
@@ -22,7 +23,7 @@ let mockThemeService: ThemeService;
 let mockUuidValidator: UuidValidator;
 let mockTokenValidator: TokenValidator;
 let mockTokenDecoder: TokenDecoder;
-let mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void>;
+let mockMiddleware: ProtectionMiddleware;
 beforeEach(() => {
     mockThemeService = {
         createTheme: vi.fn().mockReturnValue({ id: '019d92d2-e1f6-7d05-9803-3948dbc4c416', name: 'Culture générale', created_at: new Date().toISOString(), last_updated_at: null }),

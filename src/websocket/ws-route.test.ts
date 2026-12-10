@@ -8,8 +8,8 @@ import { Network } from "../common/network.interface";
 import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
 import { Token } from "../authentication/token.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
-import { FastifyInstance } from "fastify";
 import { rateLimitedTo, serverConfiguration } from "../test-support/server-configuration";
+import { ProtectionMiddleware } from "../authentication/protection-middleware.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
@@ -55,7 +55,7 @@ describe("WebSocket", () => {
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
     let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected' | 'questionMediaSent' | 'soundPlayed' | 'soundNoTargets' | 'soundTargetNotConnected' | 'soundSendFailed'>;
-    const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
+    const mockMiddleware: ProtectionMiddleware = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
     let mockWsRouteConfiguration: WsRouteConfiguration;

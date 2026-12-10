@@ -8,8 +8,8 @@ import { QuizServerConfigurations } from './quiz-server-configuration.interface'
 import { Token } from './authentication/token.interface'
 import { ThemeService } from './themes/theme-service.interface'
 import { UuidValidator } from './common/uuid-validator.interface'
+import { ProtectionMiddleware } from './authentication/protection-middleware.interface'
 import { TokenValidator } from './authentication/token-validator.interface'
-import { FastifyInstance } from 'fastify'
 import { TokenRouteConfiguration } from './authentication/token-route-configuration.interface'
 import { ThemeRouteConfiguration } from './themes/theme-route-configuration.interface'
 import { TokenDecoder } from './authentication/token-decoder.interface'
@@ -140,7 +140,7 @@ const mockWsEventReporter: WsEventReporter = {
 	soundTargetNotConnected: vi.fn(),
 	soundSendFailed: vi.fn()
 };
-const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
+const mockMiddleware: ProtectionMiddleware = async () => { };
 
 const mockTokenRouteConfiguration: TokenRouteConfiguration = {
 	authenticationService: mockAuthenticationService,
