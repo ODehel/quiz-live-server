@@ -20,6 +20,7 @@ export class DefaultSoundService implements SoundService {
     }
 
     // The format, then the name (US-017, order of the checks): nothing is written on the disk before the name is known to be free.
+    // The file is written before the row: a name taken meanwhile by another upload is refused at the insertion, and the file removed (#205).
     async upload(name: string, file: UploadedMedia): Promise<Sound> {
         if (!isOfFormat(file, WAV_FORMAT)) {
             throw new InvalidMediaTypeError();
@@ -32,7 +33,10 @@ export class DefaultSoundService implements SoundService {
         const sound: StoredSound = { id, name, filename: soundFilename(id), created_at: this.clock.now().toISOString() };
 
         await this.storage.write(sound.filename, file.content);
-        this.soundRepository.insert(sound);
+        if (!this.soundRepository.insert(sound)) {
+            await this.storage.remove(sound.filename);
+            throw new SoundAlreadyExistsError();
+        }
         this.reporter.uploaded({ soundId: id, name, filename: sound.filename, sizeBytes: file.content.length });
 
         return withUrl(sound);
