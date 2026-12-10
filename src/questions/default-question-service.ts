@@ -132,7 +132,7 @@ export class DefaultQuestionService implements QuestionService {
         return paginate(this.questionRepository, page, limit);
     }
 
-    deleteQuestion(id: string): void {
+    async deleteQuestion(id: string): Promise<void> {
         this.getExistingQuestion(id);
 
         if (this.questionUsage.isInQuiz(id)) {
