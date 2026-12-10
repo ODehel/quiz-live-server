@@ -1,15 +1,9 @@
 import { FastifyInstance } from "fastify";
-import { TokenValidator } from "./token-validator.interface";
-import { TokenDecoder } from "./token-decoder.interface";
+import { ProtectionOptions } from "./protection-middleware.interface";
 import { UserRole } from "../users/user-role";
 import { FORBIDDEN, UNAUTHORIZED } from "../common/error-codes";
 import { sendErrorBody } from "../common/send-error-body";
 import { DecodedToken } from "./decoded-token.interface";
-
-interface ProtectionOptions {
-    tokenValidator: TokenValidator;
-    tokenDecoder: TokenDecoder;
-}
 
 export default function authenticationMiddleware(app: FastifyInstance, options: ProtectionOptions) {
     protect(app, options, decodedToken => decodedToken?.role === UserRole.ADMIN);

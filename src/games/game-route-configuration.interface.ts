@@ -1,4 +1,4 @@
-import { FastifyInstance } from "fastify";
+import { ProtectionMiddleware } from "../authentication/protection-middleware.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
@@ -9,5 +9,5 @@ export interface GameRouteConfiguration {
     uuidValidator: UuidValidator;
     tokenValidator: TokenValidator;
     tokenDecoder: TokenDecoder;
-    middleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator, tokenDecoder: TokenDecoder }) => void | Promise<void>;
+    middleware: ProtectionMiddleware;
 }

@@ -1,6 +1,6 @@
 import { QuizServer } from "../quiz-server";
 import { routesProtectedBy } from "../test-support/routes-protected-by";
-import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
+import { serverConfiguration } from "../test-support/server-configuration";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,10 +15,7 @@ function buildServer(): QuizServer {
     tokenValidator = { validateToken: vi.fn(() => false), inspectToken: vi.fn() };
     const tokenDecoder: TokenDecoder = { decode: vi.fn() };
     const protection = { tokenValidator, tokenDecoder, middleware: async () => { } };
-    const configuration: QuizServerConfiguration = {
-        clock: { now: () => new Date(now) }, uptime: { seconds: () => uptimeSeconds }, version: "2.3.4", network: { networkInterfaces: () => ({}) }, port: 0,
-        rateLimitMiddleware: async () => { }
-    };
+    const configuration = serverConfiguration({ clock: { now: () => new Date(now) }, uptime: { seconds: () => uptimeSeconds }, version: "2.3.4" });
     // The health check needs no route configuration; the handler of the unknown routes reads the token validator of the themes.
     return new QuizServer({ ...routesProtectedBy(protection), server: configuration });
 }

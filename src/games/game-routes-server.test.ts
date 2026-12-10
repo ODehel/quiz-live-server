@@ -1,11 +1,10 @@
 import { QuizServer } from "../quiz-server";
 import { routesProtectedBy } from "../test-support/routes-protected-by";
-import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
+import { rateLimitedTo, serverConfiguration } from "../test-support/server-configuration";
 import { GameRouteConfiguration } from "./game-route-configuration.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import authenticationMiddleware from "../authentication/authentication-middleware";
-import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { UserRole } from "../users/user-role";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
@@ -47,11 +46,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
             new QuizRepositoryQuizSummaries(new SqliteQuizRepository(memoryDatabase)), new ConnectionRegistryGameStartAnnouncer(registry, new SystemSounds(registry, { systemSoundSent: () => { }, systemSoundNoTargets: () => { }, systemSoundSendFailed: () => { }, systemSoundTargetNotConnected: () => { } }))),
         uuidValidator: new UuidFormatValidator()
     };
-    const hubConfiguration: QuizServerConfiguration = {
-        clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: 'test', port: 0,
-        rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) }
-    };
-    return new QuizServer({ ...routesProtectedBy(adminProtection), server: hubConfiguration, game: gameRouteConfiguration });
+    return new QuizServer({ ...routesProtectedBy(adminProtection), server: serverConfiguration({ rateLimitMiddleware: rateLimitedTo(maxRequestsPerMinute) }), game: gameRouteConfiguration });
 }
 
 beforeEach(async () => {

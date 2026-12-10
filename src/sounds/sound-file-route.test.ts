@@ -2,6 +2,7 @@ import Fastify, { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import { refusingAfterAnAwait } from "../test-support/refusing-after-an-await";
 import soundFileRoute from "./sound-file-route";
 
 // US-017/CA-42 at the route: a valid token whose role cannot be read, which the assembled hub of the tests never decodes.
@@ -34,4 +35,15 @@ it("serves a jingle behind the reader middleware of the configuration, the one t
     expect(response.statusCode).toBe(200);
     expect(response.body).toBe("RIFF");
     expect(readerMiddleware).toHaveBeenCalledOnce();
+});
+
+it("awaits a reader middleware that registers its hook after an await: the jingle is refused, and never read", async () => {
+    await app.close();
+    app = Fastify();
+    app.register(soundFileRoute, { soundFiles, readerMiddleware: refusingAfterAnAwait, uuidValidator: new UuidFormatValidator(), tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined } });
+
+    const response = await app.inject({ method: "GET", url: "/uploads/sounds/019d9a00-0000-7000-8000-000000000001.wav", headers: { authorization: "Bearer a-token" } });
+
+    expect(response.statusCode).toBe(401);
+    expect(soundFiles.read).not.toHaveBeenCalled();
 });
