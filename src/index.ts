@@ -139,10 +139,12 @@ function createServer(): QuizServer {
     };
     // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database; its files are served from it.
     const mediaStorage = new DiskMediaStorage(resolve('uploads', 'questions'));
+    // The media service removes the files of a deleted question too (decision #207).
+    const mediaService = new DefaultMediaService(clock, questionRepository, mediaStorage, new PinoMediaReporter(pino()));
     const questionRouteConfiguration: QuestionRouteConfiguration = {
         ...adminProtection,
-        questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), new RepositoriesQuestionUsage(quizRepository, gameRepository)),
-        mediaService: new DefaultMediaService(clock, questionRepository, mediaStorage, new PinoMediaReporter(pino())),
+        questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), new RepositoriesQuestionUsage(quizRepository, gameRepository), mediaService),
+        mediaService,
         uuidValidator: new UuidFormatValidator()
     };
     const mediaFileRouteConfiguration: MediaFileRouteConfiguration = {

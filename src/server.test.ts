@@ -471,7 +471,8 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 			questionRepository,
 			{ exists: vi.fn() },
 			{ validate: vi.fn() },
-			unusedQuestionUsage()
+			unusedQuestionUsage(),
+			{ removeMediaOf: vi.fn() } // les questions de ce test n'ont pas de média
 		)
 		const listingRouteConfiguration: QuestionRouteConfiguration = {
 			uuidValidator: new UuidFormatValidator(),
@@ -510,7 +511,8 @@ const assembledServerWithRealQuestionService = (questionRepository: SqliteQuesti
 		questionRepository,
 		themeExistenceChecker,
 		new UuidFormatValidator(),
-		unusedQuestionUsage()
+		unusedQuestionUsage(),
+		{ removeMediaOf: vi.fn() }
 	)
 	const questionRouteConfiguration: QuestionRouteConfiguration = {
 		uuidValidator: new UuidFormatValidator(),

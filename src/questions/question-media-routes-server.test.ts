@@ -32,12 +32,13 @@ const hub = useUploadFixture();
 function startServer(maxRequestsPerMinute?: number): Promise<void> {
     const questionRepository = new SqliteQuestionRepository(hub.database);
     const clock = { now: () => NOW };
+    const mediaService = new DefaultMediaService(clock, questionRepository, hub.storage, new PinoMediaReporter(hub.logger));
     return hub.start(clock, {
         maxRequestsPerMinute,
         questionRoute: {
             uuidValidator: new UuidFormatValidator(),
-            questionService: new DefaultQuestionService(clock, { generate: vi.fn() }, questionRepository, new ThemeRepositoryExistenceChecker(new SqliteThemeRepository(hub.database)), new UuidFormatValidator(), unusedQuestionUsage()),
-            mediaService: new DefaultMediaService(clock, questionRepository, hub.storage, new PinoMediaReporter(hub.logger))
+            questionService: new DefaultQuestionService(clock, { generate: vi.fn() }, questionRepository, new ThemeRepositoryExistenceChecker(new SqliteThemeRepository(hub.database)), new UuidFormatValidator(), unusedQuestionUsage(), mediaService),
+            mediaService
         }
     });
 }

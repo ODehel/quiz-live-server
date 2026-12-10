@@ -12,6 +12,7 @@ import { InvalidUuidError } from "./invalid-uuid-error";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { QuestionInGameError } from "./question-in-game-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
+import { QuestionMediaRemover } from "./question-media-remover.interface";
 import { QuestionUsage } from "./question-usage.interface";
 import { QuestionRepository } from "./question-repository.interface";
 import { QuestionService } from "./question-service.interface";
@@ -31,7 +32,7 @@ const UPDATE_REQUIRED_MCQ_FIELDS = ["theme_id", "title", "choices", "correct_ans
 export type CreateQuestionInput = CreateMcqInput | CreateSpeedInput;
 
 export class DefaultQuestionService implements QuestionService {
-    constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private questionRepository: QuestionRepository, private themeExistenceChecker: ThemeExistenceChecker, private uuidValidator: UuidValidator, private questionUsage: QuestionUsage) {
+    constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private questionRepository: QuestionRepository, private themeExistenceChecker: ThemeExistenceChecker, private uuidValidator: UuidValidator, private questionUsage: QuestionUsage, private mediaRemover: QuestionMediaRemover) {
     }
 
     createQuestion(input: CreateQuestionInput): Question {
@@ -133,7 +134,7 @@ export class DefaultQuestionService implements QuestionService {
     }
 
     async deleteQuestion(id: string): Promise<void> {
-        this.getExistingQuestion(id);
+        const question = this.getExistingQuestion(id);
 
         if (this.questionUsage.isInQuiz(id)) {
             throw new QuestionInQuizError();
@@ -144,6 +145,8 @@ export class DefaultQuestionService implements QuestionService {
         }
 
         this.questionRepository.delete(id);
+
+        await this.mediaRemover.removeMediaOf(question);
     }
 
     private getExistingQuestion(id: string): Question {
