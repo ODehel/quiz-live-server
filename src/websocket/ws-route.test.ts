@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import { QuizServer } from "../quiz-server";
 import { rawDataToString } from "./raw-data-to-string";
 import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
@@ -17,6 +17,7 @@ import { ThemeService } from "../themes/theme-service.interface";
 import { UserRole } from "../users/user-role";
 import WebSocket from "ws";
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
+import { JinglePaths } from "./jingle-paths.interface";
 import { Scheduler } from "../common/scheduler.interface";
 import { SubjectExtractor } from "../authentication/subject-extractor.interface";
 import { ParticipantResolver } from "../authentication/participant-resolver.interface";
@@ -51,13 +52,14 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected' | 'questionMediaSent'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected' | 'questionMediaSent' | 'soundPlayed' | 'soundNoTargets' | 'soundTargetNotConnected' | 'soundSendFailed'>;
     const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
     let mockWsRouteConfiguration: WsRouteConfiguration;
     let registry: ConnectionRegistry;
     let gamePilot: GamePilot;
+    let jinglePaths: { pathOf: Mock<JinglePaths["pathOf"]> };
     let mockQuestionRouteConfiguration: QuestionRouteConfiguration;
     let server: QuizServer;
 
@@ -136,7 +138,11 @@ describe("WebSocket", () => {
             systemSoundNoTargets: vi.fn(),
             systemSoundSendFailed: vi.fn(),
             systemSoundTargetNotConnected: vi.fn(),
-            questionMediaSent: vi.fn()
+            questionMediaSent: vi.fn(),
+            soundPlayed: vi.fn(),
+            soundNoTargets: vi.fn(),
+            soundTargetNotConnected: vi.fn(),
+            soundSendFailed: vi.fn()
         }
         mockThemeService = {
             createTheme: vi.fn(),
@@ -172,6 +178,7 @@ describe("WebSocket", () => {
         };
         registry = new ConnectionRegistry(mockClock);
         gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), questionMedia: vi.fn() };
+        jinglePaths = { pathOf: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
             gamePilot,
@@ -184,7 +191,9 @@ describe("WebSocket", () => {
             wsEventReporter: mockWsEventReporter,
             wsConnectionPolicy: new WsConnectionPolicy(),
             maxConnections: maxConnections,
-            mediaBaseUrl: MEDIA_BASE_URL
+            mediaBaseUrl: MEDIA_BASE_URL,
+            jinglePaths,
+            uuidValidator: new UuidFormatValidator()
         };
         mockQuestionRouteConfiguration = {
             uuidValidator: new UuidFormatValidator(),
@@ -211,6 +220,7 @@ describe("WebSocket", () => {
         };
         const mockSoundRouteConfiguration: SoundRouteConfiguration = {
             soundService: { upload: vi.fn(), getAll: vi.fn(), getById: vi.fn(), remove: vi.fn() },
+            soundFiles: { read: vi.fn() },
             uuidValidator: new UuidFormatValidator(),
             tokenValidator: mockTokenValidator,
             tokenDecoder: mockTokenDecoder,
@@ -1326,18 +1336,9 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.systemSoundNoTargets).not.toHaveBeenCalled();
     });
     it("US-018/CA-16 and CA-19 (aligned on US-009/CA-10 and CA-11, #197) closes the connection with 4001, and plays nothing, when the first message of a client is a trigger_system_sound", async () => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
-        const { client: buzzer } = await connectAuthenticated(port, "token-B");
-        const buzzerTypes = collectTypes(buzzer);
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
-        const closing = closeOf(client);
-        client.once('open', () => client.send(JSON.stringify({ type: "trigger_system_sound", sound_id: "WAITING" })));
+        await expectClosedBeforeAuthentication({ type: "trigger_system_sound", sound_id: "WAITING" });
 
-        await expect(closing).resolves.toEqual({ code: 4001, reason: "Invalid token." });
-        await requestGameState(buzzer);
-        expect(buzzerTypes).toEqual(["game_state_sync"]);
         expect(mockWsEventReporter.systemSoundSent).not.toHaveBeenCalled();
-        buzzer.close();
     });
     it.each(["answer", "buzz"])("reports an ignored message when the admin sends the buzzer message %s", async (type) => {
         await expectIgnored(UserRole.ADMIN, JSON.stringify({ type, value: "A" }), "not_permitted_for_role");
@@ -1419,6 +1420,117 @@ describe("WebSocket", () => {
         const outcome = await sendWithTwoBuzzers("admin", { type: "trigger_system_sound", sound_id: 42, targets: 42 });
 
         expectRefusedToTheAdminAlone(outcome, INVALID_SOUND_ID_MESSAGE);
+    });
+    it("US-017/CA-23 and CA-37 sends play_sound_url with the jingle and the absolute URL of its file to every buzzer, and nothing to the admin, when the admin plays a jingle of the database without targets", async () => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID });
+
+        const jingle = { type: "play_sound_url", sound_id: JINGLE_ID, url: MEDIA_BASE_URL + JINGLE_PATH };
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[jingle, GAME_STATE_SYNC], [jingle, GAME_STATE_SYNC]]);
+        expect(jinglePaths.pathOf).toHaveBeenCalledExactlyOnceWith(JINGLE_ID);
+    });
+    it("US-017/CA-22 and CA-24 sends play_sound_url only to the buzzers named in targets, and reports the usernames that are no buzzer connected, as warnings", async () => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+        const targets = ["user of token-C", "user of token-A", "unknown_buzzer", "user of token-C"];
+
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID, targets });
+
+        const jingle = { type: "play_sound_url", sound_id: JINGLE_ID, url: MEDIA_BASE_URL + JINGLE_PATH };
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [jingle, GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.soundTargetNotConnected).toHaveBeenCalledTimes(2);
+        expect(mockWsEventReporter.soundTargetNotConnected).toHaveBeenCalledWith({ sound_id: JINGLE_ID, username: "user of token-A" });
+        expect(mockWsEventReporter.soundTargetNotConnected).toHaveBeenCalledWith({ sound_id: JINGLE_ID, username: "unknown_buzzer" });
+        expect(mockWsEventReporter.soundPlayed).toHaveBeenCalledExactlyOnceWith({ sound_id: JINGLE_ID, targets_requested: 3, targets_reached: 1 });
+    });
+    it("US-017/CA-25 sends a SOUND_NOT_FOUND error to the admin alone, and plays nothing, when no jingle of the database has the sound_id", async () => {
+        jinglePaths.pathOf.mockReturnValue(undefined);
+
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID });
+
+        expectRefusedToTheAdminAlone(outcome, SOUND_NOT_FOUND_MESSAGE);
+        expect(jinglePaths.pathOf).toHaveBeenCalledExactlyOnceWith(JINGLE_ID);
+        expect(mockWsEventReporter.soundPlayed).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.soundNoTargets).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["missing", {}],
+        ["an empty string", { sound_id: "" }],
+        ["null", { sound_id: null }],
+        ["a number", { sound_id: 42 }],
+        ["an array of the id", { sound_id: [JINGLE_ID] }]
+    ])("US-017/CA-28 sends an INVALID_MESSAGE error naming sound_id to the admin alone, and plays nothing, when sound_id is %s", async (_case, fields) => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", ...fields });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_SOUND_ID_MESSAGE);
+        expect(jinglePaths.pathOf).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.soundPlayed).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["is a string", "user of token-B"],
+        ["is null", null],
+        ["is an object", { 0: "user of token-B" }],
+        ["holds a number", ["user of token-B", 42]],
+        ["holds an array", [["user of token-B"]]]
+    ])("US-017/CA-28 sends an INVALID_MESSAGE error naming targets to the admin alone, and plays nothing, when targets %s", async (_case, targets) => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID, targets });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_TARGETS_MESSAGE);
+        expect(mockWsEventReporter.soundPlayed).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.soundTargetNotConnected).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["a missing sound_id", { targets: 42 }],
+        ["an empty sound_id", { sound_id: "", targets: 42 }]
+    ])("US-017/CA-28 reports targets, which is mistyped, before %s (decisions #10 and #197)", async (_case, fields) => {
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", ...fields });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_TARGETS_MESSAGE);
+    });
+    it.each(["not-a-uuid", `${JINGLE_ID}0`, ` ${JINGLE_ID}`, "019d9a00000070008000000000000001", "WAITING"])("US-017/CA-28 sends an INVALID_MESSAGE error naming sound_id to the admin alone, and looks for no jingle, when sound_id is %j, which is not a UUID", async (soundId) => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: soundId });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_SOUND_ID_MESSAGE);
+        expect(jinglePaths.pathOf).not.toHaveBeenCalled();
+    });
+    it("US-017/CA-28 reports sound_id, before targets, when both are mistyped", async () => {
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: 42, targets: 42 });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_SOUND_ID_MESSAGE);
+    });
+    it("US-017/CA-28 reports mistyped targets before a jingle that is not in the database, which is not looked for", async () => {
+        jinglePaths.pathOf.mockReturnValue(undefined);
+
+        const outcome = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID, targets: 42 });
+
+        expectRefusedToTheAdminAlone(outcome, INVALID_TARGETS_MESSAGE);
+        expect(jinglePaths.pathOf).not.toHaveBeenCalled();
+    });
+    it("US-017/CA-26 reports an ignored message, plays nothing and answers nothing when a buzzer sends play_sound", async () => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("buzzer", { type: "play_sound", sound_id: JINGLE_ID });
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role");
+        expect(jinglePaths.pathOf).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.soundPlayed).not.toHaveBeenCalled();
+    });
+    it("US-017/CA-27 (aligned on US-009/CA-10 and CA-11, #201) closes the connection with 4001, and plays nothing, when the first message of a client is a play_sound", async () => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+
+        await expectClosedBeforeAuthentication({ type: "play_sound", sound_id: JINGLE_ID });
+
+        expect(jinglePaths.pathOf).not.toHaveBeenCalled();
     });
     it("answers the request_game_state message of a buzzer as it does for the admin", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
@@ -2785,6 +2897,20 @@ describe("WebSocket", () => {
         [admin, first, second].forEach(client => client.close());
         return { adminMessages, buzzerMessages: [firstMessages, secondMessages] };
     }
+    // A client whose first message is the one given is closed with 4001 (US-009/CA-10 and CA-11), and a buzzer connected is sent nothing but its game_state_sync.
+    async function expectClosedBeforeAuthentication(message: object) {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const buzzerTypes = collectTypes(buzzer);
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const closing = closeOf(client);
+        client.once('open', () => client.send(JSON.stringify(message)));
+
+        await expect(closing).resolves.toEqual({ code: 4001, reason: "Invalid token." });
+        await requestGameState(buzzer);
+        expect(buzzerTypes).toEqual(["game_state_sync"]);
+        buzzer.close();
+    }
     // The admin received the error and the buzzers nothing but their game_state_sync.
     function expectRefusedToTheAdminAlone({ adminMessages, buzzerMessages }: { adminMessages: unknown[], buzzerMessages: unknown[] }, error: object = INVALID_STATE_MESSAGE) {
         expect(adminMessages).toEqual([error, GAME_STATE_SYNC]);
@@ -2987,6 +3113,9 @@ const INTERMEDIATE_RANKING = [
 const MEDIA_BASE_URL = "http://192.168.1.10:3000";
 const IMAGE_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-image.jpg";
 const AUDIO_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-audio.wav";
+const JINGLE_ID = "019d9a00-0000-7000-8000-000000000001";
+const JINGLE_PATH = `/uploads/sounds/${JINGLE_ID}.wav`;
+const SOUND_NOT_FOUND_MESSAGE = { type: "error", code: "SOUND_NOT_FOUND", message: "The requested sound was not found." };
 const GAME_STATE_SYNC = expect.objectContaining({ type: "game_state_sync" }) as unknown;
 
 function parseJson<T>(raw: string): T {

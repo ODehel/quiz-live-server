@@ -26,6 +26,8 @@ import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.inte
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
 import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.interface";
+import { SoundRepositoryJinglePaths } from "../sounds/sound-repository-jingle-paths";
+import { SqliteSoundRepository } from "../sounds/sqlite-sound-repository";
 import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
@@ -60,7 +62,7 @@ export interface HubParts {
     // What the routes of the questions need besides the protection of the admin: they have no service when it is not given.
     questionRoute?: Partial<Pick<QuestionRouteConfiguration, "questionService" | "mediaService" | "mediaFiles" | "uuidValidator">>;
     // What the routes of the jingles need besides the protection of the admin: they have no service when it is not given.
-    soundRoute?: Partial<Pick<SoundRouteConfiguration, "soundService" | "uuidValidator">>;
+    soundRoute?: Partial<Pick<SoundRouteConfiguration, "soundService" | "soundFiles" | "uuidValidator">>;
     // The requests of a minute that the hub accepts from one address; no limit when it is not given.
     maxRequestsPerMinute?: number;
 }
@@ -92,13 +94,14 @@ export function buildHub(parts: HubParts): QuizServer {
         middleware: authenticationMiddleware
     };
     const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "tokenRefreshed", "connectionExpired", "authenticated", "disconnected",
-        "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved", "intermediateRankingRequested", "systemSoundSent", "systemSoundNoTargets", "systemSoundSendFailed", "systemSoundTargetNotConnected", "questionMediaSent"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
+        "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved", "intermediateRankingRequested", "systemSoundSent", "systemSoundNoTargets", "systemSoundSendFailed", "systemSoundTargetNotConnected", "questionMediaSent", "soundPlayed", "soundNoTargets", "soundTargetNotConnected", "soundSendFailed"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
     const systemSounds = new SystemSounds(registry, wsEventReporter);
     return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: limitOf(parts.maxRequestsPerMinute) }, {} as TokenRouteConfiguration,
         adminProtection as unknown as ThemeRouteConfiguration, {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
             participantResolver: parts.participantResolver, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
-            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: ''
+            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: '',
+            jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator()
         }, { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
             ...adminProtection,
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,

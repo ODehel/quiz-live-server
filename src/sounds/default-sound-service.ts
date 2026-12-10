@@ -11,10 +11,9 @@ import { SoundReporter } from "./sound-reporter.interface";
 import { SoundRepository } from "./sound-repository.interface";
 import { SoundService } from "./sound-service.interface";
 import { Sound, StoredSound } from "./sound.interface";
+import { soundFilename, soundUrl } from "./sound-file";
 
-const URL_PATH = '/uploads/sounds/';
-
-const withUrl = (sound: StoredSound): Sound => ({ ...sound, url: URL_PATH + sound.filename });
+const withUrl = (sound: StoredSound): Sound => ({ ...sound, url: soundUrl(sound.filename) });
 
 export class DefaultSoundService implements SoundService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private soundRepository: SoundRepository, private storage: MediaStorage, private reporter: SoundReporter) {
@@ -30,7 +29,7 @@ export class DefaultSoundService implements SoundService {
         }
 
         const id = this.uuidGenerator.generate();
-        const sound: StoredSound = { id, name, filename: `${id}.${WAV_FORMAT.extension}`, created_at: this.clock.now().toISOString() };
+        const sound: StoredSound = { id, name, filename: soundFilename(id), created_at: this.clock.now().toISOString() };
 
         await this.storage.write(sound.filename, file.content);
         this.soundRepository.insert(sound);

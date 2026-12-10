@@ -1,4 +1,6 @@
+import { Buzzer, deliver, requestedBuzzers } from "./buzzer-delivery";
 import { ConnectionRegistry } from "./connection-registry";
+import { readSoundFields } from "./sound-request";
 import { SystemSoundTrigger, WsEventReporter } from "./ws-event-reporter.interface";
 
 // The catalogue of the system sounds (US-018): the ones that the server plays on the events of a game, and the ones that only the master triggers.
@@ -14,25 +16,14 @@ export type SoundRequest =
 
 const isSystemSoundId = (value: string): value is SystemSoundId => SYSTEM_SOUND_IDS.some(id => id === value);
 
-const isMistypedSoundId = (soundId: unknown) => soundId !== undefined && typeof soundId !== "string";
-
-const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
-
-// A field of the wrong type is refused before a sound_id that is missing or unknown (decision #10), sound_id before targets.
+// A field of the wrong type, or a sound_id missing, is refused before a sound_id out of the catalogue (decision #10).
 export function parseSoundRequest(soundId: unknown, targets: unknown): SoundRequest {
-    if (isMistypedSoundId(soundId)) {
-        return { kind: "invalid_field", field: "sound_id" };
+    const fields = readSoundFields(soundId, targets);
+    if (fields.kind === "invalid_field") {
+        return fields;
     }
-    if (targets !== undefined && !isStringArray(targets)) {
-        return { kind: "invalid_field", field: "targets" };
-    }
-    if (typeof soundId !== "string" || soundId === "") {
-        return { kind: "invalid_field", field: "sound_id" };
-    }
-    return isSystemSoundId(soundId) ? { kind: "valid", soundId, usernames: isStringArray(targets) ? targets : [] } : { kind: "unknown_sound" };
+    return isSystemSoundId(fields.soundId) ? { kind: "valid", soundId: fields.soundId, usernames: fields.usernames } : { kind: "unknown_sound" };
 }
-
-type Buzzer = ReturnType<ConnectionRegistry["players"]>[number];
 
 // The sounds that the server plays on the buzzers on its own, on the events of a game (US-018): a message after the message of the event, never to the admin.
 export class SystemSounds {
@@ -48,38 +39,17 @@ export class SystemSounds {
         this.play(soundId, this.registry.players().filter(player => !exceptSubs?.includes(player.sub)));
     }
 
-    // The master asks for the sound: every buzzer connected is sent it when no username is given, else the buzzers connected that the usernames name, once each.
-    // A username that is no buzzer connected (the admin's, or an unknown one) is reported, once; the others are sent the sound.
+    // The master asks for the sound: the buzzers it names, or every one when it names none; a username that is no buzzer connected is reported.
     requested(soundId: SystemSoundId, usernames: string[]): void {
-        if (usernames.length === 0) {
-            this.play(soundId, this.registry.players(), "manual");
-            return;
-        }
-        const buzzers = this.registry.players();
-        [...new Set(usernames)]
-            .filter(username => !buzzers.some(buzzer => buzzer.username === username))
-            .forEach(username => this.reporter.systemSoundTargetNotConnected({ sound_id: soundId, username }));
-        this.play(soundId, buzzers.filter(buzzer => usernames.includes(buzzer.username)), "manual");
+        const targets = requestedBuzzers(this.registry.players(), usernames, username => this.reporter.systemSoundTargetNotConnected({ sound_id: soundId, username }));
+        this.play(soundId, targets, "manual");
     }
 
     private play(soundId: SystemSoundId, targets: Buzzer[], trigger: SystemSoundTrigger["trigger"] = "auto"): void {
-        const message = JSON.stringify({ type: "play_system_sound", sound_id: soundId });
-        const reached = targets.filter(player => this.send(player, soundId, message));
-        if (targets.length === 0) {
-            this.reporter.systemSoundNoTargets({ sound_id: soundId, trigger });
-        } else {
-            this.reporter.systemSoundSent({ sound_id: soundId, trigger, targets_reached: reached.length });
-        }
-    }
-
-    // The event that the sound goes with is told already: a buzzer that cannot be sent the sound is reported, and nothing is thrown.
-    private send(player: Buzzer, soundId: SystemSoundId, message: string): boolean {
-        try {
-            player.ws.send(message);
-            return true;
-        } catch (error) {
-            this.reporter.systemSoundSendFailed({ sound_id: soundId, username: player.username, error: error instanceof Error ? error.message : String(error) });
-            return false;
-        }
+        deliver(targets, JSON.stringify({ type: "play_system_sound", sound_id: soundId }), {
+            sendFailed: (username, error) => this.reporter.systemSoundSendFailed({ sound_id: soundId, username, error }),
+            sent: targetsReached => this.reporter.systemSoundSent({ sound_id: soundId, trigger, targets_reached: targetsReached }),
+            noTargets: () => this.reporter.systemSoundNoTargets({ sound_id: soundId, trigger })
+        });
     }
 }

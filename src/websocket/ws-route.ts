@@ -4,12 +4,14 @@ import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
-import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
+import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, SOUND_NOT_FOUND, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
 import { parseSoundRequest, SystemSounds } from "./system-sounds";
+import { JinglePlayer } from "./jingle-player";
+import { readSoundFields } from "./sound-request";
 
 const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
@@ -22,12 +24,14 @@ const WS_ERROR_INVALID_SOUND_ID = { type: "error", code: INVALID_MESSAGE, messag
 const WS_ERROR_INVALID_TARGETS = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: targets." } as const;
 const WS_ERROR_MEDIA_NOT_FOUND = { type: "error", code: MEDIA_NOT_FOUND, message: "The question has no media of this type." } as const;
 const WS_ERROR_INVALID_MEDIA = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: media." } as const;
+const WS_ERROR_SOUND_NOT_FOUND = { type: "error", code: SOUND_NOT_FOUND, message: "The requested sound was not found." } as const;
 const WS_ERROR_UNKNOWN_SYSTEM_SOUND = { type: "error", code: UNKNOWN_SYSTEM_SOUND, message: "Unknown system sound identifier." } as const;
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
     const { registry } = config;
     // The sound of an event is sent after the message of the event, so that each buzzer is told what happens before it hears it.
     const systemSounds = new SystemSounds(registry, config.wsEventReporter);
+    const jinglePlayer = new JinglePlayer(registry, config.wsEventReporter);
     // The timer of the question open now belongs to the game, not to the connection that revealed the choices: any admin connection may close the question.
     // Each timer is started for a question, which the pilot is given when it ends: a timer that outlives its question (a game deleted meanwhile) acts on nothing.
     let questionTimer: CancelHandle | undefined;
@@ -258,6 +262,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }));
             announceAllAnswered();
         };
+        const refuseSoundField = (field: "sound_id" | "targets") => {
+            socket.send(JSON.stringify(field === "targets" ? WS_ERROR_INVALID_TARGETS : WS_ERROR_INVALID_SOUND_ID));
+        };
         // The admin asks for a sound: the buzzers connected that it names, or every one when it names none, are played it; the admin is told nothing, but when its
         // request is refused: a field of the wrong type, a sound_id missing or out of the catalogue.
         const playRequestedSound = ({ sound_id, targets }: AcceptedFields) => {
@@ -267,7 +274,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             } else if (request.kind === "unknown_sound") {
                 socket.send(JSON.stringify(WS_ERROR_UNKNOWN_SYSTEM_SOUND));
             } else {
-                socket.send(JSON.stringify(request.field === "targets" ? WS_ERROR_INVALID_TARGETS : WS_ERROR_INVALID_SOUND_ID));
+                refuseSoundField(request.field);
             }
         };
         // The media of the question to come goes to every buzzer and to the admin, whose message it answers, with the absolute URL of its file.
@@ -288,6 +295,26 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
+        // The admin plays a jingle: the buzzers connected that it names, or every one when it names none, are sent the absolute URL of its file; the admin is told
+        // nothing, but when its request is refused: a field of the wrong type, a sound_id missing or not a UUID, then a jingle that is not in the database.
+        const playJingle = ({ sound_id, targets }: AcceptedFields) => {
+            const fields = readSoundFields(sound_id, targets);
+            if (fields.kind === "invalid_field") {
+                refuseSoundField(fields.field);
+                return;
+            }
+            if (!config.uuidValidator.validate(fields.soundId)) {
+                refuseSoundField("sound_id");
+                return;
+            }
+            const { soundId, usernames } = fields;
+            const path = config.jinglePaths.pathOf(soundId);
+            if (path === undefined) {
+                socket.send(JSON.stringify(WS_ERROR_SOUND_NOT_FOUND));
+                return;
+            }
+            jinglePlayer.play(soundId, config.mediaBaseUrl + path, usernames);
+        };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
             ["trigger_title", announceTitle],
@@ -299,6 +326,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["trigger_intermediate_ranking", sendIntermediateRanking],
             ["trigger_system_sound", playRequestedSound],
             ["trigger_media", announceMedia],
+            ["play_sound", playJingle],
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);

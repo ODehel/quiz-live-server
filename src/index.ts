@@ -58,6 +58,7 @@ import { SoundRouteConfiguration } from './sounds/sound-route-configuration.inte
 import { DefaultSoundService } from './sounds/default-sound-service';
 import { SqliteSoundRepository } from './sounds/sqlite-sound-repository';
 import { PinoSoundReporter } from './sounds/pino-sound-reporter';
+import { SoundRepositoryJinglePaths } from './sounds/sound-repository-jingle-paths';
 import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readPort } from './common/read-port';
@@ -117,6 +118,8 @@ function createServer(): QuizServer {
     };
     // One pilot for the whole hub: the WebSocket route drives it, and the deletion of a game has it forget the question.
     const gamePilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers, new Uuidv7Generator(), new UserRepositoryBuzzerUsernames(userRepository));
+    // The jingles are read by the WebSocket route and by the routes of the jingles in the same table.
+    const soundRepository = new SqliteSoundRepository(database);
     const wsRouteConfiguration: WsRouteConfiguration = {
         registry,
         gamePilot,
@@ -129,7 +132,9 @@ function createServer(): QuizServer {
         wsEventReporter,
         wsConnectionPolicy: new WsConnectionPolicy(),
         maxConnections: 10,
-        mediaBaseUrl
+        mediaBaseUrl,
+        jinglePaths: new SoundRepositoryJinglePaths(soundRepository),
+        uuidValidator: new UuidFormatValidator()
     };
     // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database; its files are served from it.
     const mediaStorage = new DiskMediaStorage(resolve('uploads', 'questions'));
@@ -152,10 +157,12 @@ function createServer(): QuizServer {
             new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
         uuidValidator: gameUuidValidator
     };
-    // The jingles have their own directory of the uploads, created at startup beside the one of the questions (US-017).
+    // The jingles have their own directory of the uploads, created at startup beside the one of the questions (US-017); its files are served from it.
+    const soundStorage = new DiskMediaStorage(resolve('uploads', 'sounds'));
     const soundRouteConfiguration: SoundRouteConfiguration = {
         ...adminProtection,
-        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), new SqliteSoundRepository(database), new DiskMediaStorage(resolve('uploads', 'sounds')), new PinoSoundReporter(pino())),
+        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), soundRepository, soundStorage, new PinoSoundReporter(pino())),
+        soundFiles: soundStorage,
         uuidValidator: new UuidFormatValidator()
     };
     return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration, soundRouteConfiguration);

@@ -84,6 +84,13 @@ export interface SentQuestionMedia {
     targets_reached: number;
 }
 
+// A jingle that the master had played (US-017/CA-30): the jingle, the distinct usernames asked for (0 for every buzzer) and the buzzers sent it.
+export interface PlayedSound {
+    sound_id: string;
+    targets_requested: number;
+    targets_reached: number;
+}
+
 export interface WsEventReporter {
     connected(clientIp: string): void;
     tokenExpired(clientIp: string): void;
@@ -109,4 +116,8 @@ export interface WsEventReporter {
     systemSoundSendFailed(failure: FailedSystemSound): void;
     systemSoundTargetNotConnected(target: UnreachedSystemSoundTarget): void;
     questionMediaSent(media: SentQuestionMedia): void;
+    soundPlayed(sound: PlayedSound): void;
+    soundNoTargets(sound: { sound_id: string }): void;
+    soundTargetNotConnected(target: UnreachedSystemSoundTarget): void;
+    soundSendFailed(failure: FailedSystemSound): void;
 }

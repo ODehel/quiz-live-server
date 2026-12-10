@@ -140,7 +140,11 @@ const mockWsEventReporter: WsEventReporter = {
 	systemSoundNoTargets: vi.fn(),
 	systemSoundSendFailed: vi.fn(),
 	systemSoundTargetNotConnected: vi.fn(),
-	questionMediaSent: vi.fn()
+	questionMediaSent: vi.fn(),
+	soundPlayed: vi.fn(),
+	soundNoTargets: vi.fn(),
+	soundTargetNotConnected: vi.fn(),
+	soundSendFailed: vi.fn()
 };
 const mockMiddleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator }) => Promise<void> = async () => { };
 
@@ -169,7 +173,9 @@ const mockWsRouteConfiguration: WsRouteConfiguration = {
 	wsEventReporter: mockWsEventReporter,
 	wsConnectionPolicy: new WsConnectionPolicy(),
 	maxConnections: 10,
-	mediaBaseUrl: ''
+	mediaBaseUrl: '',
+	jinglePaths: { pathOf: vi.fn() },
+	uuidValidator: new UuidFormatValidator()
 };
 
 const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {
@@ -200,6 +206,7 @@ const mockSoundRouteConfiguration: SoundRouteConfiguration = {
 	tokenValidator: mockTokenValidator,
 	tokenDecoder: mockTokenDecoder,
 	soundService: { upload: vi.fn(), getAll: vi.fn(), getById: vi.fn(), remove: vi.fn() },
+	soundFiles: { read: vi.fn() },
 	uuidValidator: mockUuidValidator,
 	middleware: mockMiddleware
 }
