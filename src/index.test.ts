@@ -2180,6 +2180,20 @@ describe('hub jingles (US-017)', () => {
         expect((await request('GET', '/api/v1/sounds/' + sound.id)).status).toBe(404)
     }, TEST_TIMEOUT_MS)
 
+    it('US-017/CA-38 and CA-39 serves the file of the jingle uploaded by the admin to a buzzer and to the admin', async () => {
+        const { port, token } = await startHubForAdmin({})
+        const sound = await (await uploadSoundAs(port, token, 'Générique intro', WAV)).json() as { url: string }
+        const buzzerToken = jwt.sign({ sub: 'a-buzzer', role: 'buzzer' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
+        const read = (bearer: string) => fetch('http://127.0.0.1:' + port + sound.url, { headers: { Authorization: 'Bearer ' + bearer } })
+        const contentOf = async (response: Response) => [response.status, response.headers.get('content-type'), response.headers.get('content-length'), Buffer.from(await response.arrayBuffer()).equals(WAV)]
+
+        const byBuzzer = await read(buzzerToken)
+        const byAdmin = await read(token)
+
+        expect(await contentOf(byBuzzer)).toEqual([200, 'audio/wav', String(WAV.length), true])
+        expect(await contentOf(byAdmin)).toEqual([200, 'audio/wav', String(WAV.length), true])
+    }, TEST_TIMEOUT_MS)
+
     it('US-017/CA-9 keeps the jingles of the database for a second hub that starts on it, and refuses their names', async () => {
         const first = await startHubForAdmin({})
         expect((await uploadSoundAs(first.port, first.token, 'Générique intro', WAV)).status).toBe(201)
