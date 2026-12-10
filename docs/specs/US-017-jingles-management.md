@@ -456,7 +456,7 @@ Le middleware d'authentification admin d'[US-003](US-003-authentication-token.md
 |---|---|---|
 | `SOUND_UPLOADED` | `INFO` | `sound_id`, `name`, `filename`, `size_bytes` |
 | `SOUND_DELETED` | `INFO` | `sound_id`, `name`, `filename` — émis aussi quand la suppression physique a échoué : la ligne est bien supprimée |
-| `SOUND_DELETE_FILE_ERROR` | `WARN` | `sound_id`, `filename`, `error` — le fichier physique n'a pas pu être supprimé (absent ou autre erreur) ; la suppression continue (CA-21) |
+| `SOUND_DELETE_FILE_ERROR` | `WARN` | `sound_id`, `filename`, `error` — le fichier physique n'a pas pu être supprimé (absent ou autre erreur) ; la suppression continue (CA-21). Émis aussi pour le fichier du perdant de deux envois simultanés du même nom, jamais stocké : le `sound_id` n'est celui d'aucun jingle, et le `409` part quand même (« Réalisation de la tranche 6 » point 3, décision #205) |
 | `SOUND_PLAYED` | `INFO` | `sound_id`, `targets_requested` (nombre de usernames distincts demandés, 0 pour tous les buzzers), `targets_reached` (envois réussis, 0 possible si toutes les sockets lèvent) — au moins un buzzer visé connecté (CA-30) |
 | `SOUND_NO_TARGETS` | `INFO` | `sound_id` — aucun buzzer visé connecté, diffusion à tous ou ciblée (CA-30) |
 | `SOUND_TARGET_NOT_CONNECTED` | `WARN` | `sound_id`, `username` — username ciblé qui n'est pas un buzzer connecté, une fois par username (CA-24) |
@@ -517,6 +517,8 @@ La contrainte `UNIQUE COLLATE NOCASE` sur `SND_NAME` interdit `"Générique"` et
 ### Suppression physique tolérante aux incohérences
 
 Si le fichier physique ne peut pas être supprimé (absent, ou autre erreur), la ligne est supprimée quand même et un log `WARN SOUND_DELETE_FILE_ERROR` est émis (CA-21). Cette tolérance évite qu'un jingle devienne indélébile. Un fichier resté sur le disque reste servi par `GET /uploads/sounds/:filename` tant qu'il y est.
+
+Le même log est émis quand le fichier du perdant de deux envois simultanés du même nom ne peut pas être supprimé : ce jingle n'a jamais été stocké, le `409 SOUND_ALREADY_EXISTS` part quand même, et le fichier reste seul sur le disque, servi par `GET /uploads/sounds/:filename` sous un UUID qu'aucune réponse n'a publié (« Réalisation de la tranche 6 » point 3, décision #205).
 
 ### Résolution des targets par username
 
