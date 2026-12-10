@@ -93,6 +93,14 @@ describe("US-017/CA-9 - A jingle is not inserted under a name taken whatever the
         expect(repository.insert(other)).toBe(true);
         expect(repository.getById(other.id)).toEqual(other);
     });
+
+    it.each([
+        ["an id taken", { ...sound(FIRST.id, "Applaudissements"), filename: "019d9a00-0000-7000-8000-000000000002.wav" }, "UNIQUE constraint failed: T_SOUND_SND.SND_ID"],
+        ["a file taken", { ...sound("019d9a00-0000-7000-8000-000000000002", "Applaudissements"), filename: FIRST.filename }, "UNIQUE constraint failed: T_SOUND_SND.SND_FILENAME"]
+    ])("throws the refusal of the database for %s under a free name", (_name, other, message) => {
+        expect(() => repository.insert(other)).toThrow(message);
+        expect(repository.getAll(1, 20)).toEqual([FIRST]);
+    });
 });
 
 describe("US-017/CA-18 - A jingle is deleted by its id", () => {
