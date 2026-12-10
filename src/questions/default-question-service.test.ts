@@ -20,6 +20,7 @@ import { Pagination } from "../common/pagination.interface";
 import { QuestionUsage } from "./question-usage.interface";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionInGameError } from "./question-in-game-error";
+import { QuestionMediaRemover } from "./question-media-remover.interface";
 
 let clock: Clock;
 let uuidGenerator: UuidGenerator;
@@ -28,6 +29,7 @@ let defaultQuestionService: DefaultQuestionService;
 let themeExistenceChecker: ThemeExistenceChecker;
 let uuidValidator: UuidValidator;
 let questionUsage: QuestionUsage;
+let mediaRemover: QuestionMediaRemover;
 
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-04-08T13:32:00Z")) };
@@ -44,8 +46,9 @@ beforeEach(() => {
     themeExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     uuidValidator = { validate: vi.fn().mockReturnValue(true) };
     questionUsage = unusedQuestionUsage();
+    mediaRemover = { removeMediaOf: vi.fn().mockResolvedValue(undefined) };
     defaultQuestionService = new DefaultQuestionService(
-        clock, uuidGenerator, questionRepository, themeExistenceChecker, uuidValidator, questionUsage
+        clock, uuidGenerator, questionRepository, themeExistenceChecker, uuidValidator, questionUsage, mediaRemover
     );
 });
 
@@ -723,7 +726,41 @@ describe("US-005/CA-44 - When the service is asked to delete an existing questio
     });
 });
 
-describe("US-008/CA-43 - When the service is asked to delete a question that belongs to a quiz", () => {
+describe("US-005/CA-44b (decision #207) - When the service deletes a question that has media", () => {
+    const id = "019d6cdd-30db-7437-ac57-5826c0695222";
+    const stored = { id: id, type: "SPEED", image_path: `/uploads/questions/${id}-image.jpg`, audio_path: `/uploads/questions/${id}-audio.wav` };
+
+    beforeEach(() => {
+        questionRepository.getById = vi.fn().mockReturnValue(stored);
+    });
+
+    it("should remove the media of the deleted question once the repository has deleted it", async () => {
+        const calls: string[] = [];
+        questionRepository.delete = vi.fn(() => { calls.push("delete"); });
+        mediaRemover.removeMediaOf = vi.fn((question: Question) => { calls.push(`remove media of ${question.id}`); return Promise.resolve(); });
+
+        await defaultQuestionService.deleteQuestion(id);
+
+        expect(calls).toEqual(["delete", `remove media of ${id}`]);
+        expect(mediaRemover.removeMediaOf).toHaveBeenCalledWith(stored);
+    });
+
+    it("should end the deletion only once the media are removed", async () => {
+        let removed = () => { };
+        mediaRemover.removeMediaOf = vi.fn(() => new Promise<void>(resolve => { removed = resolve; }));
+        let ended = false;
+
+        const deletion = defaultQuestionService.deleteQuestion(id).then(() => { ended = true; });
+        await new Promise(resolve => setImmediate(resolve));
+        const endedBeforeTheMedia = ended;
+        removed();
+        await deletion;
+
+        expect([endedBeforeTheMedia, ended]).toEqual([false, true]);
+    });
+});
+
+describe("US-008/CA-433 - When the service is asked to delete a question that belongs to a quiz", () => {
     const id = "019d6cdd-30db-7437-ac57-5826c0695222";
 
     beforeEach(() => {
