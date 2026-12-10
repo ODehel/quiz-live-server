@@ -2109,7 +2109,7 @@ describe('hub media of a question (US-016)', () => {
         expect(refused.status).toBe(401)
     }, TEST_TIMEOUT_MS)
 
-    it('US-016/CA-31, CA-33 to CA-35, CA-37 and CA-39 serves the image uploaded to a buzzer and to the admin, refuses a client without a valid token or role and a name that leaves the directory, and serves the file of a deleted question', async () => {
+    it('US-016/CA-31, CA-33 to CA-35 and CA-37 serves the image uploaded to a buzzer and to the admin, and refuses a client without a valid token or role and a name that leaves the directory', async () => {
         const { port, token } = await startHubForAdmin({})
         const request = requestAs(port, token)
         const [id = ''] = await createQuestions(request, ['SPEED'], 30)
@@ -2125,13 +2125,25 @@ describe('hub media of a question (US-016)', () => {
         const unknownRole = await read(path, tokenOf('superuser'))
         // From uploads/questions, ../../hub.db is the database of the hub, in the working directory.
         const outOfTheDirectory = await read('/uploads/questions/%2e%2e%2f%2e%2e%2fhub.db', tokenOf('buzzer'))
-        const deletion = await request('DELETE', '/api/v1/questions/' + id)
-        const afterDeletion = await read(path, tokenOf('buzzer'))
 
         expect(await contentOf(byBuzzer)).toEqual([200, 'image/jpeg', String(JPEG.length), true])
         expect(await contentOf(byAdmin)).toEqual([200, 'image/jpeg', String(JPEG.length), true])
         expect([withoutToken.status, unknownRole.status, outOfTheDirectory.status]).toEqual([401, 403, 404])
-        expect([deletion.status, await contentOf(afterDeletion)]).toEqual([204, [200, 'image/jpeg', String(JPEG.length), true]])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-005/CA-44 and CA-44b, US-016/CA-39 deletes the image and the audio of a deleted question from the disk, and answers 404 to a GET of them', async () => {
+        const { port, token } = await startHubForAdmin({})
+        const request = requestAs(port, token)
+        const [id = ''] = await createQuestions(request, ['SPEED'], 30)
+        await uploadAs(port, token, id, 'image', JPEG, 'image/jpeg')
+        await uploadAs(port, token, id, 'audio', WAV, 'audio/wav')
+        const read = (filename: string) => fetch('http://127.0.0.1:' + port + '/uploads/questions/' + filename, { headers: { Authorization: 'Bearer ' + token } })
+
+        const deletion = await request('DELETE', '/api/v1/questions/' + id)
+
+        expect([deletion.status, await deletion.text()]).toEqual([204, ''])
+        expect(readdirSync(join(workDirectory, 'uploads', 'questions'))).toEqual([])
+        expect([(await read(`${id}-image.jpg`)).status, (await read(`${id}-audio.wav`)).status]).toEqual([404, 404])
     }, TEST_TIMEOUT_MS)
 
     it('US-016 starts when the directory uploads/questions exists already, and keeps its files', async () => {
