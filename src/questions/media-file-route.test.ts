@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
 import { MediaFiles } from "../common/media-files.interface";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import { refusingAfterAnAwait } from "../test-support/refusing-after-an-await";
 import mediaFileRoute from "./media-file-route";
 
 // US-016/CA-35 and CA-37 at the route: a valid token whose role cannot be read, which the assembled hub of the tests never decodes.
@@ -49,5 +50,16 @@ describe("The files are protected by the reader middleware of the configuration,
 
         expect([response.statusCode, response.rawPayload]).toEqual([200, Buffer.from([0xff, 0xd8, 0xff])]);
         expect(readerMiddleware).toHaveBeenCalledOnce();
+    });
+
+    it("awaits a reader middleware that registers its hook after an await: the file is refused, and never read", async () => {
+        await app.close();
+        app = Fastify();
+        app.register(mediaFileRoute, { mediaFiles, uuidValidator: new UuidFormatValidator(), tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined }, readerMiddleware: refusingAfterAnAwait });
+
+        const response = await app.inject({ method: "GET", url: `/uploads/questions/${IMAGE_FILE}`, headers: { authorization: "Bearer a-token" } });
+
+        expect(response.statusCode).toBe(401);
+        expect(mediaFiles.read).not.toHaveBeenCalled();
     });
 });
