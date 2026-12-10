@@ -34,7 +34,11 @@ export class DefaultSoundService implements SoundService {
 
         await this.storage.write(sound.filename, file.content);
         if (!this.soundRepository.insert(sound)) {
-            await this.storage.remove(sound.filename);
+            try {
+                await this.storage.remove(sound.filename);
+            } catch (error) {
+                this.reporter.deleteFileError({ soundId: id, filename: sound.filename, error: error instanceof Error ? error.message : String(error) });
+            }
             throw new SoundAlreadyExistsError();
         }
         this.reporter.uploaded({ soundId: id, name, filename: sound.filename, sizeBytes: file.content.length });
