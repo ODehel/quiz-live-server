@@ -203,14 +203,17 @@ describe("US-017/CA-9 - Two uploads of a name at the same time on the assembled 
         await startServer();
     });
 
-    it("answers 201 to the first and 409 SOUND_ALREADY_EXISTS to the second, whose file is removed", async () => {
+    // The real disk decides which write ends first, hence which upload wins: the test asserts the winner and the loser, not which is which (#205).
+    it("answers 201 to one and 409 SOUND_ALREADY_EXISTS to the other, whose file is removed, the winner stored alone", async () => {
         const [first, second] = await Promise.all([upload([name("Générique intro"), file(wavOf(100))]), upload([name("générique INTRO"), file(wavOf(100))])]);
+        const [winner, loser] = first.statusCode <= second.statusCode ? [first, second] : [second, first];
 
-        expect(first.statusCode).toBe(201);
-        expect(second.statusCode).toBe(409);
-        expect(second.json()).toEqual(standardError(409, "SOUND_ALREADY_EXISTS", "A sound with this name already exists."));
-        expect(filesOnDisk()).toEqual([`${FIRST_ID}.wav`]);
-        expect((await call("GET", SOUNDS_URL)).json()).toMatchObject({ data: [{ id: FIRST_ID, name: "Générique intro" }], total: 1 });
+        expect(winner.statusCode).toBe(201);
+        expect(loser.statusCode).toBe(409);
+        expect(loser.json()).toEqual(standardError(409, "SOUND_ALREADY_EXISTS", "A sound with this name already exists."));
+        const { id, name: winnerName } = winner.json<{ id: string; name: string }>();
+        expect(filesOnDisk()).toEqual([`${id}.wav`]);
+        expect((await call("GET", SOUNDS_URL)).json()).toMatchObject({ data: [{ id, name: winnerName }], total: 1 });
     });
 });
 
