@@ -224,6 +224,25 @@ const mockConfigurations: QuizServerConfigurations = {
 	sound: mockSoundRouteConfiguration
 }
 
+// The standard body of a request over the rate limit, and the native body of Fastify for an unsupported content type.
+const rateLimitedBody = { status: 429, error: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please retry in 60 seconds.' }
+const unsupportedMediaType = { code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE', error: 'Unsupported Media Type', message: 'Unsupported Media Type', statusCode: 415 }
+
+// The assembled server limited to three requests a minute, the routes given behind the authentication of the admin:
+// the token 'invalid' is refused, the token 'admin' is the one of an admin, any other the one of a player.
+function aLimitedServerProtecting(routes: ('theme' | 'question')[]): QuizServer {
+	const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
+	const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
+	const protect = <Configuration>(route: 'theme' | 'question', configuration: Configuration): Configuration =>
+		routes.includes(route) ? { ...configuration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware } : configuration
+	return new QuizServer({
+		...mockConfigurations,
+		server: { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) },
+		theme: protect('theme', mockThemeRouteConfiguration),
+		question: protect('question', mockQuestionRouteConfiguration)
+	})
+}
+
 async function reserveFreePort(): Promise<number> {
 	const reservation = createServer()
 	await new Promise<void>((resolve) => reservation.listen(0, '127.0.0.1', resolve))
@@ -841,15 +860,9 @@ describe('CA-UnknownRoute (decision #35) - An unknown route is rate limited on t
 });
 
 describe('US-004/CA-8 and CA-26 - A theme write without content-type is refused with 415 after the rate limit, the authentication and the role, on the assembled server (decisions #82, #96 and #101)', () => {
-	const rateLimitedBody = { status: 429, error: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please retry in 60 seconds.' }
-	const unsupportedMediaType = { code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE', error: 'Unsupported Media Type', message: 'Unsupported Media Type', statusCode: 415 }
 	let server: QuizServer
 	beforeEach(() => {
-		const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
-		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
-		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
-		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, theme: protectedThemeConfiguration })
+		server = aLimitedServerProtecting(['theme'])
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -888,16 +901,10 @@ describe('US-004/CA-8 and CA-26 - A theme write without content-type is refused 
 });
 
 describe('US-004/CA-8 and CA-26 - A theme write with a charset other than utf-8 is refused with 415 after the rate limit, the authentication and the role, on the assembled server (decisions #89, #96 and #101)', () => {
-	const rateLimitedBody = { status: 429, error: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please retry in 60 seconds.' }
-	const unsupportedMediaType = { code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE', error: 'Unsupported Media Type', message: 'Unsupported Media Type', statusCode: 415 }
 	const latin1 = 'application/json; charset=latin1'
 	let server: QuizServer
 	beforeEach(() => {
-		const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
-		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
-		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
-		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, theme: protectedThemeConfiguration })
+		server = aLimitedServerProtecting(['theme'])
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -939,15 +946,9 @@ describe('US-004/CA-8 and CA-26 - A theme write with a charset other than utf-8 
 });
 
 describe('US-005/CA-20 and CA-41 - A question write without content-type is refused with 415 after the rate limit, the authentication and the role, on the assembled server (decisions #82, #96 and #102)', () => {
-	const rateLimitedBody = { status: 429, error: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please retry in 60 seconds.' }
-	const unsupportedMediaType = { code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE', error: 'Unsupported Media Type', message: 'Unsupported Media Type', statusCode: 415 }
 	let server: QuizServer
 	beforeEach(() => {
-		const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
-		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
-		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
-		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, question: protectedQuestionConfiguration })
+		server = aLimitedServerProtecting(['question'])
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -986,16 +987,10 @@ describe('US-005/CA-20 and CA-41 - A question write without content-type is refu
 });
 
 describe('US-005/CA-20 and CA-41 - A question write with a charset other than utf-8 is refused with 415 after the rate limit, the authentication and the role, on the assembled server (decisions #89, #96 and #102)', () => {
-	const rateLimitedBody = { status: 429, error: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please retry in 60 seconds.' }
-	const unsupportedMediaType = { code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE', error: 'Unsupported Media Type', message: 'Unsupported Media Type', statusCode: 415 }
 	const latin1 = 'application/json; charset=latin1'
 	let server: QuizServer
 	beforeEach(() => {
-		const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
-		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
-		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
-		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, question: protectedQuestionConfiguration })
+		server = aLimitedServerProtecting(['question'])
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -1037,15 +1032,9 @@ describe('US-005/CA-20 and CA-41 - A question write with a charset other than ut
 });
 
 describe('US-003/CA-13 - CA-RateLimit (decision #96) - One counter per address is shared by the whole API on the assembled server', () => {
-	const rateLimitedBody = { status: 429, error: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please retry in 60 seconds.' }
 	let server: QuizServer
 	beforeEach(() => {
-		const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
-		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
-		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
-		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, theme: protectedThemeConfiguration, question: protectedQuestionConfiguration })
+		server = aLimitedServerProtecting(['theme', 'question'])
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -1159,7 +1148,6 @@ describe('US-003/CA-13 - CA-RateLimit (decision #96) - One counter per address i
 });
 
 describe('US-003/CA-13 - CA-RateLimit (decision #97) - The counted address is the connection and the window is fixed on the assembled server', () => {
-	const rateLimitedBody = { status: 429, error: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please retry in 60 seconds.' }
 	const firstRequestAt = new Date('2026-04-02T14:32:07.000Z')
 	let server: QuizServer
 	beforeEach(() => {
@@ -1244,19 +1232,13 @@ describe('US-003/CA-13 - CA-RateLimit (decision #97) - The counted address is th
 });
 
 describe('US-003/CA-13 - CA-RateLimit (decision #36) - A rate limited request answered later in the window still says Retry-After 60 on the assembled server', () => {
-	const rateLimitedBody = { status: 429, error: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please retry in 60 seconds.' }
 	const firstRequestAt = new Date('2026-04-02T14:32:07.000Z')
 	let server: QuizServer
 	beforeEach(() => {
 		// Seule Date est simulée : le compteur de @fastify/rate-limit (LocalStore) lit Date.now() ; timers et I/O restent réels pour server.inject.
 		vi.useFakeTimers({ toFake: ['Date'] })
 		vi.setSystemTime(firstRequestAt)
-		const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
-		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
-		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
-		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, theme: protectedThemeConfiguration, question: protectedQuestionConfiguration })
+		server = aLimitedServerProtecting(['theme', 'question'])
 	})
 	afterEach(async () => {
 		await server.stop()
