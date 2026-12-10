@@ -8,7 +8,7 @@ import { MediaFiles } from "../common/media-files.interface";
 import { sendErrorBody } from "../common/send-error-body";
 import { sendRefusal } from "../common/send-refusal";
 
-export interface ServedFiles {
+interface ServedFiles {
     files: MediaFiles;
     tokenValidator: TokenValidator;
     tokenDecoder: TokenDecoder;

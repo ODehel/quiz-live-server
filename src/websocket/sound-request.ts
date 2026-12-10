@@ -1,6 +1,6 @@
 // The fields of a message of the master that plays a sound, a system sound or a jingle: the sound and the usernames to play it on (none for every buzzer),
 // or the field to refuse.
-export type SoundFields =
+type SoundFields =
     | { kind: "fields", soundId: string, usernames: string[] }
     | { kind: "invalid_field", field: "sound_id" | "targets" };
 

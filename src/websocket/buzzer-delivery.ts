@@ -3,7 +3,7 @@ import { ConnectionRegistry } from "./connection-registry";
 export type Buzzer = ReturnType<ConnectionRegistry["players"]>[number];
 
 // What the delivery of a sound tells: each buzzer whose socket threw, then the number of buzzers reached, or that there was no buzzer to reach.
-export interface DeliveryReports {
+interface DeliveryReports {
     sendFailed(username: string, error: string): void;
     sent(targetsReached: number): void;
     noTargets(): void;
