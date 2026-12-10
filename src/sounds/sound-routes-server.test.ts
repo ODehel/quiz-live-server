@@ -190,6 +190,34 @@ describe("US-017/CA-9 - A name taken by a jingle on the assembled hub", () => {
     });
 });
 
+describe("US-017/CA-9 - Two uploads of a name at the same time on the assembled hub", () => {
+    beforeEach(async () => {
+        // The real disk, whose two writes wait for each other: both uploads pass the check of the name before either is inserted.
+        const disk = hub.storage;
+        const waiting: (() => void)[] = [];
+        hub.storage = {
+            write: (filename, content) => new Promise<void>(resolve => {
+                waiting.push(resolve);
+                if (waiting.length === 2) {
+                    waiting.forEach(release => release());
+                }
+            }).then(() => disk.write(filename, content)),
+            remove: filename => disk.remove(filename)
+        };
+        await startServer();
+    });
+
+    it("answers 201 to the first and 409 SOUND_ALREADY_EXISTS to the second, whose file is removed", async () => {
+        const [first, second] = await Promise.all([upload([name("Générique intro"), file(wavOf(100))]), upload([name("générique INTRO"), file(wavOf(100))])]);
+
+        expect(first.statusCode).toBe(201);
+        expect(second.statusCode).toBe(409);
+        expect(second.json()).toEqual(standardError(409, "SOUND_ALREADY_EXISTS", "A sound with this name already exists."));
+        expect(filesOnDisk()).toEqual([`${FIRST_ID}.wav`]);
+        expect((await call("GET", SOUNDS_URL)).json()).toMatchObject({ data: [{ id: FIRST_ID, name: "Générique intro" }], total: 1 });
+    });
+});
+
 describe("US-017/CA-10 - A body that is not multipart/form-data with a boundary on the assembled hub", () => {
     beforeEach(() => startServer());
 
