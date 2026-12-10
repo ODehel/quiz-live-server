@@ -72,7 +72,7 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 
 #### **Jingles (US-017)**
 
-Spécifiés par la décision #201 (tranches 6 et 7 de `JALON-images-et-sons.md`). Émis depuis la décision #202 (tranche 6) : `SOUND_ALREADY_EXISTS`, `INVALID_MEDIA_TYPE`, `FILE_TOO_LARGE` et `NOT_FOUND` des routes `/api/v1/sounds`. `SOUND_NOT_FOUND` attend la tranche 7.
+Spécifiés par la décision #201 (tranches 6 et 7 de `JALON-images-et-sons.md`). Émis depuis la décision #202 (tranche 6) : `SOUND_ALREADY_EXISTS`, `INVALID_MEDIA_TYPE`, `FILE_TOO_LARGE` et `NOT_FOUND` des routes `/api/v1/sounds`. Émis depuis la décision #203 (tranche 7) : `SOUND_NOT_FOUND`, et le `NOT_FOUND` (corps d'une route inconnue) de `GET /uploads/sounds/:filename`.
 
 | Code erreur | Code HTTP | Message | Contexte |
 |---|---|---|---|
@@ -116,7 +116,7 @@ Spécifiés par la décision #201 (tranches 6 et 7 de `JALON-images-et-sons.md`)
 
 #### **Workflows & WebSocket (US-009, US-011, US-012)**
 
-> Codes spécifiques aux workflows MCQ/SPEED et WebSocket. Ils partent dans un message WebSocket `error` (`{ type, code, message }`), sans code HTTP : contextes et messages dans [US-011](US-011-mcq-question-workflow.md#catalogue-des-codes-derreur-websocket) et [US-012](US-012-speed-question-workflow.md#catalogue-des-codes-derreur-websocket) (§ Catalogue des codes d'erreur WebSocket) : `INVALID_STATE`, `NO_MORE_QUESTIONS`, `ANSWERS_PENDING`, `INVALID_MESSAGE`, `INTERNAL_ERROR`. Émis par le hub aujourd'hui (`src/common/error-codes.ts`) : `INVALID_STATE` et `ANSWERS_PENDING` ; `INTERNAL_ERROR` est repoussé (`DEBTS.md`). `INVALID_MESSAGE` n'est émis que pour `trigger_system_sound` (`sound_id` ou `targets` invalide : messages `Missing or invalid field: sound_id.` et `Missing or invalid field: targets.`) ; les autres messages mal formés sont ignorés (décision #165). `UNKNOWN_SYSTEM_SOUND` (`Unknown system sound identifier.`) est émis pour un `sound_id` hors catalogue, voir [US-018](US-018-system-sounds-trigger.md) et la décision #197. Émis depuis la décision #200 ([US-016](US-016-media-upload-questions.md) CA-44 à CA-48, spécifiés par #199) : `trigger_media` répond `INVALID_STATE` hors `OPEN`, `NO_MORE_QUESTIONS`, `INVALID_MESSAGE` (`Missing or invalid field: media.`) et le nouveau code `MEDIA_NOT_FOUND` (`The question has no media of this type.`), quand la question à venir n'a pas le média demandé. `MEDIA_NOT_FOUND` est un code WebSocket seulement : aucun code HTTP de ce nom n'existe. Spécifiés par la décision #201 ([US-017](US-017-jingles-management.md) CA-25, CA-28), à émettre par la tranche 7 du jalon : `play_sound` répond `INVALID_MESSAGE` (`Missing or invalid field: sound_id.` ou `Missing or invalid field: targets.`) et le nouveau code `SOUND_NOT_FOUND` (`The requested sound was not found.`), à l'admin émetteur seul.
+> Codes spécifiques aux workflows MCQ/SPEED et WebSocket. Ils partent dans un message WebSocket `error` (`{ type, code, message }`), sans code HTTP : contextes et messages dans [US-011](US-011-mcq-question-workflow.md#catalogue-des-codes-derreur-websocket) et [US-012](US-012-speed-question-workflow.md#catalogue-des-codes-derreur-websocket) (§ Catalogue des codes d'erreur WebSocket) : `INVALID_STATE`, `NO_MORE_QUESTIONS`, `ANSWERS_PENDING`, `INVALID_MESSAGE`, `INTERNAL_ERROR`. Émis par le hub aujourd'hui (`src/common/error-codes.ts`) : `INVALID_STATE` et `ANSWERS_PENDING` ; `INTERNAL_ERROR` est repoussé (`DEBTS.md`). `INVALID_MESSAGE` n'est émis que pour `trigger_system_sound` et `play_sound` (#203) (`sound_id` ou `targets` invalide : messages `Missing or invalid field: sound_id.` et `Missing or invalid field: targets.`) ; les autres messages mal formés sont ignorés (décision #165). `UNKNOWN_SYSTEM_SOUND` (`Unknown system sound identifier.`) est émis pour un `sound_id` hors catalogue, voir [US-018](US-018-system-sounds-trigger.md) et la décision #197. Émis depuis la décision #200 ([US-016](US-016-media-upload-questions.md) CA-44 à CA-48, spécifiés par #199) : `trigger_media` répond `INVALID_STATE` hors `OPEN`, `NO_MORE_QUESTIONS`, `INVALID_MESSAGE` (`Missing or invalid field: media.`) et le nouveau code `MEDIA_NOT_FOUND` (`The question has no media of this type.`), quand la question à venir n'a pas le média demandé. `MEDIA_NOT_FOUND` est un code WebSocket seulement : aucun code HTTP de ce nom n'existe. Spécifiés par la décision #201 ([US-017](US-017-jingles-management.md) CA-25, CA-28), émis depuis la décision #203 : `play_sound` répond `INVALID_MESSAGE` (`Missing or invalid field: sound_id.` ou `Missing or invalid field: targets.`) et le nouveau code `SOUND_NOT_FOUND` (`The requested sound was not found.`), à l'admin émetteur seul.
 
 ---
 
@@ -288,7 +288,7 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `GAME_NOT_COMPLETED` | 409 | US-013 | Game Results |
 | `SOUND_ALREADY_EXISTS` | 409 | US-017 | Jingles (décision #201, émis depuis #202) |
 | `MEDIA_NOT_FOUND` | WS `error` | US-016 | Médias (décision #199) |
-| `SOUND_NOT_FOUND` | WS `error` | US-017 | Jingles (décision #201) |
+| `SOUND_NOT_FOUND` | WS `error` | US-017 | Jingles (décision #201, émis depuis #203) |
 | `TOKEN_MISMATCH` | WS 4001 | US-021 | Token Refresh |
 | `TOKEN_EXPIRED` | WS 4002 | US-021 | Token Refresh |
 | `TOKEN_INVALID` | WS 4001 | US-021 | Token Refresh |

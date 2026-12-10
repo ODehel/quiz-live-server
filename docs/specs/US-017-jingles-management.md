@@ -545,3 +545,12 @@ Livrée par `feat(sounds): upload, list and delete the jingles` : CA-1 à 21 et 
 5. Le corps et le `Content-Type` de `GET /api/v1/sounds` sont ignorés, comme ceux de `GET /:id` et `DELETE /:id` (décision #82).
 6. Une panne de la base ou un fichier illisible répond le `500` standard du hub, sans détail (CA-35).
 7. `GET /api/v1/sounds/` (id vide) répond `400 INVALID_UUID` ; `POST /api/v1/sounds/` répond `405` avec `Allow: GET, DELETE` (CA-34).
+
+### Réalisation de la tranche 7 (décision #203)
+
+Livrée par `feat(websocket): play a jingle on the buzzers` : CA-22 à 30 et 37 à 45. US-017 est livrée en entier (#202, #203). Aucun trou ne touche la partie jouée : `play_sound`, ses refus, ses journaux et la route du fichier sont codés à la lettre. Constats reportés d'office, sur des entrées qu'aucun client n'envoie ou au plus près d'US-016, à challenger :
+
+1. Un `sound_id` en majuscules a la forme d'un UUID (jugée comme `UuidFormatValidator`, insensible à la casse) ; il est cherché tel quel en base, où les `id` sont en minuscules : `SOUND_NOT_FOUND` pour la version en majuscules d'un jingle existant, comme `GET /api/v1/sounds/:id` répond `404`.
+2. `GET /uploads/sounds/<UUID EN MAJUSCULES>.wav` suit le motif : le fichier est cherché sous ce nom, `404` sur un disque sensible à la casse (Linux), servi sur un disque qui ne l'est pas (Windows, macOS), comme `uploads/questions/` (#200). Une extension en majuscules (`.WAV`) ne suit pas le motif : `404`.
+3. Une `SERVER_BASE_URL` qui finit par `/` donne `//uploads/sounds/...` dans `play_sound_url`, comme `question_media` (#199, #200).
+4. Ce qu'une socket lève sans être une `Error` est journalisé en texte dans le champ `error` de `SOUND_SEND_FAILED`, comme `SYSTEM_SOUND_SEND_FAILED`.

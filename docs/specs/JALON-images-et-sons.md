@@ -23,7 +23,7 @@ Buzzer Basic : partition 2 Mo sans OTA, flash à 71 %, `spiffs` gardé pour les 
 | US-018 sons système | **Nécessaire, amendée** | CA-1 à 17 (CA-7 et CA-8 précisés, voir #195 ; CA-16 et CA-19 alignés sur US-009, voir #197) ; CA-18 reste une contrainte firmware | | Premier lot : messages seuls, aucun stockage. |
 | US-016 upload médias | **Livrée (tranches 4 et 5, #198, #200)** | CA-1 à 30 (CA-1, 2, 9, 10, 14 amendés : jpeg et wav, `415` natif ; CA-24 sans objet : pas de `PATCH`) | | Le service des fichiers et `question_media` sont la tranche 5 (CA-31 à 52, #199), livrée (#200). |
 | `question_media` | **Livrée (tranche 5, #200)** | US-016 CA-31 à 40 (`GET /uploads/questions/:filename`, rôles admin et buzzer) et CA-41 à 52 (`trigger_media`, `question_media`, `MEDIA_NOT_FOUND`, `SERVER_BASE_URL`) | Rejeu à la reconnexion, médias dans `game_state_sync`, son système joint, `GET` restreint à la question en cours (`DEBTS.md`) | Écrite dans US-016 (« Service des fichiers », « Annonce du média »). |
-| US-017 jingles | **Nécessaire, amendée (#201) ; tranche 6 livrée (#202)** | CA-1 à 45 : upload, liste, lecture, suppression (CA-1 à 21, 31 à 35, wav seul, `415` natif) ; `play_sound` dans tous les états, `SOUND_NOT_FOUND` jugé en base (CA-22 à 30) ; `GET /uploads/sounds/:filename` aux rôles admin et buzzer, URL absolue (CA-37 à 45) ; CA-36 (couverture) reste | `stop_sound`, jingles dans `game_state_sync`, rejeu à la reconnexion, `GET` restreint aux jingles diffusés (`DEBTS.md`) | Suit l'upload et le service de fichiers ; deux tranches (6 et 7). |
+| US-017 jingles | **Livrée (tranches 6 et 7, #202, #203)** | CA-1 à 45 : upload, liste, lecture, suppression (CA-1 à 21, 31 à 35, wav seul, `415` natif) ; `play_sound` dans tous les états, `SOUND_NOT_FOUND` jugé en base (CA-22 à 30) ; `GET /uploads/sounds/:filename` aux rôles admin et buzzer, URL absolue (CA-37 à 45) ; CA-36 (couverture) reste | `stop_sound`, jingles dans `game_state_sync`, rejeu à la reconnexion, `GET` restreint aux jingles diffusés (`DEBTS.md`) | Suit l'upload et le service de fichiers ; deux tranches (6 et 7). |
 
 ## 2. Décisions du jalon
 
@@ -39,6 +39,7 @@ Buzzer Basic : partition 2 Mo sans OTA, flash à 71 %, `spiffs` gardé pour les 
 | #200 | Service des fichiers et annonce du média livrés : CA-31 à 52 à la lettre, constats reportés de #199 tels quels ; `404` d'une route inconnue, `500` standard, lecture en mémoire, base de l'URL lue au démarrage | US-016 (Réalisation de la tranche 5), `error-codes.md`, `CONVENTIONS-TECHNIQUES.md` |
 | #201 | Jingles : `GET /uploads/sounds/:filename` calqué sur US-016 CA-31 à 40, `play_sound` dans tous les états, rien à l'admin en cas de succès, `SOUND_NOT_FOUND` jugé en base (choix d'Olivier) ; constats reportés (wav seul, `415` natif, multipart et ordre de #198, `src/sounds/` nommé dans les couches) | US-017 CA-1 à 45 ; `AUTHENTIFICATION.md`, `SECURITE-TRANSVERSALE.md`, `CONVENTIONS-TECHNIQUES.md`, `error-codes.md` |
 | #202 | Upload, liste, lecture et suppression des jingles livrés : `src/sounds/` dans les couches, format wav et lecture du multipart partagés avec US-016 ; constats reportés (longueur en points de code, messages, `AUDIO/WAV` accepté par le parseur, `500` sans ligne stockée) | US-017 (Réalisation de la tranche 6), `error-codes.md` |
+| #203 | `play_sound` et `GET /uploads/sounds/:filename` livrés à la lettre : ciblage, envoi et journal partagés avec les sons système, service des fichiers partagé avec les médias des questions ; constats reportés (UUID en majuscules, base finissant par `/`) | US-017 (Réalisation de la tranche 7), `error-codes.md` |
 
 ## 3. Tranches ordonnées
 
@@ -52,7 +53,7 @@ Une PR chacune. « Smoke » : à fixer au temps (b) de chaque tranche ; les mess
 | 4 | `feat(questions): upload and delete the media of a question` (livrée, #198) | feat | US-016 CA-1 à 30 | non (CI fait foi) | 1 |
 | 5 | `feat(websocket): announce the media of a question to the buzzers` (livrée, #200) | feat | US-016 CA-31 à 52 | non (CI fait foi) | 4 |
 | 6 | `feat(sounds): upload, list and delete the jingles` (livrée, #202) | feat | US-017 CA-1 à 21, 31 à 35 | non (CI fait foi) | 4 |
-| 7 | `feat(websocket): play a jingle on the buzzers` | feat | US-017 CA-22 à 30, 37 à 45 (dont `GET /uploads/sounds/:filename`) | non (CI fait foi) | 5, 6 |
+| 7 | `feat(websocket): play a jingle on the buzzers` (livrée, #203) | feat | US-017 CA-22 à 30, 37 à 45 (dont `GET /uploads/sounds/:filename`) | non (CI fait foi) | 5, 6 |
 
 Firmware (lecteur de son, US-FW-021) et Angular (upload, déclenchement manuel) attendent les tranches 2-3 et 4-7 ; leur cadrage est dans leurs propres sessions.
 
