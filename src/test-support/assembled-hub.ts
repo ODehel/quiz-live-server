@@ -5,7 +5,6 @@ import { vi } from "vitest";
 import { ClientOptions, WebSocket } from "ws";
 import authenticationMiddleware from "../authentication/authentication-middleware";
 import { ParticipantResolver } from "../authentication/participant-resolver.interface";
-import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
 import { Clock } from "../common/clock.interface";
 import { Scheduler } from "../common/scheduler.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
@@ -22,19 +21,18 @@ import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
 import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
-import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
 import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.interface";
 import { SoundRepositoryJinglePaths } from "../sounds/sound-repository-jingle-paths";
 import { SqliteSoundRepository } from "../sounds/sqlite-sound-repository";
-import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
 import { rawDataToString } from "../websocket/raw-data-to-string";
 import { WsConnectionPolicy } from "../websocket/ws-connection-policy";
 import { SystemSounds } from "../websocket/system-sounds";
 import { WsEventReporter } from "../websocket/ws-event-reporter.interface";
+import { routesProtectedBy } from "./routes-protected-by";
 
 export interface HubMessage {
     type: string;
@@ -96,18 +94,24 @@ export function buildHub(parts: HubParts): QuizServer {
     const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "tokenRefreshed", "connectionExpired", "authenticated", "disconnected",
         "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved", "intermediateRankingRequested", "systemSoundSent", "systemSoundNoTargets", "systemSoundSendFailed", "systemSoundTargetNotConnected", "questionMediaSent", "soundPlayed", "soundNoTargets", "soundTargetNotConnected", "soundSendFailed"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
     const systemSounds = new SystemSounds(registry, wsEventReporter);
-    return new QuizServer({ clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: limitOf(parts.maxRequestsPerMinute) }, {} as TokenRouteConfiguration,
-        adminProtection as unknown as ThemeRouteConfiguration, {
+    return new QuizServer({
+        ...routesProtectedBy(adminProtection),
+        server: { clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: limitOf(parts.maxRequestsPerMinute) },
+        ws: {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
             participantResolver: parts.participantResolver, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
             clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: '',
             jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator()
-        }, { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration, adminProtection as unknown as QuizRouteConfiguration, {
+        },
+        question: { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration,
+        game: {
             ...adminProtection,
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,
                 new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
             uuidValidator: new UuidFormatValidator()
-        }, { ...adminProtection, ...parts.soundRoute } as unknown as SoundRouteConfiguration);
+        },
+        sound: { ...adminProtection, ...parts.soundRoute } as unknown as SoundRouteConfiguration
+    });
 }
 
 // A client that authenticates with the token and keeps what it receives; it is added to the clients, which the test closes. It resolves on auth_success.

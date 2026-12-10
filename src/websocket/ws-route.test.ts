@@ -226,7 +226,10 @@ describe("WebSocket", () => {
             tokenDecoder: mockTokenDecoder,
             middleware: mockMiddleware
         };
-        server = new QuizServer(mockQuizServerConfiguration, mockTokenRouteConfiguration, mockThemeRouteConfiguration, mockWsRouteConfiguration, mockQuestionRouteConfiguration, mockQuizRouteConfiguration, mockGameRouteConfiguration, mockSoundRouteConfiguration);
+        server = new QuizServer({
+            server: mockQuizServerConfiguration, token: mockTokenRouteConfiguration, theme: mockThemeRouteConfiguration, ws: mockWsRouteConfiguration,
+            question: mockQuestionRouteConfiguration, quiz: mockQuizRouteConfiguration, game: mockGameRouteConfiguration, sound: mockSoundRouteConfiguration
+        });
         await server.start();
     });
     it("can connect to web socket", async () => {

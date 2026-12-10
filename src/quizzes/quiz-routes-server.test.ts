@@ -2,14 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unusedQuestionUsage } from "../test-support/question-usage-stub";
 import Database from "better-sqlite3";
 import { QuizServer } from "../quiz-server";
+import { routesProtectedBy } from "../test-support/routes-protected-by";
 import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
-import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
-import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
-import { WsRouteConfiguration } from "../websocket/ws-route-configuration.interface";
-import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
-import { GameRouteConfiguration } from "../games/game-route-configuration.interface";
-import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import authenticationMiddleware from "../authentication/authentication-middleware";
@@ -54,8 +49,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
         clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: 'test', port: 0,
         rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) }
     };
-    return new QuizServer(configuration, {} as TokenRouteConfiguration, protection as unknown as ThemeRouteConfiguration, {} as WsRouteConfiguration,
-        protection as unknown as QuestionRouteConfiguration, quizRouteConfiguration, protection as unknown as GameRouteConfiguration, protection as unknown as SoundRouteConfiguration);
+    return new QuizServer({ ...routesProtectedBy(protection), server: configuration, quiz: quizRouteConfiguration });
 }
 
 beforeEach(async () => {

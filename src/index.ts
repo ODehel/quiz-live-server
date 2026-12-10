@@ -165,7 +165,10 @@ function createServer(): QuizServer {
         soundFiles: soundStorage,
         uuidValidator: new UuidFormatValidator()
     };
-    return new QuizServer(quizServerConfiguration, tokenRouteConfiguration, themeRouteConfiguration, wsRouteConfiguration, questionRouteConfiguration, quizRouteConfiguration, gameRouteConfiguration, soundRouteConfiguration);
+    return new QuizServer({
+        server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
+        question: questionRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration
+    });
 }
 
 let server: QuizServer;
