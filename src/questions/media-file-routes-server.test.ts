@@ -28,7 +28,7 @@ async function startHub(maxRequestsPerMinute?: number): Promise<void> {
     server = buildHub({
         database, port: await freePort(), clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: vi.fn() },
         roles: { admin: UserRole.ADMIN, buzzer: UserRole.PLAYER }, participantResolver: { resolve: vi.fn() }, buzzerUsernames: { usernameOf: vi.fn() },
-        questionRoute: { uuidValidator: new UuidFormatValidator(), mediaFiles: new DiskMediaStorage(uploads) }, maxRequestsPerMinute
+        mediaFileRoute: { uuidValidator: new UuidFormatValidator(), mediaFiles: new DiskMediaStorage(uploads) }, maxRequestsPerMinute
     });
     await server.start();
 }

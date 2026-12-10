@@ -1,11 +1,9 @@
 import { QuizServer } from "../quiz-server";
+import { routesProtectedBy } from "../test-support/routes-protected-by";
 import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-// The seven route configurations that QuizServer takes after its own: the health check needs none of them, the handler of the unknown routes reads the token validator of the second.
-type RouteConfigurations = ConstructorParameters<typeof QuizServer> extends [unknown, ...infer Rest] ? Rest : never;
 
 // US-020: the health check on the whole hub, asked as a monitoring system would, without a token.
 let now: string;
@@ -21,7 +19,8 @@ function buildServer(): QuizServer {
         clock: { now: () => new Date(now) }, uptime: { seconds: () => uptimeSeconds }, version: "2.3.4", network: { networkInterfaces: () => ({}) }, port: 0,
         rateLimitMiddleware: async () => { }
     };
-    return new QuizServer(configuration, ...([{}, protection, {}, protection, protection, protection, protection] as unknown as RouteConfigurations));
+    // The health check needs no route configuration; the handler of the unknown routes reads the token validator of the themes.
+    return new QuizServer({ ...routesProtectedBy(protection), server: configuration });
 }
 
 beforeEach(async () => {
