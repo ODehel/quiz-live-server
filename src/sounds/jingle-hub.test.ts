@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuizServer } from "../quiz-server";
 import { DiskMediaStorage } from "../infrastructure/disk-media-storage";
+import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
+import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
+import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { buildHub, connectClient, freePort, HubClient, stopHub } from "../test-support/assembled-hub";
 import { uploadTo, wavOf } from "../test-support/upload-hub";
@@ -52,16 +55,19 @@ afterEach(async () => {
 
 const [admin, buzzer] = [() => clients[0] as HubClient, () => clients[1] as HubClient];
 
-// The admin plays the jingle on every buzzer; resolves on the first message of the type given that the client receives after it.
-async function playThenReceive(client: () => HubClient, type: string): Promise<Record<string, unknown>> {
+// The admin sends the message; resolves on the first message of the type given that the client receives after it.
+async function sendThenReceive(client: () => HubClient, message: object, type: string): Promise<Record<string, unknown>> {
     const before = client().inbox.length;
-    admin().socket.send(JSON.stringify({ type: "play_sound", sound_id: SOUND_ID }));
+    admin().socket.send(JSON.stringify(message));
     return await vi.waitFor(() => {
-        const message = client().inbox.slice(before).find(received => received.type === type);
-        expect(message).toBeDefined();
-        return message as Record<string, unknown>;
+        const received = client().inbox.slice(before).find(candidate => candidate.type === type);
+        expect(received).toBeDefined();
+        return received as Record<string, unknown>;
     });
 }
+
+// The admin plays the jingle on every buzzer, or on the buzzers that the targets name.
+const playThenReceive = (client: () => HubClient, type: string, targets?: string[]) => sendThenReceive(client, { type: "play_sound", sound_id: SOUND_ID, targets }, type);
 
 const fetchAsBuzzer = (url: string) => server.inject({ method: "GET", url, headers: { authorization: "Bearer quiz_buzzer_01" } });
 
@@ -94,5 +100,36 @@ describe("US-017/CA-25 and CA-40 - A jingle is judged in the database only", () 
 
         expect(refusal).toEqual({ type: "error", code: "SOUND_NOT_FOUND", message: "The requested sound was not found." });
         expect(buzzer().inbox.map(message => message.type)).not.toContain("play_sound_url");
+    });
+});
+
+const QUIZ_ID = "019d9a00-0000-7000-8000-000000000a01";
+const QUESTION_ID = "019d9a00-0000-7000-8000-000000000a10";
+
+// A quiz of one MCQ question, whose game is created for Alice, on the buzzer connected, then started: its question is open once its choices are revealed.
+async function openQuestionOfAGame(): Promise<void> {
+    const at = "2026-12-09T08:00:00.000Z";
+    new SqliteThemeRepository(database).insert({ id: "019d9a00-0000-7000-8000-0000000000a1", name: "Géographie", created_at: at, last_updated_at: null });
+    new SqliteQuestionRepository(database).insert({
+        id: QUESTION_ID, type: "MCQ", theme_id: "019d9a00-0000-7000-8000-0000000000a1", title: "Capitale ?", choices: ["Paris", "Lyon", "Marseille", "Toulouse"], correct_answer: "Paris",
+        level: 1, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: at, last_updated_at: null
+    });
+    new SqliteQuizRepository(database).insert({ id: QUIZ_ID, name: "Quiz", question_ids: [QUESTION_ID], created_at: at, last_updated_at: null });
+    const headers = { authorization: "Bearer admin", "content-type": "application/json" };
+    const created = await server.inject({ method: "POST", url: "/api/v1/games", headers, payload: JSON.stringify({ quiz_id: QUIZ_ID, participants: ["Alice"] }) });
+    const started = await server.inject({ method: "POST", url: `/api/v1/games/${created.json<{ id: string }>().id}/start`, headers: { authorization: "Bearer admin" } });
+    expect(started.statusCode).toBe(200);
+    await sendThenReceive(admin, { type: "trigger_title" }, "question_title");
+    await sendThenReceive(admin, { type: "trigger_choices" }, "question_choices");
+}
+
+describe("US-017 - play_sound is accepted in every state, with a game in progress as without", () => {
+    it("plays the jingle on the buzzer targeted while the question of the game is open", async () => {
+        new SqliteSoundRepository(database).insert({ id: SOUND_ID, name: "Générique", filename: `${SOUND_ID}.wav`, created_at: "2026-12-09T10:00:00.000Z" });
+        await openQuestionOfAGame();
+
+        const played = await playThenReceive(buzzer, "play_sound_url", ["quiz_buzzer_01"]);
+
+        expect(played).toEqual({ type: "play_sound_url", sound_id: SOUND_ID, url: `/uploads/sounds/${SOUND_ID}.wav` });
     });
 });
