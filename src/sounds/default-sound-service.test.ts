@@ -97,6 +97,41 @@ describe("US-017 (failure of the disk) - A file that cannot be written stores no
     });
 });
 
+// A disk whose writes all wait until the given number of them is asked: both uploads pass the check of the name before either is inserted.
+const diskWritingTogether = (count: number): MediaStorage => {
+    const waiting: (() => void)[] = [];
+    return {
+        write: vi.fn(() => new Promise<void>(resolve => {
+            waiting.push(resolve);
+            if (waiting.length === count) {
+                waiting.forEach(release => release());
+            }
+        })),
+        remove: vi.fn().mockResolvedValue(undefined)
+    };
+};
+
+describe("US-017/CA-9 (two uploads at the same time) - The second upload of a name is refused and its file removed", () => {
+    const LOSER_ID = "019d9a00-0000-7000-8000-000000000002";
+
+    beforeEach(() => {
+        const ids = [ID, LOSER_ID];
+        storage = diskWritingTogether(2);
+        service = new DefaultSoundService({ now: () => new Date(NOW) }, { generate: () => ids.shift() ?? "" }, repository, storage, reporter);
+    });
+
+    it("stores the first, refuses the second with SoundAlreadyExistsError, and removes the file of the second only", async () => {
+        const first = service.upload("Générique intro", wav);
+        const second = service.upload("générique INTRO", wav);
+
+        await expect(second).rejects.toBeInstanceOf(SoundAlreadyExistsError);
+        expect(await first).toEqual(UPLOADED);
+        expect(storage.remove).toHaveBeenCalledExactlyOnceWith(`${LOSER_ID}.wav`);
+        expect(repository.getAll(1, 20)).toEqual([{ id: ID, name: "Générique intro", filename: `${ID}.wav`, created_at: NOW }]);
+        expect(reporter.uploaded).toHaveBeenCalledOnce();
+    });
+});
+
 const UNKNOWN_ID = "019d9a00-0000-7000-8000-000000000999";
 const OLDER = { id: "019d9a00-0000-7000-8000-000000000000", name: "Applaudissements", filename: "019d9a00-0000-7000-8000-000000000000.wav", created_at: "2026-12-09T09:00:00.000Z" };
 
