@@ -126,7 +126,9 @@ describe("US-017/CA-9 (two uploads at the same time) - The second upload of a na
         const second = service.upload("générique INTRO", wav);
 
         await expect(second).rejects.toBeInstanceOf(SoundAlreadyExistsError);
-        await first;
+        expect(await first).toEqual(UPLOADED);
+        expect(repository.getAll(1, 20)).toEqual([{ id: ID, name: "Générique intro", filename: `${ID}.wav`, created_at: NOW }]);
+        expect(reporter.uploaded).toHaveBeenCalledOnce();
         expect(reporter.deleteFileError).toHaveBeenCalledExactlyOnceWith({ soundId: LOSER_ID, filename: `${LOSER_ID}.wav`, error: "EBUSY: resource busy or locked" });
     });
 });
