@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InvalidMediaTypeError } from "../common/invalid-media-type-error";
 import { MediaStorage } from "../common/media-storage.interface";
 import { NotFoundError } from "../common/not-found-error";
+import { callsWaitingForEachOther } from "../test-support/calls-waiting-for-each-other";
 import { DefaultSoundService } from "./default-sound-service";
 import { SoundAlreadyExistsError } from "./sound-already-exists-error";
 import { SoundReporter } from "./sound-reporter.interface";
@@ -97,26 +98,12 @@ describe("US-017 (failure of the disk) - A file that cannot be written stores no
     });
 });
 
-// A disk whose writes all wait until the given number of them is asked: both uploads pass the check of the name before either is inserted.
-const diskWritingTogether = (count: number): MediaStorage => {
-    const waiting: (() => void)[] = [];
-    return {
-        write: vi.fn(() => new Promise<void>(resolve => {
-            waiting.push(resolve);
-            if (waiting.length === count) {
-                waiting.forEach(release => release());
-            }
-        })),
-        remove: vi.fn().mockResolvedValue(undefined)
-    };
-};
-
 describe("US-017/CA-9 (two uploads at the same time) - The second upload of a name is refused and its file removed", () => {
     const LOSER_ID = "019d9a00-0000-7000-8000-000000000002";
 
     beforeEach(() => {
         const ids = [ID, LOSER_ID];
-        storage = diskWritingTogether(2);
+        storage = { write: vi.fn(callsWaitingForEachOther(2)), remove: vi.fn().mockResolvedValue(undefined) };
         service = new DefaultSoundService({ now: () => new Date(NOW) }, { generate: () => ids.shift() ?? "" }, repository, storage, reporter);
     });
 

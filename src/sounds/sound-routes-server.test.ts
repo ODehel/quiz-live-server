@@ -2,6 +2,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import { callsWaitingForEachOther } from "../test-support/calls-waiting-for-each-other";
 import { MultipartPart } from "../test-support/multipart-payload";
 import { as, expectForbidden, expectMethodNotAllowed, expectTokenAndRoleBefore415, expectUnauthorized, filesIn, INTERNAL_ERROR, RATE_LIMITED, standardError, UNSUPPORTED_MEDIA_TYPE, uploadInCapitalsTo, uploadTo, useUploadFixture, wavOf } from "../test-support/upload-hub";
 import { DefaultSoundService } from "./default-sound-service";
@@ -194,14 +195,9 @@ describe("US-017/CA-9 - Two uploads of a name at the same time on the assembled 
     beforeEach(async () => {
         // The real disk, whose two writes wait for each other: both uploads pass the check of the name before either is inserted.
         const disk = hub.storage;
-        const waiting: (() => void)[] = [];
+        const bothWrites = callsWaitingForEachOther(2);
         hub.storage = {
-            write: (filename, content) => new Promise<void>(resolve => {
-                waiting.push(resolve);
-                if (waiting.length === 2) {
-                    waiting.forEach(release => release());
-                }
-            }).then(() => disk.write(filename, content)),
+            write: (filename, content) => bothWrites().then(() => disk.write(filename, content)),
             remove: filename => disk.remove(filename)
         };
         await startServer();
