@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InvalidMediaTypeError } from "../common/invalid-media-type-error";
 import { MediaStorage } from "../common/media-storage.interface";
 import { NotFoundError } from "../common/not-found-error";
+import { callsWaitingForEachOther } from "../test-support/calls-waiting-for-each-other";
 import { DefaultSoundService } from "./default-sound-service";
 import { SoundAlreadyExistsError } from "./sound-already-exists-error";
 import { SoundReporter } from "./sound-reporter.interface";
@@ -94,6 +95,42 @@ describe("US-017 (failure of the disk) - A file that cannot be written stores no
         await expect(service.upload("Générique intro", wav)).rejects.toBe(failure);
         expect(repository.count()).toBe(0);
         expect(reporter.uploaded).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-017/CA-9 (two uploads at the same time) - The second upload of a name is refused and its file removed", () => {
+    const LOSER_ID = "019d9a00-0000-7000-8000-000000000002";
+
+    beforeEach(() => {
+        const ids = [ID, LOSER_ID];
+        storage = { write: vi.fn(callsWaitingForEachOther(2)), remove: vi.fn().mockResolvedValue(undefined) };
+        service = new DefaultSoundService({ now: () => new Date(NOW) }, { generate: () => ids.shift() ?? "" }, repository, storage, reporter);
+    });
+
+    // Both uploads pass the check of the name before either is inserted: the first is stored alone and reported once, the second refused.
+    async function uploadTwiceAtTheSameTimeThenExpectTheFirstStoredAlone(): Promise<void> {
+        const first = service.upload("Générique intro", wav);
+        const second = service.upload("générique INTRO", wav);
+
+        await expect(second).rejects.toBeInstanceOf(SoundAlreadyExistsError);
+        expect(await first).toEqual(UPLOADED);
+        expect(repository.getAll(1, 20)).toEqual([{ id: ID, name: "Générique intro", filename: `${ID}.wav`, created_at: NOW }]);
+        expect(reporter.uploaded).toHaveBeenCalledOnce();
+    }
+
+    it("stores the first, refuses the second with SoundAlreadyExistsError, and removes the file of the second only", async () => {
+        await uploadTwiceAtTheSameTimeThenExpectTheFirstStoredAlone();
+
+        expect(storage.remove).toHaveBeenCalledExactlyOnceWith(`${LOSER_ID}.wav`);
+        expect(reporter.deleteFileError).not.toHaveBeenCalled();
+    });
+
+    it("still refuses the second with SoundAlreadyExistsError when its file cannot be removed, and reports SOUND_DELETE_FILE_ERROR", async () => {
+        vi.mocked(storage.remove).mockRejectedValue(new Error("EBUSY: resource busy or locked"));
+
+        await uploadTwiceAtTheSameTimeThenExpectTheFirstStoredAlone();
+
+        expect(reporter.deleteFileError).toHaveBeenCalledExactlyOnceWith({ soundId: LOSER_ID, filename: `${LOSER_ID}.wav`, error: "EBUSY: resource busy or locked" });
     });
 });
 

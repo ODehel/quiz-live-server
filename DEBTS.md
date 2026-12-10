@@ -379,7 +379,7 @@ Surplus de la partie jouée laissé par la spec des jingles (décision #201, cho
 
 Laissé par la tranche 6 (décision #202) :
 
-- **Fichier d'un jingle orphelin si l'insertion échoue après l'écriture (#202)** — le fichier est écrit avant la ligne ; une insertion refusée (deux uploads simultanés du même nom passés tous deux par le contrôle du `409`) laisse le fichier sur le disque et répond `500`. Réouverture : un fichier sans ligne observé dans `uploads/sounds/`.
+- **Fichier d'un jingle orphelin si l'insertion échoue après l'écriture (#202, #205)** — une insertion refusée pour une autre raison que le nom (panne de la base, id ou fichier déjà en base) répond `500` et laisse le fichier ; le fichier du perdant d'un envoi simultané que le disque refuse de supprimer reste seul et servi. Réouverture : un fichier sans ligne observé dans `uploads/sounds/`. *Pas séparé* : `fix(sounds)` supprimant le fichier sur toute insertion refusée.
 - **Message d'une erreur quelconque écrit cinq fois (#202)** — `error instanceof Error ? error.message : String(error)` dans `index.ts`, `seed.ts`, `buzzer-delivery.ts`, `default-media-service.ts` et `default-sound-service.ts`. *Pas séparé* : `refactor(common)` avec une fonction `messageOf`.
 - **Le service des fichiers garde son propre gestionnaire d'erreur (#202, #203)** — `routes/file-serving.ts` écrit le même que `useRefusingErrorHandler` sans refus nommé. *Pas séparé* : `refactor` le remplaçant par `useRefusingErrorHandler(app, () => undefined)`.
 

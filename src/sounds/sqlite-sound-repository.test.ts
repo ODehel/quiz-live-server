@@ -77,6 +77,32 @@ describe("US-017/CA-9 - A name is taken by a jingle whatever the case of its ASC
     });
 });
 
+describe("US-017/CA-9 - A jingle is not inserted under a name taken whatever the case of its ASCII letters (two uploads at the same time)", () => {
+    beforeEach(() => {
+        repository.insert(FIRST);
+    });
+
+    it("answers false and stores nothing for a name taken in another ASCII case", () => {
+        expect(repository.insert(sound("019d9a00-0000-7000-8000-000000000002", "générique INTRO"))).toBe(false);
+        expect(repository.getAll(1, 20)).toEqual([FIRST]);
+    });
+
+    it("answers true and stores the jingle for a name whose non-ASCII letters only differ in case", () => {
+        const other = sound("019d9a00-0000-7000-8000-000000000002", "GÉNÉRIQUE INTRO");
+
+        expect(repository.insert(other)).toBe(true);
+        expect(repository.getById(other.id)).toEqual(other);
+    });
+
+    it.each([
+        ["an id taken", { ...sound(FIRST.id, "Applaudissements"), filename: "019d9a00-0000-7000-8000-000000000002.wav" }, "UNIQUE constraint failed: T_SOUND_SND.SND_ID"],
+        ["a file taken", { ...sound("019d9a00-0000-7000-8000-000000000002", "Applaudissements"), filename: FIRST.filename }, "UNIQUE constraint failed: T_SOUND_SND.SND_FILENAME"]
+    ])("throws the refusal of the database for %s under a free name", (_name, other, message) => {
+        expect(() => repository.insert(other)).toThrow(message);
+        expect(repository.getAll(1, 20)).toEqual([FIRST]);
+    });
+});
+
 describe("US-017/CA-18 - A jingle is deleted by its id", () => {
     const SECOND = sound("019d9a00-0000-7000-8000-000000000002", "Applaudissements");
 

@@ -2,6 +2,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
+import { callsWaitingForEachOther } from "../test-support/calls-waiting-for-each-other";
 import { MultipartPart } from "../test-support/multipart-payload";
 import { as, expectForbidden, expectMethodNotAllowed, expectTokenAndRoleBefore415, expectUnauthorized, filesIn, INTERNAL_ERROR, RATE_LIMITED, standardError, UNSUPPORTED_MEDIA_TYPE, uploadInCapitalsTo, uploadTo, useUploadFixture, wavOf } from "../test-support/upload-hub";
 import { DefaultSoundService } from "./default-sound-service";
@@ -187,6 +188,32 @@ describe("US-017/CA-9 - A name taken by a jingle on the assembled hub", () => {
         const response = await upload([name("GÉNÉRIQUE INTRO"), file(wavOf(100))]);
 
         expect(response.statusCode).toBe(201);
+    });
+});
+
+describe("US-017/CA-9 - Two uploads of a name at the same time on the assembled hub", () => {
+    beforeEach(async () => {
+        // The real disk, whose two writes wait for each other: both uploads pass the check of the name before either is inserted.
+        const disk = hub.storage;
+        const bothWrites = callsWaitingForEachOther(2);
+        hub.storage = {
+            write: (filename, content) => bothWrites().then(() => disk.write(filename, content)),
+            remove: filename => disk.remove(filename)
+        };
+        await startServer();
+    });
+
+    // The real disk decides which write ends first, hence which upload wins: the test asserts the winner and the loser, not which is which (#205).
+    it("answers 201 to one and 409 SOUND_ALREADY_EXISTS to the other, whose file is removed, the winner stored alone", async () => {
+        const [first, second] = await Promise.all([upload([name("Générique intro"), file(wavOf(100))]), upload([name("générique INTRO"), file(wavOf(100))])]);
+        const [winner, loser] = first.statusCode <= second.statusCode ? [first, second] : [second, first];
+
+        expect(winner.statusCode).toBe(201);
+        expect(loser.statusCode).toBe(409);
+        expect(loser.json()).toEqual(standardError(409, "SOUND_ALREADY_EXISTS", "A sound with this name already exists."));
+        const { id, name: winnerName } = winner.json<{ id: string; name: string }>();
+        expect(filesOnDisk()).toEqual([`${id}.wav`]);
+        expect((await call("GET", SOUNDS_URL)).json()).toMatchObject({ data: [{ id, name: winnerName }], total: 1 });
     });
 });
 
