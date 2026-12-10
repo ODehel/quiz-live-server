@@ -228,6 +228,12 @@ const mockConfigurations: QuizServerConfigurations = {
 const rateLimitedBody = { status: 429, error: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please retry in 60 seconds.' }
 const unsupportedMediaType = { code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE', error: 'Unsupported Media Type', message: 'Unsupported Media Type', statusCode: 415 }
 
+// The configuration of the server of the tests, limited to the number of requests a minute given.
+const limitedTo = (maxRequestsPerMinute: number) => ({ ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(maxRequestsPerMinute) })
+
+// The assembled server, without protection, limited to the number of requests a minute given.
+const aServerLimitedTo = (maxRequestsPerMinute: number) => new QuizServer({ ...mockConfigurations, server: limitedTo(maxRequestsPerMinute) })
+
 // The assembled server limited to three requests a minute, the routes given behind the authentication of the admin:
 // the token 'invalid' is refused, the token 'admin' is the one of an admin, any other the one of a player.
 function aLimitedServerProtecting(routes: ('theme' | 'question')[]): QuizServer {
@@ -237,7 +243,7 @@ function aLimitedServerProtecting(routes: ('theme' | 'question')[]): QuizServer 
 		routes.includes(route) ? { ...configuration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware } : configuration
 	return new QuizServer({
 		...mockConfigurations,
-		server: { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) },
+		server: limitedTo(3),
 		theme: protect('theme', mockThemeRouteConfiguration),
 		question: protect('question', mockQuestionRouteConfiguration)
 	})
@@ -841,8 +847,7 @@ describe('CA-UnknownRoute (decision #35) - An unknown route is answered before a
 describe('CA-UnknownRoute (decision #35) - An unknown route is rate limited on the assembled server', () => {
 	let server: QuizServer
 	beforeEach(() => {
-		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(2) }
-		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration })
+		server = aServerLimitedTo(2)
 	})
 	it('answers 429 RATE_LIMIT_EXCEEDED once the limit is passed, with Retry-After and the standard body', async () => {
 		await server.start()
@@ -1154,8 +1159,7 @@ describe('US-003/CA-13 - CA-RateLimit (decision #97) - The counted address is th
 		// Seule Date est simulée : le compteur de @fastify/rate-limit (LocalStore) lit Date.now() ; timers et I/O restent réels pour server.inject.
 		vi.useFakeTimers({ toFake: ['Date'] })
 		vi.setSystemTime(firstRequestAt)
-		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
-		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration })
+		server = aServerLimitedTo(3)
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -1431,8 +1435,7 @@ describe('US-003/CA-16 (decisions #90 and #93) - A method other than POST on the
 		})
 	})
 	it.each(['PUT', 'OPTIONS'] as const)('counts a 405 of a %s with an invalid JSON body in the rate limit and answers 429 once the limit is passed', async (method) => {
-		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(2) }
-		const limitedServer = new QuizServer({ ...mockConfigurations, server: limitedConfiguration })
+		const limitedServer = aServerLimitedTo(2)
 		await limitedServer.start()
 		try {
 			const send = () => limitedServer.inject({ method, url: '/api/v1/token', headers: { 'content-type': 'application/json' }, payload: '{bad' })
@@ -1621,8 +1624,7 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 		expect(response.statusCode).toBe(415)
 	})
 	it('counts a 401 on an unsupported method with an invalid JSON body in the rate limit and answers 429 once the limit is passed', async () => {
-		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(2) }
-		const limitedServer = new QuizServer({ ...mockConfigurations, server: limitedConfiguration })
+		const limitedServer = aServerLimitedTo(2)
 		await limitedServer.start()
 		try {
 			const send = () => limitedServer.inject({ method: 'PATCH', url: '/api/v1/themes', headers: { 'content-type': 'application/json' }, payload: '{bad' })
