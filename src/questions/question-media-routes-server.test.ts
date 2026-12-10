@@ -207,6 +207,66 @@ describe("US-016/CA-15 to CA-18, CA-23 and CA-20 - A media is deleted from a que
     });
 });
 
+describe("US-005/CA-44 and CA-44b (decision #207) - A question that has media is deleted on the assembled hub", () => {
+    const deleteQuestion = (token: string | null = "admin") => hub.server.inject({ method: "DELETE", url: `/api/v1/questions/${QUESTION_ID}`, headers: as(token) });
+
+    beforeEach(async () => {
+        await startServer();
+        await upload([type("image"), image(jpegOf(100))]);
+        await upload([type("audio"), audio(wavOf(100))]);
+        hub.logger.info.mockClear();
+    });
+
+    it("answers 204, removes the image and the audio from the disk, and logs MEDIA_DELETED for each and nothing at WARN", async () => {
+        const response = await deleteQuestion();
+
+        expect([response.statusCode, response.body]).toEqual([204, ""]);
+        expect(filesOnDisk()).toEqual([]);
+        expect(hub.logger.info).toHaveBeenCalledTimes(2);
+        expect(hub.logger.info).toHaveBeenCalledWith({ event: "MEDIA_DELETED", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE });
+        expect(hub.logger.info).toHaveBeenCalledWith({ event: "MEDIA_DELETED", question_id: QUESTION_ID, media_type: "audio", filename: AUDIO_FILE });
+        expect(hub.logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("answers 204 when a file is already absent from the disk, logs MEDIA_DELETE_FILE_ERROR at WARN and MEDIA_DELETED, and removes the other", async () => {
+        rmSync(join(hub.uploads, IMAGE_FILE));
+
+        const response = await deleteQuestion();
+
+        expect(response.statusCode).toBe(204);
+        expect(filesOnDisk()).toEqual([]);
+        expect(hub.logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE, error: fileNotFound });
+        expect(hub.logger.info).toHaveBeenCalledWith({ event: "MEDIA_DELETED", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE });
+        expect((await read()).statusCode).toBe(404);
+    });
+
+    it.each([["401", null], ["403", "player"]])("answers %s to a refused deletion, and keeps the files and the question", async (status, token) => {
+        const response = await deleteQuestion(token);
+
+        expect(String(response.statusCode)).toBe(status);
+        expect(filesOnDisk()).toEqual([AUDIO_FILE, IMAGE_FILE]);
+        expect((await read()).statusCode).toBe(200);
+        expect(hub.logger.info).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-005/CA-44b (decision #207) - A question without media is deleted on the assembled hub", () => {
+    beforeEach(() => startServer());
+
+    it("answers 204, touches no file of the disk and logs no media", async () => {
+        writeFileSync(join(hub.uploads, "kept.jpg"), "kept");
+        const removeFile = vi.spyOn(hub.storage, "remove");
+
+        const response = await hub.server.inject({ method: "DELETE", url: `/api/v1/questions/${QUESTION_ID}`, headers: as("admin") });
+
+        expect(response.statusCode).toBe(204);
+        expect(removeFile).not.toHaveBeenCalled();
+        expect(filesOnDisk()).toEqual(["kept.jpg"]);
+        expect(hub.logger.info).not.toHaveBeenCalled();
+        expect(hub.logger.warn).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-016/CA-9, CA-10, CA-11, CA-12 and CA-13 (decision #194) - A refused upload leaves the disk and the question as they were", () => {
     beforeEach(() => startServer());
 

@@ -760,7 +760,26 @@ describe("US-005/CA-44b (decision #207) - When the service deletes a question th
     });
 });
 
-describe("US-008/CA-433 - When the service is asked to delete a question that belongs to a quiz", () => {
+describe("US-005/CA-44b (decision #207) - When the service refuses to delete a question that has media", () => {
+    const id = "019d6cdd-30db-7437-ac57-5826c0695222";
+    const withMedia = { id: id, type: "SPEED", image_path: `/uploads/questions/${id}-image.jpg`, audio_path: `/uploads/questions/${id}-audio.wav` };
+
+    it.each([
+        ["NotFoundError (CA-45)", undefined, false, false, NotFoundError],
+        ["QuestionInQuizError (US-008 CA-43)", withMedia, true, false, QuestionInQuizError],
+        ["QuestionInGameError (CA-44a)", withMedia, false, true, QuestionInGameError]
+    ] as const)("should remove no media when it rejects with a %s", async (_case, stored, inQuiz, hasAnswers, refusal) => {
+        questionRepository.getById = vi.fn().mockReturnValue(stored);
+        questionUsage.isInQuiz = vi.fn().mockReturnValue(inQuiz);
+        questionUsage.hasAnswers = vi.fn().mockReturnValue(hasAnswers);
+
+        await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow(refusal);
+
+        expect(mediaRemover.removeMediaOf).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-008/CA-43 - When the service is asked to delete a question that belongs to a quiz", () => {
     const id = "019d6cdd-30db-7437-ac57-5826c0695222";
 
     beforeEach(() => {
