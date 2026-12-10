@@ -107,28 +107,29 @@ describe("US-017/CA-9 (two uploads at the same time) - The second upload of a na
         service = new DefaultSoundService({ now: () => new Date(NOW) }, { generate: () => ids.shift() ?? "" }, repository, storage, reporter);
     });
 
-    it("stores the first, refuses the second with SoundAlreadyExistsError, and removes the file of the second only", async () => {
+    // Both uploads pass the check of the name before either is inserted: the first is stored alone and reported once, the second refused.
+    async function uploadTwiceAtTheSameTimeThenExpectTheFirstStoredAlone(): Promise<void> {
         const first = service.upload("Générique intro", wav);
         const second = service.upload("générique INTRO", wav);
 
         await expect(second).rejects.toBeInstanceOf(SoundAlreadyExistsError);
         expect(await first).toEqual(UPLOADED);
-        expect(storage.remove).toHaveBeenCalledExactlyOnceWith(`${LOSER_ID}.wav`);
         expect(repository.getAll(1, 20)).toEqual([{ id: ID, name: "Générique intro", filename: `${ID}.wav`, created_at: NOW }]);
         expect(reporter.uploaded).toHaveBeenCalledOnce();
+    }
+
+    it("stores the first, refuses the second with SoundAlreadyExistsError, and removes the file of the second only", async () => {
+        await uploadTwiceAtTheSameTimeThenExpectTheFirstStoredAlone();
+
+        expect(storage.remove).toHaveBeenCalledExactlyOnceWith(`${LOSER_ID}.wav`);
         expect(reporter.deleteFileError).not.toHaveBeenCalled();
     });
 
     it("still refuses the second with SoundAlreadyExistsError when its file cannot be removed, and reports SOUND_DELETE_FILE_ERROR", async () => {
         vi.mocked(storage.remove).mockRejectedValue(new Error("EBUSY: resource busy or locked"));
 
-        const first = service.upload("Générique intro", wav);
-        const second = service.upload("générique INTRO", wav);
+        await uploadTwiceAtTheSameTimeThenExpectTheFirstStoredAlone();
 
-        await expect(second).rejects.toBeInstanceOf(SoundAlreadyExistsError);
-        expect(await first).toEqual(UPLOADED);
-        expect(repository.getAll(1, 20)).toEqual([{ id: ID, name: "Générique intro", filename: `${ID}.wav`, created_at: NOW }]);
-        expect(reporter.uploaded).toHaveBeenCalledOnce();
         expect(reporter.deleteFileError).toHaveBeenCalledExactlyOnceWith({ soundId: LOSER_ID, filename: `${LOSER_ID}.wav`, error: "EBUSY: resource busy or locked" });
     });
 });
