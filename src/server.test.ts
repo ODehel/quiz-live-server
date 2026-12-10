@@ -218,7 +218,7 @@ const mockConfigurations: QuizServerConfigurations = {
 	theme: mockThemeRouteConfiguration,
 	ws: mockWsRouteConfiguration,
 	question: mockQuestionRouteConfiguration,
-	mediaFile: { mediaFiles: { read: vi.fn() }, uuidValidator: new UuidFormatValidator(), tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, middleware: readerAuthenticationMiddleware },
+	mediaFile: { mediaFiles: { read: vi.fn() }, uuidValidator: new UuidFormatValidator(), tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, readerMiddleware: readerAuthenticationMiddleware },
 	quiz: mockQuizRouteConfiguration,
 	game: mockGameRouteConfiguration,
 	sound: mockSoundRouteConfiguration

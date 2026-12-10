@@ -107,7 +107,7 @@ export function buildHub(parts: HubParts): QuizServer {
             jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator()
         },
         question: { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration,
-        mediaFile: { ...adminProtection, middleware: readerAuthenticationMiddleware, ...parts.mediaFileRoute } as unknown as MediaFileRouteConfiguration,
+        mediaFile: { ...adminProtection, readerMiddleware: readerAuthenticationMiddleware, ...parts.mediaFileRoute } as unknown as MediaFileRouteConfiguration,
         game: {
             ...adminProtection,
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,

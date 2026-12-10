@@ -226,7 +226,7 @@ describe("WebSocket", () => {
             uuidValidator: new UuidFormatValidator(),
             tokenValidator: mockTokenValidator,
             tokenDecoder: mockTokenDecoder,
-            middleware: readerAuthenticationMiddleware
+            readerMiddleware: readerAuthenticationMiddleware
         };
         server = new QuizServer({
             server: mockQuizServerConfiguration, token: mockTokenRouteConfiguration, theme: mockThemeRouteConfiguration, ws: mockWsRouteConfiguration,

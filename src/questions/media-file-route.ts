@@ -16,5 +16,5 @@ export default function mediaFileRoute(app: FastifyInstance, options: MediaFileR
         const name = MEDIA_FILENAME_PATTERN.exec(filename)?.groups as MediaFileName | undefined;
         return name !== undefined && options.uuidValidator.validate(name.questionId) ? CONTENT_TYPES.get(name.extension) : undefined;
     };
-    serveFiles(app, '/uploads/questions/', contentTypeOf, { files: options.mediaFiles, tokenValidator: options.tokenValidator, tokenDecoder: options.tokenDecoder, middleware: options.middleware });
+    serveFiles(app, '/uploads/questions/', contentTypeOf, { files: options.mediaFiles, tokenValidator: options.tokenValidator, tokenDecoder: options.tokenDecoder, middleware: options.readerMiddleware });
 }

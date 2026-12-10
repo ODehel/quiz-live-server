@@ -7,7 +7,7 @@ type RouteConfigurations = Omit<QuizServerConfigurations, "server">;
 // the files behind the middleware of the readers, as the composition puts them: a test spreads it, then names the configurations of the routes it works on.
 export function routesProtectedBy(protection: object): RouteConfigurations {
     return {
-        token: {}, ws: {}, theme: protection, question: protection, mediaFile: { ...protection, middleware: readerAuthenticationMiddleware }, quiz: protection, game: protection,
+        token: {}, ws: {}, theme: protection, question: protection, mediaFile: { ...protection, readerMiddleware: readerAuthenticationMiddleware }, quiz: protection, game: protection,
         sound: { ...protection, readerMiddleware: readerAuthenticationMiddleware }
     } as unknown as RouteConfigurations;
 }

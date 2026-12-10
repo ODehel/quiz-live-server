@@ -11,5 +11,5 @@ export interface MediaFileRouteConfiguration {
     tokenValidator: TokenValidator;
     tokenDecoder: TokenDecoder;
     // Lets any valid token in, admin or buzzer (decision #199).
-    middleware: FileMiddleware;
+    readerMiddleware: FileMiddleware;
 }

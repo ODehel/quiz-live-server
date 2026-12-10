@@ -149,7 +149,7 @@ function createServer(): QuizServer {
         tokenValidator: adminProtection.tokenValidator,
         tokenDecoder: adminProtection.tokenDecoder,
         mediaFiles: mediaStorage,
-        middleware: readerAuthenticationMiddleware,
+        readerMiddleware: readerAuthenticationMiddleware,
         uuidValidator: new UuidFormatValidator()
     };
     const quizRouteConfiguration: QuizRouteConfiguration = {

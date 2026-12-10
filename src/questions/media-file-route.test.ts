@@ -17,7 +17,7 @@ beforeEach(() => {
     app = Fastify();
     app.register(mediaFileRoute, {
         mediaFiles, uuidValidator: new UuidFormatValidator(),
-        tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined }, middleware: readerAuthenticationMiddleware
+        tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined }, readerMiddleware: readerAuthenticationMiddleware
     });
 });
 
@@ -38,16 +38,16 @@ describe("US-016/CA-35 and CA-37 - A valid token whose role cannot be read is re
     });
 });
 
-describe("The files are protected by the middleware of the configuration, the one that the composition injects", () => {
+describe("The files are protected by the reader middleware of the configuration, the one that the composition injects", () => {
     it("serves the file to a token whose role cannot be read when the middleware given lets every request in", async () => {
         await app.close();
-        const middleware = vi.fn();
+        const readerMiddleware = vi.fn();
         app = Fastify();
-        app.register(mediaFileRoute, { mediaFiles, uuidValidator: new UuidFormatValidator(), tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined }, middleware });
+        app.register(mediaFileRoute, { mediaFiles, uuidValidator: new UuidFormatValidator(), tokenValidator: { validateToken: () => true, inspectToken: vi.fn() }, tokenDecoder: { decode: () => undefined }, readerMiddleware });
 
         const response = await app.inject({ method: "GET", url: `/uploads/questions/${IMAGE_FILE}`, headers: { authorization: "Bearer a-token" } });
 
         expect([response.statusCode, response.rawPayload]).toEqual([200, Buffer.from([0xff, 0xd8, 0xff])]);
-        expect(middleware).toHaveBeenCalledOnce();
+        expect(readerMiddleware).toHaveBeenCalledOnce();
     });
 });
