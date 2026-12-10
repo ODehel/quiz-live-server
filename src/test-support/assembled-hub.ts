@@ -89,11 +89,11 @@ export function buildHub(parts: HubParts): QuizServer {
     const gameRepository = new SqliteGameRepository(database);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
     const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids, parts.buzzerUsernames);
-    const adminProtection = {
+    const tokens = {
         tokenValidator: { validateToken: (token: string) => token in roles, inspectToken: () => ({ valid: true, reason: "valid" }) },
-        tokenDecoder: { decode: (token: string) => ({ role: roles[token] ?? UserRole.PLAYER }) },
-        middleware: authenticationMiddleware
+        tokenDecoder: { decode: (token: string) => ({ role: roles[token] ?? UserRole.PLAYER }) }
     };
+    const adminProtection = { ...tokens, middleware: authenticationMiddleware };
     const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "tokenRefreshed", "connectionExpired", "authenticated", "disconnected",
         "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved", "intermediateRankingRequested", "systemSoundSent", "systemSoundNoTargets", "systemSoundSendFailed", "systemSoundTargetNotConnected", "questionMediaSent", "soundPlayed", "soundNoTargets", "soundTargetNotConnected", "soundSendFailed"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
     const systemSounds = new SystemSounds(registry, wsEventReporter);
@@ -107,7 +107,7 @@ export function buildHub(parts: HubParts): QuizServer {
             jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator()
         },
         question: { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration,
-        mediaFile: { ...adminProtection, readerMiddleware: readerAuthenticationMiddleware, ...parts.mediaFileRoute } as unknown as MediaFileRouteConfiguration,
+        mediaFile: { ...tokens, readerMiddleware: readerAuthenticationMiddleware, ...parts.mediaFileRoute } as unknown as MediaFileRouteConfiguration,
         game: {
             ...adminProtection,
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,
