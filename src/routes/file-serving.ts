@@ -1,4 +1,5 @@
 import { FastifyError, FastifyInstance } from "fastify";
+import { ProtectionMiddleware } from "../authentication/protection-middleware.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { NOT_FOUND } from "../common/error-codes";
@@ -7,20 +8,17 @@ import { MediaFiles } from "../common/media-files.interface";
 import { sendErrorBody } from "../common/send-error-body";
 import { sendRefusal } from "../common/send-refusal";
 
-// The middleware that protects the files, injected by the composition: it registers its hooks on the app and is not awaited.
-export type FileMiddleware = (app: FastifyInstance, options: { tokenValidator: TokenValidator, tokenDecoder: TokenDecoder }) => void;
-
 interface ServedFiles {
     files: MediaFiles;
     tokenValidator: TokenValidator;
     tokenDecoder: TokenDecoder;
-    middleware: FileMiddleware;
+    middleware: ProtectionMiddleware;
 }
 
 // The files of a directory of the uploads, served under the url given (`/uploads/<directory>/`) behind the middleware given: the composition gives the one that lets any valid token in, admin or buzzer (decisions #199 and #201).
 // The type of the content of a file is the one that contentTypeOf gives for its name; a name that it refuses, or without a file, is not found.
-export function serveFiles(app: FastifyInstance, url: string, contentTypeOf: (filename: string) => string | undefined, options: ServedFiles) {
-    options.middleware(app, options);
+export async function serveFiles(app: FastifyInstance, url: string, contentTypeOf: (filename: string) => string | undefined, options: ServedFiles) {
+    await options.middleware(app, options);
     // A file that cannot be read is the standard 500, its cause logged and never sent; the 429 of the rate limit is answered by the handler inherited.
     const inheritedErrorHandler = app.errorHandler;
     app.setErrorHandler<FastifyError>((error, request, reply) => {

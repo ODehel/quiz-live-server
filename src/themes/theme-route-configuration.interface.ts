@@ -1,4 +1,4 @@
-import { FastifyInstance } from "fastify";
+import { ProtectionMiddleware } from "../authentication/protection-middleware.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { ThemeService } from "./theme-service.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
@@ -9,5 +9,5 @@ export interface ThemeRouteConfiguration {
     uuidValidator: UuidValidator;
     tokenValidator: TokenValidator;
     tokenDecoder: TokenDecoder;
-    middleware: (app: FastifyInstance, options: { tokenValidator: TokenValidator, tokenDecoder: TokenDecoder }) => void | Promise<void>;
+    middleware: ProtectionMiddleware;
 }
