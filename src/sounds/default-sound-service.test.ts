@@ -129,6 +129,18 @@ describe("US-017/CA-9 (two uploads at the same time) - The second upload of a na
         expect(storage.remove).toHaveBeenCalledExactlyOnceWith(`${LOSER_ID}.wav`);
         expect(repository.getAll(1, 20)).toEqual([{ id: ID, name: "Générique intro", filename: `${ID}.wav`, created_at: NOW }]);
         expect(reporter.uploaded).toHaveBeenCalledOnce();
+        expect(reporter.deleteFileError).not.toHaveBeenCalled();
+    });
+
+    it("still refuses the second with SoundAlreadyExistsError when its file cannot be removed, and reports SOUND_DELETE_FILE_ERROR", async () => {
+        vi.mocked(storage.remove).mockRejectedValue(new Error("EBUSY: resource busy or locked"));
+
+        const first = service.upload("Générique intro", wav);
+        const second = service.upload("générique INTRO", wav);
+
+        await expect(second).rejects.toBeInstanceOf(SoundAlreadyExistsError);
+        await first;
+        expect(reporter.deleteFileError).toHaveBeenCalledExactlyOnceWith({ soundId: LOSER_ID, filename: `${LOSER_ID}.wav`, error: "EBUSY: resource busy or locked" });
     });
 });
 
