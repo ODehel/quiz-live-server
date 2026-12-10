@@ -9,7 +9,7 @@ import { QuizServerConfiguration } from "../quiz-server-configuration.interface"
 import { Token } from "../authentication/token.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { FastifyInstance } from "fastify";
-import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
+import { rateLimitedTo, serverConfiguration } from "../test-support/server-configuration";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
@@ -88,14 +88,7 @@ describe("WebSocket", () => {
                 return { cancel: () => { capturedCallback = () => { }; } };
             })
         };
-        mockQuizServerConfiguration = {
-            clock: mockClock,
-            network: mockNetwork,
-            uptime: { seconds: () => 0 },
-            version: 'test',
-            port: port,
-            rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 1000 }); }
-        }
+        mockQuizServerConfiguration = serverConfiguration({ clock: mockClock, network: mockNetwork, port, rateLimitMiddleware: rateLimitedTo(1000) });
         mockAuthenticationService = {
             authenticate: vi.fn().mockResolvedValue({ id: 'user-id', username: 'User Name', password: 'user-password', role: 'PLAYER' })
         };

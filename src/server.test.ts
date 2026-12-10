@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } fr
 import { QuizServer } from './quiz-server'
 import { Clock } from './common/clock.interface'
 import { Network } from './common/network.interface'
-import { QuizServerConfiguration, QuizServerConfigurations } from './quiz-server-configuration.interface'
+import { QuizServerConfigurations } from './quiz-server-configuration.interface'
 import { Token } from './authentication/token.interface'
 import { ThemeService } from './themes/theme-service.interface'
 import { UuidValidator } from './common/uuid-validator.interface'
@@ -40,7 +40,7 @@ import { DefaultThemeService } from './themes/default-theme-service'
 import { Theme } from './themes/theme.interface'
 import { UuidFormatValidator } from './infrastructure/uuid-format-validator'
 import authenticationMiddleware, { readerAuthenticationMiddleware } from './authentication/authentication-middleware'
-import rateLimitMiddleware from './infrastructure/rate-limit-middleware'
+import { rateLimitedTo, serverConfiguration } from './test-support/server-configuration'
 import { ConnectionRegistry } from './websocket/connection-registry'
 
 const mockClock: Clock = {
@@ -68,14 +68,8 @@ const mockNetwork: Network = {
 	})
 }
 
-const mockQuizServerConfiguration: QuizServerConfiguration = {
-	clock: mockClock,
-	network: mockNetwork,
-	uptime: { seconds: () => 0 },
-	version: 'test',
-	port: 0, // le système choisit un port libre à chaque start() : un port fixe (3000) entre en collision avec les autres fichiers de la suite, lancés en parallèle (le hub de index.test.ts écoute sur 3000)
-	rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 1000 }) }
-}
+// Port 0 (the default of serverConfiguration): the system picks a free port at each start(); a fixed port (3000) would collide with the other files of the suite, run in parallel (the hub of index.test.ts listens on 3000).
+const mockQuizServerConfiguration = serverConfiguration({ clock: mockClock, network: mockNetwork, rateLimitMiddleware: rateLimitedTo(1000) })
 
 const mockAuthenticationService = {
 	authenticate: vi.fn().mockResolvedValue({ id: 'user-id', username: 'User Name', password: 'user-password', role: 'PLAYER' })
@@ -828,10 +822,7 @@ describe('CA-UnknownRoute (decision #35) - An unknown route is answered before a
 describe('CA-UnknownRoute (decision #35) - An unknown route is rate limited on the assembled server', () => {
 	let server: QuizServer
 	beforeEach(() => {
-		const limitedConfiguration: QuizServerConfiguration = {
-			...mockQuizServerConfiguration,
-			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 2 }) }
-		}
+		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(2) }
 		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration })
 	})
 	it('answers 429 RATE_LIMIT_EXCEEDED once the limit is passed, with Retry-After and the standard body', async () => {
@@ -857,10 +848,7 @@ describe('US-004/CA-8 and CA-26 - A theme write without content-type is refused 
 		const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
 		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
 		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration: QuizServerConfiguration = {
-			...mockQuizServerConfiguration,
-			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
-		}
+		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
 		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, theme: protectedThemeConfiguration })
 	})
 	afterEach(async () => {
@@ -908,10 +896,7 @@ describe('US-004/CA-8 and CA-26 - A theme write with a charset other than utf-8 
 		const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
 		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
 		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration: QuizServerConfiguration = {
-			...mockQuizServerConfiguration,
-			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
-		}
+		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
 		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, theme: protectedThemeConfiguration })
 	})
 	afterEach(async () => {
@@ -961,10 +946,7 @@ describe('US-005/CA-20 and CA-41 - A question write without content-type is refu
 		const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
 		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
 		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration: QuizServerConfiguration = {
-			...mockQuizServerConfiguration,
-			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
-		}
+		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
 		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, question: protectedQuestionConfiguration })
 	})
 	afterEach(async () => {
@@ -1012,10 +994,7 @@ describe('US-005/CA-20 and CA-41 - A question write with a charset other than ut
 		const tokenValidator: TokenValidator = { validateToken: vi.fn((token: string) => token !== 'invalid'), inspectToken: vi.fn() }
 		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
 		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration: QuizServerConfiguration = {
-			...mockQuizServerConfiguration,
-			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
-		}
+		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
 		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, question: protectedQuestionConfiguration })
 	})
 	afterEach(async () => {
@@ -1065,10 +1044,7 @@ describe('US-003/CA-13 - CA-RateLimit (decision #96) - One counter per address i
 		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
 		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
 		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration: QuizServerConfiguration = {
-			...mockQuizServerConfiguration,
-			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
-		}
+		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
 		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, theme: protectedThemeConfiguration, question: protectedQuestionConfiguration })
 	})
 	afterEach(async () => {
@@ -1190,10 +1166,7 @@ describe('US-003/CA-13 - CA-RateLimit (decision #97) - The counted address is th
 		// Seule Date est simulée : le compteur de @fastify/rate-limit (LocalStore) lit Date.now() ; timers et I/O restent réels pour server.inject.
 		vi.useFakeTimers({ toFake: ['Date'] })
 		vi.setSystemTime(firstRequestAt)
-		const limitedConfiguration: QuizServerConfiguration = {
-			...mockQuizServerConfiguration,
-			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
-		}
+		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
 		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration })
 	})
 	afterEach(async () => {
@@ -1282,10 +1255,7 @@ describe('US-003/CA-13 - CA-RateLimit (decision #36) - A rate limited request an
 		const tokenDecoder: TokenDecoder = { decode: vi.fn((token: string) => ({ role: token === 'admin' ? UserRole.ADMIN : UserRole.PLAYER })) }
 		const protectedThemeConfiguration: ThemeRouteConfiguration = { ...mockThemeRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
 		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
-		const limitedConfiguration: QuizServerConfiguration = {
-			...mockQuizServerConfiguration,
-			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 3 }) }
-		}
+		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(3) }
 		server = new QuizServer({ ...mockConfigurations, server: limitedConfiguration, theme: protectedThemeConfiguration, question: protectedQuestionConfiguration })
 	})
 	afterEach(async () => {
@@ -1479,10 +1449,7 @@ describe('US-003/CA-16 (decisions #90 and #93) - A method other than POST on the
 		})
 	})
 	it.each(['PUT', 'OPTIONS'] as const)('counts a 405 of a %s with an invalid JSON body in the rate limit and answers 429 once the limit is passed', async (method) => {
-		const limitedConfiguration: QuizServerConfiguration = {
-			...mockQuizServerConfiguration,
-			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 2 }) }
-		}
+		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(2) }
 		const limitedServer = new QuizServer({ ...mockConfigurations, server: limitedConfiguration })
 		await limitedServer.start()
 		try {
@@ -1672,10 +1639,7 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 		expect(response.statusCode).toBe(415)
 	})
 	it('counts a 401 on an unsupported method with an invalid JSON body in the rate limit and answers 429 once the limit is passed', async () => {
-		const limitedConfiguration: QuizServerConfiguration = {
-			...mockQuizServerConfiguration,
-			rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute: 2 }) }
-		}
+		const limitedConfiguration = { ...mockQuizServerConfiguration, rateLimitMiddleware: rateLimitedTo(2) }
 		const limitedServer = new QuizServer({ ...mockConfigurations, server: limitedConfiguration })
 		await limitedServer.start()
 		try {

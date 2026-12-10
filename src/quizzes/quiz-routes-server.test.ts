@@ -3,12 +3,11 @@ import { unusedQuestionUsage } from "../test-support/question-usage-stub";
 import Database from "better-sqlite3";
 import { QuizServer } from "../quiz-server";
 import { routesProtectedBy } from "../test-support/routes-protected-by";
-import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
+import { rateLimitedTo, serverConfiguration } from "../test-support/server-configuration";
 import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import authenticationMiddleware from "../authentication/authentication-middleware";
-import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { UserRole } from "../users/user-role";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
@@ -45,11 +44,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
         quizService: new DefaultQuizService({ now: () => new Date(now) }, { generate: () => nextQuizId }, new SqliteQuizRepository(database),
             new QuestionRepositoryExistenceChecker(questionRepository), new UuidFormatValidator(), new SqliteGameRepository(database), new SqliteTransaction(database))
     };
-    const configuration: QuizServerConfiguration = {
-        clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: 'test', port: 0,
-        rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) }
-    };
-    return new QuizServer({ ...routesProtectedBy(protection), server: configuration, quiz: quizRouteConfiguration });
+    return new QuizServer({ ...routesProtectedBy(protection), server: serverConfiguration({ rateLimitMiddleware: rateLimitedTo(maxRequestsPerMinute) }), quiz: quizRouteConfiguration });
 }
 
 beforeEach(async () => {

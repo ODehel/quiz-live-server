@@ -1,6 +1,5 @@
 import { createServer } from "node:net";
 import Database from "better-sqlite3";
-import { FastifyInstance } from "fastify";
 import { vi } from "vitest";
 import { ClientOptions, WebSocket } from "ws";
 import authenticationMiddleware, { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
@@ -18,12 +17,12 @@ import { QuizRepositoryQuizSummaries } from "../games/quiz-repository-quiz-summa
 import { RepositoryQuizQuestions } from "../games/repository-quiz-questions";
 import { SqliteGameRepository } from "../games/sqlite-game-repository";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
-import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
 import { MediaFileRouteConfiguration } from "../questions/media-file-route-configuration.interface";
 import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
+import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
 import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.interface";
 import { SoundRepositoryJinglePaths } from "../sounds/sound-repository-jingle-paths";
 import { SqliteSoundRepository } from "../sounds/sqlite-sound-repository";
@@ -34,6 +33,7 @@ import { WsConnectionPolicy } from "../websocket/ws-connection-policy";
 import { SystemSounds } from "../websocket/system-sounds";
 import { WsEventReporter } from "../websocket/ws-event-reporter.interface";
 import { routesProtectedBy } from "./routes-protected-by";
+import { rateLimitedTo, serverConfiguration } from "./server-configuration";
 
 export interface HubMessage {
     type: string;
@@ -79,8 +79,8 @@ export function freePort(): Promise<number> {
     });
 }
 
-function limitOf(maxRequestsPerMinute: number | undefined): (app: FastifyInstance) => Promise<void> {
-    return maxRequestsPerMinute === undefined ? async () => { } : async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }); };
+function limitOf(maxRequestsPerMinute: number | undefined): Partial<QuizServerConfiguration> {
+    return maxRequestsPerMinute === undefined ? {} : { rateLimitMiddleware: rateLimitedTo(maxRequestsPerMinute) };
 }
 
 // The real routes, the real service, the real pilot and the real repositories of the database; the clock, the scheduler and the users are the parts that are given.
@@ -99,7 +99,7 @@ export function buildHub(parts: HubParts): QuizServer {
     const systemSounds = new SystemSounds(registry, wsEventReporter);
     return new QuizServer({
         ...routesProtectedBy(adminProtection),
-        server: { clock, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port, rateLimitMiddleware: limitOf(parts.maxRequestsPerMinute) },
+        server: serverConfiguration({ clock, port, ...limitOf(parts.maxRequestsPerMinute) }),
         ws: {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
             participantResolver: parts.participantResolver, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },

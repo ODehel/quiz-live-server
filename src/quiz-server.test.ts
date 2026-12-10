@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuizServer } from "./quiz-server";
 import { routesProtectedBy } from "./test-support/routes-protected-by";
+import { serverConfiguration } from "./test-support/server-configuration";
 
 describe("The assembled hub", () => {
     let server: QuizServer;
@@ -8,7 +9,7 @@ describe("The assembled hub", () => {
         vi.spyOn(console, "log").mockImplementation(() => { });
         server = new QuizServer({
             ...routesProtectedBy({ middleware: async () => { } }),
-            server: { clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: 'test', port: 0, rateLimitMiddleware: async () => { } }
+            server: serverConfiguration()
         });
     });
     afterEach(async () => {

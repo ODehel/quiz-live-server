@@ -1,0 +1,17 @@
+import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
+import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
+
+// The configuration of QuizServer itself for a test: no network interface, no uptime, a port chosen by the system and no rate limit,
+// unless the test names what it changes.
+export function serverConfiguration(overrides: Partial<QuizServerConfiguration> = {}): QuizServerConfiguration {
+    return {
+        clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port: 0,
+        rateLimitMiddleware: async () => { },
+        ...overrides
+    };
+}
+
+// The real rate limit of the hub, with the number of requests a minute given.
+export function rateLimitedTo(maxRequestsPerMinute: number): QuizServerConfiguration["rateLimitMiddleware"] {
+    return async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }); };
+}
