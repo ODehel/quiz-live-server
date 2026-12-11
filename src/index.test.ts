@@ -349,10 +349,11 @@ describe('hub startup', () => {
     }, TEST_TIMEOUT_MS)
 
     // Fixed-offset zones without daylight saving, far from UTC: the launch time cannot be mistaken for the UTC one.
+    // before is taken ahead of the first attempt: a hub started again only widens the window by seconds, far from the 11 hours at least
+    // between these zones and UTC (UTC+14, UTC-11), so the launch time still cannot fall in the UTC window.
     it.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago'])('US-001/CA-2 writes the launch time as HH:mm:ss in the local time of the machine, not in UTC, when TZ is %s', async (timeZone) => {
-        const port = await freePort()
         const before = Date.now()
-        const hub = startHub(String(port), { TZ: timeZone })
+        const { hub, port } = await startHubOnFreePort({ TZ: timeZone })
 
         await waitForStartupAnnouncement(hub, port)
         const after = Date.now()
@@ -367,8 +368,7 @@ describe('hub startup', () => {
 
     // Skipped, never silently green, when the machine has no non-loopback IPv4 interface: the rule needs one to be observed.
     it.skipIf(NO_NON_LOOPBACK_IPV4)('US-001/CA-3 announces the first non-loopback IPv4 address and the port, neither 127.0.0.1 nor localhost (skipped without a non-loopback IPv4 interface)', async () => {
-        const port = await freePort()
-        const hub = startHub(String(port))
+        const { hub, port } = await startHubOnFreePort()
 
         await waitForStartupAnnouncement(hub, port)
 
