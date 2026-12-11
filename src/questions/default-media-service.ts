@@ -33,7 +33,7 @@ export class DefaultMediaService implements MediaService, QuestionMediaRemover {
         const previousPath = pathOf(question, type);
         const filename = mediaFilename(questionId, type);
 
-        if (previousPath !== null) {
+        if (previousPath !== null && filenameOf(previousPath) !== filename) {
             await this.removeFile(questionId, type, filenameOf(previousPath));
         }
 
