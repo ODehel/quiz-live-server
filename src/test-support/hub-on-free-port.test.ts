@@ -86,4 +86,15 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
         expect(built).toHaveLength(1);
         expect(built[0]?.stop).toHaveBeenCalledOnce();
     });
+
+    it("gives up, naming its attempts and giving the last failure as the cause, once its port was taken on each of 3 attempts", async () => {
+        const taken = await takenPort();
+        const ports = [taken, taken, taken];
+
+        const failure = await startOnFreePort(hubOn, async () => ports.shift() ?? freePort()).catch((error: unknown) => error);
+
+        expect(failure).toMatchObject({ message: "The hub of the test found its port taken on each of 3 attempts", cause: { code: "EADDRINUSE" } });
+        expect(built).toHaveLength(3);
+        built.forEach(server => expect(server.stop).toHaveBeenCalledOnce());
+    });
 });
