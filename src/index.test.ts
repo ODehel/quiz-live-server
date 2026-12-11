@@ -3411,6 +3411,19 @@ describe('real hub test support: each test talks to its own hub', () => {
         expect((await fetch('http://127.0.0.1:' + port + '/api/v1/health')).status).toBe(200)
     }, TEST_TIMEOUT_MS)
 
+    it('startHubOnFreePort calls its beforeEachAttempt with the port of each attempt, before the hub of that attempt is started', async () => {
+        const takenPort = await foreignServerPort()
+        const ports = [takenPort]
+        const attempts: { port: number, hubsStarted: number }[] = []
+
+        const { port } = await startHubOnFreePort({}, {
+            nextPort: async () => ports.shift() ?? freePort(),
+            beforeEachAttempt: attemptPort => attempts.push({ port: attemptPort, hubsStarted: hubs.length })
+        })
+
+        expect(attempts).toEqual([{ port: takenPort, hubsStarted: 0 }, { port, hubsStarted: 1 }])
+    }, TEST_TIMEOUT_MS)
+
     it('startHubOnFreePort gives up, naming its attempts and giving the last failure, with the console of its hub, as the cause, once its port was taken on each of them', async () => {
         const takenPort = await foreignServerPort()
 
