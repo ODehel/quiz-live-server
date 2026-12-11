@@ -2,7 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
 import jwt from 'jsonwebtoken'
-import { connect, createServer } from 'node:net'
+import { connect, createServer, type AddressInfo, type Server } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { request as httpRequest } from 'node:http'
@@ -3424,4 +3424,35 @@ describe('hub games (US-010, US-011)', () => {
             }
         }, WHOLE_GAME_TIMEOUT_MS)
     })
+})
+
+// The helpers that start a real hub are themselves proved here: another server of the run may take the port of a test between
+// the probe of freePort and the start of the hub (run CI 48544838461 of main), and the test must then never talk to that server.
+describe('real hub test support: each test talks to its own hub', () => {
+    let foreignServers: Server[]
+
+    beforeEach(() => {
+        foreignServers = []
+    })
+
+    afterEach(async () => {
+        await Promise.all(foreignServers.map(server => new Promise(done => server.close(done))))
+    })
+
+    // A server of another test, holding a port on every IPv4 interface as the hub would: it accepts connections, so a probe
+    // of the port alone cannot tell it from the hub.
+    async function foreignServerPort(): Promise<number> {
+        const server = createServer(socket => socket.destroy())
+        foreignServers.push(server)
+        await new Promise<void>(done => server.listen(0, '0.0.0.0', done))
+        return (server.address() as AddressInfo).port
+    }
+
+    it('waitUntilListening rejects when the hub stopped on a port that another server holds, although that server accepts connections there', async () => {
+        const port = await foreignServerPort()
+        const hub = startHub(String(port))
+
+        await expect(waitUntilListening(hub, port)).rejects.toThrow('The hub stopped before listening on ' + port)
+        expect(hub.errors()).toContain('EADDRINUSE')
+    }, TEST_TIMEOUT_MS)
 })
