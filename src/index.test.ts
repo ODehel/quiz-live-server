@@ -3378,4 +3378,16 @@ describe('real hub test support: each test talks to its own hub', () => {
         await expect(waitUntilListening(hub, port)).rejects.toThrow('The hub stopped before listening on ' + port)
         expect(hub.errors()).toContain('EADDRINUSE')
     }, TEST_TIMEOUT_MS)
+
+    it('startHubOnFreePort starts the hub again on another free port when the first one was taken before the hub could listen there', async () => {
+        const takenPort = await foreignServerPort()
+        const ports = [takenPort]
+
+        const { hub, port } = await startHubOnFreePort({}, async () => ports.shift() ?? freePort())
+
+        expect(port).not.toBe(takenPort)
+        expect(hubs.map(started => started.errors().includes('EADDRINUSE'))).toEqual([true, false])
+        expect(hubs[1]).toBe(hub)
+        expect((await fetch('http://127.0.0.1:' + port + '/api/v1/health')).status).toBe(200)
+    }, TEST_TIMEOUT_MS)
 })
