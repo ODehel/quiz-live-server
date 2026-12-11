@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuizServer } from "../quiz-server";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
-import { buildHub } from "./assembled-hub";
+import { buildHub, freePort } from "./assembled-hub";
 import { startOnFreePort } from "./hub-on-free-port";
 
 // The helper that starts a hub of the tests in the process of the tests is itself proved here: another server of the run may take
@@ -40,5 +40,14 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
 
         expect(built).toEqual([server]);
         expect((await fetch(`http://127.0.0.1:${port}/api/v1/health`)).status).toBe(200);
+    });
+
+    it("builds the hub on the port that the given probe finds", async () => {
+        const probed = await freePort();
+
+        const { port } = await startOnFreePort(hubOn, () => Promise.resolve(probed));
+
+        expect(port).toBe(probed);
+        expect((await fetch(`http://127.0.0.1:${probed}/api/v1/health`)).status).toBe(200);
     });
 });
