@@ -1,0 +1,44 @@
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QuizServer } from "../quiz-server";
+import { UserRole } from "../users/user-role";
+import { ConnectionRegistry } from "../websocket/connection-registry";
+import { buildHub } from "./assembled-hub";
+import { startOnFreePort } from "./hub-on-free-port";
+
+// The helper that starts a hub of the tests in the process of the tests is itself proved here: another server of the run may take
+// the port that it probed before the hub listens there.
+describe("startOnFreePort: each hub started in the process of the tests listens on a port of its own", () => {
+    let database: Database.Database;
+    let built: QuizServer[];
+
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => { });
+        database = new Database(":memory:");
+        built = [];
+    });
+
+    afterEach(async () => {
+        await Promise.all(built.map(server => server.stop()));
+        database.close();
+        vi.restoreAllMocks();
+    });
+
+    // A hub of the tests, kept with the others that were built so that each one is stopped after the test.
+    function hubOn(port: number): QuizServer {
+        const clock = { now: () => new Date(Date.UTC(2026, 11, 11, 10, 0, 0)) };
+        const server = buildHub({
+            database, port, clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: vi.fn() },
+            roles: { admin: UserRole.ADMIN }, participantResolver: { resolve: vi.fn() }, buzzerUsernames: { usernameOf: vi.fn() }
+        });
+        built.push(server);
+        return server;
+    }
+
+    it("starts the hub that it builds on a free port, and gives that hub and its port", async () => {
+        const { server, port } = await startOnFreePort(hubOn);
+
+        expect(built).toEqual([server]);
+        expect((await fetch(`http://127.0.0.1:${port}/api/v1/health`)).status).toBe(200);
+    });
+});
