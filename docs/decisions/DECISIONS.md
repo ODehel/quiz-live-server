@@ -3910,3 +3910,24 @@ Preuve : `DiskMediaStorage` sur le vrai disque (`disk-media-storage.test.ts`) : 
 
 **Conséquences.** La partie « écriture non atomique » de la dette #198 est soldée ; la dette devient « Médias : fichier en mémoire, répertoire supprimé pendant que le hub tourne (#198) ». Dette ajoutée : « Fichier temporaire d'un média laissé sur le disque (#208) » (arrêt brutal entre l'écriture et le renommage, ou temporaire que le disque refuse d'effacer). Le constat 8 de #198 (US-016) est revu par cette décision. La dette « Fichier d'un jingle orphelin si l'insertion échoue après l'écriture » n'est pas touchée (cible suivante du lot).
 - À challenger : (a) le constat 4 (plus de `WARN` pour un ancien fichier de même nom déjà absent) ; (b) le disque plein simulé par un `writeFile` enveloppé (`vi.mock` de `node:fs/promises`), le reste du disque étant réel ; (c) l'effacement du temporaire tu en cas d'échec ; (d) le test des deux écritures simultanées, qui fige un comportement que le CDC ne décrit pas mais que le nom unique du temporaire exige.
+
+---
+
+## #209 — fix(sounds): delete the file of a refused jingle
+
+*US-017 CA-21 et CA-35, « Réalisation de la tranche 6 » point 3 ; décisions #202, #205 ; `DEBTS.md` (« Fichier d'un jingle orphelin si l'insertion échoue après l'écriture »).*
+
+**Contexte.** `DefaultSoundService.upload` écrit le fichier puis insère la ligne (#202). Depuis #205, un nom pris entre-temps (`insert` rend `false`) supprime le fichier et répond `409`. Toute autre insertion refusée (panne de la base) lève : la route répond le `500` standard (CA-35), mais le fichier restait seul dans `uploads/sounds/`, servi sous un UUID qu'aucune réponse n'a publié. Accord d'Olivier sur le lot ; comportement hors partie jouée (route de l'admin).
+
+**Décision.** Choix figés par Olivier, écrits dans US-017 (« Réalisation de la tranche 6 » point 3, journal, « Suppression physique tolérante aux incohérences ») :
+1. Une insertion qui lève après l'écriture : le fichier écrit est supprimé du disque, puis l'erreur d'origine remonte inchangée (réponse `500` standard, sans détail, CA-35). Aucun `SOUND_UPLOADED`.
+2. Si cette suppression échoue : l'erreur d'origine remonte quand même (`500`), et l'échec est journalisé `WARN SOUND_DELETE_FILE_ERROR` (même chemin que `removeFile`, comme #205 et CA-21).
+3. Rien d'autre ne change : le `409` du nom, l'ordre des contrôles, l'écriture.
+
+Découpage (non observable) : `DefaultSoundService.insertOrRemoveFile` porte les deux refus de l'insertion (`false` changé en `SoundAlreadyExistsError`, ou erreur de la base) : `removeFile` puis l'erreur relevée. Le dépôt n'est pas touché.
+
+Preuve : tests unitaires du service (`default-sound-service.test.ts`, dépôt SQLite réel dont `insert` est doublé pour lever) : erreur d'origine propagée, fichier supprimé, aucun log ; suppression qui échoue : erreur d'origine propagée, `SOUND_DELETE_FILE_ERROR`. Hub assemblé (`sound-routes-server.test.ts`, SQLite en mémoire et vrai disque) : un déclencheur SQLite (`RAISE(ABORT)` avant l'insertion) refuse la ligne après l'écriture : `500` standard, `uploads/sounds/` vide, aucun log. Pas de smoke test.
+- **Écartées** : un id déjà en base au hub assemblé (générateur d'UUID qui rend deux fois le même id) comme preuve sur le vrai disque : le second envoi écrit au même nom de fichier que le jingle stocké, et la suppression effacerait le fichier de ce jingle, cas que des UUIDv7 rendent impossible et que le CDC ne décrit pas ; le dépôt qui supprime le fichier (il ne connaît pas le disque) ; un `try`/`catch` à part du `false` du nom (deux sites pour la même règle « refus de l'insertion, fichier supprimé »).
+
+**Conséquences.** La partie « insertion refusée » de la dette « Fichier d'un jingle orphelin si l'insertion échoue après l'écriture » est soldée ; la dette devient « Fichier d'un jingle refusé que le disque refuse de supprimer (#202, #205, #209) » (le disque qui refuse, ou un arrêt du hub entre l'écriture et l'insertion). Dernière cible du lot « hub fichiers médias ».
+- À challenger : (a) le `false` du dépôt changé en `SoundAlreadyExistsError` dans le `try`, attrapé par le même `catch` que l'erreur de la base ; (b) le déclencheur SQLite comme panne de la base au hub assemblé ; (c) un id déjà en base laissé sans preuve au hub assemblé (voir Écartées).

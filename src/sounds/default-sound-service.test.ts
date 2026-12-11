@@ -134,6 +134,31 @@ describe("US-017/CA-9 (two uploads at the same time) - The second upload of a na
     });
 });
 
+describe("US-017/CA-35 (failure of the database) - The file of a jingle whose insertion fails is removed", () => {
+    const failure = new Error("SQLITE_IOERR: disk I/O error");
+
+    beforeEach(() => {
+        vi.spyOn(repository, "insert").mockImplementation(() => {
+            throw failure;
+        });
+    });
+
+    it("rejects with the error of the database, removes the file written, and reports nothing", async () => {
+        await expect(service.upload("Générique intro", wav)).rejects.toBe(failure);
+        expect(storage.remove).toHaveBeenCalledExactlyOnceWith(`${ID}.wav`);
+        expect(reporter.uploaded).not.toHaveBeenCalled();
+        expect(reporter.deleteFileError).not.toHaveBeenCalled();
+    });
+
+    it("still rejects with the error of the database when the file cannot be removed, and reports SOUND_DELETE_FILE_ERROR", async () => {
+        vi.mocked(storage.remove).mockRejectedValue(new Error("EBUSY: resource busy or locked"));
+
+        await expect(service.upload("Générique intro", wav)).rejects.toBe(failure);
+        expect(reporter.deleteFileError).toHaveBeenCalledExactlyOnceWith({ soundId: ID, filename: `${ID}.wav`, error: "EBUSY: resource busy or locked" });
+        expect(reporter.uploaded).not.toHaveBeenCalled();
+    });
+});
+
 const UNKNOWN_ID = "019d9a00-0000-7000-8000-000000000999";
 const OLDER = { id: "019d9a00-0000-7000-8000-000000000000", name: "Applaudissements", filename: "019d9a00-0000-7000-8000-000000000000.wav", created_at: "2026-12-09T09:00:00.000Z" };
 

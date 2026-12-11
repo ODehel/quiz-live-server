@@ -443,4 +443,16 @@ describe("US-017/CA-35 - A failure of the database answers 500 without technical
         expect(response.statusCode).toBe(500);
         expect(response.json()).toEqual(INTERNAL_ERROR);
     });
+
+    it("answers the standard 500 body to an upload whose insertion the database refuses after the file is written, and removes the file", async () => {
+        hub.database.exec("CREATE TRIGGER T_SOUND_SND_REFUSED BEFORE INSERT ON T_SOUND_SND BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+
+        const response = await upload([name("Générique intro"), file(wavOf(100))]);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual(INTERNAL_ERROR);
+        expect(filesOnDisk()).toEqual([]);
+        expect(hub.logger.info).not.toHaveBeenCalled();
+        expect(hub.logger.warn).not.toHaveBeenCalled();
+    });
 });
