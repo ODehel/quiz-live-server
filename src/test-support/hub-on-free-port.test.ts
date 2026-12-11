@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import { AddressInfo, createServer, Server } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuizServer } from "../quiz-server";
 import { UserRole } from "../users/user-role";
@@ -11,18 +12,29 @@ import { startOnFreePort } from "./hub-on-free-port";
 describe("startOnFreePort: each hub started in the process of the tests listens on a port of its own", () => {
     let database: Database.Database;
     let built: QuizServer[];
+    let holders: Server[];
 
     beforeEach(() => {
         vi.spyOn(console, "log").mockImplementation(() => { });
         database = new Database(":memory:");
         built = [];
+        holders = [];
     });
 
     afterEach(async () => {
         await Promise.all(built.map(server => server.stop()));
+        await Promise.all(holders.map(holder => new Promise(closed => holder.close(closed))));
         database.close();
         vi.restoreAllMocks();
     });
+
+    // A port that another server of the run holds on every IPv4 interface, as the hub would: it took the port after the probe.
+    async function takenPort(): Promise<number> {
+        const holder = createServer();
+        holders.push(holder);
+        await new Promise<void>(listening => holder.listen(0, "0.0.0.0", listening));
+        return (holder.address() as AddressInfo).port;
+    }
 
     // A hub of the tests, kept with the others that were built so that each one is stopped after the test.
     function hubOn(port: number): QuizServer {
@@ -32,6 +44,7 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
             roles: { admin: UserRole.ADMIN }, participantResolver: { resolve: vi.fn() }, buzzerUsernames: { usernameOf: vi.fn() }
         });
         built.push(server);
+        vi.spyOn(server, "stop");
         return server;
     }
 
@@ -49,5 +62,18 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
 
         expect(port).toBe(probed);
         expect((await fetch(`http://127.0.0.1:${probed}/api/v1/health`)).status).toBe(200);
+    });
+
+    it("builds and starts a new hub on another free port when the port probed was taken before the hub could listen there", async () => {
+        const taken = await takenPort();
+        const ports = [taken];
+
+        const { server, port } = await startOnFreePort(hubOn, async () => ports.shift() ?? freePort());
+
+        expect(port).not.toBe(taken);
+        expect(built).toHaveLength(2);
+        expect(built[1]).toBe(server);
+        expect(built[0]?.stop).toHaveBeenCalledOnce();
+        expect((await fetch(`http://127.0.0.1:${port}/api/v1/health`)).status).toBe(200);
     });
 });
