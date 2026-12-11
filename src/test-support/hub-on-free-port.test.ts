@@ -116,3 +116,23 @@ describe("freePort: the probe of a port for a hub of the tests never gives the d
         expect(await freePort(systemFinding(port))).toBe(port);
     });
 });
+
+// The hub listens on every IPv4 interface (src/quiz-server.ts): a port that the probe finds free on another host only may be taken there.
+describe("freePort: the probe asks the system for a free port on every IPv4 interface, where the hub listens", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    // The port and host that a call of listen asks for, whether given in turn (port, host, callback) or as options ({ port, host }, callback).
+    function requestedAddress([first, second]: unknown[]): unknown {
+        return typeof first === "object" ? first : { port: first, host: second };
+    }
+
+    it("asks to listen on a port chosen by the system, on host 0.0.0.0", async () => {
+        const listen = vi.spyOn(Server.prototype, "listen");
+
+        await freePort();
+
+        expect(listen.mock.calls.map(requestedAddress)).toContainEqual(expect.objectContaining({ port: 0, host: "0.0.0.0" }));
+    });
+});
