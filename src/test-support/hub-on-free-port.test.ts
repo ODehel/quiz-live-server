@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuizServer } from "../quiz-server";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
-import { buildHub, freePort } from "./assembled-hub";
-import { startOnFreePort } from "./hub-on-free-port";
+import { buildHub } from "./assembled-hub";
+import { freePort, startOnFreePort } from "./hub-on-free-port";
 
 // The helper that starts a hub of the tests in the process of the tests is itself proved here: another server of the run may take
 // the port that it probed before the hub listens there.
