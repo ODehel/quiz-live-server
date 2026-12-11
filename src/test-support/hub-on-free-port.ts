@@ -28,21 +28,47 @@ export async function freePort(probe: () => Promise<number> = portFreeOnTheSyste
     }
 }
 
-// Builds a hub of the tests on a port that is free when probed and starts it. Another server of the run may take the port
-// before the hub listens there: the hub that failed is stopped, and a new one is built and started on another free port,
-// PORT_ATTEMPTS times at most. Any other failure is the test's own and is thrown as it is. nextPort exists only to make the
-// race deterministic in the tests of the helper.
-export async function startOnFreePort(build: (port: number) => QuizServer, nextPort: () => Promise<number> = freePort): Promise<{ server: QuizServer, port: number }> {
+// One attempt to start a hub of the tests on a given port: the hub, and its start, which settles once the hub listens there or failed to.
+interface Attempt<Hub> {
+    hub: Hub;
+    started: Promise<unknown>;
+}
+
+// The rule shared by every hub of the tests, whatever its kind: the hub is started on a port that is free when probed. Another server of
+// the run may take the port before the hub listens there: the start is then attempted again on another free port, PORT_ATTEMPTS times
+// at most, and the last failure is the cause of giving up. Any other failure is the test's own and is thrown as it is, without another
+// attempt. Each kind of hub gives its attempt and tells, from the hub and the failure of its start, whether its port was taken.
+// nextPort exists only to make the race deterministic in the tests of the helpers.
+async function startOnFreePortWith<Hub>(attemptOn: (port: number) => Attempt<Hub>, portTaken: (hub: Hub, failure: unknown) => boolean,
+    nextPort: () => Promise<number> = freePort): Promise<{ hub: Hub, port: number }> {
     for (let attempt = 1; ; attempt++) {
         const port = await nextPort();
-        const server = build(port);
+        const { hub, started } = attemptOn(port);
         try {
-            await server.start();
-            return { server, port };
-        } catch (error) {
-            await server.stop();
-            if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
-            if (attempt === PORT_ATTEMPTS) throw new Error(`The hub of the test found its port taken on each of ${PORT_ATTEMPTS} attempts`, { cause: error });
+            await started;
+            return { hub, port };
+        } catch (failure) {
+            if (!portTaken(hub, failure)) throw failure;
+            if (attempt === PORT_ATTEMPTS) throw new Error(`The hub of the test found its port taken on each of ${PORT_ATTEMPTS} attempts`, { cause: failure });
         }
+    }
+}
+
+// Builds a hub of the tests in the process of the tests and starts it, by the rule of startOnFreePortWith. A hub whose start failed is
+// stopped, whatever the failure, and the next attempt builds a new one: a Fastify instance that failed to listen is not used again.
+export async function startOnFreePort(build: (port: number) => QuizServer, nextPort: () => Promise<number> = freePort): Promise<{ server: QuizServer, port: number }> {
+    const { hub: server, port } = await startOnFreePortWith(port => {
+        const server = build(port);
+        return { hub: server, started: stoppedOnFailure(server) };
+    }, (_server, failure) => (failure as NodeJS.ErrnoException).code === "EADDRINUSE", nextPort);
+    return { server, port };
+}
+
+async function stoppedOnFailure(server: QuizServer): Promise<void> {
+    try {
+        await server.start();
+    } catch (failure) {
+        await server.stop();
+        throw failure;
     }
 }
