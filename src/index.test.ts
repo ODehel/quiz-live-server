@@ -152,7 +152,8 @@ async function waitUntil(condition: () => boolean, failure: string, hub: Hub): P
 // Starts a hub on a port that is free when probed, and waits until the hub itself says that it listens there, by the rule shared by every
 // hub of the tests (startOnFreePortWith): the hub that stopped on EADDRINUSE is started again on another free port, and any other failure is
 // the test's own. The console of the hub is in the failure of waitUntilListening, so in the cause of giving up.
-function startHubOnFreePort(overrides: Record<string, string | undefined> = {}, nextPort: () => Promise<number> = freePort): Promise<{ hub: Hub, port: number }> {
+// nextPort exists only to make the race deterministic in the tests of the helper.
+function startHubOnFreePort(overrides: Record<string, string | undefined> = {}, { nextPort = freePort }: { nextPort?: () => Promise<number> } = {}): Promise<{ hub: Hub, port: number }> {
     return startOnFreePortWith(port => {
         const hub = startHub(String(port), overrides)
         return { hub, started: waitUntilListening(hub, port) }
@@ -3402,7 +3403,7 @@ describe('real hub test support: each test talks to its own hub', () => {
         const takenPort = await foreignServerPort()
         const ports = [takenPort]
 
-        const { hub, port } = await startHubOnFreePort({}, async () => ports.shift() ?? freePort())
+        const { hub, port } = await startHubOnFreePort({}, { nextPort: async () => ports.shift() ?? freePort() })
 
         expect(port).not.toBe(takenPort)
         expect(hubs.map(started => started.errors().includes('EADDRINUSE'))).toEqual([true, false])
@@ -3413,7 +3414,7 @@ describe('real hub test support: each test talks to its own hub', () => {
     it('startHubOnFreePort gives up, naming its attempts and giving the last failure, with the console of its hub, as the cause, once its port was taken on each of them', async () => {
         const takenPort = await foreignServerPort()
 
-        const failure = await startHubOnFreePort({}, () => Promise.resolve(takenPort)).catch((error: unknown) => error)
+        const failure = await startHubOnFreePort({}, { nextPort: () => Promise.resolve(takenPort) }).catch((error: unknown) => error)
 
         expect(failure).toMatchObject({ message: 'The hub of the test found its port taken on each of 3 attempts' })
         expect(String((failure as Error).cause)).toContain('The hub stopped before listening on ' + takenPort + '. Console: ')
