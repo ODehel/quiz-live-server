@@ -156,14 +156,27 @@ describe.each([
         expect(reporter.uploaded).not.toHaveBeenCalled();
     });
 
-    it(`${ca}: removes the file of the old path, whatever its name`, async () => {
+    it(`${ca} (decision #208): removes the file of the old path of another name once the new file is written, then writes the path in the base`, async () => {
         const otherName = `${QUESTION_ID}-${type}.old`;
         hold(type === "image" ? `/uploads/questions/${otherName}` : null, type === "audio" ? `/uploads/questions/${otherName}` : null);
 
         await service.upload(QUESTION_ID, type, file);
 
-        expect(storage.remove).toHaveBeenCalledExactlyOnceWith(otherName);
+        expect(calls).toEqual([`write ${filename}`, `remove ${otherName}`, "update"]);
         expect(reporter.replaced).toHaveBeenCalledExactlyOnceWith({ questionId: QUESTION_ID, mediaType: type, oldFilename: otherName, newFilename: filename });
+    });
+
+    it(`${ca} (decision #208): keeps the old file of another name and the base, and reports nothing, when the new file cannot be written`, async () => {
+        const otherPath = `/uploads/questions/${QUESTION_ID}-${type}.old`;
+        hold(type === "image" ? otherPath : null, type === "audio" ? otherPath : null);
+        vi.mocked(storage.write).mockRejectedValue(new Error("ENOSPC: no space left on device"));
+
+        await expect(service.upload(QUESTION_ID, type, file)).rejects.toThrow("ENOSPC");
+
+        expect(storage.remove).not.toHaveBeenCalled();
+        expect(repository.getById(QUESTION_ID)).toMatchObject({ [field]: otherPath, last_updated_at: null });
+        expect(reporter.replaced).not.toHaveBeenCalled();
+        expect(reporter.deleteFileError).not.toHaveBeenCalled();
     });
 
     it(`${ca}: goes on when the old file of another name cannot be removed, and reports MEDIA_DELETE_FILE_ERROR`, async () => {
