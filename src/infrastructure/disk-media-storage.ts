@@ -11,8 +11,13 @@ export class DiskMediaStorage implements MediaStorage, MediaFiles {
 
     async write(filename: string, content: Buffer): Promise<void> {
         const temporary = join(this.directory, `${filename}.tmp`);
-        await writeFile(temporary, content);
-        await rename(temporary, join(this.directory, filename));
+        try {
+            await writeFile(temporary, content);
+            await rename(temporary, join(this.directory, filename));
+        } catch (error) {
+            await unlink(temporary).catch(() => undefined);
+            throw error;
+        }
     }
 
     remove(filename: string): Promise<void> {
