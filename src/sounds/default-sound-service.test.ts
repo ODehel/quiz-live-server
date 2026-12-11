@@ -149,6 +149,14 @@ describe("US-017/CA-35 (failure of the database) - The file of a jingle whose in
         expect(reporter.uploaded).not.toHaveBeenCalled();
         expect(reporter.deleteFileError).not.toHaveBeenCalled();
     });
+
+    it("still rejects with the error of the database when the file cannot be removed, and reports SOUND_DELETE_FILE_ERROR", async () => {
+        vi.mocked(storage.remove).mockRejectedValue(new Error("EBUSY: resource busy or locked"));
+
+        await expect(service.upload("Générique intro", wav)).rejects.toBe(failure);
+        expect(reporter.deleteFileError).toHaveBeenCalledExactlyOnceWith({ soundId: ID, filename: `${ID}.wav`, error: "EBUSY: resource busy or locked" });
+        expect(reporter.uploaded).not.toHaveBeenCalled();
+    });
 });
 
 const UNKNOWN_ID = "019d9a00-0000-7000-8000-000000000999";
