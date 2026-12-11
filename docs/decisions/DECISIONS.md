@@ -4075,3 +4075,20 @@ Mutants de la première version tués à la main : six du module et un d'`index.
 - Limite assumée : un `withRequestedPortsRecorded` qui oublierait `REDIRECTED_PORT` ferait refuser tous ses hubs au chargement ; les tests de refus (`requestedPorts()` vide) passeraient alors sans rien prouver. Filet, comme en #215 (c) : les tests du port 3000 et `US-001/CA-5` (environnement réel contre `.env`) exigent un port consigné avec le même helper (constaté pour `US-001/CA-5` « asks to listen on port 3000 », rouge avec le message du module).
 - Cette limite et la plage 1..65535 recopiée dans le module (le `.mjs` ne peut pas importer `read-port.ts`) sont nommées dans `DEBTS.md`.
 - À challenger : (a) une variable de plus plutôt qu'un argument du module ; (b) l'échec au chargement plutôt qu'un module inerte sans `REDIRECTED_PORT` ; (c) le test du module dans `index.test.ts` plutôt que dans un fichier de test à part.
+
+## #218 — test(startup): prove the free port probe listens on the host of the hub
+
+*`DEBTS.md` (« Hôte `0.0.0.0` de la sonde `freePort` prouvé par aucun test », revue de la PR #351) ; décision #214.*
+
+**Contexte.** La sonde par défaut de `freePort` (`portFreeOnTheSystem`, `src/test-support/hub-on-free-port.ts`) écoute sur `0.0.0.0`, comme le `listen` du hub (`src/quiz-server.ts`). Le système choisissant le port, la remettre sur l'hôte par défaut laissait la suite verte : mutant survivant, nommé en #214.
+
+**Décision** (choix d'Olivier, option A). Un test seul, aucune ligne de production touchée ni module nouveau :
+1. Un `describe` voisin de celui de `freePort` (« the probe asks the system for a free port on every IPv4 interface, where the hub listens ») espionne `Server.prototype.listen` de `node:net` sans en changer l'effet (`vi.spyOn`, restauré en `afterEach`) et exige qu'un appel de `freePort()` sans sonde injectée demande `listen(0, "0.0.0.0", <rappel>)` : le port `0` (choisi par le système) est asserté avec l'hôte.
+2. L'assertion porte sur l'appel demandé, pas sur un port observé : un port libre sur un autre hôte ne se distingue pas d'un port libre sur `0.0.0.0` par le résultat.
+- **Écarté** : un module préchargé qui consigne l'hôte demandé, comme `requested-ports.mjs` (la sonde tourne dans le processus des tests, un espion suffit) ; l'hôte lu d'une source unique partagée avec `src/quiz-server.ts` (code de production touché, et un export lu par l'outillage de test seul).
+
+Preuve : test né vert ; mutations à la main dans `portFreeOnTheSystem`, toutes rouges puis restaurées : hôte retiré (hôte par défaut), `127.0.0.1`, `::`, port 1234 au lieu de `0`. Pas de smoke test.
+
+**Conséquences.** La dette « Hôte `0.0.0.0` de la sonde `freePort` prouvé par aucun test » est retirée de `DEBTS.md`.
+- Limite assumée : le test fige l'hôte écrit dans la sonde, pas son égalité avec celui de `src/quiz-server.ts` ; un hub qui changerait d'hôte d'écoute laisserait ce test vert. Le test du hub réel sur `0.0.0.0` (US-001 CA-1) rougirait alors, sauf sur une machine sans IPv4 non-loopback où il se saute, et ce test serait à changer avec lui.
+- À challenger : (a) un espion sur le prototype de `Server` plutôt qu'une couture injectée (le paramètre `probe` remplace la sonde entière et ne peut donc pas la prouver) ; (b) `toHaveBeenCalledWith` plutôt qu'un appel unique exigé (la sonde sonde à nouveau si le système rend 3000).
