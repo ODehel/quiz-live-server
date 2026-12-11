@@ -1,10 +1,14 @@
 import { createServer } from "node:net";
+import { readPort } from "../common/read-port";
 import { QuizServer } from "../quiz-server";
 
 const PORT_ATTEMPTS = 3;
 
-// A port that is free when probed: the probe closes it at once, so another server of the run may take it before the hub listens there.
-export function freePort(): Promise<number> {
+// The default port of the hub, read from its own rule rather than written again here.
+const DEFAULT_PORT = readPort({});
+
+// A port that the system finds free: the probe closes it at once, so another server of the run may take it before the hub listens there.
+function portFreeOnTheSystem(): Promise<number> {
     return new Promise((resolve, reject) => {
         const probe = createServer();
         probe.once("error", reject);
@@ -13,6 +17,15 @@ export function freePort(): Promise<number> {
             probe.close(() => resolve(free));
         });
     });
+}
+
+// A port that is free when probed, never the default port of the hub, which a hub of the machine may hold. probe exists only to make
+// the port that the system finds deterministic in the tests of the helper.
+export async function freePort(probe: () => Promise<number> = portFreeOnTheSystem): Promise<number> {
+    for (;;) {
+        const port = await probe();
+        if (port !== DEFAULT_PORT) return port;
+    }
 }
 
 // Builds a hub of the tests on a port that is free when probed and starts it. Another server of the run may take the port
