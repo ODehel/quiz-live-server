@@ -18,6 +18,9 @@ const TSX_CLI = resolve(__dirname, '../node_modules/tsx/dist/cli.mjs')
 const INDEX = resolve(__dirname, 'index.ts')
 // Preloaded into the hub (`--import`, as a file URL so that a Windows path or a space is no trouble): the machine then has no non-loopback IPv4 interface.
 const LOOPBACK_ONLY_NETWORK = { NODE_OPTIONS: '--import=' + pathToFileURL(resolve(__dirname, 'test-support/loopback-only-network.mjs')).href, LOOPBACK_ONLY_NETWORK: '1' }
+// Preloaded into the hub, after loopback-only-network.mjs when both are given: a listen asked on port 3000 binds a port that the system picks,
+// and every port that the hub asks for is written in a file of the test, never on its console (src/test-support/redirected-default-port.mjs).
+const REDIRECTED_DEFAULT_PORT_IMPORT = '--import=' + pathToFileURL(resolve(__dirname, 'test-support/redirected-default-port.mjs')).href
 const JWT_SECRET = 'j'.repeat(32)
 const DEFAULT_PORT = 3000
 const WAIT_MS = 20_000
@@ -137,10 +140,6 @@ async function waitForStandardOutput(hub: Hub, text: string): Promise<void> {
     await waitUntil(() => hub.standardOutput().includes(text), '"' + text + '" was not written on the standard output', hub)
 }
 
-async function waitForConsole(hub: Hub, text: string): Promise<void> {
-    await waitUntil(() => hub.console().includes(text), '"' + text + '" was not written on the console', hub)
-}
-
 async function waitUntil(condition: () => boolean, failure: string, hub: Hub): Promise<void> {
     const deadline = Date.now() + WAIT_MS
     while (!condition()) {
@@ -182,29 +181,32 @@ async function freePort(): Promise<number> {
     }
 }
 
-// The default port of the CA-5 and CA-4 tests below: the probe must see this very process listen on it on every IPv4 interface, as the hub does,
-// and find nothing connectable there. Otherwise (occupied, refused) the test is skipped explicitly, never failed: the port is not ours to free.
-function defaultPortSkipReason(): string | undefined {
-    const script = `
-        const net = require('node:net')
-        const port = ${DEFAULT_PORT}
-        const socket = net.connect({ host: '127.0.0.1', port })
-        socket.once('connect', () => { console.log('occupied'); process.exit(0) })
-        socket.once('error', () => {
-            const server = net.createServer()
-            server.once('error', error => { console.log(error.code); process.exit(0) })
-            server.listen(port, '0.0.0.0', () => { console.log('free'); process.exit(0) })
-        })`
-    const probe = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 10_000 })
-    const result = probe.stdout.trim()
-    if (result === 'free') return undefined
-    if (result === 'occupied') return 'port ' + DEFAULT_PORT + ' is already occupied on this machine'
-    return 'port ' + DEFAULT_PORT + ' cannot be opened here (' + (result || 'no answer') + ')'
+// The overrides of a hub that never opens the real port 3000: its NODE_OPTIONS keeps the modules that the overrides already preload.
+function withRedirectedDefaultPort(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+    const nodeOptions = [overrides.NODE_OPTIONS, REDIRECTED_DEFAULT_PORT_IMPORT].filter(option => option !== undefined).join(' ')
+    return { ...overrides, NODE_OPTIONS: nodeOptions, REQUESTED_PORTS_FILE: requestedPortsFile() }
 }
 
-const DEFAULT_PORT_SKIP = defaultPortSkipReason()
-if (DEFAULT_PORT_SKIP !== undefined) console.warn('[index.test] SKIPPED the fallback test of the default port: ' + DEFAULT_PORT_SKIP)
-const SKIPPED_DEFAULT_PORT = ' (skipped when port ' + DEFAULT_PORT + ' is occupied or cannot be opened on this machine)'
+function requestedPortsFile(): string {
+    return join(workDirectory, 'requested-ports')
+}
+
+// The ports that the hub asked to listen on, in order; none when it never asked.
+function requestedPorts(): string[] {
+    try {
+        return readFileSync(requestedPortsFile(), 'utf8').split('\n').filter(line => line !== '')
+    } catch {
+        return []
+    }
+}
+
+// The port that the system gave the hub, read in the log that Fastify writes once listen has succeeded (see saysListeningOn).
+const LISTENING_ON_LOOPBACK = /"Server listening at http:\/\/127\.0\.0\.1:(\d+)"/
+
+async function waitForBoundPort(hub: Hub): Promise<number> {
+    await waitUntil(() => LISTENING_ON_LOOPBACK.test(hub.standardOutput()), 'the hub did not say that it listens', hub)
+    return Number(LISTENING_ON_LOOPBACK.exec(hub.standardOutput())?.[1])
+}
 
 // The first IPv4 address that is not a loopback one: the rule of US-001 CA-3, computed here from the machine
 // so that the test depends on no fixed address. Undefined when the machine has no such interface.
@@ -263,12 +265,16 @@ describe('hub startup', () => {
         expect(hub.console()).not.toContain(invalidPort)
     }, TEST_TIMEOUT_MS)
 
-    it('US-001/CA-5 listens on port 3000 when PORT is absent', async () => {
-        const hub = startHub('', { PORT: undefined })
+    // The hub asks for 3000 and announces it; the preloaded module has it bind another port, so that the real 3000 of the machine is neither needed nor opened.
+    it('US-001/CA-5 asks to listen on port 3000 when PORT is absent, listens and announces port 3000', async () => {
+        const hub = startHub('', withRedirectedDefaultPort({ PORT: undefined }))
 
-        // Other test files of the run may hold port 3000 for a moment: either the hub listens on it or it names it in its failure.
-        // Both prove that 3000 is the port it tries by default.
-        await waitForConsole(hub, ':' + DEFAULT_PORT)
+        const boundPort = await waitForBoundPort(hub)
+        await waitForStartupAnnouncement(hub, DEFAULT_PORT)
+
+        expect(requestedPorts()).toEqual([String(DEFAULT_PORT)])
+        expect(boundPort).not.toBe(DEFAULT_PORT)
+        expect(await canConnect(boundPort)).toBe(true)
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-5 reads the port from a .env file in the working directory when PORT is absent from the environment', async () => {
@@ -389,7 +395,7 @@ describe('hub startup', () => {
     }, TEST_TIMEOUT_MS)
 
     // Not skipped without a network interface: the interfaces seen by the hub are the ones of src/test-support/loopback-only-network.mjs (a loopback IPv4 and a non-loopback IPv6).
-    // PORT absent (3000) is proved by the next test, which a probe skips when 3000 is occupied.
+    // PORT absent (3000) is proved by the next test.
     it('US-001/CA-4 writes the fallback message on the standard output with localhost and the configured port when no non-loopback IPv4 interface is found', async () => {
         const { hub, port } = await startHubOnFreePort(LOOPBACK_ONLY_NETWORK)
         await waitForStartupAnnouncement(hub, port)
@@ -399,24 +405,27 @@ describe('hub startup', () => {
         expect(hub.errors()).not.toContain('localhost')
     }, TEST_TIMEOUT_MS)
 
-    it.skipIf(DEFAULT_PORT_SKIP !== undefined)('US-001/CA-4 and CA-5 write the fallback message with localhost and port 3000 on the standard output when PORT is absent and no non-loopback IPv4 interface is found' + SKIPPED_DEFAULT_PORT, async () => {
-        const hub = startHub('', { ...LOOPBACK_ONLY_NETWORK, PORT: undefined })
+    // Never skipped: the hub asks for 3000 and binds the port that the preloaded module gives it instead, whatever holds 3000 on the machine.
+    it('US-001/CA-4 and CA-5 write the fallback message with localhost and port 3000 on the standard output when PORT is absent and no non-loopback IPv4 interface is found', async () => {
+        const hub = startHub('', withRedirectedDefaultPort({ ...LOOPBACK_ONLY_NETWORK, PORT: undefined }))
 
-        await waitUntilListening(hub, DEFAULT_PORT)
+        await waitForBoundPort(hub)
         await waitForStartupAnnouncement(hub, DEFAULT_PORT)
 
+        expect(requestedPorts()).toEqual([String(DEFAULT_PORT)])
         expect(startupLines(hub).filter(line => line.includes('localhost:' + DEFAULT_PORT))).toHaveLength(1)
         expect(hub.errors()).not.toContain('localhost')
     }, TEST_TIMEOUT_MS)
 
-    it.each(['abc', '65536'])('US-001/CA-7 never starts listening when PORT is %j', async (invalidPort) => {
-        const hub = startHub(invalidPort)
+    // Whatever else listens on the machine: the hub itself is observed, through the ports that it asks for (src/test-support/redirected-default-port.mjs).
+    it.each(['abc', '65536'])('US-001/CA-7 never asks to listen on any port when PORT is %j', async (invalidPort) => {
+        const hub = startHub(invalidPort, withRedirectedDefaultPort())
 
         await exitOf(hub)
 
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(DEFAULT_PORT)).toBe(false)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 })
 
