@@ -115,11 +115,12 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-44 | Supprimer une question existante (**précisé** : qui n'appartient à aucun quiz, [US-008 CA-43](US-008-quiz-crud.md) et CA-44, et n'a aucune réponse enregistrée, CA-44a) | `204 No Content` sans body |
 | CA-44a | **Ajouté (décision #177).** Supprimer une question qui n'appartient à aucun quiz mais a des réponses enregistrées dans une partie (`T_GAME_ANSWER_GAA`) | `409 QUESTION_IN_GAME` avec message `"Cannot delete this question: it was played in a game."` ; rien n'est supprimé, les scores passés restent intacts |
+| CA-44b | **Ajouté (décision #207).** Supprimer une question qui a une image et/ou un audio (`image_path`, `audio_path`, US-016) | `204 No Content` (CA-44) ; la question est supprimée en base d'abord, puis ses fichiers, seulement ceux dont le chemin est non nul, sont supprimés de `uploads/questions/` : `GET /uploads/questions/:filename` répond ensuite `404 NOT_FOUND` (US-016 CA-38 et CA-39). Un fichier qui ne peut pas être supprimé (déjà absent, ou autre erreur) n'empêche pas le `204` : log `WARN MEDIA_DELETE_FILE_ERROR` (`question_id`, `media_type`, `filename`, `error`). Log `INFO MEDIA_DELETED` (`question_id`, `media_type`, `filename`) pour chaque média de la question, émis aussi quand la suppression physique a échoué (même règle qu'US-016). Une suppression refusée (`400 INVALID_UUID`, `404`, `409 QUESTION_IN_QUIZ`, `409 QUESTION_IN_GAME`, `401`, `403`, `429`) ne touche à aucun fichier ; une question sans média : aucun accès au disque, aucun log de média |
 | CA-45 | ID inexistant | `404 NOT_FOUND` |
 | CA-46 | ID mal formé | `400 INVALID_UUID` |
 | CA-47 | Un body éventuel est ignoré silencieusement ; la limite par défaut de Fastify s'applique pourtant (décision #107) | Aucune erreur ; un body de plus de 1 MiB (1 048 576 octets) → `413`, corps d'erreur de Fastify (voir ci-dessous) |
 
-> **Jalon « préparer ses quiz » ([JALON-preparer-ses-quiz.md](JALON-preparer-ses-quiz.md), décisions #177 et #179).** Aucun CA n'est supprimé ni renuméroté ; CA-44a est ajouté sans renuméroter (comme US-004 CA-25a). Ordre des contrôles du `DELETE` : `429`, `401`, `403` ; `:id` mal formé `400 INVALID_UUID` (CA-46) ; `404 NOT_FOUND` (CA-45) ; `409 QUESTION_IN_QUIZ` (US-008 CA-43) ; `409 QUESTION_IN_GAME` (CA-44a) ; `204` (CA-44). Une question encore dans un quiz dont toutes les parties sont terminées répond `409 QUESTION_IN_QUIZ`. Pour débloquer une question jouée : supprimer le quiz (ses parties terminées et leurs réponses partent avec lui, US-008 CA-39) ou la partie (`DELETE /api/v1/games/:id`, US-010 CA-47). « Réponses enregistrées » veut dire au moins une ligne dans `T_GAME_ANSWER_GAA` : une MCQ corrigée en écrit une par participant, une SPEED close n'écrit que celle de son gagnant ; une SPEED close sans gagnant, ou une question jamais jouée, n'en a aucune et se supprime (constat reporté d'office). Livré par la tranche 1 du jalon.
+> **Jalon « préparer ses quiz » ([JALON-preparer-ses-quiz.md](JALON-preparer-ses-quiz.md), décisions #177 et #179).** Aucun CA n'est supprimé ni renuméroté ; CA-44a est ajouté sans renuméroter (comme US-004 CA-25a). CA-44b est ajouté de même par `fix(questions): delete the media of a deleted question` (décision #207). Ordre des contrôles du `DELETE` : `429`, `401`, `403` ; `:id` mal formé `400 INVALID_UUID` (CA-46) ; `404 NOT_FOUND` (CA-45) ; `409 QUESTION_IN_QUIZ` (US-008 CA-43) ; `409 QUESTION_IN_GAME` (CA-44a) ; `204` (CA-44). Une question encore dans un quiz dont toutes les parties sont terminées répond `409 QUESTION_IN_QUIZ`. Pour débloquer une question jouée : supprimer le quiz (ses parties terminées et leurs réponses partent avec lui, US-008 CA-39) ou la partie (`DELETE /api/v1/games/:id`, US-010 CA-47). « Réponses enregistrées » veut dire au moins une ligne dans `T_GAME_ANSWER_GAA` : une MCQ corrigée en écrit une par participant, une SPEED close n'écrit que celle de son gagnant ; une SPEED close sans gagnant, ou une question jamais jouée, n'en a aucune et se supprime (constat reporté d'office). Livré par la tranche 1 du jalon.
 
 ### Garde de suppression des thèmes (implémentation du TODO CA-30 de l'US-004)
 
@@ -824,6 +825,16 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X PUT "$BASE_URL/api/v1/questions/$QUEST
 
 ```bash
 curl -s -w "\n→ HTTP %{http_code}\n" -X DELETE "$BASE_URL/api/v1/questions/$QUESTION_SPD_ID" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+**CA-44b** — Supprimer une question qui a une image → `204 No Content`, puis le fichier répond `404`
+
+```bash
+# Prérequis : $QUESTION_SPD_ID a une image (US-016 CA-1), hors de tout quiz et jamais jouée
+curl -s -w "\n→ HTTP %{http_code}\n" -X DELETE "$BASE_URL/api/v1/questions/$QUESTION_SPD_ID" \
+  -H "Authorization: Bearer $TOKEN"
+curl -s -w "\n→ HTTP %{http_code}\n" "$BASE_URL/uploads/questions/$QUESTION_SPD_ID-image.jpg" \
   -H "Authorization: Bearer $TOKEN"
 ```
 

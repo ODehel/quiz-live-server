@@ -3867,3 +3867,26 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 
 **Conséquences.** Les dettes « middleware lecteur des jingles … prouvé sur aucun processus réel », « Signature `rateLimitMiddleware` / `middleware` dupliquée », « Nom du middleware des fichiers différent selon la route », « Configuration `server` des tests de `QuizServer` recopiée » et « `beforeEach` des 429 protégés copiés » sont retirées de `DEBTS.md`. Dette ajoutée : « Serveur protégé sans limite recopié dans `server.test.ts` ». L'état de `duplication:tests` est régénéré deux fois (253 → 249 → 243 clones) : seules des empreintes de clones connus de `server.test.ts`, aux bornes déplacées ou réduites par la retouche, sont ajoutées ; aucune copie neuve. Mutants des fichiers de production changés (`npm run mutation:changed`) : 79, aucun survivant. L'itération après revue (point 6) régénère l'état une troisième fois (243 → 242, une empreinte retirée, aucune ajoutée) et n'ajoute aucune dette.
 - À challenger : (a) `ProtectionMiddleware` dans `authentication/` ; (b) le middleware de test qui pose son hook après un `await` (`setImmediate`) : il prouve un contrat du type (`void | Promise<void>`), qu'aucun middleware de la composition n'exerce ; (c) `rateLimitedTo` exporté à côté de `serverConfiguration` ; (d) `limitedTo` et `aServerLimitedTo` propres à `server.test.ts`, pas dans `test-support`.
+
+---
+
+## #207 — fix(questions): delete the media of a deleted question
+
+*US-005 CA-44 et CA-44b ; US-016 CA-38 et CA-39 (réécrit) ; décisions #198, #199, #200 ; `DEBTS.md` (« Supprimer une question laisse ses fichiers sur le disque »).*
+
+**Contexte.** `DELETE /api/v1/questions/:id` (US-005) ne passait pas par le service des médias : `uploads/questions/<id>-*` restait sur le disque sans question, et `GET /uploads/questions/:filename` le servait (US-016 CA-39, constat reporté de #199, livré tel quel par #200). Accord d'Olivier pour corriger. Comportement hors partie jouée (route de l'admin).
+
+**Décision.** Choix du temps (b), écrits dans US-005 CA-44b et US-016 CA-39 :
+1. La question est supprimée en base d'abord, puis ses fichiers (image et audio, seulement ceux dont le chemin est non nul).
+2. Un fichier qui ne peut pas être supprimé (déjà absent, ou autre erreur) n'empêche pas la réponse `204` : log `WARN MEDIA_DELETE_FILE_ERROR` (`question_id`, `media_type`, `filename`, `error`), comme la suppression d'un média (US-016).
+3. Log `INFO MEDIA_DELETED` (`question_id`, `media_type`, `filename`) pour chaque média de la question supprimée, émis aussi quand la suppression physique a échoué (même règle qu'US-016).
+4. Une suppression refusée (`400 INVALID_UUID`, `404`, `409 QUESTION_IN_QUIZ`, `409 QUESTION_IN_GAME`, `401`, `403`, `429`) ne touche à aucun fichier.
+5. Une question sans média : aucun accès au disque, aucun log de média.
+
+Découpage (non observable) : `QuestionService.deleteQuestion` rend une promesse, que la route attend. `DefaultQuestionService` reçoit un `QuestionMediaRemover` (`questions/question-media-remover.interface.ts`, une méthode `removeMediaOf(question)`, qui ne refuse jamais) et l'attend après `QuestionRepository.delete`. `DefaultMediaService` l'implémente : pour chaque type de `MEDIA_FORMATS` au chemin non nul, `removeFile` (qui porte déjà le `WARN`) puis `reporter.deleted` ; la base n'est pas écrite. La composition (`index.ts`) donne au service des questions le même service des médias que la route.
+
+Preuve : processus réel (`index.test.ts`, « US-005/CA-44 and CA-44b, US-016/CA-39 ») : image et audio envoyés, `204`, répertoire vide, `GET` des deux fichiers en `404`. Hub assemblé sur le vrai disque (`question-media-routes-server.test.ts`) : journaux, fichier déjà absent, `401` et `403` sans effet, question sans média. Tests unitaires des deux services (ordre base puis disque, attente du disque, refus `404`/`409` sans média supprimé). Pas de smoke test.
+- **Écartées** : la route qui enchaîne les deux services (de la logique métier dans la route) ; `MediaStorage` et `MediaReporter` injectés dans `DefaultQuestionService` (la règle « supprimer, journaliser l'échec, journaliser la suppression » aurait vécu à deux endroits) ; une méthode de plus sur `MediaService` (ses clients, les routes, ne s'en servent pas : principe I) ; les fichiers avant la base (une question encore en base sans ses fichiers si la suppression en base échoue).
+
+**Conséquences.** La dette « Supprimer une question laisse ses fichiers sur le disque (#198) » est retirée de `DEBTS.md`. Dette ajoutée : « Fichiers laissés par les suppressions de questions d'avant #207 » (aucun nettoyage des orphelins déjà sur le disque, ni de ceux d'un arrêt entre la base et le disque). Le constat 9 de #198 et le constat 4 de #199 (US-016) sont revus par cette décision.
+- À challenger : (a) `QuestionMediaRemover` implémenté par `DefaultMediaService` plutôt que par une classe à part ; (b) `deleteQuestion` rendu `async` pour toutes ses implémentations (les doublures des tests restent synchrones) ; (c) les deux fichiers supprimés l'un après l'autre, pas en parallèle ; (d) aucun nettoyage des orphelins déjà sur le disque.

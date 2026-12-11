@@ -32,12 +32,13 @@ const hub = useUploadFixture();
 function startServer(maxRequestsPerMinute?: number): Promise<void> {
     const questionRepository = new SqliteQuestionRepository(hub.database);
     const clock = { now: () => NOW };
+    const mediaService = new DefaultMediaService(clock, questionRepository, hub.storage, new PinoMediaReporter(hub.logger));
     return hub.start(clock, {
         maxRequestsPerMinute,
         questionRoute: {
             uuidValidator: new UuidFormatValidator(),
-            questionService: new DefaultQuestionService(clock, { generate: vi.fn() }, questionRepository, new ThemeRepositoryExistenceChecker(new SqliteThemeRepository(hub.database)), new UuidFormatValidator(), unusedQuestionUsage()),
-            mediaService: new DefaultMediaService(clock, questionRepository, hub.storage, new PinoMediaReporter(hub.logger))
+            questionService: new DefaultQuestionService(clock, { generate: vi.fn() }, questionRepository, new ThemeRepositoryExistenceChecker(new SqliteThemeRepository(hub.database)), new UuidFormatValidator(), unusedQuestionUsage(), mediaService),
+            mediaService
         }
     });
 }
@@ -203,6 +204,86 @@ describe("US-016/CA-15 to CA-18, CA-23 and CA-20 - A media is deleted from a que
         expect(response.statusCode).toBe(204);
         expect(hub.logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE, error: fileNotFound });
         expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETED", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE });
+    });
+});
+
+const deleteQuestion = (token: string | null = "admin", id = QUESTION_ID) => hub.server.inject({ method: "DELETE", url: `/api/v1/questions/${id}`, headers: as(token) });
+
+// The question has an image and an audio; the two uploads count against the rate limit.
+const startWithImageAndAudio = async (maxRequestsPerMinute?: number) => {
+    await startServer(maxRequestsPerMinute);
+    await upload([type("image"), image(jpegOf(100))]);
+    await upload([type("audio"), audio(wavOf(100))]);
+    hub.logger.info.mockClear();
+};
+
+describe("US-005/CA-44 and CA-44b (decision #207) - A question that has media is deleted on the assembled hub", () => {
+    beforeEach(() => startWithImageAndAudio());
+
+    it("answers 204, removes the image and the audio from the disk, and logs MEDIA_DELETED for each and nothing at WARN", async () => {
+        const response = await deleteQuestion();
+
+        expect([response.statusCode, response.body]).toEqual([204, ""]);
+        expect(filesOnDisk()).toEqual([]);
+        expect(hub.logger.info).toHaveBeenCalledTimes(2);
+        expect(hub.logger.info).toHaveBeenCalledWith({ event: "MEDIA_DELETED", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE });
+        expect(hub.logger.info).toHaveBeenCalledWith({ event: "MEDIA_DELETED", question_id: QUESTION_ID, media_type: "audio", filename: AUDIO_FILE });
+        expect(hub.logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("answers 204 when a file is already absent from the disk, logs MEDIA_DELETE_FILE_ERROR at WARN and MEDIA_DELETED, and removes the other", async () => {
+        rmSync(join(hub.uploads, IMAGE_FILE));
+
+        const response = await deleteQuestion();
+
+        expect(response.statusCode).toBe(204);
+        expect(filesOnDisk()).toEqual([]);
+        expect(hub.logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE, error: fileNotFound });
+        expect(hub.logger.info).toHaveBeenCalledWith({ event: "MEDIA_DELETED", question_id: QUESTION_ID, media_type: "image", filename: IMAGE_FILE });
+        expect((await read()).statusCode).toBe(404);
+    });
+
+    it.each([
+        ["400", "admin", "not-a-uuid"],
+        ["401", null, QUESTION_ID],
+        ["403", "player", QUESTION_ID]
+    ])("answers %s to a refused deletion, and keeps the files and the question", async (status, token, id) => {
+        const response = await deleteQuestion(token, id);
+
+        expect(String(response.statusCode)).toBe(status);
+        expect(filesOnDisk()).toEqual([AUDIO_FILE, IMAGE_FILE]);
+        expect((await read()).statusCode).toBe(200);
+        expect(hub.logger.info).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-005/CA-44b (decision #207) - A deletion beyond the rate limit keeps the media on the assembled hub", () => {
+    beforeEach(() => startWithImageAndAudio(2));
+
+    it("answers 429 to the deletion, and keeps the files and the question", async () => {
+        const response = await deleteQuestion();
+
+        expect(response.statusCode).toBe(429);
+        expect(filesOnDisk()).toEqual([AUDIO_FILE, IMAGE_FILE]);
+        expect(new SqliteQuestionRepository(hub.database).getById(QUESTION_ID)).toBeDefined();
+        expect(hub.logger.info).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-005/CA-44b (decision #207) - A question without media is deleted on the assembled hub", () => {
+    beforeEach(() => startServer());
+
+    it("answers 204, touches no file of the disk and logs no media", async () => {
+        writeFileSync(join(hub.uploads, "kept.jpg"), "kept");
+        const removeFile = vi.spyOn(hub.storage, "remove");
+
+        const response = await deleteQuestion();
+
+        expect(response.statusCode).toBe(204);
+        expect(removeFile).not.toHaveBeenCalled();
+        expect(filesOnDisk()).toEqual(["kept.jpg"]);
+        expect(hub.logger.info).not.toHaveBeenCalled();
+        expect(hub.logger.warn).not.toHaveBeenCalled();
     });
 });
 

@@ -20,6 +20,7 @@ import { Pagination } from "../common/pagination.interface";
 import { QuestionUsage } from "./question-usage.interface";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionInGameError } from "./question-in-game-error";
+import { QuestionMediaRemover } from "./question-media-remover.interface";
 
 let clock: Clock;
 let uuidGenerator: UuidGenerator;
@@ -28,6 +29,7 @@ let defaultQuestionService: DefaultQuestionService;
 let themeExistenceChecker: ThemeExistenceChecker;
 let uuidValidator: UuidValidator;
 let questionUsage: QuestionUsage;
+let mediaRemover: QuestionMediaRemover;
 
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-04-08T13:32:00Z")) };
@@ -44,8 +46,9 @@ beforeEach(() => {
     themeExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     uuidValidator = { validate: vi.fn().mockReturnValue(true) };
     questionUsage = unusedQuestionUsage();
+    mediaRemover = { removeMediaOf: vi.fn().mockResolvedValue(undefined) };
     defaultQuestionService = new DefaultQuestionService(
-        clock, uuidGenerator, questionRepository, themeExistenceChecker, uuidValidator, questionUsage
+        clock, uuidGenerator, questionRepository, themeExistenceChecker, uuidValidator, questionUsage, mediaRemover
     );
 });
 
@@ -713,13 +716,66 @@ describe("US-005/CA-23 - When the service is asked for a question by an unknown 
 });
 
 describe("US-005/CA-44 - When the service is asked to delete an existing question", () => {
-    it("should ask the repository to delete it", () => {
+    it("should ask the repository to delete it", async () => {
         const id = "019d6cdd-30db-7437-ac57-5826c0695222";
         questionRepository.getById = vi.fn().mockReturnValue({ id: id, type: "SPEED" });
 
-        defaultQuestionService.deleteQuestion(id);
+        await defaultQuestionService.deleteQuestion(id);
 
         expect(questionRepository.delete).toHaveBeenCalledWith(id);
+    });
+});
+
+describe("US-005/CA-44b (decision #207) - When the service deletes a question that has media", () => {
+    const id = "019d6cdd-30db-7437-ac57-5826c0695222";
+    const stored = { id: id, type: "SPEED", image_path: `/uploads/questions/${id}-image.jpg`, audio_path: `/uploads/questions/${id}-audio.wav` };
+
+    beforeEach(() => {
+        questionRepository.getById = vi.fn().mockReturnValue(stored);
+    });
+
+    it("should remove the media of the deleted question once the repository has deleted it", async () => {
+        const calls: string[] = [];
+        questionRepository.delete = vi.fn(() => { calls.push("delete"); });
+        mediaRemover.removeMediaOf = vi.fn((question: Question) => { calls.push(`remove media of ${question.id}`); return Promise.resolve(); });
+
+        await defaultQuestionService.deleteQuestion(id);
+
+        expect(calls).toEqual(["delete", `remove media of ${id}`]);
+        expect(mediaRemover.removeMediaOf).toHaveBeenCalledWith(stored);
+    });
+
+    it("should end the deletion only once the media are removed", async () => {
+        let removed = () => { };
+        mediaRemover.removeMediaOf = vi.fn(() => new Promise<void>(resolve => { removed = resolve; }));
+        let ended = false;
+
+        const deletion = defaultQuestionService.deleteQuestion(id).then(() => { ended = true; });
+        await new Promise(resolve => setImmediate(resolve));
+        const endedBeforeTheMedia = ended;
+        removed();
+        await deletion;
+
+        expect([endedBeforeTheMedia, ended]).toEqual([false, true]);
+    });
+});
+
+describe("US-005/CA-44b (decision #207) - When the service refuses to delete a question that has media", () => {
+    const id = "019d6cdd-30db-7437-ac57-5826c0695222";
+    const withMedia = { id: id, type: "SPEED", image_path: `/uploads/questions/${id}-image.jpg`, audio_path: `/uploads/questions/${id}-audio.wav` };
+
+    it.each([
+        ["NotFoundError (CA-45)", undefined, false, false, NotFoundError],
+        ["QuestionInQuizError (US-008 CA-43)", withMedia, true, false, QuestionInQuizError],
+        ["QuestionInGameError (CA-44a)", withMedia, false, true, QuestionInGameError]
+    ] as const)("should remove no media when it rejects with a %s", async (_case, stored, inQuiz, hasAnswers, refusal) => {
+        questionRepository.getById = vi.fn().mockReturnValue(stored);
+        questionUsage.isInQuiz = vi.fn().mockReturnValue(inQuiz);
+        questionUsage.hasAnswers = vi.fn().mockReturnValue(hasAnswers);
+
+        await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow(refusal);
+
+        expect(mediaRemover.removeMediaOf).not.toHaveBeenCalled();
     });
 });
 
@@ -731,12 +787,12 @@ describe("US-008/CA-43 - When the service is asked to delete a question that bel
         questionUsage.isInQuiz = vi.fn().mockImplementation((questionId: string) => questionId === id);
     });
 
-    it("should reject with a QuestionInQuizError", () => {
-        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow(QuestionInQuizError);
+    it("should reject with a QuestionInQuizError", async () => {
+        await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow(QuestionInQuizError);
     });
 
-    it("should not ask the repository to delete anything", () => {
-        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow();
+    it("should not ask the repository to delete anything", async () => {
+        await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow();
 
         expect(questionRepository.delete).not.toHaveBeenCalled();
     });
@@ -750,20 +806,20 @@ describe("US-005/CA-44a - When the service is asked to delete a question outside
         questionUsage.hasAnswers = vi.fn().mockImplementation((questionId: string) => questionId === id);
     });
 
-    it("should reject with a QuestionInGameError", () => {
-        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow(QuestionInGameError);
+    it("should reject with a QuestionInGameError", async () => {
+        await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow(QuestionInGameError);
     });
 
-    it("should not ask the repository to delete anything", () => {
-        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow();
+    it("should not ask the repository to delete anything", async () => {
+        await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow();
 
         expect(questionRepository.delete).not.toHaveBeenCalled();
     });
 
-    it("should reject with a QuestionInQuizError first when the question also belongs to a quiz", () => {
+    it("should reject with a QuestionInQuizError first when the question also belongs to a quiz", async () => {
         questionUsage.isInQuiz = vi.fn().mockReturnValue(true);
 
-        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow(QuestionInQuizError);
+        await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow(QuestionInQuizError);
     });
 });
 
@@ -774,19 +830,19 @@ describe("US-005/CA-45 - When the service is asked to delete a question by an un
         questionRepository.getById = vi.fn().mockReturnValue(undefined);
     });
 
-    it("should reject with a NotFoundError", () => {
-        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow(NotFoundError);
+    it("should reject with a NotFoundError", async () => {
+        await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow(NotFoundError);
     });
 
-    it("should not ask the repository to delete anything", () => {
-        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow();
+    it("should not ask the repository to delete anything", async () => {
+        await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow();
 
         expect(questionRepository.delete).not.toHaveBeenCalled();
     });
-    it("should not look at the usage of a question that does not exist", () => {
+    it("should not look at the usage of a question that does not exist", async () => {
         questionUsage.isInQuiz = vi.fn().mockReturnValue(true);
 
-        expect(() => defaultQuestionService.deleteQuestion(id)).toThrow(NotFoundError);
+        await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow(NotFoundError);
     });
 });
 

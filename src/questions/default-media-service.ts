@@ -7,6 +7,7 @@ import { MEDIA_FORMATS, mediaFilename, MediaType } from "./media-format";
 import { MediaNotFoundError } from "./media-not-found-error";
 import { MediaReporter } from "./media-reporter.interface";
 import { MediaService } from "./media-service.interface";
+import { QuestionMediaRemover } from "./question-media-remover.interface";
 import { QuestionRepository } from "./question-repository.interface";
 import { Question } from "./question.interface";
 
@@ -19,7 +20,7 @@ const withPath = (question: Question, type: MediaType, path: string | null): Que
 
 const filenameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
-export class DefaultMediaService implements MediaService {
+export class DefaultMediaService implements MediaService, QuestionMediaRemover {
     constructor(private clock: Clock, private questionRepository: QuestionRepository, private storage: MediaStorage, private reporter: MediaReporter) {
     }
 
@@ -63,6 +64,19 @@ export class DefaultMediaService implements MediaService {
 
         this.store(withPath(question, type, null));
         this.reporter.deleted({ questionId, mediaType: type, filename });
+    }
+
+    // The question is no longer in the base: its media are removed from the disk and reported, the base is not written.
+    async removeMediaOf(question: Question): Promise<void> {
+        for (const type of Object.keys(MEDIA_FORMATS) as MediaType[]) {
+            const path = pathOf(question, type);
+
+            if (path !== null) {
+                const filename = filenameOf(path);
+                await this.removeFile(question.id, type, filename);
+                this.reporter.deleted({ questionId: question.id, mediaType: type, filename });
+            }
+        }
     }
 
     private getExistingQuestion(id: string): Question {

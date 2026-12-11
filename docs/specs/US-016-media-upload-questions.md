@@ -83,8 +83,8 @@ Tranche 5 de `JALON-images-et-sons.md`. La route sert en lecture les fichiers é
 | CA-35 | Jeton valide dont le rôle ne se lit ni `admin` ni `buzzer` (jeton valide mais indécodable, comme sur les autres routes protégées) | `403 FORBIDDEN`, aucun fichier lu |
 | CA-36 | Dépassement du compteur commun (annexe CA-RateLimit) | `429 RATE_LIMIT_EXCEEDED` avec `Retry-After: 60`, avant tout autre contrôle ; chaque requête de cette route compte dans le compteur commun, comme une requête de l'API |
 | CA-37 | `:filename` ne suit pas le motif `<uuid>-(image\|audio).(jpg\|wav)` (forme d'UUID jugée comme `UuidFormatValidator`, décision #1) : `..`, un nom encodé (`%2e%2e%2f…`), une autre extension, un nom qui n'est pas un UUID | `404 NOT_FOUND`, après le `401` et le `403` ; aucun accès au disque hors de `uploads/questions/` (aucune traversée de répertoire). Une URL qui n'atteint pas la route (`/uploads/questions/` sans nom, un segment de plus) est une route inconnue : `404` sans jeton exigé ([SECURITE-TRANSVERSALE](../shared/SECURITE-TRANSVERSALE.md), décision #35) |
-| CA-38 | `:filename` suit le motif, mais aucun fichier de ce nom n'est sur le disque (jamais uploadé, supprimé par CA-15 ou CA-16, remplacé par un autre type) | `404 NOT_FOUND` |
-| CA-39 | Le fichier d'une question supprimée (`DELETE /api/v1/questions/:id`, US-005) est encore sur le disque | `200 OK` — il est servi tant qu'il est sur le disque : la suppression d'une question ne supprime pas ses fichiers (`DEBTS.md`, constat reporté de #199) |
+| CA-38 | `:filename` suit le motif, mais aucun fichier de ce nom n'est sur le disque (jamais uploadé, supprimé par CA-15 ou CA-16, remplacé par un autre type, ou fichier d'une question supprimée, CA-39) | `404 NOT_FOUND` |
+| CA-39 | **Réécrit (décision #207).** Le fichier d'une question supprimée (`DELETE /api/v1/questions/:id`, US-005 CA-44b) | `404 NOT_FOUND`, comme CA-38 : la suppression d'une question supprime ses fichiers du disque (US-005 CA-44b) |
 | CA-40 | Une méthode autre que `GET` (`POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) sur `/uploads/questions/:filename` | `404 NOT_FOUND`, pas `405` : le catalogue des `405` ne couvre que les URL de `/api/v1/` (constat reporté de #199, voir [SECURITE-TRANSVERSALE](../shared/SECURITE-TRANSVERSALE.md)) |
 
 ### Annonce du média — `trigger_media` et `question_media` (décision #199)
@@ -424,8 +424,8 @@ Les middlewares `authenticate` et `authorize('admin')` définis en [US-003](US-0
 |---|---|---|
 | `MEDIA_UPLOADED` | `INFO` | `question_id`, `media_type`, `filename`, `mime_type`, `size_bytes` — premier fichier de ce type pour la question |
 | `MEDIA_REPLACED` | `INFO` | `question_id`, `media_type`, `old_filename`, `new_filename` — remplace `MEDIA_UPLOADED` quand la question avait déjà un fichier de ce type (décision #198) |
-| `MEDIA_DELETED` | `INFO` | `question_id`, `media_type`, `filename` — émis aussi quand la suppression physique a échoué : le chemin est bien remis à `null` |
-| `MEDIA_DELETE_FILE_ERROR` | `WARN` | `question_id`, `media_type`, `filename`, `error` — le fichier physique n'a pas pu être supprimé, introuvable ou autre (incohérence base/disque) ; au remplacement comme à la suppression, l'opération continue |
+| `MEDIA_DELETED` | `INFO` | `question_id`, `media_type`, `filename` — émis aussi quand la suppression physique a échoué : le chemin est bien remis à `null` ; émis aussi pour chaque média d'une question supprimée (US-005 CA-44b, décision #207) |
+| `MEDIA_DELETE_FILE_ERROR` | `WARN` | `question_id`, `media_type`, `filename`, `error` — le fichier physique n'a pas pu être supprimé, introuvable ou autre (incohérence base/disque) ; au remplacement, à la suppression d'un média comme à celle d'une question (US-005 CA-44b), l'opération continue |
 | `QUESTION_MEDIA_SENT` | `INFO` | `question_index`, `media` (`image` ou `sound`), `targets_reached` (buzzers connectés à qui `question_media` est envoyé, 0 compris) — une ligne par diffusion acceptée (CA-52, décision #199). Un refus (`error` à l'admin) n'a pas de ligne propre, comme pour `trigger_title` |
 
 Chaque événement est un objet pino à la clé `event` (`{ "event": "MEDIA_UPLOADED", "question_id": …}`), comme les événements WebSocket.
@@ -505,7 +505,7 @@ Livré par la tranche 4 de `JALON-images-et-sons.md` (`feat(questions): upload a
 6. `last_updated_at` de la question est renouvelé par un upload et par une suppression de média (le CDC ne dit rien ; la réponse du `POST` le porte).
 7. Le `404` d'un `DELETE` d'un média absent répond `NOT_FOUND` avec le message `"The question has no media of this type."` ; celui d'une question inconnue garde `"The requested question was not found."`.
 8. Le nom du fichier est `<uuid>-<type>.<ext>` : un remplacement écrit au même chemin que l'ancien. L'ancien fichier est supprimé avant l'écriture du nouveau (CDC) ; si l'écriture échoue ensuite (`500`), la base garde l'ancien chemin et le fichier a disparu.
-9. Supprimer une **question** (`DELETE /api/v1/questions/:id`, US-005) ne supprime pas ses fichiers (voir `DEBTS.md`).
+9. Supprimer une **question** (`DELETE /api/v1/questions/:id`, US-005) ne supprimait pas ses fichiers. **Revu par la décision #207** : elle les supprime (US-005 CA-44b).
 
 ### Annonce du média et service des fichiers : constats reportés (décision #199)
 
@@ -514,7 +514,7 @@ Spécifiés par `docs(specs): specify announcing the media of a question to the 
 1. La route `GET` est enregistrée avec l'authentification et le compteur du `429` ; nom accepté par motif strict, sinon `404` (CA-37) ; fichier absent : `404 NOT_FOUND` (CA-38).
 2. Le catalogue des `405` ne couvre que `/api/v1/` : un `POST` sur `/uploads/...` répond `404` (CA-40), laissé tel quel.
 3. Réponse : `Content-Type` selon l'extension et `Content-Length` ; ni `Range` ni cache exigés. Le moyen est un choix du temps CODE.
-4. Le fichier d'une question supprimée reste servi tant qu'il est sur le disque (CA-39) : la condition de réouverture de la dette « Supprimer une question laisse ses fichiers » (`DEBTS.md`) est atteinte ; aucune correction dans cette tranche.
+4. Le fichier d'une question supprimée restait servi tant qu'il était sur le disque (CA-39) ; aucune correction dans cette tranche. **Revu par la décision #207** : la suppression d'une question supprime ses fichiers, CA-39 répond `404` (US-005 CA-44b).
 5. Taille maximale de 10 Mo et mémoire du buzzer : reste ouvert (§ 4 du jalon).
 6. Le jeton est lu par `substring(7)` sans vérifier le préfixe `Bearer ` : repris tel quel.
 7. Journal : `QUESTION_MEDIA_SENT` (CA-52), une ligne par diffusion, sur le modèle plus simple de `GAME_INTERMEDIATE_RANKING_REQUESTED` (US-014) plutôt que celui de `SYSTEM_SOUND_SENT` (US-018, qui porte aussi `NO_TARGETS`, `SEND_FAILED` et une capture par socket) : la diffusion passe par le même envoi que `question_title`.

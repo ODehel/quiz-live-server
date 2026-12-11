@@ -155,7 +155,7 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
             }
 
             try {
-                questionService.deleteQuestion(id);
+                await questionService.deleteQuestion(id);
                 reply.status(204).send();
             } catch (error) {
                 sendError(error, reply);

@@ -8,5 +8,5 @@ export interface QuestionService {
     updateQuestion(id: string, input: CreateMcqInput | CreateSpeedInput): Question;
     getQuestionById(id: string): Question;
     getAll(page: number, limit: number): Pagination<Question>;
-    deleteQuestion(id: string): void;
+    deleteQuestion(id: string): Promise<void>;
 }

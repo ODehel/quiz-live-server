@@ -55,7 +55,7 @@ beforeEach(async () => {
     const themeRepository = new SqliteThemeRepository(database);
     themeRepository.insert({ id: THEME_ID, name: "Géographie", created_at: "2026-11-28T09:00:00.000Z", last_updated_at: null });
     const questionService = new DefaultQuestionService({ now: () => new Date() }, new Uuidv7Generator(), new SqliteQuestionRepository(database),
-        new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), unusedQuestionUsage());
+        new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), unusedQuestionUsage(), { removeMediaOf: vi.fn().mockResolvedValue(undefined) });
     const createSpeedQuestions = (first: number, count: number) => Array.from({ length: count }, (_, index) => questionService.createQuestion({
         type: "SPEED", theme_id: THEME_ID, title: `Quelle est la capitale numéro ${first + index}`, correct_answer: "Paris", level: 1, time_limit: 30, points: 10
     }).id);

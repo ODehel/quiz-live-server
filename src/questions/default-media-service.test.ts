@@ -273,3 +273,54 @@ describe("US-016/CA-20 - A media is not deleted from a question that does not ex
         await expect(refused).rejects.not.toBeInstanceOf(MediaNotFoundError);
     });
 });
+
+describe("US-005/CA-44b (decision #207) - The media of a deleted question are removed", () => {
+    const IMAGE_FILE = `${QUESTION_ID}-image.jpg`;
+    const AUDIO_FILE = `${QUESTION_ID}-audio.wav`;
+    const deleted = (image: string | null, audio: string | null): Question => ({ ...question, image_path: image, audio_path: audio });
+
+    it("removes the image and the audio from the disk, reports MEDIA_DELETED for each, and writes nothing in the base", async () => {
+        await service.removeMediaOf(deleted(IMAGE_PATH, AUDIO_PATH));
+
+        expect([...calls].sort()).toEqual([`remove ${AUDIO_FILE}`, `remove ${IMAGE_FILE}`]);
+        expect(reporter.deleted).toHaveBeenCalledTimes(2);
+        expect(reporter.deleted).toHaveBeenCalledWith({ questionId: QUESTION_ID, mediaType: "image", filename: IMAGE_FILE });
+        expect(reporter.deleted).toHaveBeenCalledWith({ questionId: QUESTION_ID, mediaType: "audio", filename: AUDIO_FILE });
+        expect(reporter.deleteFileError).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["image", IMAGE_PATH, null, IMAGE_FILE],
+        ["audio", null, AUDIO_PATH, AUDIO_FILE]
+    ] as const)("removes and reports only the %s when the question has no other media", async (type, image, audio, filename) => {
+        await service.removeMediaOf(deleted(image, audio));
+
+        expect(calls).toEqual([`remove ${filename}`]);
+        expect(reporter.deleted).toHaveBeenCalledExactlyOnceWith({ questionId: QUESTION_ID, mediaType: type, filename });
+    });
+
+    it("touches no file and reports nothing for a question without media", async () => {
+        await service.removeMediaOf(deleted(null, null));
+
+        expect(storage.remove).not.toHaveBeenCalled();
+        expect(reporter.deleted).not.toHaveBeenCalled();
+        expect(reporter.deleteFileError).not.toHaveBeenCalled();
+    });
+
+    it("goes on when a file cannot be removed: reports MEDIA_DELETE_FILE_ERROR then MEDIA_DELETED for it, and removes the other", async () => {
+        vi.mocked(storage.remove).mockImplementation((filename: string) => {
+            calls.push(`remove ${filename}`);
+            return filename === IMAGE_FILE ? Promise.reject(new Error("ENOENT: no such file or directory")) : Promise.resolve();
+        });
+
+        vi.mocked(reporter.deleteFileError).mockImplementation(file => { calls.push(`MEDIA_DELETE_FILE_ERROR ${file.filename}`); });
+        vi.mocked(reporter.deleted).mockImplementation(file => { calls.push(`MEDIA_DELETED ${file.filename}`); });
+
+        await service.removeMediaOf(deleted(IMAGE_PATH, AUDIO_PATH));
+
+        expect(calls.filter(call => call.endsWith(IMAGE_FILE))).toEqual([`remove ${IMAGE_FILE}`, `MEDIA_DELETE_FILE_ERROR ${IMAGE_FILE}`, `MEDIA_DELETED ${IMAGE_FILE}`]);
+        expect(calls.filter(call => call.endsWith(AUDIO_FILE))).toEqual([`remove ${AUDIO_FILE}`, `MEDIA_DELETED ${AUDIO_FILE}`]);
+        expect(reporter.deleteFileError).toHaveBeenCalledExactlyOnceWith({ questionId: QUESTION_ID, mediaType: "image", filename: IMAGE_FILE, error: "ENOENT: no such file or directory" });
+        expect(reporter.deleted).toHaveBeenCalledWith({ questionId: QUESTION_ID, mediaType: "image", filename: IMAGE_FILE });
+    });
+});
