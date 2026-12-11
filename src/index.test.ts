@@ -3456,4 +3456,25 @@ describe('real hub test support: each test talks to its own hub', () => {
     it.each([[1234, 1235], [MAX_PORT, MAX_PORT - 1]])('anotherPortThan gives for port %i the other valid port %i', (port, other) => {
         expect(anotherPortThan(port)).toBe(other)
     })
+
+    // The module preloaded by withRequestedPortsRecorded never guesses the port to redirect: loaded alone, in a bare node process.
+    function loadRequestedPortsModule(variables: Record<string, string | undefined>) {
+        const env = { ...process.env, REQUESTED_PORTS_FILE: undefined, REDIRECTED_PORT: undefined, ...variables }
+        return spawnSync(process.execPath, [REQUESTED_PORTS_IMPORT, '-e', ''], { env, encoding: 'utf8', timeout: WAIT_MS })
+    }
+
+    it.each([undefined, '', 'abc', '3000x', '0', String(MAX_PORT + 1)])('requested-ports.mjs stops at load when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j, naming REDIRECTED_PORT', (redirectedPort) => {
+        const loaded = loadRequestedPortsModule({ REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: redirectedPort })
+
+        expect(loaded.status).not.toBe(0)
+        expect(loaded.stderr).toContain('REDIRECTED_PORT')
+    }, TEST_TIMEOUT_MS)
+
+    it.each(['1', '3000', String(MAX_PORT)])('requested-ports.mjs loads when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j', (redirectedPort) => {
+        expect(loadRequestedPortsModule({ REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: redirectedPort })).toMatchObject({ status: 0, stderr: '' })
+    }, TEST_TIMEOUT_MS)
+
+    it('requested-ports.mjs stays inert without REQUESTED_PORTS_FILE, even without REDIRECTED_PORT', () => {
+        expect(loadRequestedPortsModule({})).toMatchObject({ status: 0, stderr: '' })
+    }, TEST_TIMEOUT_MS)
 })
