@@ -118,6 +118,10 @@ describe.each([
     ["audio", AUDIO_FILE, AUDIO_PATH, "CA-4", wavOf(300, 7), wavOf(500, 9), audio]
 ] as const)("US-016/CA-3 and CA-4 - A %s that the question has is replaced on the assembled hub", (kind, file, path, ca, first, second, part) => {
     beforeEach(() => startServer());
+    const expectReplacedLoggedAlone = () => {
+        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_REPLACED", question_id: QUESTION_ID, media_type: kind, old_filename: file, new_filename: file });
+        expect(hub.logger.warn).not.toHaveBeenCalled();
+    };
 
     it(`${ca}: puts the new file in place of the old one, answers 200 and keeps the path`, async () => {
         await upload([type(kind), part(first)]);
@@ -136,8 +140,7 @@ describe.each([
 
         await upload([type(kind), part(second)]);
 
-        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_REPLACED", question_id: QUESTION_ID, media_type: kind, old_filename: file, new_filename: file });
-        expect(hub.logger.warn).not.toHaveBeenCalled();
+        expectReplacedLoggedAlone();
     });
 
     it(`${ca} (decision #208): goes on when the old file is already absent from the disk, and logs MEDIA_REPLACED and nothing at WARN`, async () => {
@@ -149,8 +152,7 @@ describe.each([
 
         expect(response.statusCode).toBe(200);
         expect(readFileSync(join(hub.uploads, file)).equals(second)).toBe(true);
-        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_REPLACED", question_id: QUESTION_ID, media_type: kind, old_filename: file, new_filename: file });
-        expect(hub.logger.warn).not.toHaveBeenCalled();
+        expectReplacedLoggedAlone();
     });
 });
 

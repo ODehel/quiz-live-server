@@ -73,22 +73,23 @@ describe('US-016/CA-1, CA-2 and CA-5 - The storage writes a file by its name', (
 });
 
 describe('US-016/CA-3 and CA-4 (decision #208) - A write that fails keeps the previous file of that name', () => {
-    it('refuses, and keeps the previous content, when the disk fills up during the write', async () => {
+    // A file written whole, then its replacement refused by a disk that fills up during the write.
+    const replaceOnAFullDisk = async () => {
         const storage = new DiskMediaStorage(root);
         await storage.write('id-image.jpg', Buffer.from('previous'));
         disk.full = true;
 
         await expect(storage.write('id-image.jpg', Buffer.from('replacement'))).rejects.toMatchObject({ code: 'ENOSPC' });
+    };
+
+    it('refuses, and keeps the previous content, when the disk fills up during the write', async () => {
+        await replaceOnAFullDisk();
 
         expect(readFileSync(join(root, 'id-image.jpg'), 'utf8')).toBe('previous');
     });
 
     it('leaves no other file in the directory when the disk fills up during the write', async () => {
-        const storage = new DiskMediaStorage(root);
-        await storage.write('id-image.jpg', Buffer.from('previous'));
-        disk.full = true;
-
-        await expect(storage.write('id-image.jpg', Buffer.from('replacement'))).rejects.toMatchObject({ code: 'ENOSPC' });
+        await replaceOnAFullDisk();
 
         expect(readdirSync(root)).toEqual(['id-image.jpg']);
     });
