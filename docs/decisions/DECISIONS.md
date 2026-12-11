@@ -4056,6 +4056,8 @@ Preuve : un test rouge puis vert de `beforeEachAttempt` (`describe('real hub tes
 
 *`DEBTS.md` (« Port 3000 écrit deux fois par les tests du port par défaut », revue de la PR #350) ; décisions #213, #214 et #215.*
 
+**Amendée par #219** : le module ne contrôle plus la plage 1..65535 (point 2 ci-dessous) mais seulement des chiffres ASCII ; `0` et 65536, refusés dans la Preuve ci-dessous, sont désormais chargés, et la plage recopiée nommée dans les Conséquences n'est plus une dette de `DEBTS.md`. Le texte ci-dessous décrit l'état d'avant #219.
+
 **Contexte.** `src/test-support/requested-ports.mjs` redirigeait vers le port `0` un `listen` demandé sur 3000, écrit en dur (`DEFAULT_PORT`), alors que le défaut de production vit dans `src/common/read-port.ts` (`DEFAULT_PORT = "3000"`, non exporté). Un défaut de production changé aurait fait cesser la redirection sans le dire, et les tests du port par défaut auraient ouvert le vrai nouveau port le temps de leur rouge.
 
 **Décision** (choix d'Olivier). Outillage de test seul, aucun code de production :
