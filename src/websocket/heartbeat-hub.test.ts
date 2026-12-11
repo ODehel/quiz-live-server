@@ -4,7 +4,8 @@ import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { Scheduler } from "../common/scheduler.interface";
 import { QuizServer } from "../quiz-server";
-import { buildHub, connectClient, freePort, HubClient, stopHub } from "../test-support/assembled-hub";
+import { buildHub, connectClient, HubClient, stopHub } from "../test-support/assembled-hub";
+import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "./connection-registry";
 import { rawDataToString } from "./raw-data-to-string";
@@ -29,7 +30,6 @@ describe("Heartbeat on the assembled hub", () => {
         new SqliteQuestionRepository(database);
         heartbeats = [];
         clients = [];
-        port = await freePort();
         registry = new ConnectionRegistry({ now: () => new Date(Date.UTC(2026, 11, 4, 10, 0, 0)) });
         const scheduler: Scheduler = {
             schedule: (callback, delayMs) => {
@@ -39,12 +39,11 @@ describe("Heartbeat on the assembled hub", () => {
                 return { cancel: () => { } };
             }
         };
-        server = buildHub({
-            database, port, registry, scheduler, clock: { now: () => new Date(Date.UTC(2026, 11, 4, 10, 0, 0)) }, uuids: { generate: () => "019d9a00-0000-7000-8000-000000000001" },
+        ({ server, port } = await startOnFreePort(free => buildHub({
+            database, port: free, registry, scheduler, clock: { now: () => new Date(Date.UTC(2026, 11, 4, 10, 0, 0)) }, uuids: { generate: () => "019d9a00-0000-7000-8000-000000000001" },
             roles: ROLES, buzzerUsernames: { usernameOf: sub => Promise.resolve(sub) },
             participantResolver: { resolve: (sub: string) => Promise.resolve({ id: sub, username: sub, role: ROLES[sub] ?? UserRole.PLAYER }) }
-        });
-        await server.start();
+        })));
     });
 
     afterEach(async () => {

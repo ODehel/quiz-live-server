@@ -1,4 +1,3 @@
-import { createServer } from "node:net";
 import Database from "better-sqlite3";
 import { vi } from "vitest";
 import { ClientOptions, WebSocket } from "ws";
@@ -66,17 +65,6 @@ export interface HubParts {
     soundRoute?: Partial<Pick<SoundRouteConfiguration, "soundService" | "soundFiles" | "uuidValidator">>;
     // The requests of a minute that the hub accepts from one address; no limit when it is not given.
     maxRequestsPerMinute?: number;
-}
-
-export function freePort(): Promise<number> {
-    return new Promise((resolve, reject) => {
-        const probe = createServer();
-        probe.once("error", reject);
-        probe.listen(0, () => {
-            const { port: free } = probe.address() as { port: number };
-            probe.close(() => resolve(free));
-        });
-    });
 }
 
 function limitOf(maxRequestsPerMinute: number | undefined): Partial<QuizServerConfiguration> {

@@ -5,7 +5,8 @@ import { UserRepositoryParticipantResolver } from "../authentication/user-reposi
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
-import { buildHub, connectClient, freePort, stopHub, HubClient, HubMessage } from "../test-support/assembled-hub";
+import { buildHub, connectClient, stopHub, HubClient, HubMessage } from "../test-support/assembled-hub";
+import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { SqliteUserRepository } from "../users/sqlite-user-repository";
 import { UserRole } from "../users/user-role";
@@ -47,7 +48,7 @@ function insertQuiz(id: string, type: "MCQ" | "SPEED", timeLimit: number): void 
     new SqliteQuizRepository(database).insert({ id, name: `Quiz ${id.slice(-3)}`, question_ids: questionIds, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
 }
 
-function buildServer(maxConnections?: number): QuizServer {
+function buildServer(port: number, maxConnections?: number): QuizServer {
     const clock = { now: () => new Date(nowMs) };
     const userRepository = new SqliteUserRepository(database);
     return buildHub({
@@ -56,6 +57,11 @@ function buildServer(maxConnections?: number): QuizServer {
         roles: Object.fromEntries(USERS.map(user => [user.id, user.role])), participantResolver: new UserRepositoryParticipantResolver(userRepository),
         buzzerUsernames: new UserRepositoryBuzzerUsernames(userRepository), maxConnections
     });
+}
+
+// A new hub on a free port of its own: a hub started again does not keep the port of the one it replaces.
+async function startServer(maxConnections?: number): Promise<void> {
+    ({ server, port } = await startOnFreePort(free => buildServer(free, maxConnections)));
 }
 
 beforeEach(async () => {
@@ -67,12 +73,10 @@ beforeEach(async () => {
     new SqliteQuestionRepository(database);
     clients = [];
     nowMs = T0;
-    port = await freePort();
     new SqliteThemeRepository(database).insert({ id: THEME_ID, name: "Géographie", created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
     insertQuiz(MCQ_QUIZ_ID, "MCQ", 30);
     insertQuiz(SPEED_QUIZ_ID, "SPEED", 15);
-    server = buildServer();
-    await server.start();
+    await startServer();
 });
 
 afterEach(async () => {
@@ -285,8 +289,7 @@ describe("US-019/CA-13 (hub restarted) - The state of a game whose question was 
         await open(admin);
         clients.forEach(client => client.socket.close());
         await server.stop();
-        server = buildServer();
-        await server.start();
+        await startServer();
 
         const state = await requestGameState(await connect("admin"));
 
@@ -605,8 +608,7 @@ describe("US-019/CA-16 and CA-20 - A buzzer is sent no game_resumed when no game
 describe("US-019/CA-17 - A buzzer that the hub refuses is sent no game_resumed, on the assembled hub", () => {
     it("is closed in 4005 with auth_success and game_resumed never sent when the server is full", async () => {
         await server.stop();
-        server = buildServer(1);
-        await server.start();
+        await startServer(1);
         const alice = await connect("alice");
         await startGame(await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]));
         const refused = new WebSocket(`ws://localhost:${port}/ws`);

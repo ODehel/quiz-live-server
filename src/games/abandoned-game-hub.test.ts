@@ -4,7 +4,8 @@ import { Scheduler } from "../common/scheduler.interface";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
-import { buildHub, connectClient, freePort, stopHub, HubClient } from "../test-support/assembled-hub";
+import { buildHub, connectClient, stopHub, HubClient } from "../test-support/assembled-hub";
+import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
@@ -70,7 +71,7 @@ function insertQuiz(id: string, questions: { type: "MCQ" | "SPEED", timeLimit: n
     new SqliteQuizRepository(database).insert({ id, name: `Quiz ${id.slice(-3)}`, question_ids: ids, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
 }
 
-function buildServer(): QuizServer {
+function buildServer(port: number): QuizServer {
     const registry = new ConnectionRegistry({ now: () => new Date(Date.UTC(2026, 10, 30, 10, 0, 0, ticks++)) });
     const clock = { now: () => new Date(Date.UTC(2026, 10, 30, 10, 0, 0, ticks++)) };
     const uuids = { generate: () => `019d9a00-0000-7000-8000-${String(++generated).padStart(12, "0")}` };
@@ -96,13 +97,11 @@ beforeEach(async () => {
     clients = [];
     generated = 0;
     ticks = 0;
-    port = await freePort();
     insertQuiz("019d6cdd-0000-7000-8000-000000000a01", [{ type: "MCQ", timeLimit: 30 }, { type: "MCQ", timeLimit: 30 }]);
     insertQuiz("019d6cdd-0000-7000-8000-000000000b01", [{ type: "MCQ", timeLimit: 45 }, { type: "MCQ", timeLimit: 45 }]);
     insertQuiz("019d6cdd-0000-7000-8000-000000000c01", [{ type: "SPEED", timeLimit: 15 }, { type: "SPEED", timeLimit: 15 }]);
     insertQuiz("019d6cdd-0000-7000-8000-000000000d01", [{ type: "SPEED", timeLimit: 20 }, { type: "SPEED", timeLimit: 20 }]);
-    server = buildServer();
-    await server.start();
+    ({ server, port } = await startOnFreePort(buildServer));
 });
 
 afterEach(async () => {
