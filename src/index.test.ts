@@ -3463,11 +3463,16 @@ describe('real hub test support: each test talks to its own hub', () => {
         return spawnSync(process.execPath, [REQUESTED_PORTS_IMPORT, '-e', ''], { env, encoding: 'utf8', timeout: WAIT_MS })
     }
 
-    it.each([undefined, '', 'abc', '3000x', '0', String(MAX_PORT + 1)])('requested-ports.mjs stops at load when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j, naming REDIRECTED_PORT', (redirectedPort) => {
+    // The line of the error message itself: node also prints the source line of the throw, which names REDIRECTED_PORT whatever the message says.
+    const REFUSAL_NAMING_REDIRECTED_PORT = /^Error: requested-ports\.mjs: .*\bREDIRECTED_PORT\b/m
+    // The exit code of node for an exception thrown while a module given to --import loads.
+    const UNCAUGHT_EXCEPTION_EXIT_CODE = 1
+
+    it.each([undefined, '', 'abc', '3000x', ' 3000', '0', String(MAX_PORT + 1)])('requested-ports.mjs stops at load when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j, with an error that names REDIRECTED_PORT', (redirectedPort) => {
         const loaded = loadRequestedPortsModule({ REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: redirectedPort })
 
-        expect(loaded.status).not.toBe(0)
-        expect(loaded.stderr).toContain('REDIRECTED_PORT')
+        expect(loaded.status).toBe(UNCAUGHT_EXCEPTION_EXIT_CODE)
+        expect(loaded.stderr).toMatch(REFUSAL_NAMING_REDIRECTED_PORT)
     }, TEST_TIMEOUT_MS)
 
     it.each(['1', '3000', String(MAX_PORT)])('requested-ports.mjs loads when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j', (redirectedPort) => {
