@@ -4093,3 +4093,20 @@ Preuve : test né vert ; mutations à la main dans `portFreeOnTheSystem`, restau
 - Limite assumée : le test fige l'hôte écrit dans la sonde, pas son égalité avec celui de `src/quiz-server.ts` ; un hub qui changerait d'hôte d'écoute laisserait ce test vert. Deux tests du hub rougiraient alors : « US-001/CA-1 (decision #51) asks for the address 0.0.0.0 » (`src/quiz-server.test.ts`, espion sur le `listen` de Fastify, jamais sauté) et le test du hub réel joint sur l'adresse réseau de la machine (`src/server.test.ts`, « CA-1 - Le serveur démarre sans erreur », `it.skipIf`, sauté sur une machine sans IPv4 non bouclée) ; ce test-ci serait à changer avec eux.
 - Ce test prouve lui aussi un mécanisme (l'appel demandé, pas une écoute observée), comme celui que nomme la dette « `quiz-server.test.ts` teste le mécanisme » de `DEBTS.md`. Il n'y est pas rattaché et n'ouvre pas de dette : la sonde est de l'outillage de test, et l'observation réelle n'y est pas un pas différé mais impossible (point 2) ; le pas séparé de cette dette (écoute réelle du processus `index.ts`) prouverait l'hôte du hub sans rien changer à celui de la sonde.
 - À challenger : (a) un espion sur le prototype de `Server` plutôt qu'une couture injectée (le paramètre `probe` remplace la sonde entière et ne peut donc pas la prouver) ; (b) `toHaveBeenCalledWith` plutôt qu'un appel unique exigé (la sonde sonde à nouveau si le système rend 3000).
+
+## #219 — test(startup): stop copying the port range into the preloaded module
+
+*`DEBTS.md` (« Plage de ports 1..65535 écrite une troisième fois dans `requested-ports.mjs` », revue de la PR #354) ; amende la décision #217.*
+
+**Contexte.** Depuis #217, `src/test-support/requested-ports.mjs` refusait au chargement un `REDIRECTED_PORT` qui n'était pas un entier de 1 à 65535 : `HIGHEST_PORT` et le `1` en dur recopiaient, une troisième fois, la plage de `src/common/read-port.ts` (`LOWEST_PORT`, `HIGHEST_PORT`, non exportés) et de `src/index.test.ts` (`MAX_PORT`). Le `.mjs`, préchargé par `node --import` sans `tsx`, ne peut pas importer le TypeScript.
+
+**Décision** (choix d'Olivier, option A). Outillage de test seul, aucune ligne de production :
+1. Avec `REQUESTED_PORTS_FILE`, le module ne contrôle plus que la présence de `REDIRECTED_PORT` et qu'elle est faite de chiffres ASCII seulement (`/^[0-9]+$/`). Aucune plage n'y est écrite ; le message d'erreur nomme toujours `REDIRECTED_PORT`, sans plage.
+2. Raison : la seule valeur passée vient de `String(readPort({}))` (`withRequestedPortsRecorded`, `src/index.test.ts`), déjà bornée par la règle de production ; rediriger un port hors plage ne changerait rien, aucun `listen` ne le demandant.
+3. Le point 2 de #217 est amendé en ce sens ; le reste de #217 (source unique `readPort({})`, échec au chargement, module inerte sans `REQUESTED_PORTS_FILE`) est inchangé. `MAX_PORT` d'`index.test.ts` reste (valeur du CDC dans un test) ; `read-port.ts` n'est pas touché.
+- **Écarté** : exporter les bornes de `read-port.ts` (refusé par `knip:production`, #111) ; garder la plage et la dette (copie sans effet observable).
+
+Preuve (`describe('real hub test support…')` de `src/index.test.ts`) : `'0'` et `String(MAX_PORT + 1)` passent des refus aux chargements (« requested-ports.mjs loads when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j ») ; les refus restants sont une valeur absente, `''`, `abc`, `3000x`, `' 3000'`. Mutations à la main du module, restaurées après chacune : borne basse remise (`Number(value) < 1`) : le chargement de `"0"` rougit ; borne haute remise (`Number(value) > 65535`) : celui de `"65536"` rougit ; expression non ancrée : deux refus rougissent ; `\s*` en tête : le refus de `' 3000'` rougit ; message sans `REDIRECTED_PORT` : les cinq refus rougissent. Pas de smoke test.
+
+**Conséquences.** La dette « Plage de ports 1..65535 écrite une troisième fois dans `requested-ports.mjs` » est retirée de `DEBTS.md`. La plage vit encore dans `read-port.ts` (règle) et dans `MAX_PORT` d'`index.test.ts` (attendu du CDC, US-001 CA-5 et CA-7).
+- À challenger : un module qui accepte `0` ou `65536` sans broncher (une valeur que le helper ne donne jamais).
