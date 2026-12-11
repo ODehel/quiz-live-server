@@ -3917,7 +3917,7 @@ Preuve : `DiskMediaStorage` sur le vrai disque (`disk-media-storage.test.ts`) : 
 
 *US-017 CA-21 et CA-35, « Réalisation de la tranche 6 » point 3 ; décisions #202, #205 ; `DEBTS.md` (« Fichier d'un jingle orphelin si l'insertion échoue après l'écriture »).*
 
-**Contexte.** `DefaultSoundService.upload` écrit le fichier puis insère la ligne (#202). Depuis #205, un nom pris entre-temps (`insert` rend `false`) supprime le fichier et répond `409`. Toute autre insertion refusée (panne de la base, id ou fichier déjà en base) lève : la route répond le `500` standard (CA-35), mais le fichier restait seul dans `uploads/sounds/`, servi sous un UUID qu'aucune réponse n'a publié. Accord d'Olivier sur le lot ; comportement hors partie jouée (route de l'admin).
+**Contexte.** `DefaultSoundService.upload` écrit le fichier puis insère la ligne (#202). Depuis #205, un nom pris entre-temps (`insert` rend `false`) supprime le fichier et répond `409`. Toute autre insertion refusée (panne de la base) lève : la route répond le `500` standard (CA-35), mais le fichier restait seul dans `uploads/sounds/`, servi sous un UUID qu'aucune réponse n'a publié. Accord d'Olivier sur le lot ; comportement hors partie jouée (route de l'admin).
 
 **Décision.** Choix figés par Olivier, écrits dans US-017 (« Réalisation de la tranche 6 » point 3, journal, « Suppression physique tolérante aux incohérences ») :
 1. Une insertion qui lève après l'écriture : le fichier écrit est supprimé du disque, puis l'erreur d'origine remonte inchangée (réponse `500` standard, sans détail, CA-35). Aucun `SOUND_UPLOADED`.
