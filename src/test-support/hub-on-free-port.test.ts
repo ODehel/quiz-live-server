@@ -36,6 +36,11 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
         return (holder.address() as AddressInfo).port;
     }
 
+    // A probe that finds the ports given, in turn, then free ports.
+    function probeFinding(...ports: number[]): () => Promise<number> {
+        return async () => ports.shift() ?? freePort();
+    }
+
     // A hub of the tests, kept with the others that were built so that each one is stopped after the test.
     function hubOn(port: number): QuizServer {
         const clock = { now: () => new Date(Date.UTC(2026, 11, 11, 10, 0, 0)) };
@@ -58,7 +63,7 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
     it("builds the hub on the port that the given probe finds", async () => {
         const probed = await freePort();
 
-        const { port } = await startOnFreePort(hubOn, () => Promise.resolve(probed));
+        const { port } = await startOnFreePort(hubOn, probeFinding(probed));
 
         expect(port).toBe(probed);
         expect((await fetch(`http://127.0.0.1:${probed}/api/v1/health`)).status).toBe(200);
@@ -66,9 +71,8 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
 
     it("builds and starts a new hub on another free port when the port probed was taken before the hub could listen there", async () => {
         const taken = await takenPort();
-        const ports = [taken];
 
-        const { server, port } = await startOnFreePort(hubOn, async () => ports.shift() ?? freePort());
+        const { server, port } = await startOnFreePort(hubOn, probeFinding(taken));
 
         expect(port).not.toBe(taken);
         expect(built).toHaveLength(2);
@@ -78,9 +82,7 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
     });
 
     it("does not build another hub when the start fails for another cause than a taken port, and gives that failure as it is", async () => {
-        const ports = [-1];
-
-        const failure = await startOnFreePort(hubOn, async () => ports.shift() ?? freePort()).catch((error: unknown) => error);
+        const failure = await startOnFreePort(hubOn, probeFinding(-1)).catch((error: unknown) => error);
 
         expect(failure).toMatchObject({ code: "ERR_SOCKET_BAD_PORT" });
         expect(built).toHaveLength(1);
@@ -89,9 +91,8 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
 
     it("gives up, naming its attempts and giving the last failure as the cause, once its port was taken on each of 3 attempts", async () => {
         const taken = await takenPort();
-        const ports = [taken, taken, taken];
 
-        const failure = await startOnFreePort(hubOn, async () => ports.shift() ?? freePort()).catch((error: unknown) => error);
+        const failure = await startOnFreePort(hubOn, probeFinding(taken, taken, taken)).catch((error: unknown) => error);
 
         expect(failure).toMatchObject({ message: "The hub of the test found its port taken on each of 3 attempts", cause: { code: "EADDRINUSE" } });
         expect(built).toHaveLength(3);
