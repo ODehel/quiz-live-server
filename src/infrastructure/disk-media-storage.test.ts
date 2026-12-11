@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -78,6 +78,26 @@ describe('US-016/CA-3 and CA-4 (decision #208) - A write that fails keeps the pr
         await expect(storage.write('id-image.jpg', Buffer.from('replacement'))).rejects.toMatchObject({ code: 'ENOSPC' });
 
         expect(readFileSync(join(root, 'id-image.jpg'), 'utf8')).toBe('previous');
+    });
+
+    it('leaves no other file in the directory when the disk fills up during the write', async () => {
+        const storage = new DiskMediaStorage(root);
+        await storage.write('id-image.jpg', Buffer.from('previous'));
+        disk.full = true;
+
+        await expect(storage.write('id-image.jpg', Buffer.from('replacement'))).rejects.toMatchObject({ code: 'ENOSPC' });
+
+        expect(readdirSync(root)).toEqual(['id-image.jpg']);
+    });
+
+    it('refuses a name taken by a directory, and leaves the directory, its content and no other file', async () => {
+        mkdirSync(join(root, 'id-audio.wav'));
+        writeFileSync(join(root, 'id-audio.wav', 'inside'), 'kept');
+
+        await expect(new DiskMediaStorage(root).write('id-audio.wav', Buffer.from('replacement'))).rejects.toThrow();
+
+        expect(readdirSync(root)).toEqual(['id-audio.wav']);
+        expect(readFileSync(join(root, 'id-audio.wav', 'inside'), 'utf8')).toBe('kept');
     });
 });
 
