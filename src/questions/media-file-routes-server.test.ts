@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiskMediaStorage } from "../infrastructure/disk-media-storage";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { QuizServer } from "../quiz-server";
-import { buildHub, freePort } from "../test-support/assembled-hub";
+import { buildHub } from "../test-support/assembled-hub";
+import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
 
@@ -25,12 +26,11 @@ let server: QuizServer;
 
 async function startHub(maxRequestsPerMinute?: number): Promise<void> {
     const clock = { now: () => new Date(Date.UTC(2026, 11, 9, 10, 0, 0)) };
-    server = buildHub({
-        database, port: await freePort(), clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: vi.fn() },
+    ({ server } = await startOnFreePort(port => buildHub({
+        database, port, clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: vi.fn() },
         roles: { admin: UserRole.ADMIN, buzzer: UserRole.PLAYER }, participantResolver: { resolve: vi.fn() }, buzzerUsernames: { usernameOf: vi.fn() },
         mediaFileRoute: { uuidValidator: new UuidFormatValidator(), mediaFiles: new DiskMediaStorage(uploads) }, maxRequestsPerMinute
-    });
-    await server.start();
+    })));
 }
 
 beforeEach(async () => {

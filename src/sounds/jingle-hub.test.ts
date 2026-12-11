@@ -9,7 +9,8 @@ import { SqliteQuestionRepository } from "../questions/sqlite-question-repositor
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
-import { buildHub, connectClient, freePort, HubClient, stopHub } from "../test-support/assembled-hub";
+import { buildHub, connectClient, HubClient, stopHub } from "../test-support/assembled-hub";
+import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { uploadTo, wavOf } from "../test-support/upload-hub";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
@@ -33,16 +34,15 @@ beforeEach(async () => {
     clients = [];
     const clock = { now: () => new Date(Date.UTC(2026, 11, 9, 10, 0, 0)) };
     const storage = new DiskMediaStorage(uploads);
-    const port = await freePort();
-    server = buildHub({
-        database, port, clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: () => SOUND_ID }, roles: ROLES,
+    let port: number;
+    ({ server, port } = await startOnFreePort(free => buildHub({
+        database, port: free, clock, registry: new ConnectionRegistry(clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: () => SOUND_ID }, roles: ROLES,
         buzzerUsernames: { usernameOf: sub => Promise.resolve(sub) }, participantResolver: { resolve: (sub: string) => Promise.resolve({ id: sub, username: sub, role: ROLES[sub] ?? UserRole.PLAYER }) },
         soundRoute: {
             uuidValidator: new UuidFormatValidator(), soundFiles: storage,
             soundService: new DefaultSoundService(clock, { generate: () => SOUND_ID }, new SqliteSoundRepository(database), storage, { uploaded: vi.fn(), deleted: vi.fn(), deleteFileError: vi.fn() })
         }
-    });
-    await server.start();
+    })));
     await connectClient(port, clients, "admin");
     await connectClient(port, clients, "quiz_buzzer_01");
 });
