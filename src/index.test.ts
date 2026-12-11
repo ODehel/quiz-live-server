@@ -152,9 +152,12 @@ async function waitUntil(condition: () => boolean, failure: string, hub: Hub): P
 // Starts a hub on a port that is free when probed, and waits until the hub itself says that it listens there, by the rule shared by every
 // hub of the tests (startOnFreePortWith): the hub that stopped on EADDRINUSE is started again on another free port, and any other failure is
 // the test's own. The console of the hub is in the failure of waitUntilListening, so in the cause of giving up.
+// beforeEachAttempt prepares what the hub of an attempt reads with the port of that attempt (a .env file, say), before that hub starts.
 // nextPort exists only to make the race deterministic in the tests of the helper.
-function startHubOnFreePort(overrides: Record<string, string | undefined> = {}, { nextPort = freePort }: { nextPort?: () => Promise<number> } = {}): Promise<{ hub: Hub, port: number }> {
+function startHubOnFreePort(overrides: Record<string, string | undefined> = {},
+    { nextPort = freePort, beforeEachAttempt = () => {} }: { nextPort?: () => Promise<number>, beforeEachAttempt?: (port: number) => void } = {}): Promise<{ hub: Hub, port: number }> {
     return startOnFreePortWith(port => {
+        beforeEachAttempt(port)
         const hub = startHub(String(port), overrides)
         return { hub, started: waitUntilListening(hub, port) }
     }, hub => hub.errors().includes('EADDRINUSE'), nextPort)
