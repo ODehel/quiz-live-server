@@ -2,7 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
 import jwt from 'jsonwebtoken'
-import { connect, createServer, type AddressInfo, type Server } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { request as httpRequest } from 'node:http'
@@ -149,6 +149,14 @@ async function waitUntil(condition: () => boolean, failure: string, hub: Hub): P
     }
 }
 
+// Starts a hub on a port that is free when probed, and waits until the hub itself says that it listens there.
+async function startHubOnFreePort(overrides: Record<string, string | undefined> = {}, nextPort: () => Promise<number> = freePort): Promise<{ hub: Hub, port: number }> {
+    const port = await nextPort()
+    const hub = startHub(String(port), overrides)
+    await waitUntilListening(hub, port)
+    return { hub, port }
+}
+
 async function freePort(): Promise<number> {
     for (;;) {
         const port = await new Promise<number>((done, fail) => {
@@ -218,11 +226,8 @@ function isInWindow(seconds: number, windowStart: number, windowEnd: number): bo
 
 describe('hub startup', () => {
     it('US-001/CA-5 listens on the port written in PORT', async () => {
-        const port = await freePort()
+        const { hub, port } = await startHubOnFreePort()
 
-        const hub = startHub(String(port))
-
-        await waitUntilListening(hub, port)
         await waitForStartupAnnouncement(hub, port)
 
         expect(startupLines(hub).join('\n')).toContain(':' + port)
@@ -285,11 +290,8 @@ describe('hub startup', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-7 does not read the empty PORT of the .env file when the real environment has a valid one', async () => {
-        const port = await freePort()
         writeFileSync(join(workDirectory, '.env'), 'PORT=\n')
-        const hub = startHub(String(port))
-
-        await waitUntilListening(hub, port)
+        await startHubOnFreePort()
     }, TEST_TIMEOUT_MS)
 
     it.each([
@@ -316,10 +318,7 @@ describe('hub startup', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-2 and CA-3 write the startup messages on the standard output and not on the error output', async () => {
-        const port = await freePort()
-        const hub = startHub(String(port))
-
-        await waitUntilListening(hub, port)
+        const { hub } = await startHubOnFreePort()
         await waitForStandardOutput(hub, 'Listening on')
 
         expect(hub.standardOutput()).toContain('Server started')
@@ -329,10 +328,7 @@ describe('hub startup', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-1 keeps running after the announcement without a startup failure or an unhandled error on the error output', async () => {
-        const port = await freePort()
-        const hub = startHub(String(port))
-
-        await waitUntilListening(hub, port)
+        const { hub, port } = await startHubOnFreePort()
         await waitForStartupAnnouncement(hub, port)
         await new Promise(done => setTimeout(done, 500))
 
@@ -345,10 +341,7 @@ describe('hub startup', () => {
 
     // Skipped, never silently green, when the machine has no non-loopback IPv4 interface: the rule needs one to be observed.
     it.skipIf(NO_NON_LOOPBACK_IPV4)('US-001/CA-1 listens on every IPv4 interface: the loopback and the first non-loopback address accept connections (skipped without a non-loopback IPv4 interface)', async () => {
-        const port = await freePort()
-        const hub = startHub(String(port))
-
-        await waitUntilListening(hub, port)
+        const { port } = await startHubOnFreePort()
 
         expect(await canConnect(port, '127.0.0.1')).toBe(true)
         expect(await canConnect(port, FIRST_NON_LOOPBACK_IPV4)).toBe(true)
@@ -387,10 +380,7 @@ describe('hub startup', () => {
     // Not skipped without a network interface: the interfaces seen by the hub are the ones of src/test-support/loopback-only-network.mjs (a loopback IPv4 and a non-loopback IPv6).
     // PORT absent (3000) is proved by the next test, which a probe skips when 3000 is occupied.
     it('US-001/CA-4 writes the fallback message on the standard output with localhost and the configured port when no non-loopback IPv4 interface is found', async () => {
-        const port = await freePort()
-        const hub = startHub(String(port), LOOPBACK_ONLY_NETWORK)
-
-        await waitUntilListening(hub, port)
+        const { hub, port } = await startHubOnFreePort(LOOPBACK_ONLY_NETWORK)
         await waitForStartupAnnouncement(hub, port)
 
         expect(startupLines(hub).filter(line => line.includes('localhost:' + port))).toHaveLength(1)
@@ -523,11 +513,8 @@ describe('hub startup: port already in use', () => {
         } finally {
             await holder.release()
         }
-        const port = await freePort()
 
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
-
-        await waitUntilListening(hub, port)
+        await startHubOnFreePort({ SQLITE_DB_PATH: databasePath })
     }, TEST_TIMEOUT_MS)
 })
 
@@ -605,10 +592,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
     }, TEST_TIMEOUT_MS)
 
     it.each(NOT_BLANK_CHARACTERS)('US-001/CA-10 does not refuse %s alone: the hub listens and a file named by this one character is created', async (_name, character) => {
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: character })
-
-        await waitUntilListening(hub, port)
+        const { hub } = await startHubOnFreePort({ SQLITE_DB_PATH: character })
 
         expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
         expect(filesOfWorkDirectory()).toEqual([character])
@@ -616,10 +600,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
 
     for (const [name, character] of BEYOND_U3100_CHARACTERS) {
         it.skipIf(!filesystemKeepsTheName(character))('US-001/CA-10 does not refuse ' + name + ' alone, beyond U+3100: the hub listens and announces its start, and a file named by this one character is created (skipped when the file system cannot hold this name)', async () => {
-            const port = await freePort()
-            const hub = startHub(String(port), { SQLITE_DB_PATH: character })
-    
-            await waitUntilListening(hub, port)
+            const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: character })
             await waitForStartupAnnouncement(hub, port)
     
             expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
@@ -672,11 +653,8 @@ describe('hub startup: SQLITE_DB_PATH', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 does not read the empty SQLITE_DB_PATH of the .env file when the real environment has a valid path: the database is created at the real path', async () => {
-        const port = await freePort()
         writeFileSync(join(workDirectory, '.env'), 'SQLITE_DB_PATH=\n')
-        const hub = startHub(String(port), { SQLITE_DB_PATH: join(workDirectory, 'real.db') })
-
-        await waitUntilListening(hub, port)
+        const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: join(workDirectory, 'real.db') })
         await waitForStartupAnnouncement(hub, port)
 
         expect(filesOfWorkDirectory().sort()).toEqual(['.env', 'real.db'])
@@ -684,19 +662,13 @@ describe('hub startup: SQLITE_DB_PATH', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 does not refuse :memory:, bordered or not: the hub listens and no file is created', async () => {
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: ' :memory: ' })
-
-        await waitUntilListening(hub, port)
+        await startHubOnFreePort({ SQLITE_DB_PATH: ' :memory: ' })
 
         expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 uses the path without the whitespace around it', async () => {
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: '\t\u3000' + join(workDirectory, 'bordered.db') + '\uFEFF \r\n' })
-
-        await waitUntilListening(hub, port)
+        await startHubOnFreePort({ SQLITE_DB_PATH: '\t\u3000' + join(workDirectory, 'bordered.db') + '\uFEFF \r\n' })
 
         expect(filesOfWorkDirectory()).toEqual(['bordered.db'])
     }, TEST_TIMEOUT_MS)
@@ -800,22 +772,16 @@ describe('hub startup: JWT_SECRET', () => {
     // Two distinct values: the one of the .env file, valid or not, must never be mistaken for the one of the real environment.
 
     it('US-001/CA-1 reads JWT_SECRET from a .env file in the working directory when the real environment has none: the hub listens and announces its startup', async () => {
-        const port = await freePort()
         writeFileSync(join(workDirectory, '.env'), 'JWT_SECRET=' + ENV_FILE_VALID_SECRET + '\n')
-        const hub = startHub(String(port), { JWT_SECRET: undefined })
-
-        await waitUntilListening(hub, port)
+        const { hub, port } = await startHubOnFreePort({ JWT_SECRET: undefined })
         await waitForStartupAnnouncement(hub, port)
 
         expect(withoutNodeWarnings(hub.errors())).not.toMatch(STARTUP_FAILURE_MARK)
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-1 does not read the too short JWT_SECRET of the .env file when the real environment has a valid one: the hub listens and announces its startup', async () => {
-        const port = await freePort()
         writeFileSync(join(workDirectory, '.env'), 'JWT_SECRET=' + TOO_SHORT_SECRET + '\n')
-        const hub = startHub(String(port))
-
-        await waitUntilListening(hub, port)
+        const { hub, port } = await startHubOnFreePort()
         await waitForStartupAnnouncement(hub, port)
 
         expect(withoutNodeWarnings(hub.errors())).not.toMatch(STARTUP_FAILURE_MARK)
@@ -872,10 +838,7 @@ describe('hub startup: JWT_EXPIRATION', () => {
         ['empty', ''],
         ['a 20-digit integer, with no ceiling', '9'.repeat(20)]
     ] as const)('US-003/CA-20 starts and listens when JWT_EXPIRATION is %s', async (_name, expiration) => {
-        const port = await freePort()
-        const hub = startHub(String(port), { JWT_EXPIRATION: expiration })
-
-        await waitUntilListening(hub, port)
+        const { hub } = await startHubOnFreePort({ JWT_EXPIRATION: expiration })
 
         expect(hub.errors()).not.toContain('JWT_EXPIRATION')
     }, TEST_TIMEOUT_MS)
@@ -919,10 +882,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
         ['written with leading zeros', '0100'],
         ['the highest ceiling, 2147483647', '2147483647']
     ] as const)('US-003/CA-21 starts and listens when MAX_REQUESTS_PER_MINUTE is %s', async (_name, valid) => {
-        const port = await freePort()
-        const hub = startHub(String(port), { MAX_REQUESTS_PER_MINUTE: valid })
-
-        await waitUntilListening(hub, port)
+        const { hub } = await startHubOnFreePort({ MAX_REQUESTS_PER_MINUTE: valid })
 
         expect(hub.errors()).not.toContain('MAX_REQUESTS_PER_MINUTE')
     }, TEST_TIMEOUT_MS)
@@ -986,10 +946,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
 
     it('US-003/CA-21 does not read the empty MAX_REQUESTS_PER_MINUTE of the .env file when the real environment has a valid one', async () => {
         writeFileSync(join(workDirectory, '.env'), 'MAX_REQUESTS_PER_MINUTE=\n')
-        const port = await freePort()
-        const hub = startHub(String(port), { MAX_REQUESTS_PER_MINUTE: '5' })
-
-        await waitUntilListening(hub, port)
+        const { hub } = await startHubOnFreePort({ MAX_REQUESTS_PER_MINUTE: '5' })
 
         expect(hub.errors()).not.toContain('MAX_REQUESTS_PER_MINUTE')
     }, TEST_TIMEOUT_MS)
@@ -1029,11 +986,8 @@ describe('hub startup: an unedited copy of .env.example', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-1 starts once JWT_SECRET has a valid value in the copy: the hub listens and announces its startup', async () => {
-        const port = await freePort()
         writeFileSync(join(workDirectory, '.env'), MODEL.replace(/^JWT_SECRET=.*$/m, 'JWT_SECRET=' + ENV_FILE_VALID_SECRET))
-        const hub = startHub(String(port), { JWT_SECRET: undefined })
-
-        await waitUntilListening(hub, port)
+        const { hub, port } = await startHubOnFreePort({ JWT_SECRET: undefined })
         await waitForStartupAnnouncement(hub, port)
 
         expect(withoutNodeWarnings(hub.errors())).not.toMatch(STARTUP_FAILURE_MARK)
@@ -1152,10 +1106,7 @@ describe('hub startup: unusable database', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-9 still starts on a database file that does not exist yet, in an existing directory', async () => {
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: join(workDirectory, 'new.db') })
-
-        await waitUntilListening(hub, port)
+        await startHubOnFreePort({ SQLITE_DB_PATH: join(workDirectory, 'new.db') })
 
         expect(filesOfWorkDirectory()).toEqual(['new.db'])
     }, TEST_TIMEOUT_MS)
@@ -1163,10 +1114,7 @@ describe('hub startup: unusable database', () => {
     it('US-001/CA-9 still starts on an existing database file of zero bytes', async () => {
         const emptyFile = join(workDirectory, 'empty.db')
         writeFileSync(emptyFile, '')
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: emptyFile })
-
-        await waitUntilListening(hub, port)
+        await startHubOnFreePort({ SQLITE_DB_PATH: emptyFile })
     }, TEST_TIMEOUT_MS)
 
     // US-001 CA-9, decision #58: the file is treated as a new database, so the tables are created in it. Born green: the behaviour
@@ -1175,10 +1123,7 @@ describe('hub startup: unusable database', () => {
     it('US-001/CA-9 creates the tables of the hub, those of the quizzes, of the games and of the jingles included, in an existing database file of zero bytes and then listens', async () => {
         const emptyFile = join(workDirectory, 'empty.db')
         writeFileSync(emptyFile, '')
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: emptyFile })
-
-        await waitUntilListening(hub, port)
+        const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: emptyFile })
         await waitForStartupAnnouncement(hub, port)
         killProcessTree(hub)
         await hub.exited
@@ -1249,9 +1194,7 @@ const SKIPPED_PERMISSIONS = ' (skipped as root, on Windows, or where file permis
 
 // The hub makes its own database: run once, as `npm start` does, then stopped. The file then holds the three tables of the hub.
 async function createHubDatabase(databasePath: string): Promise<void> {
-    const port = await freePort()
-    const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
-    await waitUntilListening(hub, port)
+    const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath })
     await waitForStartupAnnouncement(hub, port)
     killProcessTree(hub)
     await hub.exited
@@ -1342,10 +1285,7 @@ describe('hub startup: database file permissions', () => {
 
     it.skipIf(FILE_PERMISSIONS_SKIP !== undefined).each(['read-only file', 'read-only directory'] as const)('US-001/CA-9 does not refuse a database with the three tables of the hub in a %s: it starts, listens and announces, without a startup failure' + SKIPPED_PERMISSIONS, async (kind) => {
         const databasePath = await databaseWithTheThreeTables(kind)
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
-
-        await waitUntilListening(hub, port)
+        const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath })
         await waitForStartupAnnouncement(hub, port)
         await new Promise(done => setTimeout(done, 300))
 
@@ -1358,9 +1298,7 @@ describe('hub startup: database file permissions', () => {
     // Decision #69, point 3 (a finding, not a rule): reads work, a write answers the standard 500 without the technical message.
     it.skipIf(FILE_PERMISSIONS_SKIP !== undefined).each(['read-only file', 'read-only directory'] as const)('US-001/CA-9 answers a write on a %s with the standard 500 and not the SQLite message, after reads that succeed (finding of decision #69)' + SKIPPED_PERMISSIONS, async (kind) => {
         const databasePath = await databaseWithTheThreeTables(kind)
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
-        await waitUntilListening(hub, port)
+        const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath })
         const url = (path: string) => 'http://127.0.0.1:' + port + path
         const tokenResponse = await fetch(url('/api/v1/token'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'an-admin-password-1' }) })
         const { token } = await tokenResponse.json() as { token: string }
@@ -1413,9 +1351,7 @@ describe('hub token lifetime (JWT_EXPIRATION)', () => {
     async function tokenLifetime(overrides: Record<string, string | undefined>): Promise<{ lifetime: number, expiresIn: number }> {
         const databasePath = join(workDirectory, 'hub.db')
         seedAccounts(databasePath)
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath, ...overrides })
-        await waitUntilListening(hub, port)
+        const { port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath, ...overrides })
 
         const response = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
 
@@ -1481,10 +1417,7 @@ describe('hub token lifetime (JWT_EXPIRATION)', () => {
 async function startSeededHub(expiration: string): Promise<{ hub: Hub, port: number }> {
     const databasePath = join(workDirectory, 'hub.db')
     seedAccounts(databasePath)
-    const port = await freePort()
-    const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath, JWT_EXPIRATION: expiration })
-    await waitUntilListening(hub, port)
-    return { hub, port }
+    return startHubOnFreePort({ SQLITE_DB_PATH: databasePath, JWT_EXPIRATION: expiration })
 }
 
 // The token that a real `POST /api/v1/token` gives the buzzer of the seed.
@@ -1565,9 +1498,7 @@ describe('hub token (token_type and JWT_SECRET)', () => {
     async function realTokenResponse(): Promise<{ token: string, token_type: string }> {
         const databasePath = join(workDirectory, 'hub.db')
         seedAccounts(databasePath)
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath, JWT_SECRET: TOKEN_SECRET })
-        await waitUntilListening(hub, port)
+        const { port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath, JWT_SECRET: TOKEN_SECRET })
 
         const response = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
 
@@ -1615,9 +1546,7 @@ async function startHubRequestingAsAdmin(overrides: Record<string, string | unde
 
 // Starts a hub on a free port and signs a valid admin token with the JWT_SECRET of the hub.
 async function startHubForAdmin(overrides: Record<string, string | undefined>): Promise<{ port: number, token: string }> {
-    const port = await freePort()
-    const hub = startHub(String(port), overrides)
-    await waitUntilListening(hub, port)
+    const { port } = await startHubOnFreePort(overrides)
     return { port, token: jwt.sign({ sub: 'an-admin', role: 'admin' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 }) }
 }
 
@@ -1633,9 +1562,7 @@ describe('hub token rate limit (MAX_REQUESTS_PER_MINUTE)', () => {
     async function startTokenHub(overrides: Record<string, string | undefined>): Promise<() => Promise<Response>> {
         const databasePath = join(workDirectory, 'hub.db')
         seedAccounts(databasePath)
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath, ...overrides })
-        await waitUntilListening(hub, port)
+        const { port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath, ...overrides })
         return () => fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'an-admin-password-1' }) })
     }
 
@@ -1734,9 +1661,7 @@ describe('hub themes by id: the form of the id is judged, not its version (decis
     const NOT_FOUND = { status: 404, error: 'NOT_FOUND', message: 'The requested theme was not found.' }
 
     async function startThemesHub(): Promise<(method: string, path: string, init?: { contentType?: string, body?: string }) => Promise<Response>> {
-        const port = await freePort()
-        const hub = startHub(String(port))
-        await waitUntilListening(hub, port)
+        const { port } = await startHubOnFreePort()
         const token = jwt.sign({ sub: 'an-admin', role: 'admin' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
         return (method, path, init = {}) => fetch('http://127.0.0.1:' + port + path, {
             method,
@@ -1804,9 +1729,7 @@ describe('hub unknown route rate limit (MAX_REQUESTS_PER_MINUTE)', () => {
     const UNKNOWN_URL = '/nope'
 
     async function startUnknownRouteHub(overrides: Record<string, string | undefined>): Promise<() => Promise<Response>> {
-        const port = await freePort()
-        const hub = startHub(String(port), overrides)
-        await waitUntilListening(hub, port)
+        const { port } = await startHubOnFreePort(overrides)
         return () => fetch('http://127.0.0.1:' + port + UNKNOWN_URL)
     }
 
@@ -1875,9 +1798,7 @@ describe('hub health (US-020)', () => {
     const PACKAGE_VERSION = (JSON.parse(readFileSync(join(REPOSITORY_ROOT, 'package.json'), 'utf8')) as { version: string }).version
 
     async function startHealthHub(): Promise<{ hub: Hub, url: string }> {
-        const port = await freePort()
-        const hub = startHub(String(port))
-        await waitUntilListening(hub, port)
+        const { hub, port } = await startHubOnFreePort()
         return { hub, url: 'http://127.0.0.1:' + port + '/api/v1/health' }
     }
 
@@ -2323,9 +2244,7 @@ describe('hub games (US-010, US-011)', () => {
     async function startSeededHub(overrides: Record<string, string | undefined> = {}): Promise<number> {
         const databasePath = join(workDirectory, 'hub.db')
         seedAccounts(databasePath)
-        const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath, ...overrides })
-        await waitUntilListening(hub, port)
+        const { port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath, ...overrides })
         return port
     }
 
@@ -3434,23 +3353,22 @@ describe('hub games (US-010, US-011)', () => {
 // The helpers that start a real hub are themselves proved here: another server of the run may take the port of a test between
 // the probe of freePort and the start of the hub (run CI 48544838461 of main), and the test must then never talk to that server.
 describe('real hub test support: each test talks to its own hub', () => {
-    let foreignServers: Server[]
+    let releases: Array<() => Promise<void>>
 
     beforeEach(() => {
-        foreignServers = []
+        releases = []
     })
 
     afterEach(async () => {
-        await Promise.all(foreignServers.map(server => new Promise(done => server.close(done))))
+        await Promise.all(releases.map(release => release()))
     })
 
     // A server of another test, holding a port on every IPv4 interface as the hub would: it accepts connections, so a probe
     // of the port alone cannot tell it from the hub.
     async function foreignServerPort(): Promise<number> {
-        const server = createServer(socket => socket.destroy())
-        foreignServers.push(server)
-        await new Promise<void>(done => server.listen(0, '0.0.0.0', done))
-        return (server.address() as AddressInfo).port
+        const holder = await occupyPort()
+        releases.push(holder.release)
+        return holder.port
     }
 
     it('waitUntilListening rejects when the hub stopped on a port that another server holds, although that server accepts connections there', async () => {
