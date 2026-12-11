@@ -24,6 +24,7 @@ const LOOPBACK_ONLY_NETWORK = { NODE_OPTIONS: '--import=' + pathToFileURL(resolv
 const REQUESTED_PORTS_IMPORT = '--import=' + pathToFileURL(resolve(__dirname, 'test-support/requested-ports.mjs')).href
 const JWT_SECRET = 'j'.repeat(32)
 const DEFAULT_PORT = 3000
+const MAX_PORT = 65535
 const WAIT_MS = 20_000
 const TEST_TIMEOUT_MS = 30_000
 
@@ -221,6 +222,15 @@ function isInWindow(seconds: number, windowStart: number, windowEnd: number): bo
     return modulo(seconds - windowStart) <= modulo(windowEnd - windowStart)
 }
 
+function writeEnvFilePort(port: number): void {
+    writeFileSync(join(workDirectory, '.env'), 'PORT=' + port + '\n')
+}
+
+// A valid port that differs from the given one by construction: a second probe of a free port could give the same one.
+function anotherPortThan(port: number): number {
+    return port === MAX_PORT ? port - 1 : port + 1
+}
+
 describe('hub startup', () => {
     it('US-001/CA-5 listens on the port written in PORT', async () => {
         const { hub, port } = await startHubOnFreePort()
@@ -262,20 +272,17 @@ describe('hub startup', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-5 reads the port from a .env file in the working directory when PORT is absent from the environment', async () => {
-        const port = await freePort()
-        writeFileSync(join(workDirectory, '.env'), 'PORT=' + port + '\n')
-        const hub = startHub('', { PORT: undefined })
-
-        await waitUntilListening(hub, port)
+        await startHubOnFreePort({ PORT: undefined }, { beforeEachAttempt: writeEnvFilePort })
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-5 prefers the PORT of the real environment to the PORT of the .env file', async () => {
-        const realPort = await freePort()
-        const envFilePort = await freePort()
-        writeFileSync(join(workDirectory, '.env'), 'PORT=' + envFilePort + '\n')
-        const hub = startHub(String(realPort), withRequestedPortsRecorded())
+        const { port: realPort } = await startHubOnFreePort(withRequestedPortsRecorded(), {
+            beforeEachAttempt: attemptPort => {
+                rmSync(requestedPortsFile(), { force: true })
+                writeEnvFilePort(anotherPortThan(attemptPort))
+            }
+        })
 
-        await waitUntilListening(hub, realPort)
         expect(requestedPorts()).toEqual([String(realPort)])
     }, TEST_TIMEOUT_MS)
 
