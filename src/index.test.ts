@@ -3390,6 +3390,19 @@ describe('real hub test support: each test talks to its own hub', () => {
         expect(hub.errors()).toContain('EADDRINUSE')
     }, TEST_TIMEOUT_MS)
 
+    // An absence: the wait is observed for half a second, then left to fail when the hub is stopped after the test.
+    it('waitUntilListening does not take a hub that listens on another port for one that listens on the awaited port', async () => {
+        const { hub } = await startHubOnFreePort()
+        const awaitedPort = await freePort()
+
+        const outcome = await Promise.race([
+            waitUntilListening(hub, awaitedPort).then(() => 'listening', () => 'failed'),
+            new Promise(done => setTimeout(() => done('still waiting'), 500))
+        ])
+
+        expect(outcome).toBe('still waiting')
+    }, TEST_TIMEOUT_MS)
+
     it('startHubOnFreePort starts the hub again on another free port when the first one was taken before the hub could listen there', async () => {
         const takenPort = await foreignServerPort()
         const ports = [takenPort]
@@ -3400,5 +3413,17 @@ describe('real hub test support: each test talks to its own hub', () => {
         expect(hubs.map(started => started.errors().includes('EADDRINUSE'))).toEqual([true, false])
         expect(hubs[1]).toBe(hub)
         expect((await fetch('http://127.0.0.1:' + port + '/api/v1/health')).status).toBe(200)
+    }, TEST_TIMEOUT_MS)
+
+    it('startHubOnFreePort gives up, naming its attempts, once its port was taken on each of them', async () => {
+        const takenPort = await foreignServerPort()
+
+        await expect(startHubOnFreePort({}, () => Promise.resolve(takenPort))).rejects.toThrow('The hub found its port taken on each of 3 attempts')
+        expect(hubs).toHaveLength(3)
+    }, TEST_TIMEOUT_MS)
+
+    it('startHubOnFreePort does not start the hub again when it stopped for another cause than a taken port', async () => {
+        await expect(startHubOnFreePort({ JWT_SECRET: 'too short' })).rejects.toThrow('The hub stopped before listening on')
+        expect(hubs).toHaveLength(1)
     }, TEST_TIMEOUT_MS)
 })
