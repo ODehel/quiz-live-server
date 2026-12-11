@@ -3468,14 +3468,15 @@ describe('real hub test support: each test talks to its own hub', () => {
     // The exit code of node for an exception thrown while a module given to --import loads.
     const UNCAUGHT_EXCEPTION_EXIT_CODE = 1
 
-    it.each([undefined, '', 'abc', '3000x', ' 3000', '0', String(MAX_PORT + 1)])('requested-ports.mjs stops at load when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j, with an error that names REDIRECTED_PORT', (redirectedPort) => {
+    it.each([undefined, '', 'abc', '3000x', ' 3000'])('requested-ports.mjs stops at load when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j, with an error that names REDIRECTED_PORT', (redirectedPort) => {
         const loaded = loadRequestedPortsModule({ REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: redirectedPort })
 
         expect(loaded.status).toBe(UNCAUGHT_EXCEPTION_EXIT_CODE)
         expect(loaded.stderr).toMatch(REFUSAL_NAMING_REDIRECTED_PORT)
     }, TEST_TIMEOUT_MS)
 
-    it.each(['1', '3000', String(MAX_PORT)])('requested-ports.mjs loads when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j', (redirectedPort) => {
+    // '0' and MAX_PORT + 1 load too: the module checks no port range, that of readPort, which alone gives the value, is never copied there.
+    it.each(['0', '1', '3000', String(MAX_PORT), String(MAX_PORT + 1)])('requested-ports.mjs loads when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j', (redirectedPort) => {
         expect(loadRequestedPortsModule({ REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: redirectedPort })).toMatchObject({ status: 0, stderr: '' })
     }, TEST_TIMEOUT_MS)
 
