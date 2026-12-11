@@ -115,16 +115,21 @@ function canConnect(port: number, host = '127.0.0.1'): Promise<boolean> {
     })
 }
 
+// Fastify logs each address that the server is bound to, with the port that the system gave it, once listen has succeeded.
+// Unlike a connection to the port, which another server of the run may accept, this line can only come from this hub.
+function saysListeningOn(hub: Hub, port: number): boolean {
+    return hub.standardOutput().includes('"Server listening at http://127.0.0.1:' + port + '"')
+}
+
 async function waitUntilListening(hub: Hub, port: number): Promise<void> {
     const deadline = Date.now() + WAIT_MS
     let stopped = false
     void hub.exited.then(() => { stopped = true })
-    while (Date.now() < deadline) {
-        if (await canConnect(port)) return
+    while (!saysListeningOn(hub, port)) {
         if (stopped) throw new Error('The hub stopped before listening on ' + port + '. Console: ' + hub.console())
-        await new Promise(done => setTimeout(done, 100))
+        if (Date.now() > deadline) throw new Error('The hub is not listening on ' + port + ' after ' + WAIT_MS + ' ms. Console: ' + hub.console())
+        await new Promise(done => setTimeout(done, 50))
     }
-    throw new Error('The hub is not listening on ' + port + ' after ' + WAIT_MS + ' ms. Console: ' + hub.console())
 }
 
 // The port accepts connections slightly before the startup messages are written: wait for the message itself.
