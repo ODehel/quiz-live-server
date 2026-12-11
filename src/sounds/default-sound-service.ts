@@ -33,7 +33,14 @@ export class DefaultSoundService implements SoundService {
         const sound: StoredSound = { id, name, filename: soundFilename(id), created_at: this.clock.now().toISOString() };
 
         await this.storage.write(sound.filename, file.content);
-        if (!this.soundRepository.insert(sound)) {
+        let inserted: boolean;
+        try {
+            inserted = this.soundRepository.insert(sound);
+        } catch (error) {
+            await this.removeFile(sound);
+            throw error;
+        }
+        if (!inserted) {
             await this.removeFile(sound);
             throw new SoundAlreadyExistsError();
         }
