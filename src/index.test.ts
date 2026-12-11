@@ -692,10 +692,17 @@ describe('hub startup: SQLITE_DB_PATH', () => {
 // The real environment has no SQLITE_DB_PATH, so the .env file alone writes it. The working directory is the temporary one:
 // a relative path of the .env file names a file of this directory.
 describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
-    async function startWithEnvFile(content: string): Promise<{ hub: Hub, port: number }> {
+    // A hub that refuses to start never listens: a taken port cannot be told from the refusal, so it is not started again.
+    async function startRefusedWithEnvFile(content: string): Promise<{ hub: Hub, port: number }> {
         const port = await freePort()
         writeFileSync(join(workDirectory, '.env'), content)
         return { hub: startHub(String(port), { SQLITE_DB_PATH: undefined }), port }
+    }
+
+    // The .env file is written once: a start again on another port reads the same file.
+    function startListeningWithEnvFile(content: string): Promise<{ hub: Hub, port: number }> {
+        writeFileSync(join(workDirectory, '.env'), content)
+        return startHubOnFreePort({ SQLITE_DB_PATH: undefined })
     }
 
     async function expectRefusedAsBlank(hub: Hub, port: number): Promise<void> {
@@ -714,7 +721,6 @@ describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
 
     // `file` is the only file the hub creates next to the .env file; null when it creates none.
     async function expectStarted(hub: Hub, port: number, file: string | null): Promise<void> {
-        await waitUntilListening(hub, port)
         await waitForStartupAnnouncement(hub, port)
 
         expect(withoutNodeWarnings(hub.errors())).not.toMatch(STARTUP_FAILURE_MARK)
@@ -726,7 +732,7 @@ describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
         ['tabulations', '\t\t'],
         ['U+3000', '　　']
     ] as const)('US-001/CA-10 refuses an unquoted SQLITE_DB_PATH made only of %s, read empty: exit code 1, the message on the error output without the value, no file created', async (_name, blank) => {
-        const { hub, port } = await startWithEnvFile('SQLITE_DB_PATH=' + blank + '\n')
+        const { hub, port } = await startRefusedWithEnvFile('SQLITE_DB_PATH=' + blank + '\n')
 
         await expectRefusedAsBlank(hub, port)
     }, TEST_TIMEOUT_MS)
@@ -739,13 +745,13 @@ describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
         ['accepts an unquoted :memory:: no file is created', 'SQLITE_DB_PATH=:memory:', null],
         ['accepts an unquoted U+200B alone: the file is named by this one character', 'SQLITE_DB_PATH=​', '​']
     ] as const)('US-001/CA-10 %s', async (_name, line, file) => {
-        const { hub, port } = await startWithEnvFile(line + '\n')
+        const { hub, port } = await startListeningWithEnvFile(line + '\n')
 
         await expectStarted(hub, port, file)
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 refuses a quoted SQLITE_DB_PATH made only of spaces: exit code 1, the message on the error output without the value, no file created', async () => {
-        const { hub, port } = await startWithEnvFile('SQLITE_DB_PATH="   "\n')
+        const { hub, port } = await startRefusedWithEnvFile('SQLITE_DB_PATH="   "\n')
 
         await expectRefusedAsBlank(hub, port)
     }, TEST_TIMEOUT_MS)
