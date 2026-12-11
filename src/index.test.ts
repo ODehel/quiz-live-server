@@ -3430,10 +3430,14 @@ describe('real hub test support: each test talks to its own hub', () => {
         expect((await fetch('http://127.0.0.1:' + port + '/api/v1/health')).status).toBe(200)
     }, TEST_TIMEOUT_MS)
 
-    it('startHubOnFreePort gives up, naming its attempts, once its port was taken on each of them', async () => {
+    it('startHubOnFreePort gives up, naming its attempts and giving the last failure, with the console of its hub, as the cause, once its port was taken on each of them', async () => {
         const takenPort = await foreignServerPort()
 
-        await expect(startHubOnFreePort({}, () => Promise.resolve(takenPort))).rejects.toThrow('The hub found its port taken on each of 3 attempts')
+        const failure = await startHubOnFreePort({}, () => Promise.resolve(takenPort)).catch((error: unknown) => error)
+
+        expect(failure).toMatchObject({ message: 'The hub of the test found its port taken on each of 3 attempts' })
+        expect((failure as Error).cause).toMatchObject({ message: expect.stringContaining('The hub stopped before listening on ' + takenPort + '. Console: ') })
+        expect((failure as Error).cause).toMatchObject({ message: expect.stringContaining('EADDRINUSE') })
         expect(hubs).toHaveLength(3)
     }, TEST_TIMEOUT_MS)
 
