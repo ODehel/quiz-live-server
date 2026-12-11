@@ -20,7 +20,7 @@ export class DefaultSoundService implements SoundService {
     }
 
     // The format, then the name (US-017, order of the checks): nothing is written on the disk before the name is known to be free.
-    // The file is written before the row: a name taken meanwhile by another upload is refused at the insertion, and the file removed (#205).
+    // The file is written before the row: a name taken meanwhile by another upload is refused at the insertion, and the file removed (#205), as on any other refusal of the database (#209).
     async upload(name: string, file: UploadedMedia): Promise<Sound> {
         if (!isOfFormat(file, WAV_FORMAT)) {
             throw new InvalidMediaTypeError();
@@ -33,17 +33,7 @@ export class DefaultSoundService implements SoundService {
         const sound: StoredSound = { id, name, filename: soundFilename(id), created_at: this.clock.now().toISOString() };
 
         await this.storage.write(sound.filename, file.content);
-        let inserted: boolean;
-        try {
-            inserted = this.soundRepository.insert(sound);
-        } catch (error) {
-            await this.removeFile(sound);
-            throw error;
-        }
-        if (!inserted) {
-            await this.removeFile(sound);
-            throw new SoundAlreadyExistsError();
-        }
+        await this.insertOrRemoveFile(sound);
         this.reporter.uploaded({ soundId: id, name, filename: sound.filename, sizeBytes: file.content.length });
 
         return withUrl(sound);
@@ -65,7 +55,19 @@ export class DefaultSoundService implements SoundService {
         this.reporter.deleted({ soundId: id, name: sound.name, filename: sound.filename });
     }
 
-    // A file that cannot be removed (already absent, for instance) stops neither the deletion (US-017/CA-21) nor the refusal of a name taken (#205): it is reported.
+    // A refused insertion removes the file written: a name taken (#205) is refused with SoundAlreadyExistsError, any other refusal of the database rethrown unchanged (#209).
+    private async insertOrRemoveFile(sound: StoredSound): Promise<void> {
+        try {
+            if (!this.soundRepository.insert(sound)) {
+                throw new SoundAlreadyExistsError();
+            }
+        } catch (error) {
+            await this.removeFile(sound);
+            throw error;
+        }
+    }
+
+    // A file that cannot be removed (already absent, for instance) stops neither the deletion (US-017/CA-21) nor the refusal of an insertion (#205, #209): it is reported.
     private async removeFile(sound: StoredSound): Promise<void> {
         try {
             await this.storage.remove(sound.filename);
