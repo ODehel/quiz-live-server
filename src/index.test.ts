@@ -417,14 +417,15 @@ describe('hub startup', () => {
         expect(hub.errors()).not.toContain('localhost')
     }, TEST_TIMEOUT_MS)
 
-    it.each(['abc', '65536'])('US-001/CA-7 never starts listening when PORT is %j', async (invalidPort) => {
-        const hub = startHub(invalidPort)
+    // Whatever else listens on the machine: the hub itself is observed, through the ports that it asks for (src/test-support/redirected-default-port.mjs).
+    it.each(['abc', '65536'])('US-001/CA-7 never asks to listen on any port when PORT is %j', async (invalidPort) => {
+        const hub = startHub(invalidPort, withRedirectedDefaultPort())
 
         await exitOf(hub)
 
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(DEFAULT_PORT)).toBe(false)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 })
 
