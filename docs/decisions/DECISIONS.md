@@ -3966,3 +3966,17 @@ Preuve : `src/test-support/hub-on-free-port.test.ts`, la course rejouée par un 
 
 **Conséquences.** Point (2) de la dette des ports soldé ; restent le port fixe 3001 de `ws-route.test.ts`, `US-001/CA-5` sur 3000 et les tests de refus de `index.test.ts` (points (1), (3) et (4), numéros gardés).
 - À challenger : (a) l'arrêt de l'instance qui a échoué aussi pour une erreur autre qu'`EADDRINUSE` (non dicté, rien ne la rendrait à l'appelant) ; (b) le redémarrage sur un autre port dans `game-state-sync-hub.test.ts` ; (c) deux helpers de même règle, `startHubOnFreePort` (processus fils) et `startOnFreePort` (processus des tests), qui ne partagent ni leur signal d'échec ni leur type de hub (duplication nommée dans `DEBTS.md`).
+
+## #212 — test(websocket): start each websocket test hub on its own free port
+
+*`DEBTS.md` (« Tests qui écoutent sur un port fixe… », point (1) ; « Mutants : faux « tués » par collision de port ») ; décision #211.*
+
+**Contexte.** Le `beforeEach` de `src/websocket/ws-route.test.ts` démarrait un vrai hub (`QuizServer.start()`) sur le port fixe 3001 pour chacun de ses 303 tests. Si 3001 est tenu (autre fichier, machine, Stryker dans un seul processus), le démarrage rejette en `EADDRINUSE` et tout le fichier rougit ; sous Stryker, ces échecs pouvaient tuer des mutants à tort.
+
+**Décision.** Outillage de test seul, aucun code de production : le `beforeEach` construit son hub par `startOnFreePort` (#211), la fabrique recevant le port pour la configuration serveur (`serverConfiguration({ ..., port })`) ; le port rendu alimente les URL `ws://localhost:${port}/ws`. La règle reste celle de #211 (hub neuf par tentative, `EADDRINUSE` seul, 3 tentatives).
+- **Écarté** : le port `0`, pour la même raison qu'en #211 (`QuizServer` n'expose pas le port réellement lié : changement de production) ; un test gardé dans la suite qui tient 3001 (il ferait dépendre la suite d'un port fixe, ce qu'on retire, et ne prouverait qu'un détail d'outillage déjà prouvé par `hub-on-free-port.test.ts`).
+
+Preuve : expérience à la main, un serveur `node:net` étranger tenant `0.0.0.0:3001` pendant tout le run : avant, 303 échecs sur 303 (`listen EADDRINUSE: address already in use 0.0.0.0:3001`) ; après, 303 verts, et suite complète verte (104 fichiers, 4154 tests, 22 sautés). Pas de smoke test.
+
+**Conséquences.** Point (1) de la dette des ports soldé ; restent `US-001/CA-5` sur 3000 et les tests de refus de `index.test.ts` (points (3) et (4), numéros gardés). La cause connue des faux « tués » de Stryker est retirée, sans remesure complète : la dette reste ouverte jusqu'à la prochaine mesure.
+- À challenger : (a) une preuve par expérience décrite plutôt que par un test de la suite ; (b) la configuration serveur construite dans la fabrique à chaque tentative, au lieu d'une fois.
