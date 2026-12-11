@@ -149,12 +149,23 @@ async function waitUntil(condition: () => boolean, failure: string, hub: Hub): P
     }
 }
 
-// Starts a hub on a port that is free when probed, and waits until the hub itself says that it listens there.
+const PORT_ATTEMPTS = 3
+
+// Starts a hub on a port that is free when probed, and waits until the hub itself says that it listens there. Another server
+// of the run may take the port between the probe and the start of the hub: the hub then stops on EADDRINUSE and is started
+// again on another free port, PORT_ATTEMPTS times at most. Any other failure is the test's own and is thrown at once.
 async function startHubOnFreePort(overrides: Record<string, string | undefined> = {}, nextPort: () => Promise<number> = freePort): Promise<{ hub: Hub, port: number }> {
-    const port = await nextPort()
-    const hub = startHub(String(port), overrides)
-    await waitUntilListening(hub, port)
-    return { hub, port }
+    for (let attempt = 1; ; attempt++) {
+        const port = await nextPort()
+        const hub = startHub(String(port), overrides)
+        try {
+            await waitUntilListening(hub, port)
+            return { hub, port }
+        } catch (error) {
+            if (!hub.errors().includes('EADDRINUSE')) throw error
+            if (attempt === PORT_ATTEMPTS) throw new Error('The hub found its port taken on each of ' + PORT_ATTEMPTS + ' attempts. Last console: ' + hub.console(), { cause: error })
+        }
+    }
 }
 
 async function freePort(): Promise<number> {
