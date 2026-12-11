@@ -3949,3 +3949,20 @@ Preuve : `describe('real hub test support…')` de `index.test.ts`, la course re
 
 **Conséquences.** Point (2) de la dette des ports soldé pour `index.test.ts` ; restent `assembled-hub.ts`, `upload-hub.ts` et `CA-1` de `server.test.ts`, qui échouent franchement en `EADDRINUSE`.
 - À challenger : (a) le log de Fastify, détail du framework et non comportement du CDC, comme signal d'écoute (une montée de Fastify qui en change le texte fait échouer tous les vrais hubs, franchement) ; (b) trois tentatives ; (c) le paramètre `nextPort`, qui n'a pour consommateur que les tests du helper.
+
+## #211 — test: restart an in-process hub on another free port
+
+*`DEBTS.md` (« Tests qui écoutent sur un port fixe… », point (2)) ; décision #210.*
+
+**Contexte.** #210 a soldé la course du port sondé puis fermé pour les hubs lancés en processus fils (`index.test.ts`). Restaient les hubs lancés dans le processus des tests par `QuizServer.start()` sur un port que `freePort` (`assembled-hub.ts`) ou `reserveFreePort` (`server.test.ts`) avait ouvert puis fermé : `assembled-hub.ts` et ses appelants (`jingle-hub`, `media-file-routes-server`, `game-state-sync-hub`, `heartbeat-hub`, `abandoned-game-hub`), `upload-hub.ts`, et `CA-1`, `CA-3` « should display the configured port » et `CA-4` « should display the configured port within the fallback message » de `server.test.ts`. Un autre serveur du run qui prend le port entre la sonde et le `listen` fait rejeter `start()` en `EADDRINUSE` : échec franc, jamais un faux vert (contrairement à #210, rien ne pouvait parler au serveur d'un autre test).
+
+**Décision.** Outillage de test seul, aucun code de production :
+1. `startOnFreePort(build, nextPort = freePort)` (`src/test-support/hub-on-free-port.ts`) reçoit une fabrique `port => QuizServer`, sonde un port libre, construit le hub et le démarre ; si `start()` rejette, l'instance qui a échoué est arrêtée (`stop()`), puis : sur `EADDRINUSE`, un hub NEUF est construit sur un autre port libre (une instance Fastify qui a échoué au `listen` ne se réutilise pas), 3 tentatives au plus, puis échec « The hub of the test found its port taken on each of 3 attempts » avec le dernier `EADDRINUSE` pour cause ; toute autre erreur est relancée telle quelle, sans autre tentative. Il rend le hub démarré et son port. Même règle et même nombre de tentatives que `startHubOnFreePort` (#210) ; `nextPort` n'existe que pour rendre la course déterministe dans les tests du helper.
+2. `freePort` passe de `assembled-hub.ts` à `hub-on-free-port.ts`, son seul utilisateur ; `reserveFreePort` de `server.test.ts` est supprimé.
+3. Tous les démarrages cités au contexte passent par lui. `CA-1` démarre le serveur dans son `beforeEach` (ses deux tests n'appellent plus `start()`). Dans `game-state-sync-hub.test.ts`, les deux hubs redémarrés en cours de test prennent un nouveau port libre au lieu de celui du hub qu'ils remplacent : les clients passent par le port du module, qui suit.
+- **Écarté** : le port `0`, qui supprimerait la course, parce que `QuizServer` n'expose pas le port réellement lié : ce serait un changement de production.
+
+Preuve : `src/test-support/hub-on-free-port.test.ts`, la course rejouée par un serveur du test qui tient le port sur `0.0.0.0` avant le hub (`probeFinding`) : relance sur un autre port avec arrêt du hub qui a échoué, `ERR_SOCKET_BAD_PORT` (port `-1`) rendu tel quel sans second hub, abandon après 3 ports pris. Sept mutations à la main, toutes tuées (listées dans la PR). Pas de smoke test.
+
+**Conséquences.** Point (2) de la dette des ports soldé ; restent le port fixe 3001 de `ws-route.test.ts`, `US-001/CA-5` sur 3000 et les tests de refus de `index.test.ts` (points (1), (3) et (4), numéros gardés).
+- À challenger : (a) l'arrêt de l'instance qui a échoué aussi pour une erreur autre qu'`EADDRINUSE` (non dicté, rien ne la rendrait à l'appelant) ; (b) le redémarrage sur un autre port dans `game-state-sync-hub.test.ts` ; (c) deux helpers de même règle, `startHubOnFreePort` (processus fils) et `startOnFreePort` (processus des tests), qui ne partagent ni leur signal d'échec ni leur type de hub (duplication nommée dans `DEBTS.md`).
