@@ -1,11 +1,13 @@
 import { mkdirSync, mkdtempSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MEDIA_FILENAME_PATTERN } from '../questions/media-format';
+import { SOUND_FILENAME_PATTERN } from '../sounds/sound-file';
 import { DiskMediaStorage } from './disk-media-storage';
 
-// The real disk, except when a test fills it: the next write then puts the first half of its bytes, and refuses with ENOSPC.
-const disk = vi.hoisted(() => ({ full: false }));
+// The real disk, except when a test fills it: a write then puts the first half of its bytes, keeps its path in refused, and refuses with ENOSPC.
+const disk = vi.hoisted(() => ({ full: false, refused: '' }));
 
 vi.mock('node:fs/promises', async (importOriginal) => {
     const fs = await importOriginal<typeof import('node:fs/promises')>();
@@ -14,6 +16,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
             return fs.writeFile(path, content);
         }
         await fs.writeFile(path, content.subarray(0, content.length / 2));
+        disk.refused = path;
         throw Object.assign(new Error(`ENOSPC: no space left on device, write '${path}'`), { code: 'ENOSPC' });
     };
     return { ...fs, writeFile };
@@ -98,6 +101,21 @@ describe('US-016/CA-3 and CA-4 (decision #208) - A write that fails keeps the pr
 
         expect(readdirSync(root)).toEqual(['id-audio.wav']);
         expect(readFileSync(join(root, 'id-audio.wav', 'inside'), 'utf8')).toBe('kept');
+    });
+});
+
+describe('US-016/CA-37 and US-017/CA-44 (decision #208) - The bytes are written next to the file, under a name that is never served', () => {
+    it.each([
+        ['a question', 'id-image.jpg', MEDIA_FILENAME_PATTERN],
+        ['a question', 'id-audio.wav', MEDIA_FILENAME_PATTERN],
+        ['a jingle', 'id.wav', SOUND_FILENAME_PATTERN]
+    ])('writes the bytes of a media of %s, %s, in the same directory under a name out of the pattern of its GET', async (_owner, filename, served) => {
+        disk.full = true;
+
+        await expect(new DiskMediaStorage(root).write(filename, Buffer.from('content'))).rejects.toMatchObject({ code: 'ENOSPC' });
+
+        expect(dirname(disk.refused)).toBe(root);
+        expect(basename(disk.refused)).not.toMatch(served);
     });
 });
 
