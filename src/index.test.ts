@@ -9,6 +9,7 @@ import { request as httpRequest } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
+import { readPort } from './common/read-port'
 import { freePort, startOnFreePortWith } from './test-support/hub-on-free-port'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,7 +21,9 @@ const INDEX = resolve(__dirname, 'index.ts')
 // Preloaded into the hub (`--import`, as a file URL so that a Windows path or a space is no trouble): the machine then has no non-loopback IPv4 interface.
 const LOOPBACK_ONLY_NETWORK = { NODE_OPTIONS: '--import=' + pathToFileURL(resolve(__dirname, 'test-support/loopback-only-network.mjs')).href, LOOPBACK_ONLY_NETWORK: '1' }
 // Preloaded into the hub, after loopback-only-network.mjs when both are given: every port that the hub asks for is written in a file of the test,
-// never on its console, and a listen asked on port 3000 binds a port that the system picks (src/test-support/requested-ports.mjs).
+// never on its console, and a listen asked on the port named by REDIRECTED_PORT binds a port that the system picks (src/test-support/requested-ports.mjs).
+// The port redirected is the default port of the hub, read from the production rule and not written here a second time: DEFAULT_PORT below
+// is the value that the CDC expects (US-001 CA-5), so that a changed default makes the tests of the default port fail without opening it.
 const REQUESTED_PORTS_IMPORT = '--import=' + pathToFileURL(resolve(__dirname, 'test-support/requested-ports.mjs')).href
 const JWT_SECRET = 'j'.repeat(32)
 const DEFAULT_PORT = 3000
@@ -164,11 +167,11 @@ function startHubOnFreePort(overrides: Record<string, string | undefined> = {},
     }, hub => hub.errors().includes('EADDRINUSE'), nextPort)
 }
 
-// The overrides of a hub whose requested ports are read by requestedPorts(), and which never opens the real port 3000:
+// The overrides of a hub whose requested ports are read by requestedPorts(), and which never opens the real default port (readPort({})):
 // its NODE_OPTIONS keeps the modules that the overrides already preload.
 function withRequestedPortsRecorded(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
     const nodeOptions = [overrides.NODE_OPTIONS, REQUESTED_PORTS_IMPORT].filter(option => option !== undefined).join(' ')
-    return { ...overrides, NODE_OPTIONS: nodeOptions, REQUESTED_PORTS_FILE: requestedPortsFile() }
+    return { ...overrides, NODE_OPTIONS: nodeOptions, REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: String(readPort({})) }
 }
 
 function requestedPortsFile(): string {
@@ -3453,4 +3456,73 @@ describe('real hub test support: each test talks to its own hub', () => {
     it.each([[1234, 1235], [MAX_PORT, MAX_PORT - 1]])('anotherPortThan gives for port %i the other valid port %i', (port, other) => {
         expect(anotherPortThan(port)).toBe(other)
     })
+
+    // The module preloaded by withRequestedPortsRecorded never guesses the port to redirect: loaded alone, in a bare node process.
+    function loadRequestedPortsModule(variables: Record<string, string | undefined>) {
+        const env = { ...process.env, REQUESTED_PORTS_FILE: undefined, REDIRECTED_PORT: undefined, ...variables }
+        return spawnSync(process.execPath, [REQUESTED_PORTS_IMPORT, '-e', ''], { env, encoding: 'utf8', timeout: WAIT_MS })
+    }
+
+    // The line of the error message itself: node also prints the source line of the throw, which names REDIRECTED_PORT whatever the message says.
+    const REFUSAL_NAMING_REDIRECTED_PORT = /^Error: requested-ports\.mjs: .*\bREDIRECTED_PORT\b/m
+    // The exit code of node for an exception thrown while a module given to --import loads.
+    const UNCAUGHT_EXCEPTION_EXIT_CODE = 1
+
+    it.each([undefined, '', 'abc', '3000x', ' 3000', '0', String(MAX_PORT + 1)])('requested-ports.mjs stops at load when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j, with an error that names REDIRECTED_PORT', (redirectedPort) => {
+        const loaded = loadRequestedPortsModule({ REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: redirectedPort })
+
+        expect(loaded.status).toBe(UNCAUGHT_EXCEPTION_EXIT_CODE)
+        expect(loaded.stderr).toMatch(REFUSAL_NAMING_REDIRECTED_PORT)
+    }, TEST_TIMEOUT_MS)
+
+    it.each(['1', '3000', String(MAX_PORT)])('requested-ports.mjs loads when REQUESTED_PORTS_FILE is set and REDIRECTED_PORT is %j', (redirectedPort) => {
+        expect(loadRequestedPortsModule({ REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: redirectedPort })).toMatchObject({ status: 0, stderr: '' })
+    }, TEST_TIMEOUT_MS)
+
+    // A bare node process, with the module preloaded, that listens as Fastify does (an options object, every IPv4 interface) on LISTEN_PORT:
+    // it writes the port that it bound, or the code of its failure.
+    const LISTEN_AS_THE_HUB = "const server = require('node:net').createServer();"
+        + "server.once('error', error => { console.error(error.code); process.exitCode = 2 });"
+        + "server.listen({ port: Number(process.env.LISTEN_PORT), host: '0.0.0.0' }, () => { console.log(server.address().port); server.close() })"
+
+    function listenWithRequestedPortsModule(redirectedPort: number, listenPort: number) {
+        const env = { ...process.env, REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: String(redirectedPort), LISTEN_PORT: String(listenPort) }
+        const listened = spawnSync(process.execPath, [REQUESTED_PORTS_IMPORT, '-e', LISTEN_AS_THE_HUB], { env, encoding: 'utf8', timeout: WAIT_MS })
+        return { status: listened.status, stderr: listened.stderr, boundPort: Number(listened.stdout.trim()) }
+    }
+
+    // The port redirected is the one given, never a port of the module's own: a port other than the default one, held by another server,
+    // is asked for and recorded, yet another port is bound.
+    it('requested-ports.mjs binds a port that the system picks when the listen asks for the port named by REDIRECTED_PORT, and records the port asked for', async () => {
+        const held = await occupyPort()
+        try {
+            const listened = listenWithRequestedPortsModule(held.port, held.port)
+
+            expect(held.port).not.toBe(DEFAULT_PORT)
+            expect(listened).toMatchObject({ status: 0, stderr: '' })
+            expect(listened.boundPort).toBeGreaterThan(0)
+            expect(listened.boundPort).not.toBe(held.port)
+            expect(requestedPorts()).toEqual([String(held.port)])
+        } finally {
+            await held.release()
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('requested-ports.mjs binds as it is, and records, a port other than the one named by REDIRECTED_PORT', async () => {
+        const held = await occupyPort()
+        try {
+            const free = await freePort()
+
+            const listened = listenWithRequestedPortsModule(held.port, free)
+
+            expect(listened).toMatchObject({ status: 0, stderr: '', boundPort: free })
+            expect(requestedPorts()).toEqual([String(free)])
+        } finally {
+            await held.release()
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('requested-ports.mjs stays inert without REQUESTED_PORTS_FILE, even without REDIRECTED_PORT', () => {
+        expect(loadRequestedPortsModule({})).toMatchObject({ status: 0, stderr: '' })
+    }, TEST_TIMEOUT_MS)
 })
