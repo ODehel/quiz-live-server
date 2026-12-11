@@ -101,6 +101,17 @@ describe('US-016/CA-3 and CA-4 (decision #208) - A write that fails keeps the pr
     });
 });
 
+describe('US-016/CA-3 and CA-4 (decision #208) - Two writes of the same name at the same time', () => {
+    it('both succeed, and leave one of the two contents and no other file', async () => {
+        const storage = new DiskMediaStorage(root);
+
+        await Promise.all([storage.write('id-image.jpg', Buffer.from('first')), storage.write('id-image.jpg', Buffer.from('second'))]);
+
+        expect(['first', 'second']).toContain(readFileSync(join(root, 'id-image.jpg'), 'utf8'));
+        expect(readdirSync(root)).toEqual(['id-image.jpg']);
+    });
+});
+
 describe('US-016/CA-3, CA-4, CA-15 and CA-16 - The storage removes a file by its name', () => {
     it('removes the file', async () => {
         const storage = new DiskMediaStorage(root);
