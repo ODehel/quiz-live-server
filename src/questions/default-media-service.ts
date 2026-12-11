@@ -31,20 +31,23 @@ export class DefaultMediaService implements MediaService, QuestionMediaRemover {
 
         const question = this.getExistingQuestion(questionId);
         const previousPath = pathOf(question, type);
+        const previousFilename = previousPath === null ? null : filenameOf(previousPath);
         const filename = mediaFilename(questionId, type);
 
-        if (previousPath !== null) {
-            await this.removeFile(questionId, type, filenameOf(previousPath));
-        }
-
+        // Decision #208: the new file is written first, and takes the place of an old one of the same name; a write that fails keeps the old file and the base.
+        // An old file of another name is removed once the new one is written, before the base.
         await this.storage.write(filename, file.content);
+
+        if (previousFilename !== null && previousFilename !== filename) {
+            await this.removeFile(questionId, type, previousFilename);
+        }
 
         const updated = this.store(withPath(question, type, PATH_PREFIX + filename));
 
-        if (previousPath === null) {
+        if (previousFilename === null) {
             this.reporter.uploaded({ questionId, mediaType: type, filename, mimeType: file.mimeType, sizeBytes: file.content.length });
         } else {
-            this.reporter.replaced({ questionId, mediaType: type, oldFilename: filenameOf(previousPath), newFilename: filename });
+            this.reporter.replaced({ questionId, mediaType: type, oldFilename: previousFilename, newFilename: filename });
         }
 
         return updated;

@@ -425,7 +425,7 @@ Les middlewares `authenticate` et `authorize('admin')` définis en [US-003](US-0
 | `MEDIA_UPLOADED` | `INFO` | `question_id`, `media_type`, `filename`, `mime_type`, `size_bytes` — premier fichier de ce type pour la question |
 | `MEDIA_REPLACED` | `INFO` | `question_id`, `media_type`, `old_filename`, `new_filename` — remplace `MEDIA_UPLOADED` quand la question avait déjà un fichier de ce type (décision #198) |
 | `MEDIA_DELETED` | `INFO` | `question_id`, `media_type`, `filename` — émis aussi quand la suppression physique a échoué : le chemin est bien remis à `null` ; émis aussi pour chaque média d'une question supprimée (US-005 CA-44b, décision #207) |
-| `MEDIA_DELETE_FILE_ERROR` | `WARN` | `question_id`, `media_type`, `filename`, `error` — le fichier physique n'a pas pu être supprimé, introuvable ou autre (incohérence base/disque) ; au remplacement, à la suppression d'un média comme à celle d'une question (US-005 CA-44b), l'opération continue |
+| `MEDIA_DELETE_FILE_ERROR` | `WARN` | `question_id`, `media_type`, `filename`, `error` — le fichier physique n'a pas pu être supprimé, introuvable ou autre (incohérence base/disque) ; au remplacement d'un ancien fichier d'un autre nom (décision #208), à la suppression d'un média comme à celle d'une question (US-005 CA-44b), l'opération continue |
 | `QUESTION_MEDIA_SENT` | `INFO` | `question_index`, `media` (`image` ou `sound`), `targets_reached` (buzzers connectés à qui `question_media` est envoyé, 0 compris) — une ligne par diffusion acceptée (CA-52, décision #199). Un refus (`error` à l'admin) n'a pas de ligne propre, comme pour `trigger_title` |
 
 Chaque événement est un objet pino à la clé `event` (`{ "event": "MEDIA_UPLOADED", "question_id": …}`), comme les événements WebSocket.
@@ -479,7 +479,15 @@ Envoyés dans un message `error` (`{ type, code, message }`) à l'admin émetteu
 
 ### Suppression physique lors d'un remplacement
 
-Lorsqu'un fichier est uploadé et qu'un fichier du même type existe déjà pour cette question, l'ancien fichier doit être supprimé physiquement **avant** l'écriture en base. En cas d'échec de la suppression physique (fichier déjà absent), l'opération continue et un log `WARN` est émis — cette incohérence ne doit pas bloquer l'upload.
+CDC : lorsqu'un fichier est uploadé et qu'un fichier du même type existe déjà pour cette question, l'ancien fichier doit être supprimé physiquement **avant** l'écriture en base. En cas d'échec de la suppression physique (fichier déjà absent), l'opération continue et un log `WARN` est émis — cette incohérence ne doit pas bloquer l'upload. Depuis la décision #208, un ancien fichier du même nom est remplacé par le nouveau sans suppression à part (ci-dessous).
+
+**Réalisation (décision #208).** Le nouveau fichier est écrit **d'abord**, de façon atomique : ses octets vont dans un fichier temporaire du même répertoire, au nom unique qui ne suit pas le motif du `GET` (`<nom>.<uuid>.tmp`, jamais servi), puis ce fichier est renommé sur le nom final.
+- Ancien fichier du **même nom** (le cas normal : le nom est `<uuid>-<type>.<ext>`) : le renommage le remplace ; il n'y a pas de suppression à part.
+- Ancien fichier d'un **autre nom** (chemin en base qui ne suit pas `<uuid>-<type>.<ext>`) : supprimé physiquement après l'écriture du nouveau et avant l'écriture en base ; un échec de cette suppression émet `WARN MEDIA_DELETE_FILE_ERROR` et l'upload continue.
+- Puis la base (`image_path` ou `audio_path`, `last_updated_at`), puis le log `MEDIA_UPLOADED` ou `MEDIA_REPLACED` (inchangés).
+- Si le nouveau fichier ne peut pas être écrit (temporaire ou renommage) : `500` (CA-29), l'ancien fichier est intact, la base n'est pas écrite, aucun log de succès, le temporaire est effacé (au mieux).
+
+Constat reporté d'office (hors partie jouée) : un ancien fichier de même nom déjà absent au remplacement ne produit plus de `WARN MEDIA_DELETE_FILE_ERROR` (aucune suppression à part n'est tentée) ; l'upload répond `200` et `MEDIA_REPLACED` comme avant.
 
 ### Cohérence base / disque sur le `PATCH` existant (US-007)
 
@@ -504,7 +512,7 @@ Livré par la tranche 4 de `JALON-images-et-sons.md` (`feat(questions): upload a
 5. Comportements absents du CDC, choisis au plus simple : ordre des parties libre ; un seul `file` (le second répond `400 VALIDATION_ERROR`) ; `type` répété = `400 VALIDATION_ERROR` ; champ inconnu ignoré ; ordre des contrôles (voir « Ordre des contrôles ») ; le `413` prime sur les erreurs de champs ; `MEDIA_REPLACED` remplace `MEDIA_UPLOADED` au remplacement ; `MEDIA_DELETED` est émis même si le fichier n'a pas pu être supprimé.
 6. `last_updated_at` de la question est renouvelé par un upload et par une suppression de média (le CDC ne dit rien ; la réponse du `POST` le porte).
 7. Le `404` d'un `DELETE` d'un média absent répond `NOT_FOUND` avec le message `"The question has no media of this type."` ; celui d'une question inconnue garde `"The requested question was not found."`.
-8. Le nom du fichier est `<uuid>-<type>.<ext>` : un remplacement écrit au même chemin que l'ancien. L'ancien fichier est supprimé avant l'écriture du nouveau (CDC) ; si l'écriture échoue ensuite (`500`), la base garde l'ancien chemin et le fichier a disparu.
+8. Le nom du fichier est `<uuid>-<type>.<ext>` : un remplacement écrit au même chemin que l'ancien. L'ancien fichier est supprimé avant l'écriture du nouveau (CDC) ; si l'écriture échoue ensuite (`500`), la base garde l'ancien chemin et le fichier a disparu. **Revu par la décision #208** : le nouveau fichier est écrit d'abord, dans un temporaire renommé sur le nom final ; une écriture qui échoue laisse l'ancien fichier et la base intacts (voir « Suppression physique lors d'un remplacement »).
 9. Supprimer une **question** (`DELETE /api/v1/questions/:id`, US-005) ne supprimait pas ses fichiers. **Revu par la décision #207** : elle les supprime (US-005 CA-44b).
 
 ### Annonce du média et service des fichiers : constats reportés (décision #199)

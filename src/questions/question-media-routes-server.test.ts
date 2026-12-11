@@ -118,6 +118,10 @@ describe.each([
     ["audio", AUDIO_FILE, AUDIO_PATH, "CA-4", wavOf(300, 7), wavOf(500, 9), audio]
 ] as const)("US-016/CA-3 and CA-4 - A %s that the question has is replaced on the assembled hub", (kind, file, path, ca, first, second, part) => {
     beforeEach(() => startServer());
+    const expectReplacedLoggedAlone = () => {
+        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_REPLACED", question_id: QUESTION_ID, media_type: kind, old_filename: file, new_filename: file });
+        expect(hub.logger.warn).not.toHaveBeenCalled();
+    };
 
     it(`${ca}: puts the new file in place of the old one, answers 200 and keeps the path`, async () => {
         await upload([type(kind), part(first)]);
@@ -136,19 +140,52 @@ describe.each([
 
         await upload([type(kind), part(second)]);
 
-        expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_REPLACED", question_id: QUESTION_ID, media_type: kind, old_filename: file, new_filename: file });
-        expect(hub.logger.warn).not.toHaveBeenCalled();
+        expectReplacedLoggedAlone();
     });
 
-    it(`${ca}: goes on when the old file is already absent from the disk, and logs MEDIA_DELETE_FILE_ERROR at WARN`, async () => {
+    it(`${ca} (decision #208): goes on when the old file is already absent from the disk, and logs MEDIA_REPLACED and nothing at WARN`, async () => {
         await upload([type(kind), part(first)]);
         rmSync(join(hub.uploads, file));
+        hub.logger.info.mockClear();
 
         const response = await upload([type(kind), part(second)]);
 
         expect(response.statusCode).toBe(200);
         expect(readFileSync(join(hub.uploads, file)).equals(second)).toBe(true);
-        expect(hub.logger.warn).toHaveBeenCalledExactlyOnceWith({ event: "MEDIA_DELETE_FILE_ERROR", question_id: QUESTION_ID, media_type: kind, filename: file, error: fileNotFound });
+        expectReplacedLoggedAlone();
+    });
+});
+
+describe.each([
+    ["image", IMAGE_FILE, IMAGE_PATH, jpegOf(300, 7), jpegOf(500, 9), image],
+    ["audio", AUDIO_FILE, AUDIO_PATH, wavOf(300, 7), wavOf(500, 9), audio]
+] as const)("US-016/CA-3, CA-4 and CA-29 (decision #208) - A replacement of the %s that the disk refuses keeps the old one on the assembled hub", (kind, file, path, first, second, part) => {
+    let full: boolean;
+
+    beforeEach(() => {
+        const disk = hub.storage;
+        full = false;
+        hub.storage = {
+            write: (filename, content) => full ? Promise.reject(new Error("ENOSPC: no space left on device")) : disk.write(filename, content),
+            remove: filename => disk.remove(filename)
+        };
+        return startServer();
+    });
+
+    it("answers the standard 500 body, keeps the old file and its path, and logs nothing more", async () => {
+        await upload([type(kind), part(first)]);
+        hub.logger.info.mockClear();
+        full = true;
+
+        const response = await upload([type(kind), part(second)]);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual(INTERNAL_ERROR);
+        expect(filesOnDisk()).toEqual([file]);
+        expect(readFileSync(join(hub.uploads, file)).equals(first)).toBe(true);
+        expect((await read()).json()).toMatchObject({ [`${kind}_path`]: path, last_updated_at: NOW.toISOString() });
+        expect(hub.logger.info).not.toHaveBeenCalled();
+        expect(hub.logger.warn).not.toHaveBeenCalled();
     });
 });
 

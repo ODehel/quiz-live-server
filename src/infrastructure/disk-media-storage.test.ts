@@ -1,13 +1,32 @@
-import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { basename, dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MEDIA_FILENAME_PATTERN } from '../questions/media-format';
+import { SOUND_FILENAME_PATTERN } from '../sounds/sound-file';
 import { DiskMediaStorage } from './disk-media-storage';
+
+// The real disk, except when a test fills it: a write then puts the first half of its bytes, keeps its path in refused, and refuses with ENOSPC.
+const disk = vi.hoisted(() => ({ full: false, refused: '' }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+    const fs = await importOriginal<typeof import('node:fs/promises')>();
+    const writeFile = async (path: string, content: Buffer): Promise<void> => {
+        if (!disk.full) {
+            return fs.writeFile(path, content);
+        }
+        await fs.writeFile(path, content.subarray(0, content.length / 2));
+        disk.refused = path;
+        throw Object.assign(new Error(`ENOSPC: no space left on device, write '${path}'`), { code: 'ENOSPC' });
+    };
+    return { ...fs, writeFile };
+});
 
 let root: string;
 
 beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'quiz-media-storage-'));
+    disk.full = false;
 });
 
 afterEach(() => {
@@ -50,6 +69,65 @@ describe('US-016/CA-1, CA-2 and CA-5 - The storage writes a file by its name', (
         await storage.write('id-audio.wav', Buffer.from('second'));
 
         expect(readFileSync(join(root, 'id-audio.wav'), 'utf8')).toBe('second');
+    });
+});
+
+describe('US-016/CA-3 and CA-4 (decision #208) - A write that fails keeps the previous file of that name', () => {
+    // A file written whole, then its replacement refused by a disk that fills up during the write.
+    const replaceOnAFullDisk = async () => {
+        const storage = new DiskMediaStorage(root);
+        await storage.write('id-image.jpg', Buffer.from('previous'));
+        disk.full = true;
+
+        await expect(storage.write('id-image.jpg', Buffer.from('replacement'))).rejects.toMatchObject({ code: 'ENOSPC' });
+    };
+
+    it('refuses, and keeps the previous content, when the disk fills up during the write', async () => {
+        await replaceOnAFullDisk();
+
+        expect(readFileSync(join(root, 'id-image.jpg'), 'utf8')).toBe('previous');
+    });
+
+    it('leaves no other file in the directory when the disk fills up during the write', async () => {
+        await replaceOnAFullDisk();
+
+        expect(readdirSync(root)).toEqual(['id-image.jpg']);
+    });
+
+    it('refuses a name taken by a directory, and leaves the directory, its content and no other file', async () => {
+        mkdirSync(join(root, 'id-audio.wav'));
+        writeFileSync(join(root, 'id-audio.wav', 'inside'), 'kept');
+
+        await expect(new DiskMediaStorage(root).write('id-audio.wav', Buffer.from('replacement'))).rejects.toThrow();
+
+        expect(readdirSync(root)).toEqual(['id-audio.wav']);
+        expect(readFileSync(join(root, 'id-audio.wav', 'inside'), 'utf8')).toBe('kept');
+    });
+});
+
+describe('US-016/CA-37 and US-017/CA-44 (decision #208) - The bytes are written next to the file, under a name that is never served', () => {
+    it.each([
+        ['a question', 'id-image.jpg', MEDIA_FILENAME_PATTERN],
+        ['a question', 'id-audio.wav', MEDIA_FILENAME_PATTERN],
+        ['a jingle', 'id.wav', SOUND_FILENAME_PATTERN]
+    ])('writes the bytes of a media of %s, %s, in the same directory under a name out of the pattern of its GET', async (_owner, filename, served) => {
+        disk.full = true;
+
+        await expect(new DiskMediaStorage(root).write(filename, Buffer.from('content'))).rejects.toMatchObject({ code: 'ENOSPC' });
+
+        expect(dirname(disk.refused)).toBe(root);
+        expect(basename(disk.refused)).not.toMatch(served);
+    });
+});
+
+describe('US-016/CA-3 and CA-4 (decision #208) - Two writes of the same name at the same time', () => {
+    it('both succeed, and leave one of the two contents and no other file', async () => {
+        const storage = new DiskMediaStorage(root);
+
+        await Promise.all([storage.write('id-image.jpg', Buffer.from('first')), storage.write('id-image.jpg', Buffer.from('second'))]);
+
+        expect(['first', 'second']).toContain(readFileSync(join(root, 'id-image.jpg'), 'utf8'));
+        expect(readdirSync(root)).toEqual(['id-image.jpg']);
     });
 });
 
