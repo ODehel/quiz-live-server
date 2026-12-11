@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MediaFiles } from '../common/media-files.interface';
 import { MediaStorage } from '../common/media-storage.interface';
@@ -9,8 +9,10 @@ export class DiskMediaStorage implements MediaStorage, MediaFiles {
         mkdirSync(directory, { recursive: true });
     }
 
-    write(filename: string, content: Buffer): Promise<void> {
-        return writeFile(join(this.directory, filename), content);
+    async write(filename: string, content: Buffer): Promise<void> {
+        const temporary = join(this.directory, `${filename}.tmp`);
+        await writeFile(temporary, content);
+        await rename(temporary, join(this.directory, filename));
     }
 
     remove(filename: string): Promise<void> {
