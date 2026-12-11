@@ -5,10 +5,10 @@ import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.int
 import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
 import { Clock } from "../common/clock.interface";
 import { Network } from "../common/network.interface";
-import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
 import { Token } from "../authentication/token.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { rateLimitedTo, serverConfiguration } from "../test-support/server-configuration";
+import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { ProtectionMiddleware } from "../authentication/protection-middleware.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
@@ -43,7 +43,6 @@ describe("WebSocket", () => {
     let mockNetwork: Network;
     let port: number;
     let maxConnections: number;
-    let mockQuizServerConfiguration: QuizServerConfiguration;
     let mockAuthenticationService: AuthenticationService;
     let mockSubjectExtractor: SubjectExtractor;
     let mockParticipantResolver: ParticipantResolver;
@@ -76,7 +75,6 @@ describe("WebSocket", () => {
                 ]
             })
         };
-        port = 3001;
         maxConnections = 5;
         mockScheduler = {
             // capturedCallback is the callback of the authentication delay: the timers of a heartbeat or of a question are read through the calls of the mock.
@@ -88,7 +86,6 @@ describe("WebSocket", () => {
                 return { cancel: () => { capturedCallback = () => { }; } };
             })
         };
-        mockQuizServerConfiguration = serverConfiguration({ clock: mockClock, network: mockNetwork, port, rateLimitMiddleware: rateLimitedTo(1000) });
         mockAuthenticationService = {
             authenticate: vi.fn().mockResolvedValue({ id: 'user-id', username: 'User Name', password: 'user-password', role: 'PLAYER' })
         };
@@ -228,11 +225,10 @@ describe("WebSocket", () => {
             tokenDecoder: mockTokenDecoder,
             readerMiddleware: readerAuthenticationMiddleware
         };
-        server = new QuizServer({
-            server: mockQuizServerConfiguration, token: mockTokenRouteConfiguration, theme: mockThemeRouteConfiguration, ws: mockWsRouteConfiguration,
+        ({ server, port } = await startOnFreePort(free => new QuizServer({
+            server: serverConfiguration({ clock: mockClock, network: mockNetwork, port: free, rateLimitMiddleware: rateLimitedTo(1000) }), token: mockTokenRouteConfiguration, theme: mockThemeRouteConfiguration, ws: mockWsRouteConfiguration,
             question: mockQuestionRouteConfiguration, mediaFile: mockMediaFileRouteConfiguration, quiz: mockQuizRouteConfiguration, game: mockGameRouteConfiguration, sound: mockSoundRouteConfiguration
-        });
-        await server.start();
+        })));
     });
     it("can connect to web socket", async () => {
         const client = new WebSocket(`ws://localhost:${port}/ws`);
