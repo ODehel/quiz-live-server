@@ -7,12 +7,12 @@ const PORT_ATTEMPTS = 3;
 // The default port of the hub, read from its own rule rather than written again here.
 const DEFAULT_PORT = readPort({});
 
-// A port that the system finds free: the probe closes it at once, so another server of the run may take it before the hub listens there.
+// A port that the system finds free on every IPv4 interface, where the hub listens: the probe closes it at once, so another server of the run may take it before the hub listens there.
 function portFreeOnTheSystem(): Promise<number> {
     return new Promise((resolve, reject) => {
         const probe = createServer();
         probe.once("error", reject);
-        probe.listen(0, () => {
+        probe.listen(0, "0.0.0.0", () => {
             const { port: free } = probe.address() as { port: number };
             probe.close(() => resolve(free));
         });
