@@ -1,4 +1,3 @@
-import { createServer } from 'node:net'
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { QuizServer } from './quiz-server'
@@ -42,6 +41,7 @@ import { UuidFormatValidator } from './infrastructure/uuid-format-validator'
 import authenticationMiddleware, { readerAuthenticationMiddleware } from './authentication/authentication-middleware'
 import { rateLimitedTo, serverConfiguration } from './test-support/server-configuration'
 import { ConnectionRegistry } from './websocket/connection-registry'
+import { startOnFreePort } from './test-support/hub-on-free-port'
 
 const mockClock: Clock = {
 	now: () => new Date('2026-04-02T14:32:07')
@@ -249,14 +249,6 @@ function aLimitedServerProtecting(routes: ('theme' | 'question')[]): QuizServer 
 	})
 }
 
-async function reserveFreePort(): Promise<number> {
-	const reservation = createServer()
-	await new Promise<void>((resolve) => reservation.listen(0, '127.0.0.1', resolve))
-	const { port } = reservation.address() as { port: number }
-	await new Promise<void>((resolve) => reservation.close(() => resolve()))
-	return port
-}
-
 // Pour les tests qui lisent le numéro de port dans un message (3000, le port par défaut du hub) : ils n'ont pas besoin d'un vrai socket,
 // et ouvrir le 3000 pour un message ferait dépendre le test de la disponibilité de ce port.
 function withoutListening(server: QuizServer): QuizServer {
@@ -271,16 +263,15 @@ describe('CA-1 - Le serveur démarre sans erreur', () => {
 	let server: QuizServer
 	let configuredPort: number
 	beforeEach(async () => {
-		configuredPort = await reserveFreePort()
-		server = new QuizServer({ ...mockConfigurations, server: { ...mockQuizServerConfiguration, port: configuredPort } });
+		const started = await startOnFreePort(port => new QuizServer({ ...mockConfigurations, server: { ...mockQuizServerConfiguration, port } }))
+		server = started.server
+		configuredPort = started.port
 	})
 	it('should start and answer a real request on the configured port', async () => {
-		await server.start()
 		const response = await fetch(`http://127.0.0.1:${configuredPort}/api/v1/health`)
 		expect(response.status).toBe(200)
 	})
 	it.skipIf(firstExternalIPv4Address === undefined)('should answer on the network address of the machine, not only on loopback', async () => {
-		await server.start()
 		const response = await fetch(`http://${firstExternalIPv4Address}:${configuredPort}/api/v1/health`)
 		expect(response.status).toBe(200)
 	})
@@ -355,9 +346,8 @@ describe('CA-3 - La console affiche l`adresse IP et le port', () => {
 	})
 	it('should display the configured port', async () => {
 		await server.stop()
-		const configuredPort = await reserveFreePort()
-		server = aServerOn(mockNetwork, configuredPort)
-		await server.start()
+		const { server: started, port: configuredPort } = await startOnFreePort(port => aServerOn(mockNetwork, port))
+		server = started
 		expect(spy).toHaveBeenCalledWith(`📡 Listening on http://192.168.1.42:${configuredPort}`)
 	})
 	afterEach(async () => {
@@ -392,9 +382,8 @@ describe('CA-4 - Message de fallback si pas d`adresse IP trouvée', () => {
 	})
 	it('should display the configured port within the fallback message', async () => {
 		await server.stop()
-		const configuredPort = await reserveFreePort()
-		server = aServerOn(aNetworkWith({}), configuredPort)
-		await server.start()
+		const { server: started, port: configuredPort } = await startOnFreePort(port => aServerOn(aNetworkWith({}), port))
+		server = started
 		expect(spy).toHaveBeenCalledWith(`⚠️ No network interface found, listening on http://localhost:${configuredPort}`)
 	})
 	afterEach(async () => {
