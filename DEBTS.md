@@ -377,7 +377,7 @@ Surplus de la partie jouée laissé par la spec des jingles (décision #201, cho
 
 Laissé par la tranche 6 (décision #202) :
 
-- **Fichier d'un jingle orphelin si l'insertion échoue après l'écriture (#202, #205)** — une insertion refusée pour une autre raison que le nom (panne de la base, id ou fichier déjà en base) répond `500` et laisse le fichier ; le fichier du perdant d'un envoi simultané que le disque refuse de supprimer reste seul et servi. Réouverture : un fichier sans ligne observé dans `uploads/sounds/`. *Pas séparé* : `fix(sounds)` supprimant le fichier sur toute insertion refusée.
+- **Fichier d'un jingle refusé que le disque refuse de supprimer (#202, #205, #209)** — une insertion refusée après l'écriture (nom pris : `409` ; autre refus de la base : `500`) supprime le fichier ; si le disque refuse, le refus part quand même (`WARN SOUND_DELETE_FILE_ERROR`) et le fichier reste seul, servi sous un UUID qu'aucune réponse n'a publié. Un arrêt du hub entre l'écriture et l'insertion en laisse de même. Réouverture : un fichier sans ligne observé dans `uploads/sounds/`. *Pas séparé* : `fix(sounds)` supprimant au démarrage les fichiers dont aucun jingle n'a le nom.
 - **Message d'une erreur quelconque écrit cinq fois (#202)** — `error instanceof Error ? error.message : String(error)` dans `index.ts`, `seed.ts`, `buzzer-delivery.ts`, `default-media-service.ts` et `default-sound-service.ts`. *Pas séparé* : `refactor(common)` avec une fonction `messageOf`.
 - **Le service des fichiers garde son propre gestionnaire d'erreur (#202, #203)** — `routes/file-serving.ts` écrit le même que `useRefusingErrorHandler` sans refus nommé. *Pas séparé* : `refactor` le remplaçant par `useRefusingErrorHandler(app, () => undefined)`.
 
