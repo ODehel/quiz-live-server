@@ -68,7 +68,7 @@ const mockNetwork: Network = {
 	})
 }
 
-// Port 0 (the default of serverConfiguration): the system picks a free port at each start(); a fixed port (3000) would collide with the other files of the suite, run in parallel (the hub of index.test.ts listens on 3000).
+// Port 0 (the default of serverConfiguration): the system picks a free port at each start(); a fixed port (3000) would collide with any other server that holds it, on the machine or in the other files of the suite, run in parallel.
 const mockQuizServerConfiguration = serverConfiguration({ clock: mockClock, network: mockNetwork, rateLimitMiddleware: rateLimitedTo(1000) })
 
 const mockAuthenticationService = {
