@@ -19,9 +19,9 @@ const TSX_CLI = resolve(__dirname, '../node_modules/tsx/dist/cli.mjs')
 const INDEX = resolve(__dirname, 'index.ts')
 // Preloaded into the hub (`--import`, as a file URL so that a Windows path or a space is no trouble): the machine then has no non-loopback IPv4 interface.
 const LOOPBACK_ONLY_NETWORK = { NODE_OPTIONS: '--import=' + pathToFileURL(resolve(__dirname, 'test-support/loopback-only-network.mjs')).href, LOOPBACK_ONLY_NETWORK: '1' }
-// Preloaded into the hub, after loopback-only-network.mjs when both are given: a listen asked on port 3000 binds a port that the system picks,
-// and every port that the hub asks for is written in a file of the test, never on its console (src/test-support/redirected-default-port.mjs).
-const REDIRECTED_DEFAULT_PORT_IMPORT = '--import=' + pathToFileURL(resolve(__dirname, 'test-support/redirected-default-port.mjs')).href
+// Preloaded into the hub, after loopback-only-network.mjs when both are given: every port that the hub asks for is written in a file of the test,
+// never on its console, and a listen asked on port 3000 binds a port that the system picks (src/test-support/requested-ports.mjs).
+const REQUESTED_PORTS_IMPORT = '--import=' + pathToFileURL(resolve(__dirname, 'test-support/requested-ports.mjs')).href
 const JWT_SECRET = 'j'.repeat(32)
 const DEFAULT_PORT = 3000
 const WAIT_MS = 20_000
@@ -159,9 +159,10 @@ function startHubOnFreePort(overrides: Record<string, string | undefined> = {}, 
     }, hub => hub.errors().includes('EADDRINUSE'), nextPort)
 }
 
-// The overrides of a hub that never opens the real port 3000: its NODE_OPTIONS keeps the modules that the overrides already preload.
-function withRedirectedDefaultPort(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
-    const nodeOptions = [overrides.NODE_OPTIONS, REDIRECTED_DEFAULT_PORT_IMPORT].filter(option => option !== undefined).join(' ')
+// The overrides of a hub whose requested ports are read by requestedPorts(), and which never opens the real port 3000:
+// its NODE_OPTIONS keeps the modules that the overrides already preload.
+function withRequestedPortsRecorded(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+    const nodeOptions = [overrides.NODE_OPTIONS, REQUESTED_PORTS_IMPORT].filter(option => option !== undefined).join(' ')
     return { ...overrides, NODE_OPTIONS: nodeOptions, REQUESTED_PORTS_FILE: requestedPortsFile() }
 }
 
@@ -245,7 +246,7 @@ describe('hub startup', () => {
 
     // The hub asks for 3000 and announces it; the preloaded module has it bind another port, so that the real 3000 of the machine is neither needed nor opened.
     it('US-001/CA-5 asks to listen on port 3000 when PORT is absent, listens and announces port 3000', async () => {
-        const hub = startHub('', withRedirectedDefaultPort({ PORT: undefined }))
+        const hub = startHub('', withRequestedPortsRecorded({ PORT: undefined }))
 
         const boundPort = await waitForBoundPort(hub)
         await waitForStartupAnnouncement(hub, DEFAULT_PORT)
@@ -385,7 +386,7 @@ describe('hub startup', () => {
 
     // Never skipped: the hub asks for 3000 and binds the port that the preloaded module gives it instead, whatever holds 3000 on the machine.
     it('US-001/CA-4 and CA-5 write the fallback message with localhost and port 3000 on the standard output when PORT is absent and no non-loopback IPv4 interface is found', async () => {
-        const hub = startHub('', withRedirectedDefaultPort({ ...LOOPBACK_ONLY_NETWORK, PORT: undefined }))
+        const hub = startHub('', withRequestedPortsRecorded({ ...LOOPBACK_ONLY_NETWORK, PORT: undefined }))
 
         await waitForBoundPort(hub)
         await waitForStartupAnnouncement(hub, DEFAULT_PORT)
@@ -395,9 +396,9 @@ describe('hub startup', () => {
         expect(hub.errors()).not.toContain('localhost')
     }, TEST_TIMEOUT_MS)
 
-    // Whatever else listens on the machine: the hub itself is observed, through the ports that it asks for (src/test-support/redirected-default-port.mjs).
+    // Whatever else listens on the machine: the hub itself is observed, through the ports that it asks for (src/test-support/requested-ports.mjs).
     it.each(['abc', '65536'])('US-001/CA-7 never asks to listen on any port when PORT is %j', async (invalidPort) => {
-        const hub = startHub(invalidPort, withRedirectedDefaultPort())
+        const hub = startHub(invalidPort, withRequestedPortsRecorded())
 
         await exitOf(hub)
 
