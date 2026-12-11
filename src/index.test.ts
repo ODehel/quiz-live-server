@@ -170,7 +170,8 @@ function requestedPortsFile(): string {
     return join(workDirectory, 'requested-ports')
 }
 
-// The ports that the hub asked to listen on, in order; none when it never asked.
+// The ports that the hub asked to listen on, in order; none when it never asked. A refused hub is proved this way, by the hub itself:
+// whether something answers on its port depends on the other servers of the run too.
 function requestedPorts(): string[] {
     try {
         return readFileSync(requestedPortsFile(), 'utf8').split('\n').filter(line => line !== '')
@@ -268,10 +269,10 @@ describe('hub startup', () => {
         const realPort = await freePort()
         const envFilePort = await freePort()
         writeFileSync(join(workDirectory, '.env'), 'PORT=' + envFilePort + '\n')
-        const hub = startHub(String(realPort))
+        const hub = startHub(String(realPort), withRequestedPortsRecorded())
 
         await waitUntilListening(hub, realPort)
-        expect(await canConnect(envFilePort)).toBe(false)
+        expect(requestedPorts()).toEqual([String(realPort)])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-7 refuses to start when the .env file has an empty PORT and the environment has none', async () => {
@@ -578,7 +579,7 @@ function withoutNodeWarnings(errors: string): string {
 describe('hub startup: SQLITE_DB_PATH', () => {
     it.each(BLANK_PATHS)('US-001/CA-10 refuses to start when SQLITE_DB_PATH is %s: exit code 1, the message on the error output, no file created', async (_name, blankPath) => {
         const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: blankPath })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ SQLITE_DB_PATH: blankPath }))
 
         const exit = await exitOf(hub)
 
@@ -586,7 +587,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
         expect(hub.errors()).toContain(SQLITE_DB_PATH_REFUSAL)
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
@@ -638,7 +639,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
     it('US-001/CA-10 refuses to start when the .env file has an empty SQLITE_DB_PATH and the environment has none: exit code 1, the message on the error output, no file created', async () => {
         const port = await freePort()
         writeFileSync(join(workDirectory, '.env'), 'SQLITE_DB_PATH=\n')
-        const hub = startHub(String(port), { SQLITE_DB_PATH: undefined })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ SQLITE_DB_PATH: undefined }))
 
         const exit = await exitOf(hub)
 
@@ -647,7 +648,7 @@ describe('hub startup: SQLITE_DB_PATH', () => {
         expect(hub.errors()).not.toMatch(STACK_TRACE)
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
 
@@ -681,10 +682,10 @@ describe('hub startup: SQLITE_DB_PATH', () => {
 // a relative path of the .env file names a file of this directory.
 describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
     // A hub that refuses to start never listens: a taken port cannot be told from the refusal, so it is not started again.
-    async function startRefusedWithEnvFile(content: string): Promise<{ hub: Hub, port: number }> {
+    async function startRefusedWithEnvFile(content: string): Promise<Hub> {
         const port = await freePort()
         writeFileSync(join(workDirectory, '.env'), content)
-        return { hub: startHub(String(port), { SQLITE_DB_PATH: undefined }), port }
+        return startHub(String(port), withRequestedPortsRecorded({ SQLITE_DB_PATH: undefined }))
     }
 
     // The .env file is written once: a start again on another port reads the same file.
@@ -693,7 +694,7 @@ describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
         return startHubOnFreePort({ SQLITE_DB_PATH: undefined })
     }
 
-    async function expectRefusedAsBlank(hub: Hub, port: number): Promise<void> {
+    async function expectRefusedAsBlank(hub: Hub): Promise<void> {
         const exit = await exitOf(hub)
 
         expect(exit).toEqual({ code: 1, signal: null })
@@ -703,7 +704,7 @@ describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
         expect(hub.errors()).not.toMatch(STACK_TRACE)
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual(['.env'])
     }
 
@@ -720,9 +721,9 @@ describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
         ['tabulations', '\t\t'],
         ['U+3000', '　　']
     ] as const)('US-001/CA-10 refuses an unquoted SQLITE_DB_PATH made only of %s, read empty: exit code 1, the message on the error output without the value, no file created', async (_name, blank) => {
-        const { hub, port } = await startRefusedWithEnvFile('SQLITE_DB_PATH=' + blank + '\n')
+        const hub = await startRefusedWithEnvFile('SQLITE_DB_PATH=' + blank + '\n')
 
-        await expectRefusedAsBlank(hub, port)
+        await expectRefusedAsBlank(hub)
     }, TEST_TIMEOUT_MS)
 
     it.each([
@@ -739,9 +740,9 @@ describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 refuses a quoted SQLITE_DB_PATH made only of spaces: exit code 1, the message on the error output without the value, no file created', async () => {
-        const { hub, port } = await startRefusedWithEnvFile('SQLITE_DB_PATH="   "\n')
+        const hub = await startRefusedWithEnvFile('SQLITE_DB_PATH="   "\n')
 
-        await expectRefusedAsBlank(hub, port)
+        await expectRefusedAsBlank(hub)
     }, TEST_TIMEOUT_MS)
 })
 
@@ -757,7 +758,7 @@ describe('hub startup: JWT_SECRET', () => {
         ['31 characters long', TOO_SHORT_SECRET]
     ] as const)('US-001/CA-1 refuses to start when JWT_SECRET is %s: exit code 1, the message naming JWT_SECRET and its rule on the error output, no database opened, nothing listens', async (_name, secret) => {
         const port = await freePort()
-        const hub = startHub(String(port), { JWT_SECRET: secret })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ JWT_SECRET: secret }))
 
         const exit = await exitOf(hub)
 
@@ -769,7 +770,7 @@ describe('hub startup: JWT_SECRET', () => {
         expect(hub.standardOutput()).toBe('')
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
@@ -798,7 +799,7 @@ describe('hub startup: JWT_SECRET', () => {
     ] as const)('US-001/CA-1 refuses to start with %s: exit code 1, the message naming JWT_SECRET and its rule without any secret, no database opened, nothing listens', async (_name, envFileSecret, realSecret) => {
         const port = await freePort()
         writeFileSync(join(workDirectory, '.env'), 'JWT_SECRET=' + envFileSecret + '\n')
-        const hub = startHub(String(port), { JWT_SECRET: realSecret })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ JWT_SECRET: realSecret }))
 
         const exit = await exitOf(hub)
 
@@ -811,7 +812,7 @@ describe('hub startup: JWT_SECRET', () => {
         expect(hub.standardOutput()).toBe('')
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
 })
@@ -822,7 +823,7 @@ describe('hub startup: JWT_SECRET', () => {
 describe('hub startup: JWT_EXPIRATION', () => {
     it.each(['abc', '3600s', '1.5', '1e3', '0', '-5', ' 3600'])('US-003/CA-20 refuses to start when JWT_EXPIRATION is %j: exit code 1, the message naming JWT_EXPIRATION and its rule on the error output, nothing listens', async (expiration) => {
         const port = await freePort()
-        const hub = startHub(String(port), { JWT_EXPIRATION: expiration })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ JWT_EXPIRATION: expiration }))
 
         const exit = await exitOf(hub)
 
@@ -835,7 +836,7 @@ describe('hub startup: JWT_EXPIRATION', () => {
         expect(hub.standardOutput()).not.toContain('JWT_EXPIRATION')
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it.each([
@@ -858,7 +859,7 @@ const MAX_REQUESTS_PER_MINUTE_REFUSAL = 'Server starting failed: MAX_REQUESTS_PE
 describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
     it.each(['', 'abc', '8080abc', '1.5', '1e3', '0', '-1', '+5', ' 5', '5 ', '  \t', '2147483648'])('US-003/CA-21 refuses to start when MAX_REQUESTS_PER_MINUTE is %j: exit code 1, the message on the error output, nothing listens, no database created', async (invalid) => {
         const port = await freePort()
-        const hub = startHub(String(port), { MAX_REQUESTS_PER_MINUTE: invalid })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ MAX_REQUESTS_PER_MINUTE: invalid }))
 
         const exit = await exitOf(hub)
 
@@ -869,7 +870,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
         expect(hub.standardOutput()).not.toContain('MAX_REQUESTS_PER_MINUTE')
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
@@ -934,7 +935,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
     it('US-003/CA-21 refuses to start when the .env file has an empty MAX_REQUESTS_PER_MINUTE and the environment has none: exit code 1, the message on the error output, nothing listens, no database created', async () => {
         writeFileSync(join(workDirectory, '.env'), 'MAX_REQUESTS_PER_MINUTE=\n')
         const port = await freePort()
-        const hub = startHub(String(port), { MAX_REQUESTS_PER_MINUTE: undefined })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ MAX_REQUESTS_PER_MINUTE: undefined }))
 
         const exit = await exitOf(hub)
 
@@ -945,7 +946,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
         expect(hub.standardOutput()).not.toContain('MAX_REQUESTS_PER_MINUTE')
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
 
@@ -979,7 +980,7 @@ describe('hub startup: an unedited copy of .env.example', () => {
     it('US-001/CA-1 is refused: exit code 1, the prefix and JWT_SECRET on the error output, nothing on the standard output, nothing listens', async () => {
         const port = await freePort()
         writeFileSync(join(workDirectory, '.env'), MODEL)
-        const hub = startHub(String(port), { JWT_SECRET: undefined })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ JWT_SECRET: undefined }))
 
         const exit = await exitOf(hub)
 
@@ -987,7 +988,7 @@ describe('hub startup: an unedited copy of .env.example', () => {
         expect(hub.errors()).toMatch(/^Server starting failed: /m)
         expect(hub.errors()).toContain('JWT_SECRET')
         expect(hub.standardOutput()).toBe('')
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-1 starts once JWT_SECRET has a valid value in the copy: the hub listens and announces its startup', async () => {
@@ -1043,7 +1044,7 @@ describe('hub startup: unusable database', () => {
 
     it.each(['missing directory', 'directory', 'text file', '200 random bytes'] as const)('US-001/CA-9 refuses to start on a %s: exit code 1, the cause on the error output, nothing listens', async (kind) => {
         const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: unusableDatabase(kind) })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ SQLITE_DB_PATH: unusableDatabase(kind) }))
 
         const exit = await exitOf(hub)
 
@@ -1052,7 +1053,7 @@ describe('hub startup: unusable database', () => {
         expect(hub.errors()).not.toMatch(STACK_TRACE)
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-9 leaves a file that is not a SQLite database untouched', async () => {
@@ -1239,12 +1240,12 @@ describe('hub startup: database file permissions', () => {
         const before = readFileSync(databasePath)
         chmodSync(databasePath, 0o000)
         const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ SQLITE_DB_PATH: databasePath }))
 
         const exit = await exitOf(hub)
 
         expectRefusedWithoutListening(hub, exit)
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         chmodSync(databasePath, 0o644)
         expect(readFileSync(databasePath).equals(before)).toBe(true)
     }, TEST_TIMEOUT_MS)
@@ -1254,12 +1255,12 @@ describe('hub startup: database file permissions', () => {
         writeFileSync(databasePath, '')
         chmodSync(databasePath, 0o444)
         const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ SQLITE_DB_PATH: databasePath }))
 
         const exit = await exitOf(hub)
 
         expectRefusedWithoutListening(hub, exit)
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         expect(statSync(databasePath).size).toBe(0)
     }, TEST_TIMEOUT_MS)
 
@@ -1267,12 +1268,12 @@ describe('hub startup: database file permissions', () => {
         const directory = lockedDirectory()
         chmodSync(directory, 0o555)
         const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: join(directory, 'hub.db') })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ SQLITE_DB_PATH: join(directory, 'hub.db') }))
 
         const exit = await exitOf(hub)
 
         expectRefusedWithoutListening(hub, exit)
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         expect(readdirSync(directory)).toEqual([])
     }, TEST_TIMEOUT_MS)
 
@@ -1328,12 +1329,12 @@ describe('hub startup: database file permissions', () => {
         if (kind === 'read-only file') chmodSync(databasePath, 0o444)
         else chmodSync(directory, 0o555)
         const port = await freePort()
-        const hub = startHub(String(port), { SQLITE_DB_PATH: databasePath })
+        const hub = startHub(String(port), withRequestedPortsRecorded({ SQLITE_DB_PATH: databasePath }))
 
         const exit = await exitOf(hub)
 
         expectRefusedWithoutListening(hub, exit)
-        expect(await canConnect(port)).toBe(false)
+        expect(requestedPorts()).toEqual([])
         expect(Object.keys(rowCounts(databasePath))).toEqual(['T_USER_USR'])
     }, TEST_TIMEOUT_MS)
 })
