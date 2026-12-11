@@ -3931,3 +3931,19 @@ Preuve : tests unitaires du service (`default-sound-service.test.ts`, dépôt SQ
 
 **Conséquences.** La partie « insertion refusée » de la dette « Fichier d'un jingle orphelin si l'insertion échoue après l'écriture » est soldée ; la dette devient « Fichier d'un jingle refusé que le disque refuse de supprimer (#202, #205, #209) » (le disque qui refuse, ou un arrêt du hub entre l'écriture et l'insertion). Dernière cible du lot « hub fichiers médias ».
 - À challenger : (a) le `false` du dépôt changé en `SoundAlreadyExistsError` dans le `try`, attrapé par le même `catch` que l'erreur de la base ; (b) le déclencheur SQLite comme panne de la base au hub assemblé ; (c) un id déjà en base laissé sans preuve au hub assemblé (voir Écartées).
+
+## #210 — test: keep each real hub test on its own hub
+
+*`DEBTS.md` (« Tests qui écoutent sur un port fixe… », point (2)) ; run CI 48544838461 de `main` (2026-12-10).*
+
+**Contexte.** `src/index.test.ts` lance de vrais hubs (`tsx src/index.ts`) sur un port que `freePort` a ouvert puis fermé. Entre la fermeture et le `listen` du hub, un autre serveur de la suite (autre worker Vitest, autre `JWT_SECRET`) peut prendre ce port : le hub s'arrête en `EADDRINUSE`, mais `waitUntilListening` ne faisait que se connecter au port, voyait l'autre serveur et rendait la main ; `US-004/CA-10` a ainsi reçu `401` au lieu de `404`.
+
+**Décision.** Outillage de test seul, aucun code de production :
+1. `waitUntilListening(hub, port)` ne rend la main qu'une fois que le hub lui-même a écrit, dans le log de Fastify sur sa sortie standard, `"Server listening at http://127.0.0.1:<port>"`, et échoue dès que le hub s'arrête avant. Ce signal plutôt que l'annonce de démarrage (US-001 CA-2/CA-3) : Fastify l'écrit depuis l'adresse réellement liée (`server.address().port`), alors que l'annonce répète le port de la configuration ; le cas `127.0.0.1` est présent sur toute machine, y compris sous `loopback-only-network.mjs`.
+2. `startHubOnFreePort(overrides, nextPort = freePort)` sonde un port libre, lance le hub et attend son propre signal ; si le hub s'arrête en `EADDRINUSE`, il recommence sur un nouveau port libre, trois tentatives au plus, puis échoue en nommant ses tentatives. Toute autre panne est rendue aussitôt. `nextPort` n'existe que pour rendre la course déterministe dans les tests du helper.
+3. Les 33 tests et helpers qui enchaînaient `freePort`, `startHub` et `waitUntilListening` passent par lui. Gardent leur logique : les tests du port 3000 (`DEFAULT_PORT`), d'un port occupé, d'un `PORT` invalide, d'un `PORT` lu dans `.env` (le port est écrit dans le fichier avant le lancement) et du test qui compare le `PORT` réel à celui du `.env` ; ceux-là profitent seulement du point 1 (échec franc, jamais un autre serveur).
+
+Preuve : `describe('real hub test support…')` de `index.test.ts`, la course rejouée de façon déterministe par un serveur étranger (`occupyPort`) qui tient le port avant le hub ; mutations à la main listées dans le commit `spec:`.
+
+**Conséquences.** Point (2) de la dette des ports soldé pour `index.test.ts` ; restent `assembled-hub.ts`, `upload-hub.ts` et `CA-1` de `server.test.ts`, qui échouent franchement en `EADDRINUSE`.
+- À challenger : (a) le log de Fastify, détail du framework et non comportement du CDC, comme signal d'écoute (une montée de Fastify qui en change le texte fait échouer tous les vrais hubs, franchement) ; (b) trois tentatives ; (c) le paramètre `nextPort`, qui n'a pour consommateur que les tests du helper.
