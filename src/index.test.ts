@@ -24,6 +24,7 @@ const LOOPBACK_ONLY_NETWORK = { NODE_OPTIONS: '--import=' + pathToFileURL(resolv
 const REQUESTED_PORTS_IMPORT = '--import=' + pathToFileURL(resolve(__dirname, 'test-support/requested-ports.mjs')).href
 const JWT_SECRET = 'j'.repeat(32)
 const DEFAULT_PORT = 3000
+const MAX_PORT = 65535
 const WAIT_MS = 20_000
 const TEST_TIMEOUT_MS = 30_000
 
@@ -152,8 +153,12 @@ async function waitUntil(condition: () => boolean, failure: string, hub: Hub): P
 // Starts a hub on a port that is free when probed, and waits until the hub itself says that it listens there, by the rule shared by every
 // hub of the tests (startOnFreePortWith): the hub that stopped on EADDRINUSE is started again on another free port, and any other failure is
 // the test's own. The console of the hub is in the failure of waitUntilListening, so in the cause of giving up.
-function startHubOnFreePort(overrides: Record<string, string | undefined> = {}, nextPort: () => Promise<number> = freePort): Promise<{ hub: Hub, port: number }> {
+// beforeEachAttempt prepares what the hub of an attempt reads with the port of that attempt (a .env file, say), before that hub starts.
+// nextPort exists only to make the race deterministic in the tests of the helper.
+function startHubOnFreePort(overrides: Record<string, string | undefined> = {},
+    { nextPort = freePort, beforeEachAttempt = () => {} }: { nextPort?: () => Promise<number>, beforeEachAttempt?: (port: number) => void } = {}): Promise<{ hub: Hub, port: number }> {
     return startOnFreePortWith(port => {
+        beforeEachAttempt(port)
         const hub = startHub(String(port), overrides)
         return { hub, started: waitUntilListening(hub, port) }
     }, hub => hub.errors().includes('EADDRINUSE'), nextPort)
@@ -217,6 +222,15 @@ function isInWindow(seconds: number, windowStart: number, windowEnd: number): bo
     return modulo(seconds - windowStart) <= modulo(windowEnd - windowStart)
 }
 
+function writeEnvFilePort(port: number): void {
+    writeFileSync(join(workDirectory, '.env'), 'PORT=' + port + '\n')
+}
+
+// A valid port that differs from the given one by construction: a second probe of a free port could give the same one.
+function anotherPortThan(port: number): number {
+    return port === MAX_PORT ? port - 1 : port + 1
+}
+
 describe('hub startup', () => {
     it('US-001/CA-5 listens on the port written in PORT', async () => {
         const { hub, port } = await startHubOnFreePort()
@@ -258,20 +272,17 @@ describe('hub startup', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-5 reads the port from a .env file in the working directory when PORT is absent from the environment', async () => {
-        const port = await freePort()
-        writeFileSync(join(workDirectory, '.env'), 'PORT=' + port + '\n')
-        const hub = startHub('', { PORT: undefined })
-
-        await waitUntilListening(hub, port)
+        await startHubOnFreePort({ PORT: undefined }, { beforeEachAttempt: writeEnvFilePort })
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-5 prefers the PORT of the real environment to the PORT of the .env file', async () => {
-        const realPort = await freePort()
-        const envFilePort = await freePort()
-        writeFileSync(join(workDirectory, '.env'), 'PORT=' + envFilePort + '\n')
-        const hub = startHub(String(realPort), withRequestedPortsRecorded())
+        const { port: realPort } = await startHubOnFreePort(withRequestedPortsRecorded(), {
+            beforeEachAttempt: attemptPort => {
+                rmSync(requestedPortsFile(), { force: true })
+                writeEnvFilePort(anotherPortThan(attemptPort))
+            }
+        })
 
-        await waitUntilListening(hub, realPort)
         expect(requestedPorts()).toEqual([String(realPort)])
     }, TEST_TIMEOUT_MS)
 
@@ -345,10 +356,11 @@ describe('hub startup', () => {
     }, TEST_TIMEOUT_MS)
 
     // Fixed-offset zones without daylight saving, far from UTC: the launch time cannot be mistaken for the UTC one.
+    // before is taken ahead of the first attempt: a hub started again only widens the window by seconds, far from the 11 hours at least
+    // between these zones and UTC (UTC+14, UTC-11), so the launch time still cannot fall in the UTC window.
     it.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago'])('US-001/CA-2 writes the launch time as HH:mm:ss in the local time of the machine, not in UTC, when TZ is %s', async (timeZone) => {
-        const port = await freePort()
         const before = Date.now()
-        const hub = startHub(String(port), { TZ: timeZone })
+        const { hub, port } = await startHubOnFreePort({ TZ: timeZone })
 
         await waitForStartupAnnouncement(hub, port)
         const after = Date.now()
@@ -363,8 +375,7 @@ describe('hub startup', () => {
 
     // Skipped, never silently green, when the machine has no non-loopback IPv4 interface: the rule needs one to be observed.
     it.skipIf(NO_NON_LOOPBACK_IPV4)('US-001/CA-3 announces the first non-loopback IPv4 address and the port, neither 127.0.0.1 nor localhost (skipped without a non-loopback IPv4 interface)', async () => {
-        const port = await freePort()
-        const hub = startHub(String(port))
+        const { hub, port } = await startHubOnFreePort()
 
         await waitForStartupAnnouncement(hub, port)
 
@@ -3402,7 +3413,7 @@ describe('real hub test support: each test talks to its own hub', () => {
         const takenPort = await foreignServerPort()
         const ports = [takenPort]
 
-        const { hub, port } = await startHubOnFreePort({}, async () => ports.shift() ?? freePort())
+        const { hub, port } = await startHubOnFreePort({}, { nextPort: async () => ports.shift() ?? freePort() })
 
         expect(port).not.toBe(takenPort)
         expect(hubs.map(started => started.errors().includes('EADDRINUSE'))).toEqual([true, false])
@@ -3410,10 +3421,23 @@ describe('real hub test support: each test talks to its own hub', () => {
         expect((await fetch('http://127.0.0.1:' + port + '/api/v1/health')).status).toBe(200)
     }, TEST_TIMEOUT_MS)
 
+    it('startHubOnFreePort calls its beforeEachAttempt with the port of each attempt, before the hub of that attempt is started', async () => {
+        const takenPort = await foreignServerPort()
+        const ports = [takenPort]
+        const attempts: { port: number, hubsStarted: number }[] = []
+
+        const { port } = await startHubOnFreePort({}, {
+            nextPort: async () => ports.shift() ?? freePort(),
+            beforeEachAttempt: attemptPort => attempts.push({ port: attemptPort, hubsStarted: hubs.length })
+        })
+
+        expect(attempts).toEqual([{ port: takenPort, hubsStarted: 0 }, { port, hubsStarted: 1 }])
+    }, TEST_TIMEOUT_MS)
+
     it('startHubOnFreePort gives up, naming its attempts and giving the last failure, with the console of its hub, as the cause, once its port was taken on each of them', async () => {
         const takenPort = await foreignServerPort()
 
-        const failure = await startHubOnFreePort({}, () => Promise.resolve(takenPort)).catch((error: unknown) => error)
+        const failure = await startHubOnFreePort({}, { nextPort: () => Promise.resolve(takenPort) }).catch((error: unknown) => error)
 
         expect(failure).toMatchObject({ message: 'The hub of the test found its port taken on each of 3 attempts' })
         expect(String((failure as Error).cause)).toContain('The hub stopped before listening on ' + takenPort + '. Console: ')
@@ -3425,4 +3449,8 @@ describe('real hub test support: each test talks to its own hub', () => {
         await expect(startHubOnFreePort({ JWT_SECRET: 'too short' })).rejects.toThrow('The hub stopped before listening on')
         expect(hubs).toHaveLength(1)
     }, TEST_TIMEOUT_MS)
+
+    it.each([[1234, 1235], [MAX_PORT, MAX_PORT - 1]])('anotherPortThan gives for port %i the other valid port %i', (port, other) => {
+        expect(anotherPortThan(port)).toBe(other)
+    })
 })
