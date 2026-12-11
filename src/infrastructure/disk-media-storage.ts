@@ -10,6 +10,8 @@ export class DiskMediaStorage implements MediaStorage, MediaFiles {
         mkdirSync(directory, { recursive: true });
     }
 
+    // The bytes go to a temporary file of the same directory, of a name of its own (two writes of the same name at once), that follows neither the pattern of the media of the questions nor that of the jingles
+    // (never served), then the file is renamed over the final name. The temporary file is removed, at best, when either step fails.
     async write(filename: string, content: Buffer): Promise<void> {
         const temporary = join(this.directory, `${filename}.${randomUUID()}.tmp`);
         try {
