@@ -76,4 +76,14 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
         expect(built[0]?.stop).toHaveBeenCalledOnce();
         expect((await fetch(`http://127.0.0.1:${port}/api/v1/health`)).status).toBe(200);
     });
+
+    it("does not build another hub when the start fails for another cause than a taken port, and gives that failure as it is", async () => {
+        const ports = [-1];
+
+        const failure = await startOnFreePort(hubOn, async () => ports.shift() ?? freePort()).catch((error: unknown) => error);
+
+        expect(failure).toMatchObject({ code: "ERR_SOCKET_BAD_PORT" });
+        expect(built).toHaveLength(1);
+        expect(built[0]?.stop).toHaveBeenCalledOnce();
+    });
 });
