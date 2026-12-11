@@ -115,6 +115,8 @@ describe.each([
     ["audio", "audio_path", AUDIO_PATH, "CA-4", wav, IMAGE_PATH]
 ] as const)("US-016/%s - A %s that the question has is replaced by an upload", (type, field, path, ca, file, otherPath) => {
     const filename = path.slice("/uploads/questions/".length);
+    const oldName = `${QUESTION_ID}-${type}.old`;
+    const oldPath = `/uploads/questions/${oldName}`;
 
     it(`${ca} (decision #208): writes the new file in place of the old one of the same name, without removing it, then writes the path in the base`, async () => {
         hold(type === "image" ? path : otherPath, type === "audio" ? path : otherPath);
@@ -157,38 +159,35 @@ describe.each([
     });
 
     it(`${ca} (decision #208): removes the file of the old path of another name once the new file is written, then writes the path in the base`, async () => {
-        const otherName = `${QUESTION_ID}-${type}.old`;
-        hold(type === "image" ? `/uploads/questions/${otherName}` : null, type === "audio" ? `/uploads/questions/${otherName}` : null);
+        hold(type === "image" ? oldPath : null, type === "audio" ? oldPath : null);
 
         await service.upload(QUESTION_ID, type, file);
 
-        expect(calls).toEqual([`write ${filename}`, `remove ${otherName}`, "update"]);
-        expect(reporter.replaced).toHaveBeenCalledExactlyOnceWith({ questionId: QUESTION_ID, mediaType: type, oldFilename: otherName, newFilename: filename });
+        expect(calls).toEqual([`write ${filename}`, `remove ${oldName}`, "update"]);
+        expect(reporter.replaced).toHaveBeenCalledExactlyOnceWith({ questionId: QUESTION_ID, mediaType: type, oldFilename: oldName, newFilename: filename });
     });
 
     it(`${ca} (decision #208): keeps the old file of another name and the base, and reports nothing, when the new file cannot be written`, async () => {
-        const otherPath = `/uploads/questions/${QUESTION_ID}-${type}.old`;
-        hold(type === "image" ? otherPath : null, type === "audio" ? otherPath : null);
+        hold(type === "image" ? oldPath : null, type === "audio" ? oldPath : null);
         vi.mocked(storage.write).mockRejectedValue(new Error("ENOSPC: no space left on device"));
 
         await expect(service.upload(QUESTION_ID, type, file)).rejects.toThrow("ENOSPC");
 
         expect(storage.remove).not.toHaveBeenCalled();
-        expect(repository.getById(QUESTION_ID)).toMatchObject({ [field]: otherPath, last_updated_at: null });
+        expect(repository.getById(QUESTION_ID)).toMatchObject({ [field]: oldPath, last_updated_at: null });
         expect(reporter.replaced).not.toHaveBeenCalled();
         expect(reporter.deleteFileError).not.toHaveBeenCalled();
     });
 
     it(`${ca}: goes on when the old file of another name cannot be removed, and reports MEDIA_DELETE_FILE_ERROR`, async () => {
-        const otherName = `${QUESTION_ID}-${type}.old`;
-        hold(type === "image" ? `/uploads/questions/${otherName}` : null, type === "audio" ? `/uploads/questions/${otherName}` : null);
+        hold(type === "image" ? oldPath : null, type === "audio" ? oldPath : null);
         vi.mocked(storage.remove).mockRejectedValue(Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" }));
 
         const replaced = await service.upload(QUESTION_ID, type, file);
 
         expect(replaced).toMatchObject({ [field]: path });
         expect(storage.write).toHaveBeenCalledExactlyOnceWith(filename, file.content);
-        expect(reporter.deleteFileError).toHaveBeenCalledExactlyOnceWith({ questionId: QUESTION_ID, mediaType: type, filename: otherName, error: "ENOENT: no such file or directory" });
+        expect(reporter.deleteFileError).toHaveBeenCalledExactlyOnceWith({ questionId: QUESTION_ID, mediaType: type, filename: oldName, error: "ENOENT: no such file or directory" });
         expect(reporter.replaced).toHaveBeenCalledOnce();
     });
 });
