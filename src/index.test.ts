@@ -3449,4 +3449,8 @@ describe('real hub test support: each test talks to its own hub', () => {
         await expect(startHubOnFreePort({ JWT_SECRET: 'too short' })).rejects.toThrow('The hub stopped before listening on')
         expect(hubs).toHaveLength(1)
     }, TEST_TIMEOUT_MS)
+
+    it.each([[1234, 1235], [MAX_PORT, MAX_PORT - 1]])('anotherPortThan gives for port %i the other valid port %i', (port, other) => {
+        expect(anotherPortThan(port)).toBe(other)
+    })
 })
