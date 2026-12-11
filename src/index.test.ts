@@ -9,6 +9,7 @@ import { request as httpRequest } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
+import { freePort, startOnFreePortWith } from './test-support/hub-on-free-port'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // `npm start` runs `tsx src/index.ts`: these tests start the same entry point in a child process
@@ -148,37 +149,14 @@ async function waitUntil(condition: () => boolean, failure: string, hub: Hub): P
     }
 }
 
-const PORT_ATTEMPTS = 3
-
-// Starts a hub on a port that is free when probed, and waits until the hub itself says that it listens there. Another server
-// of the run may take the port between the probe and the start of the hub: the hub then stops on EADDRINUSE and is started
-// again on another free port, PORT_ATTEMPTS times at most. Any other failure is the test's own and is thrown at once.
-async function startHubOnFreePort(overrides: Record<string, string | undefined> = {}, nextPort: () => Promise<number> = freePort): Promise<{ hub: Hub, port: number }> {
-    for (let attempt = 1; ; attempt++) {
-        const port = await nextPort()
+// Starts a hub on a port that is free when probed, and waits until the hub itself says that it listens there, by the rule shared by every
+// hub of the tests (startOnFreePortWith): the hub that stopped on EADDRINUSE is started again on another free port, and any other failure is
+// the test's own. The console of the hub is in the failure of waitUntilListening, so in the cause of giving up.
+function startHubOnFreePort(overrides: Record<string, string | undefined> = {}, nextPort: () => Promise<number> = freePort): Promise<{ hub: Hub, port: number }> {
+    return startOnFreePortWith(port => {
         const hub = startHub(String(port), overrides)
-        try {
-            await waitUntilListening(hub, port)
-            return { hub, port }
-        } catch (error) {
-            if (!hub.errors().includes('EADDRINUSE')) throw error
-            if (attempt === PORT_ATTEMPTS) throw new Error('The hub found its port taken on each of ' + PORT_ATTEMPTS + ' attempts. Last console: ' + hub.console(), { cause: error })
-        }
-    }
-}
-
-async function freePort(): Promise<number> {
-    for (;;) {
-        const port = await new Promise<number>((done, fail) => {
-            const probe = createServer()
-            probe.once('error', fail)
-            probe.listen(0, '127.0.0.1', () => {
-                const address = probe.address()
-                probe.close(() => done(typeof address === 'object' && address !== null ? address.port : 0))
-            })
-        })
-        if (port !== 0 && port !== DEFAULT_PORT) return port
-    }
+        return { hub, started: waitUntilListening(hub, port) }
+    }, hub => hub.errors().includes('EADDRINUSE'), nextPort)
 }
 
 // The overrides of a hub that never opens the real port 3000: its NODE_OPTIONS keeps the modules that the overrides already preload.
@@ -3430,10 +3408,14 @@ describe('real hub test support: each test talks to its own hub', () => {
         expect((await fetch('http://127.0.0.1:' + port + '/api/v1/health')).status).toBe(200)
     }, TEST_TIMEOUT_MS)
 
-    it('startHubOnFreePort gives up, naming its attempts, once its port was taken on each of them', async () => {
+    it('startHubOnFreePort gives up, naming its attempts and giving the last failure, with the console of its hub, as the cause, once its port was taken on each of them', async () => {
         const takenPort = await foreignServerPort()
 
-        await expect(startHubOnFreePort({}, () => Promise.resolve(takenPort))).rejects.toThrow('The hub found its port taken on each of 3 attempts')
+        const failure = await startHubOnFreePort({}, () => Promise.resolve(takenPort)).catch((error: unknown) => error)
+
+        expect(failure).toMatchObject({ message: 'The hub of the test found its port taken on each of 3 attempts' })
+        expect(String((failure as Error).cause)).toContain('The hub stopped before listening on ' + takenPort + '. Console: ')
+        expect(String((failure as Error).cause)).toContain('EADDRINUSE')
         expect(hubs).toHaveLength(3)
     }, TEST_TIMEOUT_MS)
 

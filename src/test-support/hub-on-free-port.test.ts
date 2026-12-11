@@ -99,3 +99,20 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
         built.forEach(server => expect(server.stop).toHaveBeenCalledOnce());
     });
 });
+
+// The probe of a free port is shared by every hub of the tests, in the process of the tests or in a child process: it never gives the default
+// port of the hub, which a hub of the machine (the developer's own) may hold, and which some tests of index.test.ts must never open.
+describe("freePort: the probe of a port for a hub of the tests never gives the default port of the hub", () => {
+    // A probe of the system that finds the ports given, in turn.
+    function systemFinding(...ports: number[]): () => Promise<number> {
+        return async () => ports.shift() ?? Promise.reject(new Error("The probe was asked for more ports than the test gave"));
+    }
+
+    it("probes again when the system gives the default port 3000, and gives the next port", async () => {
+        expect(await freePort(systemFinding(3000, 3001))).toBe(3001);
+    });
+
+    it.each([2999, 3001])("gives the port %i that the system finds, next to the default port", async (port) => {
+        expect(await freePort(systemFinding(port))).toBe(port);
+    });
+});
