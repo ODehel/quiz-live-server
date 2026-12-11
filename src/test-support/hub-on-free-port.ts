@@ -39,7 +39,7 @@ interface Attempt<Hub> {
 // at most, and the last failure is the cause of giving up. Any other failure is the test's own and is thrown as it is, without another
 // attempt. Each kind of hub gives its attempt and tells, from the hub and the failure of its start, whether its port was taken.
 // nextPort exists only to make the race deterministic in the tests of the helpers.
-async function startOnFreePortWith<Hub>(attemptOn: (port: number) => Attempt<Hub>, portTaken: (hub: Hub, failure: unknown) => boolean,
+export async function startOnFreePortWith<Hub>(attemptOn: (port: number) => Attempt<Hub>, portTaken: (hub: Hub, failure: unknown) => boolean,
     nextPort: () => Promise<number> = freePort): Promise<{ hub: Hub, port: number }> {
     for (let attempt = 1; ; attempt++) {
         const port = await nextPort();
