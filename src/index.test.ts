@@ -3479,6 +3479,49 @@ describe('real hub test support: each test talks to its own hub', () => {
         expect(loadRequestedPortsModule({ REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: redirectedPort })).toMatchObject({ status: 0, stderr: '' })
     }, TEST_TIMEOUT_MS)
 
+    // A bare node process, with the module preloaded, that listens as Fastify does (an options object, every IPv4 interface) on LISTEN_PORT:
+    // it writes the port that it bound, or the code of its failure.
+    const LISTEN_AS_THE_HUB = "const server = require('node:net').createServer();"
+        + "server.once('error', error => { console.error(error.code); process.exitCode = 2 });"
+        + "server.listen({ port: Number(process.env.LISTEN_PORT), host: '0.0.0.0' }, () => { console.log(server.address().port); server.close() })"
+
+    function listenWithRequestedPortsModule(redirectedPort: number, listenPort: number) {
+        const env = { ...process.env, REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: String(redirectedPort), LISTEN_PORT: String(listenPort) }
+        const listened = spawnSync(process.execPath, [REQUESTED_PORTS_IMPORT, '-e', LISTEN_AS_THE_HUB], { env, encoding: 'utf8', timeout: WAIT_MS })
+        return { status: listened.status, stderr: listened.stderr, boundPort: Number(listened.stdout.trim()) }
+    }
+
+    // The port redirected is the one given, never a port of the module's own: a port other than the default one, held by another server,
+    // is asked for and recorded, yet another port is bound.
+    it('requested-ports.mjs binds a port that the system picks when the listen asks for the port named by REDIRECTED_PORT, and records the port asked for', async () => {
+        const held = await occupyPort()
+        try {
+            const listened = listenWithRequestedPortsModule(held.port, held.port)
+
+            expect(held.port).not.toBe(DEFAULT_PORT)
+            expect(listened).toMatchObject({ status: 0, stderr: '' })
+            expect(listened.boundPort).toBeGreaterThan(0)
+            expect(listened.boundPort).not.toBe(held.port)
+            expect(requestedPorts()).toEqual([String(held.port)])
+        } finally {
+            await held.release()
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it('requested-ports.mjs binds as it is, and records, a port other than the one named by REDIRECTED_PORT', async () => {
+        const held = await occupyPort()
+        try {
+            const free = await freePort()
+
+            const listened = listenWithRequestedPortsModule(held.port, free)
+
+            expect(listened).toMatchObject({ status: 0, stderr: '', boundPort: free })
+            expect(requestedPorts()).toEqual([String(free)])
+        } finally {
+            await held.release()
+        }
+    }, TEST_TIMEOUT_MS)
+
     it('requested-ports.mjs stays inert without REQUESTED_PORTS_FILE, even without REDIRECTED_PORT', () => {
         expect(loadRequestedPortsModule({})).toMatchObject({ status: 0, stderr: '' })
     }, TEST_TIMEOUT_MS)
