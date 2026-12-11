@@ -10,18 +10,18 @@ import { DiskMediaStorage } from "../infrastructure/disk-media-storage";
 import { QuizServer } from "../quiz-server";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
-import { buildHub, freePort, HubParts } from "./assembled-hub";
+import { buildHub, HubParts } from "./assembled-hub";
+import { startOnFreePort } from "./hub-on-free-port";
 import { multipartRequest, MultipartPart } from "./multipart-payload";
 
 type UploadRoutes = Pick<HubParts, "maxRequestsPerMinute" | "questionRoute" | "soundRoute">;
 
 // The routes of the uploads on the whole hub, asked over HTTP only: an admin and a player, no buzzer connected, the services of the routes given.
 async function startUploadHub(parts: { database: Database.Database, clock: Clock } & UploadRoutes): Promise<QuizServer> {
-    const server = buildHub({
-        ...parts, port: await freePort(), registry: new ConnectionRegistry(parts.clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: () => "019d9a00-0000-7000-8000-0000000000ff" },
+    const { server } = await startOnFreePort(port => buildHub({
+        ...parts, port, registry: new ConnectionRegistry(parts.clock), scheduler: { schedule: () => ({ cancel: () => { } }) }, uuids: { generate: () => "019d9a00-0000-7000-8000-0000000000ff" },
         roles: { admin: UserRole.ADMIN, player: UserRole.PLAYER }, participantResolver: { resolve: () => Promise.reject(new Error("no ws")) }, buzzerUsernames: { usernameOf: sub => Promise.resolve(sub) }
-    });
-    await server.start();
+    }));
     return server;
 }
 
