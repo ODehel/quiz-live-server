@@ -9,6 +9,7 @@ import { request as httpRequest } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
+import { readPort } from './common/read-port'
 import { freePort, startOnFreePortWith } from './test-support/hub-on-free-port'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,7 +21,9 @@ const INDEX = resolve(__dirname, 'index.ts')
 // Preloaded into the hub (`--import`, as a file URL so that a Windows path or a space is no trouble): the machine then has no non-loopback IPv4 interface.
 const LOOPBACK_ONLY_NETWORK = { NODE_OPTIONS: '--import=' + pathToFileURL(resolve(__dirname, 'test-support/loopback-only-network.mjs')).href, LOOPBACK_ONLY_NETWORK: '1' }
 // Preloaded into the hub, after loopback-only-network.mjs when both are given: every port that the hub asks for is written in a file of the test,
-// never on its console, and a listen asked on port 3000 binds a port that the system picks (src/test-support/requested-ports.mjs).
+// never on its console, and a listen asked on the port named by REDIRECTED_PORT binds a port that the system picks (src/test-support/requested-ports.mjs).
+// The port redirected is the default port of the hub, read from the production rule and not written here a second time: DEFAULT_PORT below
+// is the value that the CDC expects (US-001 CA-5), so that a changed default makes the tests of the default port fail without opening it.
 const REQUESTED_PORTS_IMPORT = '--import=' + pathToFileURL(resolve(__dirname, 'test-support/requested-ports.mjs')).href
 const JWT_SECRET = 'j'.repeat(32)
 const DEFAULT_PORT = 3000
@@ -164,11 +167,11 @@ function startHubOnFreePort(overrides: Record<string, string | undefined> = {},
     }, hub => hub.errors().includes('EADDRINUSE'), nextPort)
 }
 
-// The overrides of a hub whose requested ports are read by requestedPorts(), and which never opens the real port 3000:
+// The overrides of a hub whose requested ports are read by requestedPorts(), and which never opens the real default port (readPort({})):
 // its NODE_OPTIONS keeps the modules that the overrides already preload.
 function withRequestedPortsRecorded(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
     const nodeOptions = [overrides.NODE_OPTIONS, REQUESTED_PORTS_IMPORT].filter(option => option !== undefined).join(' ')
-    return { ...overrides, NODE_OPTIONS: nodeOptions, REQUESTED_PORTS_FILE: requestedPortsFile() }
+    return { ...overrides, NODE_OPTIONS: nodeOptions, REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: String(readPort({})) }
 }
 
 function requestedPortsFile(): string {
