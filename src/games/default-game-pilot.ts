@@ -66,7 +66,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game?.status === "QUESTION_TITLE" && this.titleAnnounced) {
             return [{ type: "question_title", ...titleOf(game, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index)) }];
         }
-        return game?.status === "QUESTION_OPEN" || game?.status === "QUESTION_BUZZED" ? this.replayedOpenQuestion(game, sub) : [];
+        return hasQuestionOpen(game) ? this.replayedOpenQuestion(game, sub) : [];
     }
 
     // The question open as this hub opened it; nothing when the hub did not open it (it was restarted since).
@@ -118,7 +118,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     // What the hub remembers of the question that is open; nothing when no question is open, or when the hub did not open it (it was restarted since).
     private timingOfOpenQuestion(game: PilotedGame): Pick<GameState, "started_at" | "time_limit" | "remaining_seconds"> {
-        if (game.status !== "QUESTION_OPEN" && game.status !== "QUESTION_BUZZED") {
+        if (!hasQuestionOpen(game)) {
             return {};
         }
         if (this.speed !== undefined) {
@@ -383,6 +383,11 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const game = this.games.getActive();
         return game?.status === status ? game : undefined;
     }
+}
+
+// Whether a question of the game is open, to the answers or the buzzes, or held by a buzzer.
+function hasQuestionOpen(game: PilotedGame | undefined): game is PilotedGame {
+    return game?.status === "QUESTION_OPEN" || game?.status === "QUESTION_BUZZED";
 }
 
 // The title of an MCQ that the game is at, as the buzzers are told it.
