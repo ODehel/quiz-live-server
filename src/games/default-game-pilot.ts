@@ -75,15 +75,16 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return this.replayedMcq(game, this.question, sub);
         }
         if (this.speed !== undefined) {
-            return [this.replayedSpeed(game, this.speed)];
+            return this.replayedSpeed(game, this.speed, sub);
         }
         return [];
     }
 
-    // The SPEED question as it was opened, with the seconds left on its timer.
-    private replayedSpeed(game: PilotedGame, speed: SpeedQuestion): ReplayedMessage {
+    // The SPEED question as it was opened, with the seconds left on its timer, then whether the buzzer was invalidated on it.
+    private replayedSpeed(game: PilotedGame, speed: SpeedQuestion, sub: string): ReplayedMessage[] {
         const { title } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        return { type: "question_open", ...speedOpenOf(game, title, speed), remaining_seconds: this.remainingSecondsOf(speed) };
+        const open: ReplayedMessage = { type: "question_open", ...speedOpenOf(game, title, speed), remaining_seconds: this.remainingSecondsOf(speed) };
+        return speed.hasInvalidated(sub) ? [open, { type: "buzz_invalidated" }] : [open];
     }
 
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
