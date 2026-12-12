@@ -1699,6 +1699,16 @@ describe("US-019/CA-30 and CA-33 - DefaultGamePilot.replayOf(sub) replays an MCQ
     });
 });
 
+describe("US-019/CA-33 - DefaultGamePilot.replayOf(sub) counts the seconds left on the timer of an MCQ, rounded up, and none once it is over", () => {
+    it.each([
+        ["10:00:12.500", 18], ["10:00:29.001", 1], ["10:00:30.000", 0], ["10:00:31.000", 0], ["10:05:00.000", 0]
+    ])("should hold, when the clock says %s for choices revealed at 10:00:00 with 30 s, %i seconds left", (now, left) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", `2026-11-29T${now}Z`);
+
+        expect(pilot.replayOf("sub-A")[1]).toMatchObject({ type: "question_choices", remaining_seconds: left });
+    });
+});
+
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
         { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
