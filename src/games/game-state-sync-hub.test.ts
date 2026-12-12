@@ -528,26 +528,26 @@ async function typesAfterRequest(client: Client): Promise<string[]> {
     return client.inbox.map(message => message.type);
 }
 
-describe("US-019/CA-17 and CA-18 - A buzzer that authenticates while a game is in progress is sent game_resumed right after auth_success, on the assembled hub", () => {
+describe("US-019/CA-17, CA-18 and CA-27 - A buzzer that authenticates while a game is in progress is sent game_resumed right after auth_success, then the replay of the question, on the assembled hub", () => {
     it.each([
-        ["OPEN", async () => { await startGameOf(MCQ_QUIZ_ID); }, "alice", 0],
-        ["QUESTION_TITLE", async () => { await send((await startGameOf(MCQ_QUIZ_ID)).admin, { type: "trigger_title" }, "question_title"); }, "alice", 0],
-        ["QUESTION_OPEN (MCQ)", async () => { await openMcqQuestion((await startGameOf(MCQ_QUIZ_ID)).admin); }, "alice", 0],
-        ["QUESTION_OPEN (SPEED)", async () => { await openSpeedQuestion((await startGameOf(SPEED_QUIZ_ID)).admin); }, "bob", 0],
+        ["OPEN", async () => { await startGameOf(MCQ_QUIZ_ID); }, "alice", 0, []],
+        ["QUESTION_TITLE", async () => { await send((await startGameOf(MCQ_QUIZ_ID)).admin, { type: "trigger_title" }, "question_title"); }, "alice", 0, ["question_title"]],
+        ["QUESTION_OPEN (MCQ)", async () => { await openMcqQuestion((await startGameOf(MCQ_QUIZ_ID)).admin); }, "alice", 0, ["question_title", "question_choices"]],
+        ["QUESTION_OPEN (SPEED)", async () => { await openSpeedQuestion((await startGameOf(SPEED_QUIZ_ID)).admin); }, "bob", 0, ["question_open"]],
         ["QUESTION_BUZZED", async () => {
             const { admin, alice } = await startGameOf(SPEED_QUIZ_ID);
             await openSpeedQuestion(admin);
             await send(alice, { type: "buzz" }, "buzz_accepted");
-        }, "bob", 0],
-        ["QUESTION_CLOSED", async () => { await correctQuestionOf(await startGameOf(MCQ_QUIZ_ID)); }, "alice", 10]
-    ])("sends game_resumed with the status, the question index and the score, as the second message, once the game is %s", async (status, play, token, score) => {
+        }, "bob", 0, ["question_open", "buzz_locked"]],
+        ["QUESTION_CLOSED", async () => { await correctQuestionOf(await startGameOf(MCQ_QUIZ_ID)); }, "alice", 10, []]
+    ])("sends game_resumed with the status, the question index and the score, as the second message, then the replay, once the game is %s", async (status, play, token, score, replay) => {
         await play();
 
         const buzzer = await reconnect(token);
 
         expect(buzzer.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_resumed"]);
         expect(buzzer.inbox[1]).toEqual({ type: "game_resumed", question_index: 0, cumulative_score: score, status: status.split(" ")[0] });
-        expect(await typesAfterRequest(buzzer)).toEqual(["auth_success", "game_resumed", "game_state_sync"]);
+        expect(await typesAfterRequest(buzzer)).toEqual(["auth_success", "game_resumed", ...replay, "game_state_sync"]);
     });
 
     it("sends the question index of the game, which is the second one after the first was corrected and passed", async () => {

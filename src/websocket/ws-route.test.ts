@@ -169,7 +169,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), replayOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), questionMedia: vi.fn() };
+        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), replayOf: vi.fn().mockReturnValue([]), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), questionMedia: vi.fn() };
         jinglePaths = { pathOf: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
@@ -1666,6 +1666,18 @@ describe("WebSocket", () => {
 
         expect(buzzer.messages.slice(0, 2)).toEqual([expect.objectContaining({ type: "auth_success" }), { type: "game_resumed", question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" }]);
         expect(gamePilot.resumptionOf).toHaveBeenCalledExactlyOnceWith("token-B");
+        buzzer.client.close();
+    });
+    it("US-019/CA-27 sends the buzzer that authenticates the replay that the pilot gives for its subject, in its order, right after game_resumed", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" });
+        vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "question_title", ...QUESTION_TITLE }, { type: "answer_received" }]);
+
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(4));
+
+        expect(buzzer.messages.slice(1, 4)).toEqual([{ type: "game_resumed", question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" }, QUESTION_TITLE_MESSAGE, { type: "answer_received" }]);
+        expect(gamePilot.replayOf).toHaveBeenCalledExactlyOnceWith("token-B");
         buzzer.client.close();
     });
     it("US-019/CA-16 and CA-20 sends the buzzer nothing but auth_success when the pilot has nothing to say of the game", async () => {
