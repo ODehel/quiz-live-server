@@ -1719,6 +1719,27 @@ describe("US-019/CA-34 and CA-35 - DefaultGamePilot.replayOf(sub) replays the qu
     });
 });
 
+describe("US-011/CA-25 and US-019/CA-35 - DefaultGamePilot.replayOf(sub) replays the question_result of an MCQ that has no right proposition", () => {
+    it.each<[string, SavedResult]>([
+        ["an answer", { answer: "A", points_earned: 0 }],
+        ["no answer", { answer: null, points_earned: 0 }]
+    ])("should carry no correct answer and be wrong for %s saved", (_case, saved) => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue({ id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale du Canada ?", time_limit: 30, choices: CHOICES, correct_answer: "Ottawa", points: 10, image_path: null, audio_path: null });
+        aClosedQuestionCreditingAliceWith(saved);
+
+        expect(pilot.replayOf("sub-A")).toEqual([{ type: "question_result", correct_answer: null, player_answer: saved.answer, correct: false, points_earned: 0, cumulative_score: 25 }]);
+    });
+});
+
+describe("US-019/CA-37 - DefaultGamePilot.replayOf(sub) replays no question_result to a buzzer without a seat", () => {
+    it("should be nothing once the game is QUESTION_CLOSED, and read nothing saved", () => {
+        aClosedQuestionCreditingAliceWith({ answer: "A", points_earned: 10 });
+
+        expect(pilot.replayOf("sub-Z")).toEqual([]);
+        expect(games.savedResultOf).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-019/CA-38 - DefaultGamePilot.replayOf(sub) replays nothing of a question that this hub did not put in play, as after a restart of the hub", () => {
     it("should be nothing when the game is QUESTION_TITLE and this hub announced no title, though the quiz holds the question", () => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
