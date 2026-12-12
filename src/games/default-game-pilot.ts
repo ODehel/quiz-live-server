@@ -58,7 +58,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined || game.status === "PENDING") {
             return undefined;
         }
-        const seat = this.games.participantScores(game.id).find(({ buzzer_sub }) => buzzer_sub === sub);
+        const seat = this.seatOf(game, sub);
         return { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status };
     }
 
@@ -73,9 +73,14 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return hasQuestionOpen(game) ? this.replayedOpenQuestion(game, sub) : [];
     }
 
+    // The participant of the game that the buzzer was assigned to, with its score; undefined for a buzzer without a seat.
+    private seatOf(game: PilotedGame, sub: string): ParticipantScore | undefined {
+        return this.games.participantScores(game.id).find(({ buzzer_sub }) => buzzer_sub === sub);
+    }
+
     // The result of the question closed, as the participant of the buzzer was sent it, rebuilt from what is saved and from the quiz; nothing for a buzzer without a seat.
     private replayedResult(game: PilotedGame, sub: string): ReplayedMessage[] {
-        const seat = this.games.participantScores(game.id).find(({ buzzer_sub }) => buzzer_sub === sub);
+        const seat = this.seatOf(game, sub);
         if (seat === undefined) {
             return [];
         }
