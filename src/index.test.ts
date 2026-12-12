@@ -243,8 +243,9 @@ describe('hub startup', () => {
         expect(startupLines(hub).join('\n')).toContain(':' + port)
     }, TEST_TIMEOUT_MS)
 
-    it.each(['', 'abc', '8080abc', '65536', '0'])('US-001/CA-7 refuses to start when PORT is %j: exit code 1 and a message naming PORT and its rule', async (invalidPort) => {
-        const hub = startHub(invalidPort)
+    // Whatever else listens on the machine: the hub itself is observed, through the ports that it asks for (src/test-support/requested-ports.mjs).
+    it.each(['', 'abc', '8080abc', '65536', '0'])('US-001/CA-7 refuses to start when PORT is %j: exit code 1, a message naming PORT and its rule, and no port ever requested', async (invalidPort) => {
+        const hub = startHub(invalidPort, withRequestedPortsRecorded())
 
         const exit = await exitOf(hub)
 
@@ -252,6 +253,9 @@ describe('hub startup', () => {
         expect(hub.console()).toContain('PORT')
         expect(hub.console()).toContain('1')
         expect(hub.console()).toContain('65535')
+        expect(hub.console()).not.toContain('Server started')
+        expect(hub.console()).not.toContain('Listening on')
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it.each(['abc', '8080abc', '65536'])('US-001/CA-7 does not repeat the invalid PORT %j in the console', async (invalidPort) => {
@@ -411,17 +415,6 @@ describe('hub startup', () => {
         expect(requestedPorts()).toEqual([String(DEFAULT_PORT)])
         expect(startupLines(hub).filter(line => line.includes('localhost:' + DEFAULT_PORT))).toHaveLength(1)
         expect(hub.errors()).not.toContain('localhost')
-    }, TEST_TIMEOUT_MS)
-
-    // Whatever else listens on the machine: the hub itself is observed, through the ports that it asks for (src/test-support/requested-ports.mjs).
-    it.each(['', 'abc', '8080abc', '65536', '0'])('US-001/CA-7 never asks to listen on any port when PORT is %j', async (invalidPort) => {
-        const hub = startHub(invalidPort, withRequestedPortsRecorded())
-
-        await exitOf(hub)
-
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
-        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 })
 
