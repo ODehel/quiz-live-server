@@ -656,16 +656,21 @@ describe("US-019/CA-34, CA-35, CA-37 and CA-39 - A buzzer that reconnects once t
     });
 });
 
+// Every client leaves, the hub is stopped and a new one is started on the same database: its pilot remembers nothing. Then the buzzer of the token reconnects.
+async function reconnectToRestartedHub(token: string): Promise<Client> {
+    clients.forEach(client => client.socket.close());
+    await server.stop();
+    await startServer();
+    return reconnect(token);
+}
+
 describe("US-019/CA-38 - A buzzer that reconnects to a hub restarted once the question was closed is sent its question_result, on the assembled hub", () => {
     it("sends Alice the question_result she was sent, read from the database", async () => {
         const hall = await startGameOf(MCQ_QUIZ_ID);
         await correctQuestionOf(hall);
         const sent = await receive(hall.alice, "question_result", 0);
-        clients.forEach(client => client.socket.close());
-        await server.stop();
-        await startServer();
 
-        const alice = await reconnect("alice");
+        const alice = await reconnectToRestartedHub("alice");
 
         expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: "QUESTION_CLOSED" });
         expect(await replayOf(alice)).toEqual([sent]);
@@ -680,11 +685,8 @@ describe("US-019/CA-38 - A buzzer that reconnects to a hub restarted while a que
     ])("replays no question once the game is %s and the hub restarted", async (status, play, quizId) => {
         const { admin } = await startGameOf(quizId);
         await play(admin);
-        clients.forEach(client => client.socket.close());
-        await server.stop();
-        await startServer();
 
-        const alice = await reconnect("alice");
+        const alice = await reconnectToRestartedHub("alice");
 
         expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: status.split(" ")[0] });
         expect(await replayOf(alice)).toEqual([]);
