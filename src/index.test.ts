@@ -244,7 +244,14 @@ describe('hub startup', () => {
     }, TEST_TIMEOUT_MS)
 
     // Whatever else listens on the machine: the hub itself is observed, through the ports that it asks for (src/test-support/requested-ports.mjs).
-    it.each(['', 'abc', '8080abc', '65536', '0'])('US-001/CA-7 refuses to start when PORT is %j: exit code 1, a message naming PORT and its rule, and no port ever requested', async (invalidPort) => {
+    // The second column lists what the console must not contain: the value itself, except for '' (in every string) and '0' (never repeated by construction, a fragile assertion).
+    it.each([
+        ['', []],
+        ['abc', ['abc']],
+        ['8080abc', ['8080abc']],
+        ['65536', ['65536']],
+        ['0', []]
+    ])('US-001/CA-7 refuses to start when PORT is %j: exit code 1, a message naming PORT and its rule without repeating the value, and no port ever requested', async (invalidPort, valuesNotRepeated) => {
         const hub = startHub(invalidPort, withRequestedPortsRecorded())
 
         const exit = await exitOf(hub)
@@ -255,15 +262,8 @@ describe('hub startup', () => {
         expect(hub.console()).toContain('65535')
         expect(hub.console()).not.toContain('Server started')
         expect(hub.console()).not.toContain('Listening on')
+        expect(valuesNotRepeated.filter(value => hub.console().includes(value))).toEqual([])
         expect(requestedPorts()).toEqual([])
-    }, TEST_TIMEOUT_MS)
-
-    it.each(['abc', '8080abc', '65536'])('US-001/CA-7 does not repeat the invalid PORT %j in the console', async (invalidPort) => {
-        const hub = startHub(invalidPort)
-
-        await exitOf(hub)
-
-        expect(hub.console()).not.toContain(invalidPort)
     }, TEST_TIMEOUT_MS)
 
     // The hub asks for 3000 and announces it; the preloaded module has it bind another port, so that the real 3000 of the machine is neither needed nor opened.
