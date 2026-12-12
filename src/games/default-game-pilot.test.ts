@@ -1689,6 +1689,13 @@ describe("US-019/CA-38 - DefaultGamePilot.replayOf(sub) replays nothing of a que
 
         expect(pilot.replayOf("sub-A")).toEqual([]);
     });
+    it.each<GameStatus>(["QUESTION_OPEN", "QUESTION_BUZZED"])("should be nothing when the game is %s and this hub opened no question: no question, no time, no answer and no buzz", (status) => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 1, name: "Alice" });
+
+        expect(pilot.replayOf("sub-A")).toEqual([]);
+        expect(quizQuestions.questionAt).not.toHaveBeenCalled();
+    });
 });
 
 const REPLAYED_MCQ_TITLE = { type: "question_title", question_index: 2, question_type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30 };
@@ -1782,6 +1789,19 @@ describe("US-019/CA-36 - DefaultGamePilot.replayOf(sub) of a SPEED question that
         expect(pilot.replayOf("sub-A").map(message => message.type)).toEqual(["question_open", "buzz_invalidated", "buzz_locked"]);
         expect(pilot.replayOf("sub-A")[2]).toEqual(REPLAYED_LOCK_ON_CHARLIE);
         expect(pilot.replayOf("sub-C").map(message => message.type)).toEqual(["question_open", "buzz_accepted"]);
+    });
+});
+
+describe("US-019/CA-27 and CA-40 - DefaultGamePilot.replayOf(sub) is read in one step", () => {
+    it("should read nothing that waits, and no username from the database, even to name the buzzer that holds the question", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+
+        const replay = pilot.replayOf("sub-A");
+
+        expect(replay).not.toBeInstanceOf(Promise);
+        expect(replay).toContainEqual(REPLAYED_LOCK_ON_CHARLIE);
+        expect(buzzerUsernames.usernameOf).not.toHaveBeenCalled();
     });
 });
 
