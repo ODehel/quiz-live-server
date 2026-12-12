@@ -1757,6 +1757,34 @@ describe("US-019/CA-33 and CA-36 - DefaultGamePilot.replayOf(sub) of a SPEED que
     });
 });
 
+const REPLAYED_LOCK_ON_CHARLIE = { type: "buzz_locked", buzzer_username: "user of sub-C", participant_order: 3, participant_name: "Charlie" };
+
+describe("US-019/CA-32, CA-33, CA-36 and CA-37 - DefaultGamePilot.replayOf(sub) of a SPEED question that a buzzer holds", () => {
+    beforeEach(() => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:20.000Z"));
+    });
+
+    it("should be the question_open with the time left when the buzzer buzzed, then buzz_accepted, for the buzzer that holds the question", () => {
+        expect(pilot.replayOf("sub-C")).toEqual([{ ...REPLAYED_SPEED_OPEN, remaining_seconds: 11 }, { type: "buzz_accepted" }]);
+    });
+    it.each([["sub-A", "a participant"], ["sub-Z", "no seat in the game"]])("should be the question_open, then buzz_locked with the username and the participant of the holder, for the buzzer %s, which has %s", (sub) => {
+        expect(pilot.replayOf(sub)).toEqual([{ ...REPLAYED_SPEED_OPEN, remaining_seconds: 11 }, REPLAYED_LOCK_ON_CHARLIE]);
+    });
+});
+
+describe("US-019/CA-36 - DefaultGamePilot.replayOf(sub) of a SPEED question that a buzzer holds after another one was invalidated", () => {
+    it("should be the question_open, buzz_invalidated, then buzz_locked, for the buzzer invalidated, and buzz_accepted alone for the holder", () => {
+        connectSpeedPlayers("sub-A", "sub-B", "sub-C");
+        charlieBuzzesAfterAliceWasInvalidated();
+
+        expect(pilot.replayOf("sub-A").map(message => message.type)).toEqual(["question_open", "buzz_invalidated", "buzz_locked"]);
+        expect(pilot.replayOf("sub-A")[2]).toEqual(REPLAYED_LOCK_ON_CHARLIE);
+        expect(pilot.replayOf("sub-C").map(message => message.type)).toEqual(["question_open", "buzz_accepted"]);
+    });
+});
+
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
         { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
