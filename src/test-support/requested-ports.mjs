@@ -6,21 +6,20 @@
 // instead. The test gives there the default port of the hub, read from the production rule (`readPort({})`, US-001 CA-5), so that the tests
 // of the default port never open nor need that real port of the machine, and this module knows no port of its own.
 // A listen without a port in an options object (a pipe, such as the one of the tsx launcher) is neither recorded nor changed.
-// It is inert without REQUESTED_PORTS_FILE; with it, a REDIRECTED_PORT that is absent or not an integer from 1 to 65535 stops the process
-// at load, so that the port to redirect is never guessed. It is never loaded by production code.
+// It is inert without REQUESTED_PORTS_FILE; with it, a REDIRECTED_PORT that is absent or not made of ASCII digits only stops the process
+// at load, so that the port to redirect is never guessed. No range is checked here: the only value given comes from `readPort({})`,
+// already bounded by the production rule, and a port out of range would never be asked for. It is never loaded by production code.
 import { appendFileSync } from 'node:fs'
 import { Server } from 'node:net'
 
 const requestedPortsFile = process.env.REQUESTED_PORTS_FILE
 const PORT_PICKED_BY_THE_SYSTEM = 0
-const HIGHEST_PORT = 65535
 
 function redirectedPort() {
     const value = process.env.REDIRECTED_PORT
-    const port = Number(value)
-    if (!/^[0-9]+$/.test(value ?? '') || port < 1 || port > HIGHEST_PORT)
-        throw new Error('requested-ports.mjs: REDIRECTED_PORT must name the port to redirect, an integer from 1 to ' + HIGHEST_PORT + ', when REQUESTED_PORTS_FILE is set.')
-    return port
+    if (!/^[0-9]+$/.test(value ?? ''))
+        throw new Error('requested-ports.mjs: REDIRECTED_PORT must name the port to redirect, in ASCII digits only, when REQUESTED_PORTS_FILE is set.')
+    return Number(value)
 }
 
 if (requestedPortsFile !== undefined) {
