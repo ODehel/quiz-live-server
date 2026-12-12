@@ -66,10 +66,27 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game?.status === "QUESTION_TITLE" && this.titleAnnounced) {
             return [{ type: "question_title", ...titleOf(game, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index)) }];
         }
-        if (game?.status === "QUESTION_OPEN" && this.question !== undefined) {
+        return game?.status === "QUESTION_OPEN" ? this.replayedOpenQuestion(game, sub) : [];
+    }
+
+    // The question open as this hub opened it; nothing when the hub did not open it (it was restarted since).
+    private replayedOpenQuestion(game: PilotedGame, sub: string): ReplayedMessage[] {
+        if (this.question !== undefined) {
             return this.replayedMcq(game, this.question, sub);
         }
+        if (this.speed !== undefined) {
+            return [this.replayedSpeed(game, this.speed)];
+        }
         return [];
+    }
+
+    // The SPEED question as it was opened, with the seconds left on its timer.
+    private replayedSpeed(game: PilotedGame, speed: SpeedQuestion): ReplayedMessage {
+        const { title } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        return {
+            type: "question_open", question_index: game.current_question_index, question_type: "SPEED", title, started_at: speed.startedAt.toISOString(),
+            time_limit: speed.timeLimitMs / 1000, remaining_seconds: Math.ceil(speed.remainingMs(this.clock.now()) / 1000)
+        };
     }
 
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.

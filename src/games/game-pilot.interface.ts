@@ -174,7 +174,8 @@ export interface GameResumption {
 export type ReplayedMessage =
     | { type: "question_title" } & QuestionTitle
     | { type: "question_choices", remaining_seconds: number } & QuestionChoices
-    | { type: "answer_received" };
+    | { type: "answer_received" }
+    | { type: "question_open", remaining_seconds: number } & QuestionOpen;
 
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
 interface IntermediateRankingRow extends RankedParticipant {
