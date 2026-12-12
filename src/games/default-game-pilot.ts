@@ -3,7 +3,7 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionTitle, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionOpen, QuestionTitle, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -83,10 +83,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     // The SPEED question as it was opened, with the seconds left on its timer.
     private replayedSpeed(game: PilotedGame, speed: SpeedQuestion): ReplayedMessage {
         const { title } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        return {
-            type: "question_open", question_index: game.current_question_index, question_type: "SPEED", title, started_at: speed.startedAt.toISOString(),
-            time_limit: speed.timeLimitMs / 1000, remaining_seconds: Math.ceil(speed.remainingMs(this.clock.now()) / 1000)
-        };
+        return { type: "question_open", ...speedOpenOf(game, title, speed), remaining_seconds: this.remainingSecondsOf(speed) };
     }
 
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
@@ -123,12 +120,17 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return {};
         }
         if (this.speed !== undefined) {
-            return { started_at: this.speed.startedAt.toISOString(), time_limit: this.speed.timeLimitMs / 1000, remaining_seconds: Math.ceil(this.speed.remainingMs(this.clock.now()) / 1000) };
+            return { started_at: this.speed.startedAt.toISOString(), time_limit: this.speed.timeLimitMs / 1000, remaining_seconds: this.remainingSecondsOf(this.speed) };
         }
         if (this.question === undefined) {
             return {};
         }
         return { started_at: this.question.startedAt.toISOString(), time_limit: this.quizQuestions.questionAt(game.quiz_id, game.current_question_index).time_limit };
+    }
+
+    // The seconds left on the timer of the SPEED question, rounded up; the timer is suspended while a buzzer holds the question.
+    private remainingSecondsOf(speed: SpeedQuestion): number {
+        return Math.ceil(speed.remainingMs(this.clock.now()) / 1000);
     }
 
     announceTitle(): TitleAnnouncement {
@@ -142,7 +144,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
             this.question = undefined;
             this.speed = new SpeedQuestion(now, time_limit * 1000);
-            return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: now.toISOString(), time_limit }, open: openQuestionOf(game) };
+            return { kind: "opened", question: speedOpenOf(game, title, this.speed), open: openQuestionOf(game) };
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
         this.titleAnnounced = true;
@@ -383,6 +385,11 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 // The title of an MCQ that the game is at, as the buzzers are told it.
 function titleOf(game: PilotedGame, { title, time_limit }: QuizQuestion): QuestionTitle {
     return { question_index: game.current_question_index, question_type: "MCQ", title, time_limit };
+}
+
+// A SPEED question that the game is at, as the buzzers are told it is open: when it was opened and how long it lasts, in seconds.
+function speedOpenOf(game: PilotedGame, title: string, speed: SpeedQuestion): QuestionOpen {
+    return { question_index: game.current_question_index, question_type: "SPEED", title, started_at: speed.startedAt.toISOString(), time_limit: speed.timeLimitMs / 1000 };
 }
 
 // The question open in the game now, as the timer that is started for it names it.

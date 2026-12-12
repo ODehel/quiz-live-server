@@ -9,7 +9,7 @@ export interface QuestionTitle {
     time_limit: number;
 }
 
-interface QuestionOpen {
+export interface QuestionOpen {
     question_index: number;
     question_type: "SPEED";
     title: string;
