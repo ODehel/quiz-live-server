@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "../common/not-found-error";
 import { Clock } from "../common/clock.interface";
-import { PilotedGame, GamePilotRepository } from "./game-pilot-repository.interface";
+import { PilotedGame, GamePilotRepository, SavedResult } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
@@ -1682,13 +1682,27 @@ describe("US-019/CA-28 - DefaultGamePilot.replayOf(sub) replays nothing when no 
     });
 });
 
-// Provisional: CA-34 replays the question_result in QUESTION_CLOSED; `feat(websocket): replay the question result to a reconnecting buzzer` turns this test (DEBTS.md, #141).
-describe("US-019/CA-34, to come - DefaultGamePilot.replayOf(sub) replays nothing yet when the game is QUESTION_CLOSED", () => {
-    it("should be nothing, not even the title announced before", () => {
-        pilot.announceTitle();
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+// The game has its question corrected: Alice, of the buzzer sub-A, has 25 points in all, the question included.
+function aClosedQuestionCreditingAliceWith(saved: SavedResult): void {
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+    vi.mocked(games.participantScores).mockReturnValue([
+        { order: 1, name: "Alice", buzzer_sub: "sub-A", score: 25, total_time_ms: 9000 }, { order: 2, name: "Bob", buzzer_sub: "sub-B", score: 40, total_time_ms: 8000 }
+    ]);
+    vi.mocked(games.savedResultOf).mockReturnValue(saved);
+}
 
-        expect(pilot.replayOf("sub-A")).toEqual([]);
+describe("US-019/CA-34 and CA-35 - DefaultGamePilot.replayOf(sub) replays the question_result of an MCQ to a buzzer with a seat once the game is QUESTION_CLOSED", () => {
+    it.each<[string, SavedResult, object]>([
+        ["the right answer", { answer: "A", points_earned: 10 }, { player_answer: "A", correct: true, points_earned: 10 }],
+        ["a wrong answer", { answer: "C", points_earned: 0 }, { player_answer: "C", correct: false, points_earned: 0 }],
+        ["no answer", { answer: null, points_earned: 0 }, { player_answer: null, correct: false, points_earned: 0 }]
+    ])("should be the question_result alone for %s saved, with the letter of the right proposition and the cumulative score, not even the title announced before", (_case, saved, result) => {
+        pilot.announceTitle();
+        aClosedQuestionCreditingAliceWith(saved);
+
+        expect(pilot.replayOf("sub-A")).toEqual([{ type: "question_result", correct_answer: "A", ...result, cumulative_score: 25 }]);
+        expect(games.savedResultOf).toHaveBeenCalledExactlyOnceWith(GAME_ID, QUESTION_ID, 1);
+        expect(quizQuestions.questionAt).toHaveBeenLastCalledWith(QUIZ_ID, 2);
     });
 });
 
