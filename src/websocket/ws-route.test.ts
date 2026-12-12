@@ -1668,7 +1668,7 @@ describe("WebSocket", () => {
         expect(gamePilot.resumptionOf).toHaveBeenCalledExactlyOnceWith("token-B");
         buzzer.client.close();
     });
-    it("US-019/CA-27 sends the buzzer that authenticates the replay that the pilot gives for its subject, in its order, right after game_resumed", async () => {
+    it("US-019/CA-27 and CA-40 sends the buzzer that authenticates the replay that the pilot gives for its subject, in its order, right after game_resumed, and reports no replay", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" });
         vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "question_title", ...QUESTION_TITLE }, { type: "answer_received" }]);
@@ -1678,6 +1678,7 @@ describe("WebSocket", () => {
 
         expect(buzzer.messages.slice(1, 4)).toEqual([{ type: "game_resumed", question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" }, QUESTION_TITLE_MESSAGE, { type: "answer_received" }]);
         expect(gamePilot.replayOf).toHaveBeenCalledExactlyOnceWith("token-B");
+        expect(Object.keys(mockWsEventReporter).filter(event => vi.mocked(mockWsEventReporter[event as keyof typeof mockWsEventReporter]).mock.calls.length > 0)).toEqual(["connected", "authenticated"]);
         buzzer.client.close();
     });
     it("US-019/CA-27 replays nothing to a buzzer that is sent no game_resumed, whatever the pilot would replay", async () => {
