@@ -179,7 +179,8 @@ export type ReplayedMessage =
     | { type: "buzz_invalidated" }
     | { type: "buzz_accepted" }
     | { type: "buzz_locked", buzzer_username: string, participant_order: number, participant_name: string }
-    | { type: "question_open", remaining_seconds: number } & QuestionOpen;
+    | { type: "question_open", remaining_seconds: number } & QuestionOpen
+    | { type: "question_result", correct_answer: AnswerValue | null, player_answer: AnswerValue | null, correct: boolean, points_earned: number, cumulative_score: number };
 
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
 interface IntermediateRankingRow extends RankedParticipant {
