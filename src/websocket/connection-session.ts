@@ -1,7 +1,7 @@
 import { RawData, WebSocket } from "ws";
 import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
-import { GameResumption, GameState } from "../games/game-pilot.interface";
+import { GameState } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
@@ -102,11 +102,11 @@ export class ConnectionSession {
         // The state of the game is read before the connection is registered: from the registration to the last message of the announcement nothing is awaited, so that no
         // other connection sees this one before it is authenticated. A read that rejects leaves the registry as it was and closes the socket in 1011 (nothing is sent before); a socket that closed meanwhile is not registered.
         const gameState = participant.role === UserRole.ADMIN ? await this.config.gamePilot.adminGameState() : undefined;
-        const resumption = participant.role === UserRole.ADMIN ? undefined : this.config.gamePilot.resumptionOf(this.#subject);
+        const buzzerNews = participant.role === UserRole.ADMIN ? [] : this.buzzerNews(this.#subject);
         if (!this.admit(this.#subject, participant)) {
             return;
         }
-        this.announce(participant, token, gameState, resumption);
+        this.announce(participant, token, gameState, buzzerNews);
         this.announceAllAnswered();
     }
 
@@ -192,7 +192,13 @@ export class ConnectionSession {
         return true;
     }
 
-    private announce(participant: Participant, token: string, gameState: GameState | undefined, resumption: GameResumption | undefined): void {
+    // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed; nothing when no game is in progress. Read in one step, without waiting.
+    private buzzerNews(sub: string): object[] {
+        const resumption = this.config.gamePilot.resumptionOf(sub);
+        return resumption === undefined ? [] : [{ type: "game_resumed", ...resumption }];
+    }
+
+    private announce(participant: Participant, token: string, gameState: GameState | undefined, buzzerNews: object[]): void {
         const { registry, expirationExtractor, wsEventReporter, maxConnections } = this.config;
         const expiration = expirationExtractor.extract(token);
         this.sendAuthSuccess(participant, expiration);
@@ -203,9 +209,7 @@ export class ConnectionSession {
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
-        if (resumption !== undefined) {
-            this.socket.send(JSON.stringify({ type: "game_resumed", ...resumption }));
-        }
+        buzzerNews.forEach(message => this.socket.send(JSON.stringify(message)));
         const admin = registry.admin();
         const buzzersConnected = registry.players().length;
         const adminConnected = admin !== undefined;
