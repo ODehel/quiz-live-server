@@ -1653,6 +1653,17 @@ describe("US-019/CA-17, CA-18 and CA-19 - DefaultGamePilot.resumptionOf(sub) is 
     });
 });
 
+describe("US-019/CA-29 - DefaultGamePilot.replayOf(sub) replays the title announced to a buzzer that authenticates while the game is QUESTION_TITLE", () => {
+    it("should be the question_title of the current question, with its own fields only", () => {
+        pilot.announceTitle();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+
+        expect(pilot.replayOf("sub-A")).toEqual([
+            { type: "question_title", question_index: 2, question_type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30 }
+        ]);
+    });
+});
+
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
         { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
