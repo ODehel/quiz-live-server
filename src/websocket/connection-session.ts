@@ -192,10 +192,11 @@ export class ConnectionSession {
         return true;
     }
 
-    // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed; nothing when no game is in progress. Read in one step, without waiting.
+    // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed, then the replay of the question in play (US-019 CA-27);
+    // nothing when no game is in progress. Read in one step, without waiting.
     private buzzerNews(sub: string): object[] {
         const resumption = this.config.gamePilot.resumptionOf(sub);
-        return resumption === undefined ? [] : [{ type: "game_resumed", ...resumption }];
+        return resumption === undefined ? [] : [{ type: "game_resumed", ...resumption }, ...this.config.gamePilot.replayOf(sub)];
     }
 
     private announce(participant: Participant, token: string, gameState: GameState | undefined, buzzerNews: object[]): void {
