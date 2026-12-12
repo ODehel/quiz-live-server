@@ -9,6 +9,7 @@ import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
 import { placeParticipants, RankedParticipant, rankParticipants, Standing } from "./ranking";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
+import { mcqQuestionResultOf, speedQuestionResultOf } from "./question-result";
 import { speedResultOf } from "./speed-result";
 import { Buzz, SpeedQuestion } from "./speed-question";
 
@@ -81,16 +82,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const saved = this.games.savedResultOf(game.id, question.id, seat.order);
         if (question.type === "SPEED") {
-            return [{
-                type: "question_result", correct_answer: question.correct_answer, correct: saved.answer === "SPEED_WIN", points_earned: saved.points_earned, cumulative_score: seat.score
-            }];
+            return [speedQuestionResultOf(question.correct_answer, { correct: saved.answer === "SPEED_WIN", points_earned: saved.points_earned, cumulative_score: seat.score })];
         }
         const correctAnswer = correctAnswerOf(question.choices, question.correct_answer);
         // An MCQ saves a letter, or null for no answer: SPEED_WIN is saved for a SPEED question only.
         const answer = saved.answer as AnswerValue | null;
-        return [{
-            type: "question_result", correct_answer: correctAnswer ?? null, player_answer: answer, correct: answer === correctAnswer, points_earned: saved.points_earned, cumulative_score: seat.score
-        }];
+        return [mcqQuestionResultOf(correctAnswer ?? null, { answer, correct: answer === correctAnswer, points_earned: saved.points_earned, cumulative_score: seat.score })];
     }
 
     // The question open as this hub opened it; nothing when the hub did not open it (it was restarted since).
