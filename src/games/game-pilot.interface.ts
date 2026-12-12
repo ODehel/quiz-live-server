@@ -170,6 +170,10 @@ export interface GameResumption {
     status: GameStatus;
 }
 
+// A message that the buzzer which authenticates while a question is in play is sent again, as it was first sent, after game_resumed.
+export type ReplayedMessage =
+    | { type: "question_title" } & QuestionTitle;
+
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
 interface IntermediateRankingRow extends RankedParticipant {
     participant_order: number;
@@ -198,6 +202,8 @@ export interface GamePilot {
     adminGameState(): Promise<GameState | undefined>;
     // What the buzzer with that subject is told of the game in progress now; undefined when there is none and when it is PENDING. Read in one step, without waiting.
     resumptionOf(sub: string): GameResumption | undefined;
+    // What the buzzer with that subject is sent again of the question in play now, in the order it is sent. Read in one step, without waiting.
+    replayOf(sub: string): ReplayedMessage[];
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.

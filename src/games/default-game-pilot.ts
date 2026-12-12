@@ -3,7 +3,7 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -57,6 +57,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         const seat = this.games.participantScores(game.id).find(({ buzzer_sub }) => buzzer_sub === sub);
         return { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status };
+    }
+
+    replayOf(_sub: string): ReplayedMessage[] {
+        const game = this.games.getActive() as PilotedGame;
+        const { title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        return [{ type: "question_title", question_index: game.current_question_index, question_type: "MCQ", title, time_limit }];
     }
 
     // The game, its participants with their score and the username of their buzzer, whatever the status of the game.
