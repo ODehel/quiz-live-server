@@ -66,7 +66,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game?.status === "QUESTION_TITLE" && this.titleAnnounced) {
             return [{ type: "question_title", ...titleOf(game, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index)) }];
         }
-        return game?.status === "QUESTION_OPEN" ? this.replayedOpenQuestion(game, sub) : [];
+        return game?.status === "QUESTION_OPEN" || game?.status === "QUESTION_BUZZED" ? this.replayedOpenQuestion(game, sub) : [];
     }
 
     // The question open as this hub opened it; nothing when the hub did not open it (it was restarted since).
@@ -84,7 +84,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     private replayedSpeed(game: PilotedGame, speed: SpeedQuestion, sub: string): ReplayedMessage[] {
         const { title } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const open: ReplayedMessage = { type: "question_open", ...speedOpenOf(game, title, speed), remaining_seconds: this.remainingSecondsOf(speed) };
-        return speed.hasInvalidated(sub) ? [open, { type: "buzz_invalidated" }] : [open];
+        const invalidated: ReplayedMessage[] = speed.hasInvalidated(sub) ? [{ type: "buzz_invalidated" }] : [];
+        return [open, ...invalidated, ...lockReplayedTo(sub, speed.lockedOn())];
     }
 
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
@@ -186,7 +187,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: timeMs };
     }
 
-    buzz({ sub }: ConnectedBuzzer): BuzzOutcome {
+    buzz(buzzer: ConnectedBuzzer): BuzzOutcome {
+        const { sub } = buzzer;
         const seat = this.seatInOpenQuestion(sub, this.speed);
         if (seat.kind === "refused") {
             return seat.ignored;
@@ -197,7 +199,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         const now = this.clock.now();
         this.games.transition(game.id, "QUESTION_BUZZED", now.toISOString());
-        const { time_ms } = speed.lock(sub, participant, now);
+        const { time_ms } = speed.lock(buzzer, participant, now);
         return { kind: "locked", game_id: game.id, question_index: game.current_question_index, participant_order: participant.order, participant_name: participant.name, time_ms };
     }
 
@@ -391,6 +393,17 @@ function titleOf(game: PilotedGame, { title, time_limit }: QuizQuestion): Questi
 // A SPEED question that the game is at, as the buzzers are told it is open: when it was opened and how long it lasts, in seconds.
 function speedOpenOf(game: PilotedGame, title: string, speed: SpeedQuestion): QuestionOpen {
     return { question_index: game.current_question_index, question_type: "SPEED", title, started_at: speed.startedAt.toISOString(), time_limit: speed.timeLimitMs / 1000 };
+}
+
+// Who holds the SPEED question, as the buzzer was told when it was locked: buzz_accepted for the holder, buzz_locked for any other buzzer; nothing while nobody holds it.
+function lockReplayedTo(sub: string, holder: Buzz | undefined): ReplayedMessage[] {
+    if (holder === undefined) {
+        return [];
+    }
+    if (holder.sub === sub) {
+        return [{ type: "buzz_accepted" }];
+    }
+    return [{ type: "buzz_locked", buzzer_username: holder.username, participant_order: holder.participant_order, participant_name: holder.participant_name }];
 }
 
 // The question open in the game now, as the timer that is started for it names it.

@@ -1,6 +1,7 @@
-// A buzz on a SPEED question: the buzzer, the participant it is assigned to, and the time the timer had run when it buzzed, the suspensions not counted.
+// A buzz on a SPEED question: the buzzer, its username, the participant it is assigned to, and the time the timer had run when it buzzed, the suspensions not counted.
 export interface Buzz {
     sub: string;
+    username: string;
     participant_order: number;
     participant_name: string;
     time_ms: number;
@@ -32,8 +33,8 @@ export class SpeedQuestion {
     }
 
     // The question is locked on the buzzer; its time is what the timer ran before the buzz, and a timer suspended meanwhile runs no more.
-    lock(sub: string, participant: { order: number, name: string }, now: Date): Buzz {
-        this.lockedBuzz = { sub, participant_order: participant.order, participant_name: participant.name, time_ms: this.ranBeforeMs + now.getTime() - this.runningSince.getTime() };
+    lock({ sub, username }: { sub: string, username: string }, participant: { order: number, name: string }, now: Date): Buzz {
+        this.lockedBuzz = { sub, username, participant_order: participant.order, participant_name: participant.name, time_ms: this.ranBeforeMs + now.getTime() - this.runningSince.getTime() };
         return this.lockedBuzz;
     }
 

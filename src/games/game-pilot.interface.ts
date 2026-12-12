@@ -177,6 +177,8 @@ export type ReplayedMessage =
     | { type: "question_choices", remaining_seconds: number } & QuestionChoices
     | { type: "answer_received" }
     | { type: "buzz_invalidated" }
+    | { type: "buzz_accepted" }
+    | { type: "buzz_locked", buzzer_username: string, participant_order: number, participant_name: string }
     | { type: "question_open", remaining_seconds: number } & QuestionOpen;
 
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
