@@ -632,13 +632,14 @@ describe('hub startup: SQLITE_DB_PATH', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 reports the JWT error first when SQLITE_DB_PATH is blank too', async () => {
-        const hub = startHub(String(await freePort()), { SQLITE_DB_PATH: ' ', JWT_SECRET: 'short' })
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ SQLITE_DB_PATH: ' ', JWT_SECRET: 'short' }))
 
         const exit = await exitOf(hub)
 
         expect(exit.code).toBe(1)
         expect(hub.errors()).toContain('JWT_SECRET')
         expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 reports the PORT error first when SQLITE_DB_PATH is blank too', async () => {
@@ -913,7 +914,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
         ['JWT_SECRET', { JWT_SECRET: 'short' }],
         ['JWT_EXPIRATION', { JWT_EXPIRATION: 'abc' }]
     ] as const)('US-003/CA-21 reports only the %s error, with exit code 1, when MAX_REQUESTS_PER_MINUTE is invalid too', async (variable, overrides) => {
-        const hub = startHub(String(await freePort()), { ...overrides, MAX_REQUESTS_PER_MINUTE: 'abc' })
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ ...overrides, MAX_REQUESTS_PER_MINUTE: 'abc' }))
 
         const exit = await exitOf(hub)
 
@@ -921,6 +922,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
         expect(hub.errors()).toContain(variable)
         expect(hub.errors()).not.toContain('MAX_REQUESTS_PER_MINUTE')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-003/CA-21 reports only the PORT error, with exit code 1, when MAX_REQUESTS_PER_MINUTE is invalid too', async () => {
@@ -938,7 +940,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
         ['empty', ''],
         ['a directory that does not exist', join('no-such-directory', 'hub.db')]
     ] as const)('US-003/CA-21 reports only the MAX_REQUESTS_PER_MINUTE error, with exit code 1, when SQLITE_DB_PATH is %s too', async (_name, databasePath) => {
-        const hub = startHub(String(await freePort()), { MAX_REQUESTS_PER_MINUTE: 'abc', SQLITE_DB_PATH: databasePath })
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_REQUESTS_PER_MINUTE: 'abc', SQLITE_DB_PATH: databasePath }))
 
         const exit = await exitOf(hub)
 
@@ -946,6 +948,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
         expect(hub.errors()).toContain(MAX_REQUESTS_PER_MINUTE_REFUSAL)
         expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-003/CA-21 refuses to start when the .env file has an empty MAX_REQUESTS_PER_MINUTE and the environment has none: exit code 1, the message on the error output, nothing listens, no database created', async () => {
@@ -974,13 +977,14 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 still reports SQLITE_DB_PATH when MAX_REQUESTS_PER_MINUTE is valid', async () => {
-        const hub = startHub(String(await freePort()), { MAX_REQUESTS_PER_MINUTE: '5', SQLITE_DB_PATH: '' })
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_REQUESTS_PER_MINUTE: '5', SQLITE_DB_PATH: '' }))
 
         const exit = await exitOf(hub)
 
         expect(exit).toEqual({ code: 1, signal: null })
         expect(hub.errors()).toContain(SQLITE_DB_PATH_REFUSAL)
         expect(hub.errors()).not.toContain('MAX_REQUESTS_PER_MINUTE')
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 })
 
@@ -1117,7 +1121,7 @@ describe('hub startup: unusable database', () => {
         ['31 characters long', 'k'.repeat(31)]
     ] as const)('US-001/CA-9 reports only the JWT_SECRET error, before the database, when JWT_SECRET is %s and the file of the database is a text file', async (_name, secret) => {
         const textFile = unusableDatabase('text file')
-        const hub = startHub(String(await freePort()), { SQLITE_DB_PATH: textFile, JWT_SECRET: secret })
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ SQLITE_DB_PATH: textFile, JWT_SECRET: secret }))
 
         const exit = await exitOf(hub)
 
@@ -1125,6 +1129,7 @@ describe('hub startup: unusable database', () => {
         expect(hub.errors()).toMatch(/^Server starting failed: JWT_SECRET /m)
         expect(hub.errors()).not.toContain('database')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+        expect(requestedPorts()).toEqual([])
         expect(readFileSync(textFile, 'utf8')).toBe(TEXT)
         expect(filesOfWorkDirectory()).toEqual(['notes.db'])
     }, TEST_TIMEOUT_MS)
