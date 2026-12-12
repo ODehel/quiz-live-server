@@ -61,20 +61,27 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status };
     }
 
-    replayOf(_sub: string): ReplayedMessage[] {
+    replayOf(sub: string): ReplayedMessage[] {
         const game = this.games.getActive();
         if (game?.status === "QUESTION_TITLE" && this.titleAnnounced) {
             return [this.replayedTitle(game)];
         }
         if (game?.status === "QUESTION_OPEN" && this.question !== undefined) {
-            const { choices, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-            const remainingMs = time_limit * 1000 - this.question.elapsedAt(this.clock.now());
-            return [this.replayedTitle(game), {
-                type: "question_choices", question_index: game.current_question_index, choices, started_at: this.question.startedAt.toISOString(), time_limit,
-                remaining_seconds: Math.max(0, Math.ceil(remainingMs / 1000))
-            }];
+            return this.replayedMcq(game, this.question, sub);
         }
         return [];
+    }
+
+    // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
+    private replayedMcq(game: PilotedGame, question: QuestionAnswers, sub: string): ReplayedMessage[] {
+        const { choices, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const remainingMs = time_limit * 1000 - question.elapsedAt(this.clock.now());
+        const replayed: ReplayedMessage[] = [this.replayedTitle(game), {
+            type: "question_choices", question_index: game.current_question_index, choices, started_at: question.startedAt.toISOString(), time_limit,
+            remaining_seconds: Math.max(0, Math.ceil(remainingMs / 1000))
+        }];
+        const participant = this.games.participantOfBuzzer(game.id, sub);
+        return participant !== undefined && question.hasAnswered(participant.order) ? [...replayed, { type: "answer_received" }] : replayed;
     }
 
     // The title of the question the game is at, as it was announced.
