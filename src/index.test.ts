@@ -623,11 +623,12 @@ describe('hub startup: SQLITE_DB_PATH', () => {
     }
 
     it('US-001/CA-10 does not repeat the blank value in the message', async () => {
-        const hub = startHub(String(await freePort()), { SQLITE_DB_PATH: '\t\t\t' })
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ SQLITE_DB_PATH: '\t\t\t' }))
 
         await exitOf(hub)
 
         expect(hub.errors()).not.toContain('\t')
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 reports the JWT error first when SQLITE_DB_PATH is blank too', async () => {
@@ -889,11 +890,12 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
     }, TEST_TIMEOUT_MS)
 
     it.each(['abc', '8080abc', '1.5', '1e3', '-1', '+5', '2147483648'])('US-003/CA-21 does not repeat the invalid MAX_REQUESTS_PER_MINUTE %j in the console', async (invalid) => {
-        const hub = startHub(String(await freePort()), { MAX_REQUESTS_PER_MINUTE: invalid })
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_REQUESTS_PER_MINUTE: invalid }))
 
         await exitOf(hub)
 
         expect(hub.console()).not.toContain(invalid)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it.each([
@@ -1072,21 +1074,23 @@ describe('hub startup: unusable database', () => {
 
     it('US-001/CA-9 leaves a file that is not a SQLite database untouched', async () => {
         const textFile = unusableDatabase('text file')
-        const hub = startHub(String(await freePort()), { SQLITE_DB_PATH: textFile })
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ SQLITE_DB_PATH: textFile }))
 
         await exitOf(hub)
 
         expect(readFileSync(textFile, 'utf8')).toBe(TEXT)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-9 leaves a file of 200 random bytes untouched, byte for byte', async () => {
         const binaryFile = unusableDatabase('200 random bytes')
-        const hub = startHub(String(await freePort()), { SQLITE_DB_PATH: binaryFile })
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ SQLITE_DB_PATH: binaryFile }))
 
         await exitOf(hub)
 
         expect(readFileSync(binaryFile).equals(RANDOM_BYTES)).toBe(true)
         expect(filesOfWorkDirectory()).toEqual(['random.db'])
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-9 reports the PORT error first when the file of 200 random bytes cannot be used either', async () => {
