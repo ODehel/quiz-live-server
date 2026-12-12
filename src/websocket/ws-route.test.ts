@@ -1680,6 +1680,41 @@ describe("WebSocket", () => {
         expect(gamePilot.replayOf).toHaveBeenCalledExactlyOnceWith("token-B");
         buzzer.client.close();
     });
+    it("US-019/CA-27 replays nothing to a buzzer that is sent no game_resumed, whatever the pilot would replay", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
+        vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "answer_received" }]);
+
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(1));
+        await requestGameState(buzzer.client);
+
+        expect(buzzer.messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
+        buzzer.client.close();
+    });
+    it("US-019/CA-27 replays nothing to the admin and does not read the replay for it", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 0, status: "QUESTION_OPEN" });
+        vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "answer_received" }]);
+
+        const admin = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(admin.messages.length).toBeGreaterThanOrEqual(1));
+        await requestGameState(admin.client);
+
+        expect(admin.messages.map(message => message.type)).not.toContain("answer_received");
+        expect(gamePilot.replayOf).not.toHaveBeenCalled();
+        admin.client.close();
+    });
+    it("US-019/CA-40 closes the socket of the buzzer with 1011, sends it nothing and registers nobody when the replay cannot be read", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "QUESTION_TITLE" });
+        vi.mocked(gamePilot.replayOf).mockImplementation(() => { throw new Error("the question cannot be read"); });
+
+        await expect(connectRefused(port, "token-B")).resolves.toEqual({ code: 1011, reason: "Internal server error." });
+
+        expect(registry.players()).toEqual([]);
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+    });
     it("US-019/CA-16 and CA-20 sends the buzzer nothing but auth_success when the pilot has nothing to say of the game", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
@@ -2648,6 +2683,20 @@ describe("WebSocket", () => {
         expect(mockParticipantResolver.resolve).toHaveBeenCalledTimes(2);
         expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2);
         closeAll(admin, buzzer);
+    });
+    it("US-019/CA-27 and US-021/CA-11 replays nothing to a buzzer that renews its token: the replay is read once, for its authentication", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 0, status: "QUESTION_TITLE" });
+        vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "question_title", ...QUESTION_TITLE }]);
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(3));
+
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+        await requestGameState(client);
+
+        expect(messages.map(message => message.type)).toEqual(["auth_success", "game_resumed", "question_title", "auth_success", "game_state_sync"]);
+        expect(gamePilot.replayOf).toHaveBeenCalledOnce();
+        client.close();
     });
     it("US-021/CA-10 and CA-11 sends the admin of a game in progress nothing but auth_success, with its role, when it renews its token, and reads the state of the game only once for its authentication", async () => {
         acceptRenewableTokens({ "token-A": UserRole.ADMIN });
