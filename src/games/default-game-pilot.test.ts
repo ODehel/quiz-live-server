@@ -1725,6 +1725,16 @@ describe("US-019/CA-36 and CA-37 - DefaultGamePilot.replayOf(sub) tells a buzzer
     });
 });
 
+const REPLAYED_SPEED_OPEN = { type: "question_open", question_index: 2, question_type: "SPEED", title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15 };
+
+describe("US-019/CA-31 and CA-33 - DefaultGamePilot.replayOf(sub) replays a SPEED question open to a buzzer that authenticates", () => {
+    it("should be the question_open alone, with the date it was opened, the time limit and the seconds left rounded up, and no title", () => {
+        aSpeedQuestionOpenAt();
+
+        expect(pilot.replayOf("sub-A")).toEqual([{ ...REPLAYED_SPEED_OPEN, remaining_seconds: 11 }]);
+    });
+});
+
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
         { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
