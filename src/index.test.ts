@@ -291,13 +291,14 @@ describe('hub startup', () => {
 
     it('US-001/CA-7 refuses to start when the .env file has an empty PORT and the environment has none', async () => {
         writeFileSync(join(workDirectory, '.env'), 'PORT=\n')
-        const hub = startHub('', { PORT: undefined })
+        const hub = startHub('', withRequestedPortsRecorded({ PORT: undefined }))
 
         const exit = await exitOf(hub)
 
         expect(exit).toEqual({ code: 1, signal: null })
         expect(hub.errors()).toMatch(/^Server starting failed: PORT /m)
         expect(hub.console()).not.toContain('Listening on')
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-7 does not read the empty PORT of the .env file when the real environment has a valid one', async () => {
@@ -413,7 +414,7 @@ describe('hub startup', () => {
     }, TEST_TIMEOUT_MS)
 
     // Whatever else listens on the machine: the hub itself is observed, through the ports that it asks for (src/test-support/requested-ports.mjs).
-    it.each(['abc', '65536'])('US-001/CA-7 never asks to listen on any port when PORT is %j', async (invalidPort) => {
+    it.each(['', 'abc', '8080abc', '65536', '0'])('US-001/CA-7 never asks to listen on any port when PORT is %j', async (invalidPort) => {
         const hub = startHub(invalidPort, withRequestedPortsRecorded())
 
         await exitOf(hub)
