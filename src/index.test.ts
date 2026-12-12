@@ -309,7 +309,7 @@ describe('hub startup', () => {
         ['JWT_SECRET', { JWT_SECRET: 'short' }],
         ['JWT_EXPIRATION', { JWT_EXPIRATION: 'abc' }]
     ] as const)('US-001/CA-7 reports only the %s error, with exit code 1, when PORT is invalid too', async (variable, overrides) => {
-        const hub = startHub('abc', overrides)
+        const hub = startHub('abc', withRequestedPortsRecorded(overrides))
 
         const exit = await exitOf(hub)
 
@@ -317,6 +317,7 @@ describe('hub startup', () => {
         expect(hub.errors()).toContain(variable)
         expect(hub.errors()).not.toContain('65535')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it.each(['abc', '65536'])('US-001/CA-7 writes the refusal of PORT %j on the error output and not on the standard output', async (invalidPort) => {
@@ -643,13 +644,14 @@ describe('hub startup: SQLITE_DB_PATH', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 reports the PORT error first when SQLITE_DB_PATH is blank too', async () => {
-        const hub = startHub('abc', { SQLITE_DB_PATH: ' ' })
+        const hub = startHub('abc', withRequestedPortsRecorded({ SQLITE_DB_PATH: ' ' }))
 
         const exit = await exitOf(hub)
 
         expect(exit.code).toBe(1)
         expect(hub.errors()).toContain('PORT')
         expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 refuses to start when the .env file has an empty SQLITE_DB_PATH and the environment has none: exit code 1, the message on the error output, no file created', async () => {
@@ -926,7 +928,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-003/CA-21 reports only the PORT error, with exit code 1, when MAX_REQUESTS_PER_MINUTE is invalid too', async () => {
-        const hub = startHub('abc', { MAX_REQUESTS_PER_MINUTE: 'abc' })
+        const hub = startHub('abc', withRequestedPortsRecorded({ MAX_REQUESTS_PER_MINUTE: 'abc' }))
 
         const exit = await exitOf(hub)
 
@@ -934,6 +936,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
         expect(hub.errors()).toMatch(/^Server starting failed: PORT /m)
         expect(hub.errors()).not.toContain('MAX_REQUESTS_PER_MINUTE')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it.each([
@@ -1098,21 +1101,23 @@ describe('hub startup: unusable database', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-9 reports the PORT error first when the file of 200 random bytes cannot be used either', async () => {
-        const hub = startHub('abc', { SQLITE_DB_PATH: unusableDatabase('200 random bytes') })
+        const hub = startHub('abc', withRequestedPortsRecorded({ SQLITE_DB_PATH: unusableDatabase('200 random bytes') }))
 
         await exitOf(hub)
 
         expect(hub.errors()).toContain('PORT')
         expect(hub.errors()).not.toContain('database')
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-9 reports the PORT error first when the database cannot be used either', async () => {
-        const hub = startHub('abc', { SQLITE_DB_PATH: join(workDirectory, 'missing-directory', 'hub.db') })
+        const hub = startHub('abc', withRequestedPortsRecorded({ SQLITE_DB_PATH: join(workDirectory, 'missing-directory', 'hub.db') }))
 
         await exitOf(hub)
 
         expect(hub.errors()).toContain('PORT')
         expect(hub.errors()).not.toContain('database')
+        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it.each([
