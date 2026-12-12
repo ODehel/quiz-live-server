@@ -1664,6 +1664,20 @@ describe("US-019/CA-29 - DefaultGamePilot.replayOf(sub) replays the title announ
     });
 });
 
+describe("US-019/CA-28 - DefaultGamePilot.replayOf(sub) replays nothing when no question is in play", () => {
+    it.each<[string, PilotedGame | undefined]>([
+        ["the game is OPEN, between two questions", activeGame({ status: "OPEN" })],
+        ["the game is QUESTION_CLOSED", activeGame({ status: "QUESTION_CLOSED" })],
+        ["the game is PENDING", activeGame({ status: "PENDING" })],
+        ["there is no game in progress", undefined]
+    ])("should be nothing when %s, even after a title was announced", (_case, game) => {
+        pilot.announceTitle();
+        vi.mocked(games.getActive).mockReturnValue(game);
+
+        expect(pilot.replayOf("sub-A")).toEqual([]);
+    });
+});
+
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
         { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
