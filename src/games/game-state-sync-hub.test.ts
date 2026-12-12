@@ -560,6 +560,101 @@ describe("US-019/CA-17, CA-18 and CA-27 - A buzzer that authenticates while a ga
     });
 });
 
+// The messages that the client received after its auth_success and game_resumed, up to the answer to a request that it sends: nothing came that it did not get yet.
+async function replayOf(client: Client): Promise<Message[]> {
+    await requestGameState(client);
+    return client.inbox.slice(2, -1);
+}
+
+// The first message of that type that the client received.
+const firstOf = (client: Client, type: string): Message | undefined => client.inbox.find(message => message.type === type);
+
+describe("US-019/CA-30, CA-33 and CA-36 - A buzzer that reconnects while an MCQ is open is sent the question as it was first sent, the time left and its answer, on the assembled hub", () => {
+    it("sends Alice, who answered, the title and the choices she was sent, with the seconds left, then answer_received; Bob, who did not answer, the question alone", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await send(hall.admin, { type: "trigger_title" }, "question_title");
+        nowMs = T0 + 5_000;
+        await send(hall.admin, { type: "trigger_choices" }, "question_choices");
+        await send(hall.alice, { type: "answer", value: "B" }, "answer_received");
+        nowMs = T0 + 16_500;
+
+        const [alice, bob] = [await reconnect("alice"), await reconnect("bob")];
+
+        const question = [firstOf(hall.alice, "question_title"), { ...firstOf(hall.alice, "question_choices"), remaining_seconds: 19 }];
+        expect(question[1]).toMatchObject({ started_at: new Date(T0 + 5_000).toISOString(), time_limit: 30 });
+        expect(await replayOf(alice)).toEqual([...question, { type: "answer_received" }]);
+        expect(await replayOf(bob)).toEqual(question);
+    });
+});
+
+describe("US-019/CA-32, CA-33, CA-36 and CA-37 - A buzzer that reconnects while a buzzer holds a SPEED question is sent the question, the time left at the buzz and who holds it, on the assembled hub", () => {
+    it("sends Alice, who holds it, buzz_accepted, and Bob and Carl, who has no seat, the buzz_locked that Bob was sent", async () => {
+        const { admin, alice: holder, bob: first } = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(admin);
+        nowMs += 3_000;
+        await send(holder, { type: "buzz" }, "buzz_accepted");
+        await receive(first, "buzz_locked", 0);
+        nowMs += 7_000;
+
+        const [alice, bob, carl] = [await reconnect("alice"), await reconnect("bob"), await reconnect("carl")];
+
+        const open = { ...firstOf(first, "question_open"), remaining_seconds: 12 };
+        expect(open).toMatchObject({ type: "question_open", question_type: "SPEED", started_at: new Date(T0 + 1_000).toISOString(), time_limit: 15 });
+        expect(await replayOf(alice)).toEqual([open, { type: "buzz_accepted" }]);
+        expect(await replayOf(bob)).toEqual([open, firstOf(first, "buzz_locked")]);
+        expect(await replayOf(carl)).toEqual([open, { type: "buzz_locked", buzzer_username: "quiz_buzzer_01", participant_order: 1, participant_name: "Alice" }]);
+    });
+
+    it("sends Alice, invalidated, buzz_invalidated then the buzz_locked of Bob, who holds the question now, and the time left counted without the judgement", async () => {
+        const { admin, alice: invalidated } = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(admin);
+        nowMs += 3_000;
+        await send(invalidated, { type: "buzz" }, "buzz_accepted");
+        nowMs += 4_000;
+        await send(admin, { type: "invalidate_answer" }, "buzz_unlocked");
+        nowMs += 2_000;
+        const bob = await reconnect("bob");
+        await send(bob, { type: "buzz" }, "buzz_accepted");
+
+        const alice = await reconnect("alice");
+
+        expect(await replayOf(alice)).toEqual([
+            expect.objectContaining({ type: "question_open", remaining_seconds: 10 }), { type: "buzz_invalidated" },
+            { type: "buzz_locked", buzzer_username: "quiz_buzzer_02", participant_order: 2, participant_name: "Bob" }
+        ]);
+    });
+});
+
+describe("US-019/CA-38 - A buzzer that reconnects to a hub restarted while a question was in play is sent game_resumed alone, on the assembled hub", () => {
+    it.each([
+        ["QUESTION_TITLE", async (admin: Client) => { await send(admin, { type: "trigger_title" }, "question_title"); }, MCQ_QUIZ_ID],
+        ["QUESTION_OPEN (MCQ)", openMcqQuestion, MCQ_QUIZ_ID],
+        ["QUESTION_OPEN (SPEED)", openSpeedQuestion, SPEED_QUIZ_ID]
+    ])("replays no question once the game is %s and the hub restarted", async (status, play, quizId) => {
+        const { admin } = await startGameOf(quizId);
+        await play(admin);
+        clients.forEach(client => client.socket.close());
+        await server.stop();
+        await startServer();
+
+        const alice = await reconnect("alice");
+
+        expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: status.split(" ")[0] });
+        expect(await replayOf(alice)).toEqual([]);
+    });
+});
+
+describe("US-019/CA-27 and CA-39 - A buzzer that authenticates again and again is sent the replay each time, on the assembled hub", () => {
+    it("sends the title to each connection of Alice, the one that replaces another in 4004 included", async () => {
+        const { admin } = await startGameOf(MCQ_QUIZ_ID);
+        const title = await send(admin, { type: "trigger_title" }, "question_title");
+
+        const replays = [await replayOf(await reconnect("alice")), await replayOf(await reconnect("alice")), await replayOf(await reconnect("alice"))];
+
+        expect(replays).toEqual([[title], [title], [title]]);
+    });
+});
+
 describe("US-019/CA-18 and CA-19 - game_resumed holds the score of the buzzer that is sent it and no other, on the assembled hub", () => {
     it("holds the points of Alice for Alice, 0 for Bob who scored none and 0 for Carl who has no seat in the game", async () => {
         await correctQuestionOf(await startGameOf(MCQ_QUIZ_ID));
