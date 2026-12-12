@@ -94,7 +94,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const remainingMs = quizQuestion.time_limit * 1000 - question.elapsedAt(this.clock.now());
         const replayed: ReplayedMessage[] = [
             { type: "question_title", ...titleOf(game, quizQuestion) },
-            { type: "question_choices", ...choicesOf(game, quizQuestion, question), remaining_seconds: Math.max(0, Math.ceil(remainingMs / 1000)) }
+            { type: "question_choices", ...choicesOf(game, quizQuestion, question), remaining_seconds: Math.max(0, secondsLeftOf(remainingMs)) }
         ];
         const participant = this.games.participantOfBuzzer(game.id, sub);
         return participant !== undefined && question.hasAnswered(participant.order) ? [...replayed, { type: "answer_received" }] : replayed;
@@ -131,7 +131,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     // The seconds left on the timer of the SPEED question, rounded up; the timer is suspended while a buzzer holds the question.
     private remainingSecondsOf(speed: SpeedQuestion): number {
-        return Math.ceil(speed.remainingMs(this.clock.now()) / 1000);
+        return secondsLeftOf(speed.remainingMs(this.clock.now()));
     }
 
     announceTitle(): TitleAnnouncement {
@@ -381,6 +381,11 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const game = this.games.getActive();
         return game?.status === status ? game : undefined;
     }
+}
+
+// The seconds left on a timer, rounded up (decision #152), for the MCQ and the SPEED question alike; buzz_unlocked rounds them in ws-route.ts (DEBTS.md).
+function secondsLeftOf(remainingMs: number): number {
+    return Math.ceil(remainingMs / 1000);
 }
 
 // Whether a question of the game is open, to the answers or the buzzes, or held by a buzzer.
