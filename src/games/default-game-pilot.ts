@@ -60,7 +60,10 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     replayOf(_sub: string): ReplayedMessage[] {
-        const game = this.games.getActive() as PilotedGame;
+        const game = this.activeGameIn("QUESTION_TITLE");
+        if (game === undefined) {
+            return [];
+        }
         const { title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         return [{ type: "question_title", question_index: game.current_question_index, question_type: "MCQ", title, time_limit }];
     }
