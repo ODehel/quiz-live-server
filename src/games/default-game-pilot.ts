@@ -3,7 +3,7 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionTitle, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -64,7 +64,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     replayOf(sub: string): ReplayedMessage[] {
         const game = this.games.getActive();
         if (game?.status === "QUESTION_TITLE" && this.titleAnnounced) {
-            return [this.replayedTitle(game)];
+            return [{ type: "question_title", ...titleOf(game, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index)) }];
         }
         if (game?.status === "QUESTION_OPEN" && this.question !== undefined) {
             return this.replayedMcq(game, this.question, sub);
@@ -74,20 +74,15 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
     private replayedMcq(game: PilotedGame, question: QuestionAnswers, sub: string): ReplayedMessage[] {
-        const { choices, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const { choices, time_limit } = quizQuestion;
         const remainingMs = time_limit * 1000 - question.elapsedAt(this.clock.now());
-        const replayed: ReplayedMessage[] = [this.replayedTitle(game), {
+        const replayed: ReplayedMessage[] = [{ type: "question_title", ...titleOf(game, quizQuestion) }, {
             type: "question_choices", question_index: game.current_question_index, choices, started_at: question.startedAt.toISOString(), time_limit,
             remaining_seconds: Math.max(0, Math.ceil(remainingMs / 1000))
         }];
         const participant = this.games.participantOfBuzzer(game.id, sub);
         return participant !== undefined && question.hasAnswered(participant.order) ? [...replayed, { type: "answer_received" }] : replayed;
-    }
-
-    // The title of the question the game is at, as it was announced.
-    private replayedTitle(game: PilotedGame): ReplayedMessage {
-        const { title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        return { type: "question_title", question_index: game.current_question_index, question_type: "MCQ", title, time_limit };
     }
 
     // The game, its participants with their score and the username of their buzzer, whatever the status of the game.
@@ -134,7 +129,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
         this.titleAnnounced = true;
-        return { kind: "announced", question: { question_index: game.current_question_index, question_type: "MCQ", title, time_limit } };
+        return { kind: "announced", question: titleOf(game, coming.question) };
     }
 
     revealChoices(): ChoicesRevelation {
@@ -366,6 +361,11 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const game = this.games.getActive();
         return game?.status === status ? game : undefined;
     }
+}
+
+// The title of an MCQ that the game is at, as the buzzers are told it.
+function titleOf(game: PilotedGame, { title, time_limit }: QuizQuestion): QuestionTitle {
+    return { question_index: game.current_question_index, question_type: "MCQ", title, time_limit };
 }
 
 // The question open in the game now, as the timer that is started for it names it.

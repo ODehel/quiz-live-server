@@ -2,7 +2,7 @@ import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
 import { RankedParticipant } from "./ranking";
 
-interface QuestionTitle {
+export interface QuestionTitle {
     question_index: number;
     question_type: "MCQ";
     title: string;
