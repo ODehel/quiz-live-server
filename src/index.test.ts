@@ -297,9 +297,8 @@ describe('hub startup', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toMatch(/^Server starting failed: PORT /m)
-        expect(hub.console()).not.toContain('Listening on')
         expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
@@ -316,7 +315,7 @@ describe('hub startup', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(variable)
         expect(hub.errors()).not.toContain('65535')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
@@ -456,10 +455,8 @@ describe('hub startup: port already in use', () => {
 
             const exit = await exitOf(hub)
 
-            expect(exit).toEqual({ code: 1, signal: null })
-            expect(hub.errors()).toMatch(STARTUP_FAILURE)
+            expectRefusedWithoutListening(hub, exit)
             expect(hub.errors()).toContain('EADDRINUSE')
-            expect(hub.errors()).not.toMatch(STACK_TRACE)
         } finally {
             await holder.release()
         }
@@ -487,7 +484,7 @@ describe('hub startup: port already in use', () => {
 
             const exit = await exitOf(hub)
 
-            expect(exit).toEqual({ code: 1, signal: null })
+            expectRefusedWithoutListening(hub, exit)
             const counts = rowCounts(databasePath)
             expect(Object.keys(counts)).toContain('T_USER_USR')
             expect(Object.values(counts).every(count => count === 0)).toBe(true)
@@ -891,7 +888,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(variable)
         expect(hub.errors()).not.toContain('MAX_REQUESTS_PER_MINUTE')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
@@ -903,7 +900,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toMatch(/^Server starting failed: PORT /m)
         expect(hub.errors()).not.toContain('MAX_REQUESTS_PER_MINUTE')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
@@ -918,7 +915,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(MAX_REQUESTS_PER_MINUTE_REFUSAL)
         expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
@@ -952,7 +949,7 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(SQLITE_DB_PATH_REFUSAL)
         expect(hub.errors()).not.toContain('MAX_REQUESTS_PER_MINUTE')
         expect(requestedPorts()).toEqual([])
@@ -975,7 +972,7 @@ describe('hub startup: an unedited copy of .env.example', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toMatch(/^Server starting failed: /m)
         expect(hub.errors()).toContain('JWT_SECRET')
         expect(hub.standardOutput()).toBe('')
@@ -1094,7 +1091,7 @@ describe('hub startup: unusable database', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toMatch(/^Server starting failed: JWT_SECRET /m)
         expect(hub.errors()).not.toContain('database')
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
