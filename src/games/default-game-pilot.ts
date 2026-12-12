@@ -79,8 +79,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return [];
         }
         const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        const correctAnswer = correctAnswerOf(question.choices, question.correct_answer);
         const saved = this.games.savedResultOf(game.id, question.id, seat.order);
+        if (question.type === "SPEED") {
+            return [{
+                type: "question_result", correct_answer: question.correct_answer, correct: saved.answer === "SPEED_WIN", points_earned: saved.points_earned, cumulative_score: seat.score
+            }];
+        }
+        const correctAnswer = correctAnswerOf(question.choices, question.correct_answer);
         // An MCQ saves a letter, or null for no answer: SPEED_WIN is saved for a SPEED question only.
         const answer = saved.answer as AnswerValue | null;
         return [{
