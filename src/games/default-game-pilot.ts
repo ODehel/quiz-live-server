@@ -62,12 +62,25 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     replayOf(_sub: string): ReplayedMessage[] {
-        const game = this.activeGameIn("QUESTION_TITLE");
-        if (game === undefined || !this.titleAnnounced) {
-            return [];
+        const game = this.games.getActive();
+        if (game?.status === "QUESTION_TITLE" && this.titleAnnounced) {
+            return [this.replayedTitle(game)];
         }
+        if (game?.status === "QUESTION_OPEN" && this.question !== undefined) {
+            const { choices, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+            const remainingMs = time_limit * 1000 - this.question.elapsedAt(this.clock.now());
+            return [this.replayedTitle(game), {
+                type: "question_choices", question_index: game.current_question_index, choices, started_at: this.question.startedAt.toISOString(), time_limit,
+                remaining_seconds: Math.ceil(remainingMs / 1000)
+            }];
+        }
+        return [];
+    }
+
+    // The title of the question the game is at, as it was announced.
+    private replayedTitle(game: PilotedGame): ReplayedMessage {
         const { title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        return [{ type: "question_title", question_index: game.current_question_index, question_type: "MCQ", title, time_limit }];
+        return { type: "question_title", question_index: game.current_question_index, question_type: "MCQ", title, time_limit };
     }
 
     // The game, its participants with their score and the username of their buzzer, whatever the status of the game.

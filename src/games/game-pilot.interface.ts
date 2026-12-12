@@ -172,7 +172,8 @@ export interface GameResumption {
 
 // A message that the buzzer which authenticates while a question is in play is sent again, as it was first sent, after game_resumed.
 export type ReplayedMessage =
-    | { type: "question_title" } & QuestionTitle;
+    | { type: "question_title" } & QuestionTitle
+    | { type: "question_choices", remaining_seconds: number } & QuestionChoices;
 
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
 interface IntermediateRankingRow extends RankedParticipant {
