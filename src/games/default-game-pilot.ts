@@ -15,6 +15,8 @@ import { Buzz, SpeedQuestion } from "./speed-question";
 export class DefaultGamePilot implements GamePilot, GameMemory {
     private question: QuestionAnswers | undefined;
     private speed: SpeedQuestion | undefined;
+    // Whether this hub announced a title: a hub restarted since does not remember the one that the game is at.
+    private titleAnnounced = false;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator, private readonly buzzerUsernames: BuzzerUsernames) {
@@ -61,7 +63,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     replayOf(_sub: string): ReplayedMessage[] {
         const game = this.activeGameIn("QUESTION_TITLE");
-        if (game === undefined) {
+        if (game === undefined || !this.titleAnnounced) {
             return [];
         }
         const { title, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
@@ -111,6 +113,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: now.toISOString(), time_limit }, open: openQuestionOf(game) };
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
+        this.titleAnnounced = true;
         return { kind: "announced", question: { question_index: game.current_question_index, question_type: "MCQ", title, time_limit } };
     }
 
