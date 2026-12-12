@@ -1,7 +1,7 @@
 import { RawData, WebSocket } from "ws";
 import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
-import { GameState } from "../games/game-pilot.interface";
+import { GameResumption, GameState, ReplayedMessage } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
@@ -11,6 +11,9 @@ import { rawDataToString } from "./raw-data-to-string";
 import { refuseRenewal } from "./token-refresh";
 import { WS_CLOSE_INVALID_TOKEN, WS_CLOSE_TOKEN_EXPIRED } from "./ws-close-codes";
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
+
+// What a buzzer is told of the game in progress right after auth_success: game_resumed, then the replay of the question in play.
+type BuzzerNews = Array<({ type: "game_resumed" } & GameResumption) | ReplayedMessage>;
 
 const WS_CLOSE_AUTH_TIMEOUT = { code: 4003, reason: "Authentication timeout." } as const;
 const WS_CLOSE_SESSION_REPLACED = { code: 4004, reason: "Session replaced." } as const;
@@ -194,12 +197,12 @@ export class ConnectionSession {
 
     // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed, then the replay of the question in play (US-019 CA-27);
     // nothing when no game is in progress. Read in one step, without waiting.
-    private buzzerNews(sub: string): object[] {
+    private buzzerNews(sub: string): BuzzerNews {
         const resumption = this.config.gamePilot.resumptionOf(sub);
         return resumption === undefined ? [] : [{ type: "game_resumed", ...resumption }, ...this.config.gamePilot.replayOf(sub)];
     }
 
-    private announce(participant: Participant, token: string, gameState: GameState | undefined, buzzerNews: object[]): void {
+    private announce(participant: Participant, token: string, gameState: GameState | undefined, buzzerNews: BuzzerNews): void {
         const { registry, expirationExtractor, wsEventReporter, maxConnections } = this.config;
         const expiration = expirationExtractor.extract(token);
         this.sendAuthSuccess(participant, expiration);
