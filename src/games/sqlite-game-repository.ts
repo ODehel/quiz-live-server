@@ -1,6 +1,6 @@
 import { Database } from 'better-sqlite3'
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
-import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
+import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, QuestionResult, SavedResult } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
@@ -121,6 +121,12 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
             COALESCE(SUM(GAA_TIME_MS), 0) AS total_time_ms FROM T_GAME_PARTICIPANT_GPA
             LEFT JOIN T_GAME_ANSWER_GAA ON GAA_GAME_ID = GPA_GAME_ID AND GAA_PARTICIPANT_ORDER = GPA_ORDER
             WHERE GPA_GAME_ID = ? GROUP BY GPA_ORDER ORDER BY GPA_ORDER`).all(gameId) as ParticipantScore[];
+    }
+
+    savedResultOf(gameId: string, questionId: string, participantOrder: number): SavedResult {
+        const saved = this.db.prepare(`SELECT GAA_ANSWER AS answer, GAA_POINTS_EARNED AS points_earned FROM T_GAME_ANSWER_GAA
+            WHERE GAA_GAME_ID = ? AND GAA_QUESTION_ID = ? AND GAA_PARTICIPANT_ORDER = ?`).get(gameId, questionId, participantOrder) as SavedResult | undefined;
+        return saved ?? { answer: null, points_earned: 0 };
     }
 
     closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void {
