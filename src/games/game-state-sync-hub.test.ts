@@ -539,6 +539,7 @@ describe("US-019/CA-17, CA-18 and CA-27 - A buzzer that authenticates while a ga
             await openSpeedQuestion(admin);
             await send(alice, { type: "buzz" }, "buzz_accepted");
         }, "bob", 0, ["question_open", "buzz_locked"]],
+        // Provisional: nothing replayed yet; CA-34 (the question_result) comes with `feat(websocket): replay the question result to a reconnecting buzzer`, which turns this row.
         ["QUESTION_CLOSED", async () => { await correctQuestionOf(await startGameOf(MCQ_QUIZ_ID)); }, "alice", 10, []]
     ])("sends game_resumed with the status, the question index and the score, as the second message, then the replay, once the game is %s", async (status, play, token, score, replay) => {
         await play();

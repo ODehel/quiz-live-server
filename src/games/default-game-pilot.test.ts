@@ -1672,12 +1672,21 @@ describe("US-019/CA-29 - DefaultGamePilot.replayOf(sub) replays the title announ
 describe("US-019/CA-28 - DefaultGamePilot.replayOf(sub) replays nothing when no question is in play", () => {
     it.each<[string, PilotedGame | undefined]>([
         ["the game is OPEN, between two questions", activeGame({ status: "OPEN" })],
-        ["the game is QUESTION_CLOSED", activeGame({ status: "QUESTION_CLOSED" })],
         ["the game is PENDING", activeGame({ status: "PENDING" })],
         ["there is no game in progress", undefined]
     ])("should be nothing when %s, even after a title was announced", (_case, game) => {
         pilot.announceTitle();
         vi.mocked(games.getActive).mockReturnValue(game);
+
+        expect(pilot.replayOf("sub-A")).toEqual([]);
+    });
+});
+
+// Provisional: CA-34 replays the question_result in QUESTION_CLOSED; `feat(websocket): replay the question result to a reconnecting buzzer` turns this test (DEBTS.md, #141).
+describe("US-019/CA-34, to come - DefaultGamePilot.replayOf(sub) replays nothing yet when the game is QUESTION_CLOSED", () => {
+    it("should be nothing, not even the title announced before", () => {
+        pilot.announceTitle();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
 
         expect(pilot.replayOf("sub-A")).toEqual([]);
     });
