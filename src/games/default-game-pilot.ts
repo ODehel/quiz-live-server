@@ -1,7 +1,7 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
-import { ConnectedBuzzers } from "./connected-buzzers.interface";
+import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
 import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionOpen, QuestionTitle, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
@@ -186,7 +186,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: timeMs };
     }
 
-    buzz(sub: string): BuzzOutcome {
+    buzz({ sub }: ConnectedBuzzer): BuzzOutcome {
         const seat = this.seatInOpenQuestion(sub, this.speed);
         if (seat.kind === "refused") {
             return seat.ignored;

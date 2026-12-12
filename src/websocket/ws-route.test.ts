@@ -1868,7 +1868,7 @@ describe("WebSocket", () => {
     it("US-012/CA-15 and CA-16, US-018/CA-1 and CA-2 sends buzz_accepted then BUZZ_PRESSED to the buzzer alone, and buzz_locked with its username and its participant then BUZZ_LOCKED to every other buzzer, and buzz_locked alone to the admin, when the pilot locks the question on its buzz", async () => {
         const { adminMessages, buzzerMessages } = await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE);
 
-        expect(gamePilot.buzz).toHaveBeenCalledExactlyOnceWith("token-B");
+        expect(gamePilot.buzz).toHaveBeenCalledExactlyOnceWith({ sub: "token-B", username: "user of token-B" });
         expect(adminMessages).toEqual([BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[BUZZ_ACCEPTED_MESSAGE, playSound("BUZZ_PRESSED"), GAME_STATE_SYNC], [BUZZ_LOCKED_MESSAGE, playSound("BUZZ_LOCKED"), GAME_STATE_SYNC]]);
     });

@@ -1,3 +1,4 @@
+import { ConnectedBuzzer } from "./connected-buzzers.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
 import { RankedParticipant } from "./ranking";
@@ -212,8 +213,8 @@ export interface GamePilot {
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
     recordAnswer(sub: string, value: unknown): AnswerRecording;
-    // The buzz of the buzzer with that subject to the SPEED question open now: the first one locks the question on its participant.
-    buzz(sub: string): BuzzOutcome;
+    // The buzz of the buzzer to the SPEED question open now: the first one locks the question on its participant.
+    buzz(buzzer: ConnectedBuzzer): BuzzOutcome;
     // The admin validates the answer of the buzzer that holds the SPEED question: it wins the points, the only row saved, and the question is closed.
     validateAnswer(): SpeedAnswerValidation;
     // The admin invalidates the answer of the buzzer that holds the SPEED question: it is out of the question, which is open again with the time that was left.
