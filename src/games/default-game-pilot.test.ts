@@ -1709,6 +1709,22 @@ describe("US-019/CA-33 - DefaultGamePilot.replayOf(sub) counts the seconds left 
     });
 });
 
+describe("US-019/CA-36 and CA-37 - DefaultGamePilot.replayOf(sub) tells a buzzer that authenticates that the MCQ open has its answer", () => {
+    beforeEach(() => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:04.000Z");
+        vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => ({ "sub-A": { order: 1, name: "Alice" }, "sub-B": { order: 2, name: "Bob" } })[sub]);
+        pilot.recordAnswer("sub-A", "B");
+    });
+
+    it("should end with answer_received, after the question, for the buzzer whose participant answered", () => {
+        expect(pilot.replayOf("sub-A").map(message => message.type)).toEqual(["question_title", "question_choices", "answer_received"]);
+        expect(pilot.replayOf("sub-A")[2]).toEqual({ type: "answer_received" });
+    });
+    it.each([["sub-B", "whose participant did not answer"], ["sub-Z", "that has no seat in the game"]])("should be the question alone for the buzzer %s, %s", (sub) => {
+        expect(pilot.replayOf(sub).map(message => message.type)).toEqual(["question_title", "question_choices"]);
+    });
+});
+
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
         { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
