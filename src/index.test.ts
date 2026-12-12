@@ -256,12 +256,10 @@ describe('hub startup', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.console()).toContain('PORT')
         expect(hub.console()).toContain('1')
         expect(hub.console()).toContain('65535')
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
         expect(valuesNotRepeated.filter(value => hub.console().includes(value))).toEqual([])
         expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
@@ -472,10 +470,9 @@ describe('hub startup: port already in use', () => {
         try {
             const hub = startHub(String(holder.port))
 
-            await exitOf(hub)
+            const exit = await exitOf(hub)
 
-            expect(hub.console()).not.toContain('Server started')
-            expect(hub.console()).not.toContain('Listening on')
+            expectRefusedWithoutListening(hub, exit)
         } finally {
             await holder.release()
         }
@@ -592,10 +589,8 @@ describe('hub startup: SQLITE_DB_PATH', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(SQLITE_DB_PATH_REFUSAL)
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
         expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
@@ -655,11 +650,8 @@ describe('hub startup: SQLITE_DB_PATH', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(SQLITE_DB_PATH_REFUSAL)
-        expect(hub.errors()).not.toMatch(STACK_TRACE)
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
         expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
@@ -709,13 +701,10 @@ describe('hub startup: SQLITE_DB_PATH written in a .env file', () => {
     async function expectRefusedAsBlank(hub: Hub): Promise<void> {
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(SQLITE_DB_PATH_REFUSAL)
         // The message is the refusal itself: the line carries no other text, so no value is repeated in it.
         expect(hub.errors().split(/\r?\n/).filter(line => line.startsWith('Server starting failed'))).toEqual([SQLITE_DB_PATH_REFUSAL])
-        expect(hub.errors()).not.toMatch(STACK_TRACE)
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
         expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual(['.env'])
     }
@@ -774,14 +763,11 @@ describe('hub startup: JWT_SECRET', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toMatch(/^Server starting failed: JWT_SECRET /m)
         expect(hub.errors()).toContain('32')
-        expect(hub.errors()).not.toMatch(STACK_TRACE)
         expect(hub.errors()).not.toContain(TOO_SHORT_SECRET)
         expect(hub.standardOutput()).toBe('')
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
         expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
@@ -815,15 +801,12 @@ describe('hub startup: JWT_SECRET', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toMatch(/^Server starting failed: JWT_SECRET /m)
         expect(hub.errors()).toContain('32')
-        expect(hub.errors()).not.toMatch(STACK_TRACE)
         expect(hub.errors()).not.toContain(TOO_SHORT_SECRET)
         expect(hub.errors()).not.toContain(ENV_FILE_VALID_SECRET)
         expect(hub.standardOutput()).toBe('')
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
         expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
@@ -839,15 +822,12 @@ describe('hub startup: JWT_EXPIRATION', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toMatch(/^Server starting failed: .*JWT_EXPIRATION/m)
         expect(hub.errors()).toMatch(/integer/i)
         expect(hub.errors()).toMatch(/positive/i)
         expect(hub.errors()).toMatch(/seconds/i)
-        expect(hub.errors()).not.toMatch(STACK_TRACE)
         expect(hub.standardOutput()).not.toContain('JWT_EXPIRATION')
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
         expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
@@ -875,13 +855,10 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(MAX_REQUESTS_PER_MINUTE_REFUSAL)
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
-        expect(hub.errors()).not.toMatch(STACK_TRACE)
         expect(hub.standardOutput()).not.toContain('MAX_REQUESTS_PER_MINUTE')
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
         expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
@@ -955,13 +932,10 @@ describe('hub startup: MAX_REQUESTS_PER_MINUTE', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
+        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(MAX_REQUESTS_PER_MINUTE_REFUSAL)
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
-        expect(hub.errors()).not.toMatch(STACK_TRACE)
         expect(hub.standardOutput()).not.toContain('MAX_REQUESTS_PER_MINUTE')
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
         expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
@@ -1065,11 +1039,7 @@ describe('hub startup: unusable database', () => {
 
         const exit = await exitOf(hub)
 
-        expect(exit).toEqual({ code: 1, signal: null })
-        expect(hub.errors()).toMatch(STARTUP_FAILURE)
-        expect(hub.errors()).not.toMatch(STACK_TRACE)
-        expect(hub.console()).not.toContain('Server started')
-        expect(hub.console()).not.toContain('Listening on')
+        expectRefusedWithoutListening(hub, exit)
         expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
