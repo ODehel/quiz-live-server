@@ -1686,6 +1686,19 @@ describe("US-019/CA-38 - DefaultGamePilot.replayOf(sub) replays nothing of a que
     });
 });
 
+const REPLAYED_MCQ_TITLE = { type: "question_title", question_index: 2, question_type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30 };
+
+describe("US-019/CA-30 and CA-33 - DefaultGamePilot.replayOf(sub) replays an MCQ open to a buzzer that authenticates", () => {
+    it("should be the question_title, then the question_choices with the date of the reveal, the time limit and the seconds left", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:12.000Z");
+
+        expect(pilot.replayOf("sub-A")).toEqual([
+            REPLAYED_MCQ_TITLE,
+            { type: "question_choices", question_index: 2, choices: CHOICES, started_at: "2026-11-29T10:00:00.000Z", time_limit: 30, remaining_seconds: 18 }
+        ]);
+    });
+});
+
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
         { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
