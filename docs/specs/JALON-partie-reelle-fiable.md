@@ -47,6 +47,7 @@ Tranchées avec Olivier le 2026-12-03, toutes sur la recommandation de l'agent. 
 | #164 | Heartbeat du CDC tel quel (30 s x 3) ; fermeture `close(1000)` puis `terminate()` ; journaux ; nettoyage avant le `return` du `close` ; callbacks gardés | US-015 CA-7 à 10, 12, journaux |
 | #165 | Jeton : délai borné au plafond de `setTimeout`, `exp` revérifié à l'échéance ; `JWT_EXPIRATION <= 300` : envoi immédiat ; constats d'office sur `auth_refresh` | US-021 CA-1, 5, 11, 12 à 18, `error-codes.md` |
 | #166 | Ordre des tranches et CA repoussés avec leur condition de réouverture | ce document, `DEBTS.md` |
+| #220 | **Amendement hors jalon (2026-12-12)** : rejeu de la question courante et de l'état personnel à un buzzer qui s'authentifie, après `game_resumed` ; amende #163 (« ni rejeu de `question_result`, de titre ou de propositions »). Spécifié, code à venir par `feat(websocket): replay the current question to a reconnecting buzzer` | US-019 CA-17, 18, 27 à 40 ; US-011, US-012, US-009 |
 
 ## 3. Tranches ordonnées
 
