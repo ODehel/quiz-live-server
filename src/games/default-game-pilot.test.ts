@@ -1735,6 +1735,23 @@ describe("US-019/CA-31 and CA-33 - DefaultGamePilot.replayOf(sub) replays a SPEE
     });
 });
 
+describe("US-019/CA-33 and CA-36 - DefaultGamePilot.replayOf(sub) of a SPEED question put back in play after an invalidation", () => {
+    beforeEach(() => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:30.000Z"));
+        pilot.invalidateAnswer();
+        reopenedAt("10:00:32.000");
+    });
+
+    it("should end with buzz_invalidated, after the question_open, for the buzzer invalidated", () => {
+        expect(pilot.replayOf("sub-C")).toEqual([{ ...REPLAYED_SPEED_OPEN, remaining_seconds: 9 }, { type: "buzz_invalidated" }]);
+    });
+    it.each(["sub-A", "sub-Z"])("should be the question_open alone, with the time left counted once, for the buzzer %s, which was not invalidated", (sub) => {
+        expect(pilot.replayOf(sub)).toEqual([{ ...REPLAYED_SPEED_OPEN, remaining_seconds: 9 }]);
+    });
+});
+
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
         { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
