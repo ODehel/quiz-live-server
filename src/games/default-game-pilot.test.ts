@@ -1706,6 +1706,19 @@ describe("US-019/CA-34 and CA-35 - DefaultGamePilot.replayOf(sub) replays the qu
     });
 });
 
+describe("US-019/CA-34 and CA-35 - DefaultGamePilot.replayOf(sub) replays the question_result of a SPEED question to a buzzer with a seat once the game is QUESTION_CLOSED", () => {
+    it.each<[string, SavedResult, object]>([
+        ["the winner, which keeps its points", { answer: "SPEED_WIN", points_earned: 20 }, { correct: true, points_earned: 20 }],
+        ["a participant that did not win, buzzed or not, invalidated or not", { answer: null, points_earned: 0 }, { correct: false, points_earned: 0 }]
+    ])("should be the question_result alone of %s, with the correct answer as the question stores it, no answer of the player and the cumulative score", (_case, saved, result) => {
+        aSpeedQuestionAtTheCurrentIndex();
+        aClosedQuestionCreditingAliceWith(saved);
+
+        expect(pilot.replayOf("sub-A")).toEqual([{ type: "question_result", correct_answer: "Pacifique", ...result, cumulative_score: 25 }]);
+        expect(games.savedResultOf).toHaveBeenCalledExactlyOnceWith(GAME_ID, QUESTION_ID, 1);
+    });
+});
+
 describe("US-019/CA-38 - DefaultGamePilot.replayOf(sub) replays nothing of a question that this hub did not put in play, as after a restart of the hub", () => {
     it("should be nothing when the game is QUESTION_TITLE and this hub announced no title, though the quiz holds the question", () => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
