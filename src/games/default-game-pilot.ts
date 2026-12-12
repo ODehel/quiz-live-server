@@ -71,7 +71,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             const remainingMs = time_limit * 1000 - this.question.elapsedAt(this.clock.now());
             return [this.replayedTitle(game), {
                 type: "question_choices", question_index: game.current_question_index, choices, started_at: this.question.startedAt.toISOString(), time_limit,
-                remaining_seconds: Math.ceil(remainingMs / 1000)
+                remaining_seconds: Math.max(0, Math.ceil(remainingMs / 1000))
             }];
         }
         return [];
