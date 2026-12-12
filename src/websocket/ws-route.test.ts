@@ -1705,16 +1705,6 @@ describe("WebSocket", () => {
         expect(gamePilot.replayOf).not.toHaveBeenCalled();
         admin.client.close();
     });
-    it("US-019/CA-40 closes the socket of the buzzer with 1011, sends it nothing and registers nobody when the replay cannot be read", async () => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "QUESTION_TITLE" });
-        vi.mocked(gamePilot.replayOf).mockImplementation(() => { throw new Error("the question cannot be read"); });
-
-        await expect(connectRefused(port, "token-B")).resolves.toEqual({ code: 1011, reason: "Internal server error." });
-
-        expect(registry.players()).toEqual([]);
-        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
-    });
     it("US-019/CA-16 and CA-20 sends the buzzer nothing but auth_success when the pilot has nothing to say of the game", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
@@ -1762,14 +1752,21 @@ describe("WebSocket", () => {
         await expect(connectRefused(port, "token-D")).resolves.toEqual({ code: 4005, reason: "Server is full." });
         closeAll(first.client);
     });
-    it("US-019/CA-17 closes the socket of the buzzer with 1011, sends it nothing and registers nobody when the pilot throws on its authentication", async () => {
+    it.each([
+        ["US-019/CA-17", "the game in progress", () => { vi.mocked(gamePilot.resumptionOf).mockImplementation(() => { throw new Error("the game cannot be read"); }); }],
+        ["US-019/CA-40", "the replay of the question", () => {
+            vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "QUESTION_TITLE" });
+            vi.mocked(gamePilot.replayOf).mockImplementation(() => { throw new Error("the question cannot be read"); });
+        }]
+    ])("%s closes the socket of the buzzer with 1011, sends it nothing and registers nobody when %s cannot be read on its authentication", async (_criteria, _read, failing) => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockImplementation(() => { throw new Error("the game cannot be read"); });
+        failing();
 
         await expect(connectRefused(port, "token-B")).resolves.toEqual({ code: 1011, reason: "Internal server error." });
 
         expect(registry.players()).toEqual([]);
         expect(mockWsEventReporter.authenticated).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on request_game_state", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
