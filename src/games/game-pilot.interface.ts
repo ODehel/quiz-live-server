@@ -18,7 +18,7 @@ export interface QuestionOpen {
     time_limit: number;
 }
 
-interface QuestionChoices {
+export interface QuestionChoices {
     question_index: number;
     choices: string[];
     started_at: string;

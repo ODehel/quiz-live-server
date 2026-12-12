@@ -3,7 +3,7 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionOpen, QuestionTitle, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionChoices, QuestionOpen, QuestionTitle, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -91,12 +91,11 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
     private replayedMcq(game: PilotedGame, question: QuestionAnswers, sub: string): ReplayedMessage[] {
         const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        const { choices, time_limit } = quizQuestion;
-        const remainingMs = time_limit * 1000 - question.elapsedAt(this.clock.now());
-        const replayed: ReplayedMessage[] = [{ type: "question_title", ...titleOf(game, quizQuestion) }, {
-            type: "question_choices", question_index: game.current_question_index, choices, started_at: question.startedAt.toISOString(), time_limit,
-            remaining_seconds: Math.max(0, Math.ceil(remainingMs / 1000))
-        }];
+        const remainingMs = quizQuestion.time_limit * 1000 - question.elapsedAt(this.clock.now());
+        const replayed: ReplayedMessage[] = [
+            { type: "question_title", ...titleOf(game, quizQuestion) },
+            { type: "question_choices", ...choicesOf(game, quizQuestion, question), remaining_seconds: Math.max(0, Math.ceil(remainingMs / 1000)) }
+        ];
         const participant = this.games.participantOfBuzzer(game.id, sub);
         return participant !== undefined && question.hasAnswered(participant.order) ? [...replayed, { type: "answer_received" }] : replayed;
     }
@@ -158,13 +157,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined) {
             return { kind: "invalid_state" };
         }
-        const { choices, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const now = this.clock.now();
-        const startedAt = now.toISOString();
-        this.games.transition(game.id, "QUESTION_OPEN", startedAt);
+        this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
         this.question = new QuestionAnswers(now);
         this.speed = undefined;
-        return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit }, open: openQuestionOf(game) };
+        return { kind: "revealed", question: choicesOf(game, quizQuestion, this.question), open: openQuestionOf(game) };
     }
 
     recordAnswer(sub: string, value: unknown): AnswerRecording {
@@ -393,6 +391,11 @@ function hasQuestionOpen(game: PilotedGame | undefined): game is PilotedGame {
 // The title of an MCQ that the game is at, as the buzzers are told it.
 function titleOf(game: PilotedGame, { title, time_limit }: QuizQuestion): QuestionTitle {
     return { question_index: game.current_question_index, question_type: "MCQ", title, time_limit };
+}
+
+// The choices of an MCQ that the game is at, as the buzzers are told them: when they were revealed and how long the question lasts, in seconds.
+function choicesOf(game: PilotedGame, { choices, time_limit }: QuizQuestion, question: QuestionAnswers): QuestionChoices {
+    return { question_index: game.current_question_index, choices, started_at: question.startedAt.toISOString(), time_limit };
 }
 
 // A SPEED question that the game is at, as the buzzers are told it is open: when it was opened and how long it lasts, in seconds.
