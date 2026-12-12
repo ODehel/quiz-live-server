@@ -2670,13 +2670,13 @@ describe('hub games (US-010, US-011)', () => {
             const afterBobLeft = [await drain(admin), await drain(alice), await drain(late)]
             const returning = await connectBuzzerDuringGame(port, 'quiz_buzzer_02', 2)
             sockets.push(returning.socket)
-            const afterBobReturned = [await drain(admin), await drain(alice), await drain(returning), await drain(late)]
+            const afterBobReturned = [await drain(admin), await drain(alice), (await drain(returning)).map(message => (message as { type: string }).type), await drain(late)]
             returning.socket.send(JSON.stringify({ type: 'answer', value: 'D' }))
             const afterBobAnswered = [await drain(returning), await drain(admin), await drain(alice), await drain(late)]
 
             expect(afterAlice).toEqual([[FIRST_PLAYER_ANSWERED], [ANSWER_RECEIVED], [], []])
             expect(afterBobLeft).toEqual([[ALL_ANSWERED], [], []])
-            expect(afterBobReturned).toEqual([[], [], [], []])
+            expect(afterBobReturned).toEqual([[], [], ['question_title', 'question_choices'], []])
             expect(afterBobAnswered).toEqual([
                 [ANSWER_RECEIVED],
                 [{ type: 'player_answered', participant_order: 2, participant_name: 'Bob', answer: 'D', time_ms: expect.any(Number) as unknown }],

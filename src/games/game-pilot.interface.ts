@@ -1,15 +1,16 @@
+import { ConnectedBuzzer } from "./connected-buzzers.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
 import { RankedParticipant } from "./ranking";
 
-interface QuestionTitle {
+export interface QuestionTitle {
     question_index: number;
     question_type: "MCQ";
     title: string;
     time_limit: number;
 }
 
-interface QuestionOpen {
+export interface QuestionOpen {
     question_index: number;
     question_type: "SPEED";
     title: string;
@@ -17,7 +18,7 @@ interface QuestionOpen {
     time_limit: number;
 }
 
-interface QuestionChoices {
+export interface QuestionChoices {
     question_index: number;
     choices: string[];
     started_at: string;
@@ -170,6 +171,16 @@ export interface GameResumption {
     status: GameStatus;
 }
 
+// A message that the buzzer which authenticates while a question is in play is sent again, as it was first sent, after game_resumed.
+export type ReplayedMessage =
+    | { type: "question_title" } & QuestionTitle
+    | { type: "question_choices", remaining_seconds: number } & QuestionChoices
+    | { type: "answer_received" }
+    | { type: "buzz_invalidated" }
+    | { type: "buzz_accepted" }
+    | { type: "buzz_locked", buzzer_username: string, participant_order: number, participant_name: string }
+    | { type: "question_open", remaining_seconds: number } & QuestionOpen;
+
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
 interface IntermediateRankingRow extends RankedParticipant {
     participant_order: number;
@@ -198,12 +209,14 @@ export interface GamePilot {
     adminGameState(): Promise<GameState | undefined>;
     // What the buzzer with that subject is told of the game in progress now; undefined when there is none and when it is PENDING. Read in one step, without waiting.
     resumptionOf(sub: string): GameResumption | undefined;
+    // What the buzzer with that subject is sent again of the question in play now, in the order it is sent. Read in one step, without waiting.
+    replayOf(sub: string): ReplayedMessage[];
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
     recordAnswer(sub: string, value: unknown): AnswerRecording;
-    // The buzz of the buzzer with that subject to the SPEED question open now: the first one locks the question on its participant.
-    buzz(sub: string): BuzzOutcome;
+    // The buzz of the buzzer to the SPEED question open now: the first one locks the question on its participant.
+    buzz(buzzer: ConnectedBuzzer): BuzzOutcome;
     // The admin validates the answer of the buzzer that holds the SPEED question: it wins the points, the only row saved, and the question is closed.
     validateAnswer(): SpeedAnswerValidation;
     // The admin invalidates the answer of the buzzer that holds the SPEED question: it is out of the question, which is open again with the time that was left.

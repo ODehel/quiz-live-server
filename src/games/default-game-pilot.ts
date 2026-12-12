@@ -1,9 +1,9 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
-import { ConnectedBuzzers } from "./connected-buzzers.interface";
+import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionChoices, QuestionOpen, QuestionTitle, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -15,6 +15,8 @@ import { Buzz, SpeedQuestion } from "./speed-question";
 export class DefaultGamePilot implements GamePilot, GameMemory {
     private question: QuestionAnswers | undefined;
     private speed: SpeedQuestion | undefined;
+    // Whether this hub announced a title: a hub restarted since does not remember the one that the game is at.
+    private titleAnnounced = false;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator, private readonly buzzerUsernames: BuzzerUsernames) {
@@ -59,6 +61,45 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status };
     }
 
+    replayOf(sub: string): ReplayedMessage[] {
+        const game = this.games.getActive();
+        if (game?.status === "QUESTION_TITLE" && this.titleAnnounced) {
+            return [{ type: "question_title", ...titleOf(game, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index)) }];
+        }
+        return hasQuestionOpen(game) ? this.replayedOpenQuestion(game, sub) : [];
+    }
+
+    // The question open as this hub opened it; nothing when the hub did not open it (it was restarted since).
+    private replayedOpenQuestion(game: PilotedGame, sub: string): ReplayedMessage[] {
+        if (this.question !== undefined) {
+            return this.replayedMcq(game, this.question, sub);
+        }
+        if (this.speed !== undefined) {
+            return this.replayedSpeed(game, this.speed, sub);
+        }
+        return [];
+    }
+
+    // The SPEED question as it was opened, with the seconds left on its timer, then whether the buzzer was invalidated on it.
+    private replayedSpeed(game: PilotedGame, speed: SpeedQuestion, sub: string): ReplayedMessage[] {
+        const { title } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const open: ReplayedMessage = { type: "question_open", ...speedOpenOf(game, title, speed), remaining_seconds: this.remainingSecondsOf(speed) };
+        const invalidated: ReplayedMessage[] = speed.hasInvalidated(sub) ? [{ type: "buzz_invalidated" }] : [];
+        return [open, ...invalidated, ...lockReplayedTo(sub, speed.lockedOn())];
+    }
+
+    // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
+    private replayedMcq(game: PilotedGame, question: QuestionAnswers, sub: string): ReplayedMessage[] {
+        const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const remainingMs = quizQuestion.time_limit * 1000 - question.elapsedAt(this.clock.now());
+        const replayed: ReplayedMessage[] = [
+            { type: "question_title", ...titleOf(game, quizQuestion) },
+            { type: "question_choices", ...choicesOf(game, quizQuestion, question), remaining_seconds: Math.max(0, secondsLeftOf(remainingMs)) }
+        ];
+        const participant = this.games.participantOfBuzzer(game.id, sub);
+        return participant !== undefined && question.hasAnswered(participant.order) ? [...replayed, { type: "answer_received" }] : replayed;
+    }
+
     // The game, its participants with their score and the username of their buzzer, whatever the status of the game.
     private async stateOf(game: PilotedGame, scores: ParticipantScore[]): Promise<GameState> {
         return {
@@ -76,16 +117,21 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     // What the hub remembers of the question that is open; nothing when no question is open, or when the hub did not open it (it was restarted since).
     private timingOfOpenQuestion(game: PilotedGame): Pick<GameState, "started_at" | "time_limit" | "remaining_seconds"> {
-        if (game.status !== "QUESTION_OPEN" && game.status !== "QUESTION_BUZZED") {
+        if (!hasQuestionOpen(game)) {
             return {};
         }
         if (this.speed !== undefined) {
-            return { started_at: this.speed.startedAt.toISOString(), time_limit: this.speed.timeLimitMs / 1000, remaining_seconds: Math.ceil(this.speed.remainingMs(this.clock.now()) / 1000) };
+            return { started_at: this.speed.startedAt.toISOString(), time_limit: this.speed.timeLimitMs / 1000, remaining_seconds: this.remainingSecondsOf(this.speed) };
         }
         if (this.question === undefined) {
             return {};
         }
         return { started_at: this.question.startedAt.toISOString(), time_limit: this.quizQuestions.questionAt(game.quiz_id, game.current_question_index).time_limit };
+    }
+
+    // The seconds left on the timer of the SPEED question, rounded up; the timer is suspended while a buzzer holds the question.
+    private remainingSecondsOf(speed: SpeedQuestion): number {
+        return secondsLeftOf(speed.remainingMs(this.clock.now()));
     }
 
     announceTitle(): TitleAnnouncement {
@@ -99,10 +145,11 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
             this.question = undefined;
             this.speed = new SpeedQuestion(now, time_limit * 1000);
-            return { kind: "opened", question: { question_index: game.current_question_index, question_type: "SPEED", title, started_at: now.toISOString(), time_limit }, open: openQuestionOf(game) };
+            return { kind: "opened", question: speedOpenOf(game, title, this.speed), open: openQuestionOf(game) };
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
-        return { kind: "announced", question: { question_index: game.current_question_index, question_type: "MCQ", title, time_limit } };
+        this.titleAnnounced = true;
+        return { kind: "announced", question: titleOf(game, coming.question) };
     }
 
     revealChoices(): ChoicesRevelation {
@@ -110,13 +157,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined) {
             return { kind: "invalid_state" };
         }
-        const { choices, time_limit } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const now = this.clock.now();
-        const startedAt = now.toISOString();
-        this.games.transition(game.id, "QUESTION_OPEN", startedAt);
+        this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
         this.question = new QuestionAnswers(now);
         this.speed = undefined;
-        return { kind: "revealed", question: { question_index: game.current_question_index, choices, started_at: startedAt, time_limit }, open: openQuestionOf(game) };
+        return { kind: "revealed", question: choicesOf(game, quizQuestion, this.question), open: openQuestionOf(game) };
     }
 
     recordAnswer(sub: string, value: unknown): AnswerRecording {
@@ -139,7 +185,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: timeMs };
     }
 
-    buzz(sub: string): BuzzOutcome {
+    buzz(buzzer: ConnectedBuzzer): BuzzOutcome {
+        const { sub } = buzzer;
         const seat = this.seatInOpenQuestion(sub, this.speed);
         if (seat.kind === "refused") {
             return seat.ignored;
@@ -150,7 +197,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         const now = this.clock.now();
         this.games.transition(game.id, "QUESTION_BUZZED", now.toISOString());
-        const { time_ms } = speed.lock(sub, participant, now);
+        const { time_ms } = speed.lock(buzzer, participant, now);
         return { kind: "locked", game_id: game.id, question_index: game.current_question_index, participant_order: participant.order, participant_name: participant.name, time_ms };
     }
 
@@ -334,6 +381,42 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const game = this.games.getActive();
         return game?.status === status ? game : undefined;
     }
+}
+
+// The seconds left on a timer, rounded up (decision #152), for the MCQ and the SPEED question alike; buzz_unlocked rounds them in ws-route.ts (DEBTS.md).
+function secondsLeftOf(remainingMs: number): number {
+    return Math.ceil(remainingMs / 1000);
+}
+
+// Whether a question of the game is open, to the answers or the buzzes, or held by a buzzer.
+function hasQuestionOpen(game: PilotedGame | undefined): game is PilotedGame {
+    return game?.status === "QUESTION_OPEN" || game?.status === "QUESTION_BUZZED";
+}
+
+// The title of an MCQ that the game is at, as the buzzers are told it.
+function titleOf(game: PilotedGame, { title, time_limit }: QuizQuestion): QuestionTitle {
+    return { question_index: game.current_question_index, question_type: "MCQ", title, time_limit };
+}
+
+// The choices of an MCQ that the game is at, as the buzzers are told them: when they were revealed and how long the question lasts, in seconds.
+function choicesOf(game: PilotedGame, { choices, time_limit }: QuizQuestion, question: QuestionAnswers): QuestionChoices {
+    return { question_index: game.current_question_index, choices, started_at: question.startedAt.toISOString(), time_limit };
+}
+
+// A SPEED question that the game is at, as the buzzers are told it is open: when it was opened and how long it lasts, in seconds.
+function speedOpenOf(game: PilotedGame, title: string, speed: SpeedQuestion): QuestionOpen {
+    return { question_index: game.current_question_index, question_type: "SPEED", title, started_at: speed.startedAt.toISOString(), time_limit: speed.timeLimitMs / 1000 };
+}
+
+// Who holds the SPEED question, as the buzzer was told when it was locked: buzz_accepted for the holder, buzz_locked for any other buzzer; nothing while nobody holds it.
+function lockReplayedTo(sub: string, holder: Buzz | undefined): ReplayedMessage[] {
+    if (holder === undefined) {
+        return [];
+    }
+    if (holder.sub === sub) {
+        return [{ type: "buzz_accepted" }];
+    }
+    return [{ type: "buzz_locked", buzzer_username: holder.username, participant_order: holder.participant_order, participant_name: holder.participant_name }];
 }
 
 // The question open in the game now, as the timer that is started for it names it.

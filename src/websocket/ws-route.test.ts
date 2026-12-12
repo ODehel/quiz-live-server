@@ -169,7 +169,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), questionMedia: vi.fn() };
+        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), replayOf: vi.fn().mockReturnValue([]), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), questionMedia: vi.fn() };
         jinglePaths = { pathOf: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
@@ -1668,6 +1668,44 @@ describe("WebSocket", () => {
         expect(gamePilot.resumptionOf).toHaveBeenCalledExactlyOnceWith("token-B");
         buzzer.client.close();
     });
+    it("US-019/CA-27 and CA-40 sends the buzzer that authenticates the replay that the pilot gives for its subject, in its order, right after game_resumed, and reports no replay", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" });
+        vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "question_title", ...QUESTION_TITLE }, { type: "answer_received" }]);
+
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(4));
+
+        expect(buzzer.messages.slice(1, 4)).toEqual([{ type: "game_resumed", question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" }, QUESTION_TITLE_MESSAGE, { type: "answer_received" }]);
+        expect(gamePilot.replayOf).toHaveBeenCalledExactlyOnceWith("token-B");
+        expect(Object.keys(mockWsEventReporter).filter(event => vi.mocked(mockWsEventReporter[event as keyof typeof mockWsEventReporter]).mock.calls.length > 0)).toEqual(["connected", "authenticated"]);
+        buzzer.client.close();
+    });
+    it("US-019/CA-27 replays nothing to a buzzer that is sent no game_resumed, whatever the pilot would replay", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
+        vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "answer_received" }]);
+
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(1));
+        await requestGameState(buzzer.client);
+
+        expect(buzzer.messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
+        buzzer.client.close();
+    });
+    it("US-019/CA-27 replays nothing to the admin and does not read the replay for it", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 0, status: "QUESTION_OPEN" });
+        vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "answer_received" }]);
+
+        const admin = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(admin.messages.length).toBeGreaterThanOrEqual(1));
+        await requestGameState(admin.client);
+
+        expect(admin.messages.map(message => message.type)).not.toContain("answer_received");
+        expect(gamePilot.replayOf).not.toHaveBeenCalled();
+        admin.client.close();
+    });
     it("US-019/CA-16 and CA-20 sends the buzzer nothing but auth_success when the pilot has nothing to say of the game", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
@@ -1715,14 +1753,21 @@ describe("WebSocket", () => {
         await expect(connectRefused(port, "token-D")).resolves.toEqual({ code: 4005, reason: "Server is full." });
         closeAll(first.client);
     });
-    it("US-019/CA-17 closes the socket of the buzzer with 1011, sends it nothing and registers nobody when the pilot throws on its authentication", async () => {
+    it.each([
+        ["US-019/CA-17", "the game in progress", () => { vi.mocked(gamePilot.resumptionOf).mockImplementation(() => { throw new Error("the game cannot be read"); }); }],
+        ["US-019/CA-40", "the replay of the question", () => {
+            vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "QUESTION_TITLE" });
+            vi.mocked(gamePilot.replayOf).mockImplementation(() => { throw new Error("the question cannot be read"); });
+        }]
+    ])("%s closes the socket of the buzzer with 1011, sends it nothing and registers nobody when %s cannot be read on its authentication", async (_criteria, _read, failing) => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockImplementation(() => { throw new Error("the game cannot be read"); });
+        failing();
 
         await expect(connectRefused(port, "token-B")).resolves.toEqual({ code: 1011, reason: "Internal server error." });
 
         expect(registry.players()).toEqual([]);
         expect(mockWsEventReporter.authenticated).not.toHaveBeenCalled();
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot rejects on request_game_state", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
@@ -1868,7 +1913,7 @@ describe("WebSocket", () => {
     it("US-012/CA-15 and CA-16, US-018/CA-1 and CA-2 sends buzz_accepted then BUZZ_PRESSED to the buzzer alone, and buzz_locked with its username and its participant then BUZZ_LOCKED to every other buzzer, and buzz_locked alone to the admin, when the pilot locks the question on its buzz", async () => {
         const { adminMessages, buzzerMessages } = await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE);
 
-        expect(gamePilot.buzz).toHaveBeenCalledExactlyOnceWith("token-B");
+        expect(gamePilot.buzz).toHaveBeenCalledExactlyOnceWith({ sub: "token-B", username: "user of token-B" });
         expect(adminMessages).toEqual([BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[BUZZ_ACCEPTED_MESSAGE, playSound("BUZZ_PRESSED"), GAME_STATE_SYNC], [BUZZ_LOCKED_MESSAGE, playSound("BUZZ_LOCKED"), GAME_STATE_SYNC]]);
     });
@@ -2636,6 +2681,20 @@ describe("WebSocket", () => {
         expect(mockParticipantResolver.resolve).toHaveBeenCalledTimes(2);
         expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2);
         closeAll(admin, buzzer);
+    });
+    it("US-019/CA-27 and US-021/CA-11 replays nothing to a buzzer that renews its token: the replay is read once, for its authentication", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 0, status: "QUESTION_TITLE" });
+        vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "question_title", ...QUESTION_TITLE }]);
+        const { client, messages } = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(messages).toHaveLength(3));
+
+        client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+        await requestGameState(client);
+
+        expect(messages.map(message => message.type)).toEqual(["auth_success", "game_resumed", "question_title", "auth_success", "game_state_sync"]);
+        expect(gamePilot.replayOf).toHaveBeenCalledOnce();
+        client.close();
     });
     it("US-021/CA-10 and CA-11 sends the admin of a game in progress nothing but auth_success, with its role, when it renews its token, and reads the state of the game only once for its authentication", async () => {
         acceptRenewableTokens({ "token-A": UserRole.ADMIN });

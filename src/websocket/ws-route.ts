@@ -219,7 +219,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
         const recordBuzz = () => {
             const sub = buzzerSubject();
-            const buzz = config.gamePilot.buzz(sub);
+            const buzz = config.gamePilot.buzz({ sub, username: session.username as string });
             if (buzz.kind === "locked") {
                 questionTimer?.cancel();
                 config.wsEventReporter.buzzReceived({
