@@ -1678,6 +1678,14 @@ describe("US-019/CA-28 - DefaultGamePilot.replayOf(sub) replays nothing when no 
     });
 });
 
+describe("US-019/CA-38 - DefaultGamePilot.replayOf(sub) replays nothing of a question that this hub did not put in play, as after a restart of the hub", () => {
+    it("should be nothing when the game is QUESTION_TITLE and this hub announced no title, though the quiz holds the question", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+
+        expect(pilot.replayOf("sub-A")).toEqual([]);
+    });
+});
+
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
         { order: 1, name: "Alice", buzzer_sub: "sub-1", score: 15, total_time_ms: 8000 },
