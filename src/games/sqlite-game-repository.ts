@@ -70,10 +70,12 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     replaceParticipants(id: string, participants: Game["participants"], updatedAt: string): void {
-        this.db.prepare("DELETE FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ?").run(id);
-        const insertParticipant = this.db.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)");
-        participants.forEach(participant => insertParticipant.run(id, participant.name, participant.order));
-        this.db.prepare("UPDATE T_GAME_GAM SET GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(updatedAt, id);
+        this.db.transaction(() => {
+            this.db.prepare("DELETE FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ?").run(id);
+            const insertParticipant = this.db.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)");
+            participants.forEach(participant => insertParticipant.run(id, participant.name, participant.order));
+            this.db.prepare("UPDATE T_GAME_GAM SET GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(updatedAt, id);
+        })();
     }
 
     delete(id: string): boolean {
