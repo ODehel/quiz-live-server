@@ -6,6 +6,7 @@ import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, SOUND_NOT_FOUND, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
+import { mcqQuestionResultOf, speedQuestionResultOf } from "../games/question-result";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
@@ -149,9 +150,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The SPEED question is closed: each buzzer connected of a participant is sent the result of that participant, with the correct answer as the question stores it
         // and no answer of the player, and the admin given is sent the summary, which has no correct answer; nothing is replayed to a buzzer that is not connected.
         const sendSpeedResults = (question: ClosedSpeedQuestion, admin: WebSocket | undefined) => {
-            question.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, {
-                type: "question_result", correct_answer: question.correct_answer, correct: result.correct, points_earned: result.points_earned, cumulative_score: result.cumulative_score
-            }));
+            question.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, speedQuestionResultOf(question.correct_answer, result)));
             const { winner } = question;
             admin?.send(JSON.stringify({
                 type: "question_result_summary",
@@ -201,10 +200,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
         };
         const sendResults = (correction: CorrectedQuestion) => {
-            correction.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, {
-                type: "question_result", correct_answer: correction.correct_answer, player_answer: result.answer, correct: result.correct,
-                points_earned: result.points_earned, cumulative_score: result.cumulative_score
-            }));
+            correction.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, mcqQuestionResultOf(correction.correct_answer, result)));
             socket.send(JSON.stringify({
                 type: "question_result_summary", correct_answer: correction.correct_answer,
                 results: correction.results.map(result => ({

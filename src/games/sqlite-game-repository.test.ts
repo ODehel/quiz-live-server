@@ -468,6 +468,32 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
     });
 });
 
+describe("US-019/CA-34 and CA-35 - SqliteGameRepository.savedResultOf(gameId, questionId, participantOrder) reads what a participant is credited with for a question", () => {
+    beforeEach(() => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        repository.closeQuestion(OTHER_GAME_ID, [resultOf({ id: "id-other", answer: "D", points_earned: 50 })], "2026-11-29T09:00:32.000Z");
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        repository.closeQuestion(GAME_ID, [
+            resultOf({ id: "id-1", answer: "B", points_earned: 0 }), resultOf({ id: "id-2", participant_order: 2, answer: null, points_earned: 0 }),
+            resultOf({ id: "id-3", participant_order: 3, answer: "A", points_earned: 10 })
+        ], "2026-11-29T10:00:32.000Z");
+        repository.closeQuestion(GAME_ID, [resultOf({ id: "id-4", question_id: OTHER_QUESTION_ID, answer: "SPEED_WIN", points_earned: 20 })], "2026-11-29T10:01:32.000Z");
+    });
+
+    it("should be the answer saved and the points earned by that participant on that question of that game", () => {
+        expect(repository.savedResultOf(GAME_ID, QUESTION_ID, 1)).toEqual({ answer: "B", points_earned: 0 });
+        expect(repository.savedResultOf(GAME_ID, QUESTION_ID, 2)).toEqual({ answer: null, points_earned: 0 });
+        expect(repository.savedResultOf(GAME_ID, QUESTION_ID, 3)).toEqual({ answer: "A", points_earned: 10 });
+        expect(repository.savedResultOf(GAME_ID, OTHER_QUESTION_ID, 1)).toEqual({ answer: "SPEED_WIN", points_earned: 20 });
+        expect(repository.savedResultOf(OTHER_GAME_ID, QUESTION_ID, 1)).toEqual({ answer: "D", points_earned: 50 });
+    });
+
+    it("should be no answer and no point when nothing is saved for that participant on that question, as for a SPEED question it did not win", () => {
+        expect(repository.savedResultOf(GAME_ID, OTHER_QUESTION_ID, 2)).toEqual({ answer: null, points_earned: 0 });
+    });
+});
+
 describe("US-010/CA-47 and CA-48 - SqliteGameRepository.delete(id) removes the game with its participants and its answers", () => {
     it("should remove the game, each of its participants and each answer saved for it, and answer true", () => {
         repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));

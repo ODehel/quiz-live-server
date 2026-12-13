@@ -9,6 +9,7 @@ import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
 import { placeParticipants, RankedParticipant, rankParticipants, Standing } from "./ranking";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
+import { mcqQuestionResultOf, speedQuestionResultOf } from "./question-result";
 import { speedResultOf } from "./speed-result";
 import { Buzz, SpeedQuestion } from "./speed-question";
 
@@ -57,7 +58,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined || game.status === "PENDING") {
             return undefined;
         }
-        const seat = this.games.participantScores(game.id).find(({ buzzer_sub }) => buzzer_sub === sub);
+        const seat = this.seatOf(game, sub);
         return { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status };
     }
 
@@ -66,7 +67,32 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game?.status === "QUESTION_TITLE" && this.titleAnnounced) {
             return [{ type: "question_title", ...titleOf(game, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index)) }];
         }
+        if (game?.status === "QUESTION_CLOSED") {
+            return this.replayedResult(game, sub);
+        }
         return hasQuestionOpen(game) ? this.replayedOpenQuestion(game, sub) : [];
+    }
+
+    // The participant of the game that the buzzer was assigned to, with its score; undefined for a buzzer without a seat.
+    private seatOf(game: PilotedGame, sub: string): ParticipantScore | undefined {
+        return this.games.participantScores(game.id).find(({ buzzer_sub }) => buzzer_sub === sub);
+    }
+
+    // The result of the question closed, as the participant of the buzzer was sent it, rebuilt from what is saved and from the quiz; nothing for a buzzer without a seat.
+    private replayedResult(game: PilotedGame, sub: string): ReplayedMessage[] {
+        const seat = this.seatOf(game, sub);
+        if (seat === undefined) {
+            return [];
+        }
+        const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        const saved = this.games.savedResultOf(game.id, question.id, seat.order);
+        if (question.type === "SPEED") {
+            return [speedQuestionResultOf(question.correct_answer, { correct: saved.answer === "SPEED_WIN", points_earned: saved.points_earned, cumulative_score: seat.score })];
+        }
+        const correctAnswer = correctAnswerOf(question.choices, question.correct_answer);
+        // An MCQ saves a letter, or null for no answer: SPEED_WIN is saved for a SPEED question only.
+        const answer = saved.answer as AnswerValue | null;
+        return [mcqQuestionResultOf(correctAnswer ?? null, { answer, correct: answer === correctAnswer, points_earned: saved.points_earned, cumulative_score: seat.score })];
     }
 
     // The question open as this hub opened it; nothing when the hub did not open it (it was restarted since).

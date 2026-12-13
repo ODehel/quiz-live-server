@@ -25,6 +25,8 @@ export interface QuestionResult {
     cumulative_score: number;
 }
 
+export type SavedResult = Pick<QuestionResult, "answer" | "points_earned">;
+
 // A participant of the game: the buzzer assigned at the start (null when there is none), the points earned and the time spent answering on the questions saved so far.
 export interface ParticipantScore {
     order: number;
@@ -46,6 +48,8 @@ export interface GamePilotRepository {
     participantOfBuzzer(gameId: string, sub: string): BuzzerParticipant | undefined;
     // Every participant of the game with the points and the time of the questions saved so far, by order.
     participantScores(gameId: string): ParticipantScore[];
+    // What the participant of the game is credited with for the question saved: no answer and no point when nothing is saved for it (a SPEED question it did not win).
+    savedResultOf(gameId: string, questionId: string, participantOrder: number): SavedResult;
     // Saves the results of a question and moves the game to QUESTION_CLOSED, both or neither.
     closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void;
 }

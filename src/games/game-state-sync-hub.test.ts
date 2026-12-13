@@ -539,8 +539,7 @@ describe("US-019/CA-17, CA-18 and CA-27 - A buzzer that authenticates while a ga
             await openSpeedQuestion(admin);
             await send(alice, { type: "buzz" }, "buzz_accepted");
         }, "bob", 0, ["question_open", "buzz_locked"]],
-        // Provisional: nothing replayed yet; CA-34 (the question_result) comes with `feat(websocket): replay the question result to a reconnecting buzzer`, which turns this row.
-        ["QUESTION_CLOSED", async () => { await correctQuestionOf(await startGameOf(MCQ_QUIZ_ID)); }, "alice", 10, []]
+        ["QUESTION_CLOSED", async () => { await correctQuestionOf(await startGameOf(MCQ_QUIZ_ID)); }, "alice", 10, ["question_result"]]
     ])("sends game_resumed with the status, the question index and the score, as the second message, then the replay, once the game is %s", async (status, play, token, score, replay) => {
         await play();
 
@@ -626,6 +625,58 @@ describe("US-019/CA-32, CA-33, CA-36 and CA-37 - A buzzer that reconnects while 
     });
 });
 
+describe("US-019/CA-34, CA-35, CA-37 and CA-39 - A buzzer that reconnects once the question is closed is sent the question_result it was sent, on the assembled hub", () => {
+    it("sends Alice, right, and Bob, wrong, the question_result of the MCQ each was sent, again, and Carl, who has no seat, nothing", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await correctQuestionOf(hall);
+        await Promise.all([receive(hall.alice, "question_result", 0), receive(hall.bob, "question_result", 0)]);
+
+        const [alice, bob, carl] = [await reconnect("alice"), await reconnect("bob"), await reconnect("carl")];
+
+        expect(firstOf(hall.alice, "question_result")).toMatchObject({ correct_answer: "A", player_answer: "A", correct: true, cumulative_score: 10 });
+        expect(await replayOf(alice)).toEqual([firstOf(hall.alice, "question_result")]);
+        expect(await replayOf(bob)).toEqual([firstOf(hall.bob, "question_result")]);
+        expect(await replayOf(carl)).toEqual([]);
+    });
+
+    it("sends Bob, the winner after Alice was invalidated, and Alice the question_result of the SPEED question each was sent", async () => {
+        const { admin, alice: invalidated, bob: winner } = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(admin);
+        await send(invalidated, { type: "buzz" }, "buzz_accepted");
+        await send(admin, { type: "invalidate_answer" }, "buzz_unlocked");
+        await send(winner, { type: "buzz" }, "buzz_accepted");
+        await send(admin, { type: "validate_answer" }, "question_result_summary");
+        await Promise.all([receive(invalidated, "question_result", 0), receive(winner, "question_result", 0)]);
+
+        const [alice, bob] = [await reconnect("alice"), await reconnect("bob")];
+
+        expect(firstOf(winner, "question_result")).toEqual({ type: "question_result", correct_answer: "Pacifique", correct: true, points_earned: 10, cumulative_score: 10 });
+        expect(await replayOf(bob)).toEqual([firstOf(winner, "question_result")]);
+        expect(await replayOf(alice)).toEqual([firstOf(invalidated, "question_result")]);
+    });
+});
+
+// Every client leaves, the hub is stopped and a new one is started on the same database: its pilot remembers nothing. Then the buzzer of the token reconnects.
+async function reconnectToRestartedHub(token: string): Promise<Client> {
+    clients.forEach(client => client.socket.close());
+    await server.stop();
+    await startServer();
+    return reconnect(token);
+}
+
+describe("US-019/CA-38 - A buzzer that reconnects to a hub restarted once the question was closed is sent its question_result, on the assembled hub", () => {
+    it("sends Alice the question_result she was sent, read from the database", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await correctQuestionOf(hall);
+        const sent = await receive(hall.alice, "question_result", 0);
+
+        const alice = await reconnectToRestartedHub("alice");
+
+        expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: "QUESTION_CLOSED" });
+        expect(await replayOf(alice)).toEqual([sent]);
+    });
+});
+
 describe("US-019/CA-38 - A buzzer that reconnects to a hub restarted while a question was in play is sent game_resumed alone, on the assembled hub", () => {
     it.each([
         ["QUESTION_TITLE", async (admin: Client) => { await send(admin, { type: "trigger_title" }, "question_title"); }, MCQ_QUIZ_ID],
@@ -634,11 +685,8 @@ describe("US-019/CA-38 - A buzzer that reconnects to a hub restarted while a que
     ])("replays no question once the game is %s and the hub restarted", async (status, play, quizId) => {
         const { admin } = await startGameOf(quizId);
         await play(admin);
-        clients.forEach(client => client.socket.close());
-        await server.stop();
-        await startServer();
 
-        const alice = await reconnect("alice");
+        const alice = await reconnectToRestartedHub("alice");
 
         expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: status.split(" ")[0] });
         expect(await replayOf(alice)).toEqual([]);

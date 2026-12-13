@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "../common/not-found-error";
 import { Clock } from "../common/clock.interface";
-import { PilotedGame, GamePilotRepository } from "./game-pilot-repository.interface";
+import { PilotedGame, GamePilotRepository, SavedResult } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
@@ -47,7 +47,7 @@ function expectTitleRefusedWithoutReadOrWrite(): void {
 
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-29T10:00:00Z")) };
-    games = { getActive: vi.fn().mockReturnValue(activeGame()), getLast: vi.fn(), transition: vi.fn(), moveToQuestion: vi.fn(), participantOfBuzzer: vi.fn(), participantScores: vi.fn(), closeQuestion: vi.fn() };
+    games = { getActive: vi.fn().mockReturnValue(activeGame()), getLast: vi.fn(), transition: vi.fn(), moveToQuestion: vi.fn(), participantOfBuzzer: vi.fn(), participantScores: vi.fn(), savedResultOf: vi.fn(), closeQuestion: vi.fn() };
     quizQuestions = {
         hasQuestionAt: vi.fn().mockReturnValue(true),
         questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
@@ -1682,13 +1682,61 @@ describe("US-019/CA-28 - DefaultGamePilot.replayOf(sub) replays nothing when no 
     });
 });
 
-// Provisional: CA-34 replays the question_result in QUESTION_CLOSED; `feat(websocket): replay the question result to a reconnecting buzzer` turns this test (DEBTS.md, #141).
-describe("US-019/CA-34, to come - DefaultGamePilot.replayOf(sub) replays nothing yet when the game is QUESTION_CLOSED", () => {
-    it("should be nothing, not even the title announced before", () => {
-        pilot.announceTitle();
-        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+// The game has its question corrected: Alice, of the buzzer sub-A, has 25 points in all, the question included.
+function aClosedQuestionCreditingAliceWith(saved: SavedResult): void {
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
+    vi.mocked(games.participantScores).mockReturnValue([
+        { order: 1, name: "Alice", buzzer_sub: "sub-A", score: 25, total_time_ms: 9000 }, { order: 2, name: "Bob", buzzer_sub: "sub-B", score: 40, total_time_ms: 8000 }
+    ]);
+    vi.mocked(games.savedResultOf).mockReturnValue(saved);
+}
 
-        expect(pilot.replayOf("sub-A")).toEqual([]);
+describe("US-019/CA-34 and CA-35 - DefaultGamePilot.replayOf(sub) replays the question_result of an MCQ to a buzzer with a seat once the game is QUESTION_CLOSED", () => {
+    it.each<[string, SavedResult, object]>([
+        ["the right answer", { answer: "A", points_earned: 10 }, { player_answer: "A", correct: true, points_earned: 10 }],
+        ["a wrong answer", { answer: "C", points_earned: 0 }, { player_answer: "C", correct: false, points_earned: 0 }],
+        ["no answer", { answer: null, points_earned: 0 }, { player_answer: null, correct: false, points_earned: 0 }]
+    ])("should be the question_result alone for %s saved, with the letter of the right proposition and the cumulative score, not even the title announced before", (_case, saved, result) => {
+        pilot.announceTitle();
+        aClosedQuestionCreditingAliceWith(saved);
+
+        expect(pilot.replayOf("sub-A")).toEqual([{ type: "question_result", correct_answer: "A", ...result, cumulative_score: 25 }]);
+        expect(games.savedResultOf).toHaveBeenCalledExactlyOnceWith(GAME_ID, QUESTION_ID, 1);
+        expect(quizQuestions.questionAt).toHaveBeenLastCalledWith(QUIZ_ID, 2);
+    });
+});
+
+describe("US-019/CA-34 and CA-35 - DefaultGamePilot.replayOf(sub) replays the question_result of a SPEED question to a buzzer with a seat once the game is QUESTION_CLOSED", () => {
+    it.each<[string, SavedResult, object]>([
+        ["the winner, which keeps its points", { answer: "SPEED_WIN", points_earned: 20 }, { correct: true, points_earned: 20 }],
+        ["a participant that did not win, buzzed or not, invalidated or not", { answer: null, points_earned: 0 }, { correct: false, points_earned: 0 }]
+    ])("should be the question_result alone of %s, with the correct answer as the question stores it, no answer of the player and the cumulative score", (_case, saved, result) => {
+        aSpeedQuestionAtTheCurrentIndex();
+        aClosedQuestionCreditingAliceWith(saved);
+
+        expect(pilot.replayOf("sub-A")).toEqual([{ type: "question_result", correct_answer: "Pacifique", ...result, cumulative_score: 25 }]);
+        expect(games.savedResultOf).toHaveBeenCalledExactlyOnceWith(GAME_ID, QUESTION_ID, 1);
+    });
+});
+
+describe("US-011/CA-25 and US-019/CA-35 - DefaultGamePilot.replayOf(sub) replays the question_result of an MCQ that has no right proposition", () => {
+    it.each<[string, SavedResult]>([
+        ["an answer", { answer: "A", points_earned: 0 }],
+        ["no answer", { answer: null, points_earned: 0 }]
+    ])("should carry no correct answer and be wrong for %s saved", (_case, saved) => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue({ id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale du Canada ?", time_limit: 30, choices: CHOICES, correct_answer: "Ottawa", points: 10, image_path: null, audio_path: null });
+        aClosedQuestionCreditingAliceWith(saved);
+
+        expect(pilot.replayOf("sub-A")).toEqual([{ type: "question_result", correct_answer: null, player_answer: saved.answer, correct: false, points_earned: 0, cumulative_score: 25 }]);
+    });
+});
+
+describe("US-019/CA-37 - DefaultGamePilot.replayOf(sub) replays no question_result to a buzzer without a seat", () => {
+    it("should be nothing once the game is QUESTION_CLOSED, and read nothing saved", () => {
+        aClosedQuestionCreditingAliceWith({ answer: "A", points_earned: 10 });
+
+        expect(pilot.replayOf("sub-Z")).toEqual([]);
+        expect(games.savedResultOf).not.toHaveBeenCalled();
     });
 });
 
