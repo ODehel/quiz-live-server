@@ -258,12 +258,9 @@ export class DefaultGameService implements GameService {
     }
 
     private rejectDuplicateNames(participants: string[]): void {
-        const seen = new Set<string>();
-        for (const name of participants) {
-            if (seen.has(name)) {
-                throw new ValidationError(`Participant name "${name}" is not unique.`);
-            }
-            seen.add(name);
+        const repeated = firstRepeated(participants);
+        if (repeated !== undefined) {
+            throw new ValidationError(`Participant name "${repeated}" is not unique.`);
         }
     }
 
