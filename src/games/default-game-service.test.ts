@@ -426,10 +426,10 @@ describe("US-010/CA-24 - DefaultGameService.updateGame(id, input) keeps the quiz
         expect(() => service.updateGame(GAME_ID, { quiz_id: QUIZ_ID.toUpperCase(), participants: ["Zoé"] })).toThrow(ImmutableFieldError);
         expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
     });
-    it.each(["pas-un-uuid", "", "019d6cdd-30db-7437-ac57-5826c069522"])("should refuse the quiz id %j with INVALID_UUID, and write nothing", (quizId) => {
+    it.each(["pas-un-uuid", "", "019d6cdd-30db-7437-ac57-5826c069522"])("should refuse the malformed quiz id %j with IMMUTABLE_FIELD, as any id that is not that of the game, and write nothing", (quizId) => {
         vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
 
-        expect(() => service.updateGame(GAME_ID, { quiz_id: quizId, participants: ["Zoé"] })).toThrow(InvalidUuidError);
+        expect(() => service.updateGame(GAME_ID, { quiz_id: quizId, participants: ["Zoé"] })).toThrow(ImmutableFieldError);
         expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
     });
 });

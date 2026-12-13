@@ -762,13 +762,13 @@ describe("US-010/CA-24 - The quiz of a game cannot be changed by a PUT, on the a
         expect(response.json()).toEqual({ status: 400, error: "IMMUTABLE_FIELD", message: "quiz_id cannot be changed after creation." });
         expect(storedGame()).toEqual(before);
     });
-    it("answers 400 INVALID_UUID to a quiz id that is not well formed, and writes nothing", async () => {
+    it("answers 400 IMMUTABLE_FIELD to a quiz id that is not well formed, as to any id that is not that of the game, and writes nothing", async () => {
         await createGame(["Alice"]);
         const before = storedGame();
 
         const response = await putGame(GAME_ID, { quiz_id: "pas-un-uuid", participants: ["Zoé"] });
 
-        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+        expect(response.json()).toEqual({ status: 400, error: "IMMUTABLE_FIELD", message: "quiz_id cannot be changed after creation." });
         expect(storedGame()).toEqual(before);
     });
 });
