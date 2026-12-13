@@ -183,6 +183,7 @@ export class DefaultGameService implements GameService {
         if (entries === undefined) {
             return undefined;
         }
+        this.rejectBadOrders(entries as Record<string, unknown>[]);
         const renamed = entries as Game["participants"];
         const absent = renamed.find(rename => !game.participants.some(participant => participant.order === rename.order));
         if (absent !== undefined) {
@@ -190,6 +191,13 @@ export class DefaultGameService implements GameService {
         }
         const participants = game.participants.map(participant => renamed.find(rename => rename.order === participant.order) ?? participant);
         return { participants, write: updatedAt => this.gameRepository.renameParticipants(game.id, renamed, updatedAt) };
+    }
+
+    // An order is an integer from 1 to 10 (CA-39), the bound of the participants of a game.
+    private rejectBadOrders(entries: Record<string, unknown>[]): void {
+        if (entries.some(entry => !Number.isInteger(entry.order) || (entry.order as number) < 1 || (entry.order as number) > MAX_PARTICIPANTS)) {
+            throw new ValidationError(`Participant order must be an integer from 1 to ${MAX_PARTICIPANTS}.`);
+        }
     }
 
     private rejectMalformedId(id: string): void {
