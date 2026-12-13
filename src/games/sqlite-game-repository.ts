@@ -44,8 +44,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
             }
             this.db.prepare("INSERT INTO T_GAME_GAM (GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT) VALUES (?, ?, ?, ?, ?)")
                 .run(game.id, game.quiz_id, game.status, game.created_at, game.last_updated_at);
-            const insertParticipant = this.db.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)");
-            game.participants.forEach(participant => insertParticipant.run(game.id, participant.name, participant.order));
+            this.insertParticipants(game.id, game.participants);
             return true;
         })();
     }
@@ -72,8 +71,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     replaceParticipants(id: string, participants: Game["participants"], updatedAt: string): void {
         this.db.transaction(() => {
             this.db.prepare("DELETE FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ?").run(id);
-            const insertParticipant = this.db.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)");
-            participants.forEach(participant => insertParticipant.run(id, participant.name, participant.order));
+            this.insertParticipants(id, participants);
             this.db.prepare("UPDATE T_GAME_GAM SET GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(updatedAt, id);
         })();
     }
@@ -154,6 +152,11 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
             id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
             participants: participants.map(participant => ({ order: participant.GPA_ORDER, name: participant.GPA_NAME }))
         };
+    }
+
+    private insertParticipants(gameId: string, participants: Game["participants"]): void {
+        const insertParticipant = this.db.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)");
+        participants.forEach(participant => insertParticipant.run(gameId, participant.name, participant.order));
     }
 
     private hasActiveGame(): boolean {
