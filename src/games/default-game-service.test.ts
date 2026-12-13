@@ -603,3 +603,19 @@ describe("US-010/CA-37 - DefaultGameService.patchGame(id, input) renames partici
         expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
     });
 });
+
+describe("US-010/CA-38 - DefaultGameService.patchGame(id, input) refuses an order the game has no participant at", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([
+        ["an order past the last participant", [{ order: 9, name: "Robert" }], 9],
+        ["the first order absent, in the order of the body, after a participant that exists", [{ order: 1, name: "Zoé" }, { order: 5, name: "Yann" }, { order: 4, name: "Xavier" }], 5]
+    ])("should refuse %s with PARTICIPANT_NOT_FOUND naming the order, and write nothing", (_label, participants, order) => {
+        const patch = () => service.patchGame(GAME_ID, { participants });
+
+        expect(patch).toThrow(`No participant found at order ${order} for this game.`);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+    });
+});
