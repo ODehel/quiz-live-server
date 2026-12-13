@@ -201,6 +201,9 @@ export class DefaultGameService implements GameService {
 
     // The participants given, each an object of an order and a name, nothing else; a mistyped field is judged before a missing or an unknown one (decision #10).
     private renamesOf(entries: unknown[]): Game["participants"] {
+        if (entries.length === 0) {
+            throw new ValidationError("Game participants must contain at least one entry.");
+        }
         if (!entries.every(isJsonObject)) {
             throw new ValidationError(NOT_A_RENAME);
         }
