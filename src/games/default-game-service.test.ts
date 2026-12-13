@@ -660,3 +660,24 @@ describe("US-010/CA-37 and decision #10 - DefaultGameService.patchGame(id, input
         expectRenameRefused([{ order: 2 }, { order: "3" }], "Participant order must be an integer from 1 to 10.");
     });
 });
+
+describe("US-010/CA-40 - DefaultGameService.patchGame(id, input) judges each new name as the creation does", () => {
+    const BAD_NAME = "Participant name must be a string of 1 to 50 characters.";
+
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([["an empty name", ""], ["a name of 51 characters", "A".repeat(51)], ["a number", 42], ["a boolean", true], ["an array", ["Robert"]]])("should refuse %s with VALIDATION_ERROR, and write nothing", (_label, name) => {
+        expectRenameRefused([{ order: 1, name: "Zoé" }, { order: 2, name }], BAD_NAME);
+    });
+    it("should judge a mistyped name before a missing order, and a mistyped order before a mistyped name", () => {
+        expectRenameRefused([{ order: 2, name: "Robert" }, { name: 42 }], BAD_NAME);
+        expectRenameRefused([{ order: 2, name: 42 }, { order: 0, name: "Robert" }], "Participant order must be an integer from 1 to 10.");
+    });
+    it("should accept a name of 50 characters, counted in code points", () => {
+        const name = "🦄".repeat(50);
+
+        expect(service.patchGame(GAME_ID, { participants: [{ order: 2, name }] }).participants[1]).toEqual({ order: 2, name });
+    });
+});
