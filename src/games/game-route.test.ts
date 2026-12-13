@@ -15,6 +15,7 @@ import { ActiveGameExistsError } from "./active-game-exists-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { ImmutableFieldError } from "./immutable-field-error";
 import { GameAlreadyStartedError } from "./game-already-started-error";
+import { ParticipantNotFoundError } from "./participant-not-found-error";
 import { NotFoundError } from "../common/not-found-error";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
@@ -572,5 +573,12 @@ describe("US-010/CA-24 and CA-22 amended (decision #223) - PUT /api/v1/games/:id
         const response = await putGame(CREATED.id, REPLACE_PAYLOAD);
 
         expect([response.statusCode, response.json()]).toEqual([status, body]);
+    });
+});
+
+describe("US-010/CA-38 - PATCH /api/v1/games/:id answers the refusal that only a rename meets", () => {
+    it("should answer an order the game has no participant at with 404 PARTICIPANT_NOT_FOUND and the message of the service", async () => {
+        await expectServiceRefusalAnswered(vi.mocked(gameService.patchGame), () => patchGame(CREATED.id, '{"participants":[{"order":9,"name":"Robert"}]}'), new ParticipantNotFoundError(9),
+            { status: 404, error: "PARTICIPANT_NOT_FOUND", message: "No participant found at order 9 for this game." });
     });
 });
