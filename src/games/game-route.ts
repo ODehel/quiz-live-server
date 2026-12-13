@@ -12,6 +12,7 @@ import { GameAlreadyStartedError } from "./game-already-started-error";
 import { ImmutableFieldError } from "./immutable-field-error";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameRouteConfiguration } from "./game-route-configuration.interface";
+import { Game } from "./game.interface";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
@@ -80,7 +81,7 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
     app.get('/api/v1/games/:id', answerOfGame(id => options.gameService.getGameById(id)));
 
     // An update judges the form of the id, then its body, before the service (decision #189).
-    const updateJudgedBy = (findBodyRefusalOf: (body: unknown) => ErrorBody | undefined) => async (request: FastifyRequest, reply: FastifyReply) => {
+    const updateJudgedBy = (findBodyRefusalOf: (body: unknown) => ErrorBody | undefined, update: (id: string, fields: Record<string, unknown>) => Game) => async (request: FastifyRequest, reply: FastifyReply) => {
         const { id } = request.params as { id: string };
         if (!options.uuidValidator.validate(id)) {
             sendRefusal(reply, new InvalidUuidError(), REFUSALS);
@@ -91,12 +92,12 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
             sendErrorBody(reply, refusal);
             return;
         }
-        return answerOfGame(gameId => options.gameService.updateGame(gameId, presentFieldsOf(request.body as Record<string, unknown>)))(request, reply);
+        return answerOfGame(gameId => update(gameId, presentFieldsOf(request.body as Record<string, unknown>)))(request, reply);
     };
 
-    app.patch('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findPatchBodyRefusal));
+    app.patch('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findPatchBodyRefusal, (id, fields) => options.gameService.patchGame(id, fields)));
 
-    app.put('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findPutBodyRefusal));
+    app.put('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findPutBodyRefusal, (id, fields) => options.gameService.updateGame(id, fields)));
 
     // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
     app.register((instance) => {

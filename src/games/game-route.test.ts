@@ -1,5 +1,5 @@
 import Fastify, { FastifyInstance, LightMyRequestResponse } from "fastify";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import gameRoute from "./game-route";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
@@ -36,7 +36,7 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn(), updateGame: vi.fn(), deleteGame: vi.fn(), getAll: vi.fn() };
+    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn(), updateGame: vi.fn(), patchGame: vi.fn(), deleteGame: vi.fn(), getAll: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
@@ -98,7 +98,7 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
         ["POST", () => postGame(VALID_PAYLOAD), () => vi.mocked(gameService.createGame)],
         ["GET", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)],
         ["start", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)],
-        ["PATCH", () => patchGame(CREATED.id, COMPLETE_PAYLOAD), () => vi.mocked(gameService.updateGame)],
+        ["PATCH", () => patchGame(CREATED.id, COMPLETE_PAYLOAD), () => vi.mocked(gameService.patchGame)],
         ["PUT", () => putGame(CREATED.id, REPLACE_PAYLOAD), () => vi.mocked(gameService.updateGame)],
         ["list", () => app.inject({ method: "GET", url: "/api/v1/games" }), () => vi.mocked(gameService.getAll)]
     ])("should answer the standard body to a %s, without the technical message, and log the technical message at error level", async (_method, ask, serviceCall) => {
@@ -261,15 +261,19 @@ describe.each([
     it.each([
         ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
         ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }]
-    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
-        serviceCall().mockImplementation(() => { throw error; });
-
-        const response = await ask();
-
-        expect(response.statusCode).toBe(status);
-        expect(response.json()).toEqual(body);
+    ])("should answer %s with its status and its standard body", async (_label, error, _status, body) => {
+        await expectServiceRefusalAnswered(serviceCall(), ask, error, body);
     });
 });
+
+// The service refuses with the error, and the route answers the body of the refusal with its status.
+async function expectServiceRefusalAnswered(serviceCall: Mock<(...args: never[]) => unknown>, ask: () => Promise<LightMyRequestResponse>, error: Error, body: { status: number, error: string, message: string }) {
+    serviceCall.mockImplementation(() => { throw error; });
+
+    const response = await ask();
+
+    expect([response.statusCode, response.json()]).toEqual([body.status, body]);
+}
 
 function startGame(id: string, init: { headers?: Record<string, string>, payload?: string } = {}): Promise<LightMyRequestResponse> {
     return app.inject({ method: "POST", url: `/api/v1/games/${id}/start`, ...init });
@@ -398,41 +402,41 @@ async function expectPatchRefusal(payload: string, body: { status: number, error
 
     expect(response.statusCode).toBe(body.status);
     expect(response.json()).toEqual(body);
+    expectNoUpdate();
+}
+
+function expectNoUpdate() {
     expect(gameService.updateGame).not.toHaveBeenCalled();
+    expect(gameService.patchGame).not.toHaveBeenCalled();
 }
 
 describe("US-010/CA-36 - PATCH /api/v1/games/:id answers the game updated", () => {
     it("should answer 200 with the game of the service, asked for the id of the path and the status of the body", async () => {
-        vi.mocked(gameService.updateGame).mockReturnValue(COMPLETED);
+        vi.mocked(gameService.patchGame).mockReturnValue(COMPLETED);
 
         const response = await patchGame(CREATED.id, COMPLETE_PAYLOAD);
 
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(COMPLETED);
-        expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { status: "COMPLETED" });
+        expect(gameService.patchGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { status: "COMPLETED" });
     });
     it("should hand the service the status whatever its value, the machine of the service judges it", async () => {
         await patchGame(CREATED.id, '{"status":"OPEN"}');
 
-        expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { status: "OPEN" });
+        expect(gameService.patchGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { status: "OPEN" });
     });
 });
 
 describe.each([
-    ["PATCH", "CA-36 to CA-45", (id: string) => patchGame(id, COMPLETE_PAYLOAD)],
-    ["PUT", "CA-23 to CA-34", (id: string) => putGame(id, REPLACE_PAYLOAD)]
-] as const)("US-010/%s - %s - The update answers the refusals of the service with their code", (_method, _criteria, update) => {
+    ["PATCH", "CA-36 to CA-45", (id: string) => patchGame(id, COMPLETE_PAYLOAD), () => vi.mocked(gameService.patchGame)],
+    ["PUT", "CA-23 to CA-34", (id: string) => putGame(id, REPLACE_PAYLOAD), () => vi.mocked(gameService.updateGame)]
+] as const)("US-010/%s - %s - The update answers the refusals of the service with their code", (_method, _criteria, update, serviceCall) => {
     it.each([
         ["a transition the machine does not have", new InvalidTransitionError("PENDING", "COMPLETED"), 422, { status: 422, error: "INVALID_TRANSITION", message: "Cannot transition from PENDING to COMPLETED." }],
         ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
         ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }]
-    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
-        vi.mocked(gameService.updateGame).mockImplementation(() => { throw error; });
-
-        const response = await update(CREATED.id);
-
-        expect(response.statusCode).toBe(status);
-        expect(response.json()).toEqual(body);
+    ])("should answer %s with its status and its standard body", async (_label, error, _status, body) => {
+        await expectServiceRefusalAnswered(serviceCall(), () => update(CREATED.id), error, body);
     });
 });
 
@@ -445,7 +449,7 @@ describe.each([
 
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
-        expect(gameService.updateGame).not.toHaveBeenCalled();
+        expectNoUpdate();
     });
 });
 
@@ -482,7 +486,7 @@ describe.each([
 
         expect(response.statusCode).toBe(415);
         expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
-        expect(gameService.updateGame).not.toHaveBeenCalled();
+        expectNoUpdate();
     });
     it("should answer the native 415 without content type and without body, before the form of the id", async () => {
         const response = await app.inject({ method, url: "/api/v1/games/pas-un-uuid" });
@@ -510,10 +514,11 @@ describe.each([
 
         expect(unauthorized.statusCode).toBe(401);
         expect(forbidden.statusCode).toBe(403);
-        expect(gameService.updateGame).not.toHaveBeenCalled();
+        expectNoUpdate();
     });
     it("should update the game for an administrator", async () => {
         vi.mocked(gameService.updateGame).mockReturnValue(COMPLETED);
+        vi.mocked(gameService.patchGame).mockReturnValue(COMPLETED);
 
         const response = await update(CREATED.id, { authorization: "Bearer admin", "content-type": "application/json" });
 

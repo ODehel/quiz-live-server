@@ -335,18 +335,18 @@ describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is
 
 const OPEN_GAME: Game = { ...PENDING_GAME, status: "OPEN", last_updated_at: "2026-11-28T09:30:00.000Z" };
 
-describe("US-010/CA-36 - DefaultGameService.updateGame(id, input) completes an OPEN game", () => {
+describe("US-010/CA-36 - DefaultGameService.patchGame(id, input) completes an OPEN game", () => {
     beforeEach(() => {
         vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
     });
 
     it("should return the game COMPLETED, with the current date as last update date and the other fields of the game", () => {
-        const game = service.updateGame(GAME_ID, { status: "COMPLETED" });
+        const game = service.patchGame(GAME_ID, { status: "COMPLETED" });
 
         expect(game).toEqual({ ...OPEN_GAME, status: "COMPLETED", last_updated_at: "2026-11-28T10:00:00.000Z" });
     });
     it("should hand the id, the status COMPLETED and the current date to the repository", () => {
-        service.updateGame(GAME_ID, { status: "COMPLETED" });
+        service.patchGame(GAME_ID, { status: "COMPLETED" });
 
         expect(gameRepository.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "COMPLETED", "2026-11-28T10:00:00.000Z");
     });
@@ -434,19 +434,19 @@ describe("US-010/CA-24 - DefaultGameService.updateGame(id, input) keeps the quiz
     });
 });
 
-describe("US-010/CA-45 - DefaultGameService.updateGame(id, input) judges the form of the id", () => {
+describe("US-010/CA-45 - DefaultGameService.patchGame(id, input) judges the form of the id", () => {
     it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, and neither read nor write", (id) => {
-        expect(() => service.updateGame(id, { status: "COMPLETED" })).toThrow(InvalidUuidError);
+        expect(() => service.patchGame(id, { status: "COMPLETED" })).toThrow(InvalidUuidError);
         expect(gameRepository.getById).not.toHaveBeenCalled();
         expect(gameRepository.transition).not.toHaveBeenCalled();
     });
 });
 
-describe("US-010/CA-44 - DefaultGameService.updateGame(id, input) refuses a game that does not exist", () => {
+describe("US-010/CA-44 - DefaultGameService.patchGame(id, input) refuses a game that does not exist", () => {
     it("should refuse an unknown id with NOT_FOUND, and write nothing", () => {
         vi.mocked(gameRepository.getById).mockReturnValue(undefined);
 
-        expect(() => service.updateGame(GAME_ID, { status: "COMPLETED" })).toThrow(NotFoundError);
+        expect(() => service.patchGame(GAME_ID, { status: "COMPLETED" })).toThrow(NotFoundError);
         expect(gameRepository.transition).not.toHaveBeenCalled();
     });
 });

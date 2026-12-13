@@ -17,6 +17,7 @@ import { Game } from "./game.interface";
 import { ImmutableFieldError } from "./immutable-field-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
+import { PatchGameInput } from "./patch-game-input.interface";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { QuizSummaries } from "./quiz-summaries.interface";
@@ -36,6 +37,12 @@ function numbered(names: string[]): Game["participants"] {
 // Whether the list of names is the list of the participants of the game, name for name, in their order.
 function sameNames(participants: Game["participants"], names: string[]): boolean {
     return participants.length === names.length && participants.every((participant, index) => participant.name === names[index]);
+}
+
+// A change of the participants of a game: the list the game has once it is written, and how to write it at the date given.
+interface ParticipantsChange {
+    participants: Game["participants"];
+    write: (updatedAt: string) => void;
 }
 
 export class DefaultGameService implements GameService {
@@ -90,21 +97,35 @@ export class DefaultGameService implements GameService {
         };
     }
 
-    // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine. Every check is made before any write.
+    // The PUT: the list given replaces that of the game (CA-22, CA-30).
     updateGame(id: string, input: UpdateGameInput): Game {
+        return this.applyUpdate(id, input, game => this.replacementOf(game, input.participants));
+    }
+
+    // The PATCH.
+    patchGame(id: string, input: PatchGameInput): Game {
+        return this.applyUpdate(id, input, () => undefined);
+    }
+
+    // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine. Only a PENDING game takes other
+    // participants (decision #223). Every check is made before any write.
+    private applyUpdate(id: string, input: { quiz_id?: string, status?: string }, participantsChangeOf: (game: Game) => ParticipantsChange | undefined): Game {
         const game = this.getStoredGame(id);
         this.rejectChangedQuiz(game.quiz_id, input.quiz_id);
         this.rejectForbiddenTransition(game.status, input.status);
-        const participants = this.changedParticipants(game, input.participants);
+        const change = participantsChangeOf(game);
+        if (change !== undefined && game.status !== "PENDING") {
+            throw new GameAlreadyStartedError();
+        }
         const updatedAt = this.clock.now().toISOString();
         if (input.status !== undefined) {
-            // The transition passed only on an OPEN game: changedParticipants has kept its list or refused another.
+            // The transition passed only on an OPEN game: the participants are not changed there.
             this.gameRepository.transition(id, "COMPLETED", updatedAt);
             return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
         }
-        if (participants !== undefined) {
-            this.gameRepository.replaceParticipants(id, participants, updatedAt);
-            return { ...game, last_updated_at: updatedAt, participants };
+        if (change !== undefined) {
+            change.write(updatedAt);
+            return { ...game, last_updated_at: updatedAt, participants: change.participants };
         }
         return game;
     }
@@ -143,9 +164,8 @@ export class DefaultGameService implements GameService {
         }
     }
 
-    // The participants to write, undefined when no list is given or when it is the stored one. The list follows the rules of the creation;
-    // only a PENDING game takes another list (decision #223).
-    private changedParticipants(game: Game, names: string[] | undefined): Game["participants"] | undefined {
+    // The new list of the game, undefined when no list is given or when it is the stored one. The list follows the rules of the creation.
+    private replacementOf(game: Game, names: string[] | undefined): ParticipantsChange | undefined {
         if (names === undefined) {
             return undefined;
         }
@@ -153,10 +173,8 @@ export class DefaultGameService implements GameService {
         if (sameNames(game.participants, names)) {
             return undefined;
         }
-        if (game.status !== "PENDING") {
-            throw new GameAlreadyStartedError();
-        }
-        return numbered(names);
+        const participants = numbered(names);
+        return { participants, write: updatedAt => this.gameRepository.replaceParticipants(game.id, participants, updatedAt) };
     }
 
     private rejectMalformedId(id: string): void {
