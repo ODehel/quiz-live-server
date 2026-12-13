@@ -4312,3 +4312,21 @@ Preuve : `authentication-middleware.test.ts` (middlewares admin et lecteur, 11 f
 - `DEBTS.md` : la partie préfixe de la dette « Authentification » est supprimée ; reste l'expiration.
 - `ETAT-DES-LIEUX-socle-hub.md` laissé tel quel (relevé daté du 2026-11-25).
 - À challenger : (a) casse stricte et refus des deux espaces, choix d'Olivier et non du CDC ; (b) le test d'un jeton valide transmis au validateur est né vert (contrat du cas inchangé).
+
+## #229 — refactor(authentication): share the signing of the test tokens
+
+*`DEBTS.md` (jeton admin signé à la main dans `index.test.ts`).*
+
+**Contexte.** Cinq blocs de `src/index.test.ts` signaient à la main le jeton d'un client du hub réel (`jwt.sign` avec `JWT_SECRET`, `HS256`, une heure de validité), dont le bloc de l'expiration réelle (`iat` et `exp` choisis). Aucun autre fichier de test ne recopie cette signature : les tests de `authentication/` signent avec leurs propres secrets pour prouver le générateur et le décodeur.
+
+**Décision.** Comportement inchangé.
+1. `src/test-support/signed-token.ts` : `signedToken(secret, role, timing?)` signe pour de vrai ; sans `timing`, une heure de validité ; avec `{ iat, exp }`, ces valeurs, pour un jeton déjà expiré. Le sujet est `a-<role>` (il était `an-admin` pour l'admin : aucun test ne le lit).
+2. Les cinq sites d'`index.test.ts` l'appellent ; `jsonwebtoken` y reste pour `decode` et `verify`.
+
+- **Écartées** : un helper local à `index.test.ts` (les autres fichiers de `test-support/` portent les aides partagées) ; garder `sub` à `an-admin` (paramètre de plus sans consommateur).
+
+Preuve : `signed-token.test.ts` (4 tests, 4 mutants tués : durée, branche du `timing`, rôle, `expiresIn` ajouté au jeton à `exp` choisi) ; `index.test.ts` inchangé dans ses assertions, 256 verts. Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : dette soldée supprimée.
+- À challenger : (a) le sujet `a-admin` ; (b) le helper n'a pas de test d'un sujet explicite (aucun consommateur).
