@@ -7,6 +7,7 @@ import { UuidValidator } from "../common/uuid-validator.interface";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { CreateGameInput } from "./create-game-input.interface";
+import { GameAlreadyStartedError } from "./game-already-started-error";
 import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
@@ -28,6 +29,11 @@ const MAX_NAME_LENGTH = 50;
 // The participants of a game in the order of the list of names, numbered from 1 (CA-10, CA-30).
 function numbered(names: string[]): Game["participants"] {
     return names.map((name, index) => ({ order: index + 1, name }));
+}
+
+// Whether the list of names is the list of the participants of the game, name for name, in their order.
+function sameNames(participants: Game["participants"], names: string[]): boolean {
+    return participants.length === names.length && participants.every((participant, index) => participant.name === names[index]);
 }
 
 export class DefaultGameService implements GameService {
@@ -87,6 +93,9 @@ export class DefaultGameService implements GameService {
         const game = this.getStoredGame(id);
         if (input.participants !== undefined) {
             this.rejectBadParticipants(input.participants);
+            if (game.status !== "PENDING" && !sameNames(game.participants, input.participants)) {
+                throw new GameAlreadyStartedError();
+            }
             const replacedAt = this.clock.now().toISOString();
             const participants = numbered(input.participants);
             this.gameRepository.replaceParticipants(id, participants, replacedAt);
