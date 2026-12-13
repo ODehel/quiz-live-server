@@ -1717,7 +1717,7 @@ describe('hub themes by id: the form of the id is judged, not its version (decis
 // 401, like a missing one, while a token signed the same way with an `exp` in the future is accepted. The tokens are signed for real with the JWT_SECRET
 // of the hub (no `jwt.verify` stubbed, no fake clock), so that only the real verification of the expiry can tell the two sides of the border apart.
 // Out of scope: the WebSocket (token_expired, proved by its own tests), the reason of the refusal (the middleware does not tell expired from invalid).
-describe('hub token expiry: a really expired token is refused with 401', () => {
+describe('hub token expiry over HTTP (CA-Bearer): a really expired token is refused with 401', () => {
     const UNAUTHORIZED = { status: 401, error: 'UNAUTHORIZED', message: 'Authentication token is missing or invalid.' }
 
     async function listThemesWithTokenExpiring(secondsFromNow: number): Promise<Response> {
