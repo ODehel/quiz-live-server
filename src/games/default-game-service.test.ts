@@ -401,6 +401,30 @@ describe("US-010/CA-22 and CA-30 - DefaultGameService.updateGame(id, input) repl
     });
 });
 
+describe("US-010/CA-31 - DefaultGameService.updateGame(id, input) judges the new participants as the creation does", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([
+        ["no participant", [], "Game participants must contain 1 to 10 entries."],
+        ["11 participants", namesOf(11), "Game participants must contain 1 to 10 entries."],
+        ["an empty name", ["Alice", ""], "Participant name must be a string of 1 to 50 characters."],
+        ["a name of 51 characters", ["A".repeat(51)], "Participant name must be a string of 1 to 50 characters."],
+        ["a name that is not a string", ["Alice", 42], "Participant name must be a string of 1 to 50 characters."],
+        ["a name that appears twice", ["Bob", "Alice", "Bob"], 'Participant name "Bob" is not unique.']
+    ])("should refuse %s with VALIDATION_ERROR and the message of the creation, and write nothing", (_label, participants, message) => {
+        const update = () => service.updateGame(GAME_ID, { participants: participants as string[] });
+
+        expect(update).toThrow(ValidationError);
+        expect(update).toThrow(message);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
+    it.each([1, 10])("should accept %i participant(s)", (count) => {
+        expect(service.updateGame(GAME_ID, { participants: namesOf(count) }).participants).toHaveLength(count);
+    });
+});
+
 describe("US-010/CA-47 - DefaultGameService.deleteGame(id) deletes the game", () => {
     it("should ask the repository to delete the game of the id and answer nothing", () => {
         vi.mocked(gameRepository.delete).mockReturnValue(true);
