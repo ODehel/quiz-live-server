@@ -582,3 +582,24 @@ describe("US-010/CA-15 and CA-16 - DefaultGameService.getAll(page, limit)", () =
         expect(service.getAll(1, 20)).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
     });
 });
+
+const RENAMED_AT = "2026-11-28T10:00:00.000Z";
+
+describe("US-010/CA-37 - DefaultGameService.patchGame(id, input) renames participants of a PENDING game", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should return the game with the participant of the order given renamed, the others kept, and the current date as last update date", () => {
+        const game = service.patchGame(GAME_ID, { participants: [{ order: 2, name: "Robert" }] });
+
+        expect(game).toEqual({ ...PENDING_GAME, last_updated_at: RENAMED_AT, participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Robert" }, { order: 3, name: "Charlie" }] });
+    });
+    it("should hand the id, the participant renamed and the current date to the repository, change no status and announce nothing", () => {
+        service.patchGame(GAME_ID, { participants: [{ order: 2, name: "Robert" }] });
+
+        expect(gameRepository.renameParticipants).toHaveBeenCalledExactlyOnceWith(GAME_ID, [{ order: 2, name: "Robert" }], RENAMED_AT);
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+        expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
+    });
+});
