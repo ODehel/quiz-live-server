@@ -230,3 +230,44 @@ describe("US-016/CA-33 to CA-35 - The middleware of the readers of the media fil
         expect(response.json()).toEqual(forbiddenBody);
     });
 });
+
+// US-004/CA-32 and SECURITE-TRANSVERSALE: the header is `Bearer <token>`, the prefix exact (capital B, lower case rest) followed by one space.
+describe.each([
+    ["admin", authenticationMiddleware],
+    ["reader", readerAuthenticationMiddleware]
+])("US-004/CA-32 - The %s middleware reads the token after the exact prefix `Bearer `", (_name, middleware) => {
+    let validateToken: Mock<TokenValidator["validateToken"]>;
+    let app: FastifyInstance;
+    beforeEach(() => {
+        validateToken = vi.fn<TokenValidator["validateToken"]>().mockReturnValue(true);
+        app = Fastify();
+        middleware(app, { tokenValidator: { validateToken, inspectToken: vi.fn() }, tokenDecoder: { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) } });
+        app.get("/protected", () => "the resource");
+    });
+    const readWith = (authorization: string) => app.inject({ method: "GET", url: "/protected", headers: { authorization } });
+
+    it("hands the token that follows the prefix to the validator", async () => {
+        const response = await readWith("Bearer a-token");
+
+        expect(response.statusCode).toBe(200);
+        expect(validateToken).toHaveBeenCalledWith("a-token");
+    });
+
+    it.each([
+        ["a bare token", "a-token"],
+        ["a token behind seven characters that are not the prefix", "XXXXXXXa-token"],
+        ["a lower case prefix", "bearer a-token"],
+        ["an upper case prefix", "BEARER a-token"],
+        ["another scheme", "Basic a-token"],
+        ["the prefix without a token", "Bearer"],
+        ["the prefix and its space without a token", "Bearer "],
+        ["two spaces after the prefix", "Bearer  a-token"],
+        ["no space after the prefix", "Bearera-token"]
+    ])("answers 401 UNAUTHORIZED to %s, valid as the token may be", async (_case, authorization) => {
+        const response = await readWith(authorization);
+
+        expect(response.statusCode).toBe(401);
+        expect(response.json()).toEqual(unauthorizedBody);
+        expect(validateToken).not.toHaveBeenCalled();
+    });
+});

@@ -1276,6 +1276,13 @@ describe('US-005/CA-53 - US-004/CA-35 - US-003/CA-16 (decisions #31 to #33) - An
 		expect(response.headers['allow']).toBeUndefined()
 		expect(response.json()).toEqual({ status: 401, error: 'UNAUTHORIZED', message: 'Authentication token is missing or invalid.' })
 	})
+	it.each(['admin', 'bearer admin', 'XXXXXXXadmin', 'Basic admin', 'Bearer'])('answers 401 UNAUTHORIZED, without an Allow header, to the Authorization header %j that does not read Bearer <token>', async (authorization) => {
+		await server.start()
+		const response = await server.inject({ method: 'PATCH', url: '/api/v1/themes', headers: { authorization } })
+		expect(response.statusCode).toBe(401)
+		expect(response.headers['allow']).toBeUndefined()
+		expect(response.json()).toEqual({ status: 401, error: 'UNAUTHORIZED', message: 'Authentication token is missing or invalid.' })
+	})
 	it('answers 403 FORBIDDEN, without an Allow header, to a buzzer token with a write method', async () => {
 		await server.start()
 		const response = await server.inject({ method: 'PATCH', url: '/api/v1/themes', headers: { authorization: 'Bearer buzzer' } })
