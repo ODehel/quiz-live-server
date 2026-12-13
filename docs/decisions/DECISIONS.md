@@ -4306,7 +4306,7 @@ Preuve : `repositories-question-usage.test.ts` change de double (objet du port),
 
 - **Écartées** : accepter `bearer` sans tenir compte de la casse (RFC 9110 : le schéma est insensible à la casse) ; couper les espaces autour du jeton.
 
-Preuve : `authentication-middleware.test.ts` (middlewares admin et lecteur, 9 formats refusés chacun, jeton transmis au validateur) et `server.test.ts` (refus de la méthode non supportée, serveur assemblé) ; avant le correctif, 18 + 5 rouges.
+Preuve : `authentication-middleware.test.ts` (middlewares admin et lecteur, 11 formats refusés chacun, jeton transmis au validateur) et `server.test.ts` (refus de la méthode non supportée, serveur assemblé) ; avant le correctif, 18 + 5 rouges.
 
 **Conséquences.**
 - `DEBTS.md` : la partie préfixe de la dette « Authentification » est supprimée ; reste l'expiration.
