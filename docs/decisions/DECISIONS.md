@@ -4349,3 +4349,23 @@ Preuve : `file-permissions.test.ts` (9 tests ; red constaté par l'import absent
 **Conséquences.**
 - `DEBTS.md` : dette soldée supprimée.
 - À challenger : (a) le test de la sonde par `vi.mock("node:fs")` (un mock de module dans un fichier d'aide de test) ; (b) un `file-permissions.test.ts` qui, sous root, saute trois tests sur neuf : seul un compte non-root les exerce ; (c) le mutant équivalent laissé en place pour garder la sonde identique à ses copies.
+
+## #231 — refactor(games): narrow the ports of the questions of a quiz
+
+*`DEBTS.md` (`RepositoryQuizQuestions` dépend de deux dépôts entiers pour deux `getById`).*
+
+**Contexte.** `RepositoryQuizQuestions` recevait `QuizRepository` et `QuestionRepository` entiers et n'appelait que `getById` sur chacun (#131, #132). Même forme que #226 et #227.
+
+**Décision.** Comportement observable inchangé.
+1. `src/games/quiz-question-order-lookup.interface.ts` : `QuizQuestionOrderLookup.getById(quizId)` rend `{ question_ids: string[] }` ou `undefined`.
+2. `src/games/stored-question-lookup.interface.ts` : `StoredQuestionLookup.getById(questionId)` rend la question stockée ou `undefined`. Son type de retour est écrit dans le port (les champs de `QuizQuestion`, `choices` seulement pour `MCQ`) : `games/` n'importe ni `quizzes/` ni `questions/` pour lui.
+3. `RepositoryQuizQuestions` dépend de ces deux ports ; `SqliteQuizRepository` et `SqliteQuestionRepository` les satisfont tels quels ; `src/index.ts` et `assembled-hub.ts` inchangés. Le test passe des objets `{ getById: vi.fn() }` sans `as unknown as`.
+4. Aucune lecture économisée : le quiz reste lu deux fois (`hasQuestionAt` puis `questionAt`), `getById` relit toujours la liste des questions.
+
+- **Écartées** : `Pick<QuizRepository, "getById">` et `Pick<QuestionRepository, "getById">` (le port serait dicté par le fournisseur et `games/` importerait `quizzes/` et `questions/`) ; une méthode unique rendant la question d'un quiz à une place (autre refactor, la dette #151 reste) ; exporter le type `StoredQuestion` (knip production le refuse, seul le test l'utiliserait).
+
+Preuve : pas de red possible, un refactor de typage : `tsc` est le filet, et le test existant (inchangé dans ses assertions) reste vert. Stryker sur `repository-quiz-questions.ts` : score 100 %. Les `*.interface.ts` sont hors mutation. Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : dette « deux dépôts entiers » supprimée ; motif de réouverture de « `trigger_title` lit le quiz deux fois » réécrit sans renvoi à elle.
+- À challenger : (a) le type de retour de `StoredQuestionLookup` dérive de `QuizQuestion` par `Omit` : un champ ajouté à `QuizQuestion` s'y propage, seule la règle « `choices` pour un MCQ seulement » y est redite, et le port rend plus de champs que le seul besoin du consommateur (`QuizQuestion` est rendu tel quel) ; (b) les noms `QuizQuestionOrderLookup` et `StoredQuestionLookup`.
