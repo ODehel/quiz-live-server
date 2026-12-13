@@ -245,6 +245,18 @@ describe("US-010/CA-22 and CA-30 - SqliteGameRepository.replaceParticipants(id, 
     });
 });
 
+describe("US-010/CA-30 - SqliteGameRepository.replaceParticipants(id, participants, updatedAt) writes the game it is given only", () => {
+    it("should leave another game and its participants untouched", () => {
+        repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
+        repository.insertIfNoActiveGame(gameOf());
+
+        repository.replaceParticipants(GAME_ID, [{ order: 1, name: "Alice" }], "2026-11-28T10:20:00.000Z");
+
+        expect(repository.getById(OTHER_GAME_ID)).toEqual(gameOf({ id: OTHER_GAME_ID, status: "COMPLETED", participants: [{ order: 1, name: "Zoé" }] }));
+    });
+});
+
 describe("US-010/CA-30 - SqliteGameRepository.replaceParticipants(id, participants, updatedAt) writes all or nothing", () => {
     it("should keep the old participants and the last update date when a new participant cannot be stored", () => {
         repository.insertIfNoActiveGame(gameOf());
