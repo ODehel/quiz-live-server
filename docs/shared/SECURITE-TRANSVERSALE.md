@@ -19,6 +19,9 @@ Cette annexe centralise les **critères d'acceptation (CA) de sécurité transve
 | **Token invalide** (signature invalide, format incorrect) | `401 UNAUTHORIZED` avec message générique |
 | **Token expiré** (timestamp `exp` dépassé) | `401 UNAUTHORIZED` avec message générique |
 | Format du header requis | `Authorization: Bearer <token_jwt>` |
+| **Format du header incorrect** (préfixe autre que `Bearer ` exact : jeton nu, `bearer`, `BEARER`, `Basic`, `Bearer` sans jeton, deux espaces après `Bearer`) | `401 UNAUTHORIZED` avec message générique |
+
+Le préfixe est `Bearer` exact (casse stricte : `B` majuscule, le reste en minuscules), suivi d'un seul espace, puis du token, qui ne commence pas par un espace et n'est pas vide. Tout autre format est un token absent : `401 UNAUTHORIZED`. Constat reporté d'office (décision #228) : aucun client du hub n'envoie un autre format ; la casse stricte et le traitement des espaces sont un choix d'Olivier, que le CDC antérieur ne tranchait pas.
 
 **Format de la réponse `401 UNAUTHORIZED` :**
 
@@ -254,6 +257,17 @@ TOKEN_INVALID="invalid.token.here"
 ```bash
 curl -s -w "\n→ HTTP %{http_code}\n" -X GET "$BASE_URL/api/v1/themes"
 # Attendu : 401 UNAUTHORIZED
+```
+
+---
+
+### CA-Bearer — Format du header incorrect → `401 UNAUTHORIZED`
+
+```bash
+for AUTH in "$TOKEN" "bearer $TOKEN" "BEARER $TOKEN" "Basic $TOKEN" "Bearer" "Bearer  $TOKEN"; do
+  curl -s -w "\n→ HTTP %{http_code}\n" -X GET "$BASE_URL/api/v1/themes" -H "Authorization: $AUTH"
+done
+# Attendu : 401 UNAUTHORIZED à chaque fois (seul « Bearer <token> » est lu)
 ```
 
 ---
