@@ -1,4 +1,3 @@
-import { isPresent } from "../common/find-body-refusal";
 import { Game } from "./game.interface";
 import { ValidationError } from "./validation-error";
 
@@ -11,9 +10,9 @@ export function firstRepeated<T>(values: T[]): T | undefined {
     return values.find((value, index) => values.indexOf(value) < index);
 }
 
-// An object of an order and a name, nothing else, once the type of its fields is judged.
+// An object of an integer order and a string name, nothing else.
 export function isParticipant(entry: Record<string, unknown>): entry is Record<string, unknown> & Game["participants"][number] {
-    return Object.keys(entry).length === 2 && isPresent(entry.order) && isPresent(entry.name);
+    return Object.keys(entry).length === 2 && Number.isInteger(entry.order) && typeof entry.name === "string";
 }
 
 // The rules of a list of participants, the same at the creation and at the replacement (CA-8, CA-9, CA-9a, CA-31).
