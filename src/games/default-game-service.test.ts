@@ -36,7 +36,7 @@ let service: DefaultGameService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
-    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), transition: vi.fn(), replaceParticipants: vi.fn(), delete: vi.fn(), getAll: vi.fn(), deleteFinishedOf: vi.fn(), hasActiveGameOf: vi.fn(), hasAnswerFor: vi.fn(), count: vi.fn() };
+    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), transition: vi.fn(), replaceParticipants: vi.fn(), renameParticipants: vi.fn(), delete: vi.fn(), getAll: vi.fn(), deleteFinishedOf: vi.fn(), hasActiveGameOf: vi.fn(), hasAnswerFor: vi.fn(), count: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
     gameMemory = { forgetGame: vi.fn() };
@@ -335,18 +335,18 @@ describe("US-010/CA-62 - DefaultGameService.startGame(id) refuses a game that is
 
 const OPEN_GAME: Game = { ...PENDING_GAME, status: "OPEN", last_updated_at: "2026-11-28T09:30:00.000Z" };
 
-describe("US-010/CA-36 - DefaultGameService.updateGame(id, input) completes an OPEN game", () => {
+describe("US-010/CA-36 - DefaultGameService.patchGame(id, input) completes an OPEN game", () => {
     beforeEach(() => {
         vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
     });
 
     it("should return the game COMPLETED, with the current date as last update date and the other fields of the game", () => {
-        const game = service.updateGame(GAME_ID, { status: "COMPLETED" });
+        const game = service.patchGame(GAME_ID, { status: "COMPLETED" });
 
         expect(game).toEqual({ ...OPEN_GAME, status: "COMPLETED", last_updated_at: "2026-11-28T10:00:00.000Z" });
     });
     it("should hand the id, the status COMPLETED and the current date to the repository", () => {
-        service.updateGame(GAME_ID, { status: "COMPLETED" });
+        service.patchGame(GAME_ID, { status: "COMPLETED" });
 
         expect(gameRepository.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "COMPLETED", "2026-11-28T10:00:00.000Z");
     });
@@ -434,19 +434,19 @@ describe("US-010/CA-24 - DefaultGameService.updateGame(id, input) keeps the quiz
     });
 });
 
-describe("US-010/CA-45 - DefaultGameService.updateGame(id, input) judges the form of the id", () => {
+describe("US-010/CA-45 - DefaultGameService.patchGame(id, input) judges the form of the id", () => {
     it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, and neither read nor write", (id) => {
-        expect(() => service.updateGame(id, { status: "COMPLETED" })).toThrow(InvalidUuidError);
+        expect(() => service.patchGame(id, { status: "COMPLETED" })).toThrow(InvalidUuidError);
         expect(gameRepository.getById).not.toHaveBeenCalled();
         expect(gameRepository.transition).not.toHaveBeenCalled();
     });
 });
 
-describe("US-010/CA-44 - DefaultGameService.updateGame(id, input) refuses a game that does not exist", () => {
+describe("US-010/CA-44 - DefaultGameService.patchGame(id, input) refuses a game that does not exist", () => {
     it("should refuse an unknown id with NOT_FOUND, and write nothing", () => {
         vi.mocked(gameRepository.getById).mockReturnValue(undefined);
 
-        expect(() => service.updateGame(GAME_ID, { status: "COMPLETED" })).toThrow(NotFoundError);
+        expect(() => service.patchGame(GAME_ID, { status: "COMPLETED" })).toThrow(NotFoundError);
         expect(gameRepository.transition).not.toHaveBeenCalled();
     });
 });
@@ -580,5 +580,209 @@ describe("US-010/CA-15 and CA-16 - DefaultGameService.getAll(page, limit)", () =
         vi.mocked(gameRepository.count).mockReturnValue(0);
 
         expect(service.getAll(1, 20)).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
+    });
+});
+
+const RENAMED_AT = "2026-11-28T10:00:00.000Z";
+
+describe("US-010/CA-37 - DefaultGameService.patchGame(id, input) renames participants of a PENDING game", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should return the game with the participant of the order given renamed, the others kept, and the current date as last update date", () => {
+        const game = service.patchGame(GAME_ID, { participants: [{ order: 2, name: "Robert" }] });
+
+        expect(game).toEqual({ ...PENDING_GAME, last_updated_at: RENAMED_AT, participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Robert" }, { order: 3, name: "Charlie" }] });
+    });
+    it("should hand the id, the participant renamed and the current date to the repository, change no status and announce nothing", () => {
+        service.patchGame(GAME_ID, { participants: [{ order: 2, name: "Robert" }] });
+
+        expect(gameRepository.renameParticipants).toHaveBeenCalledExactlyOnceWith(GAME_ID, [{ order: 2, name: "Robert" }], RENAMED_AT);
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+        expect(gameStartAnnouncer.announce).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-38 - DefaultGameService.patchGame(id, input) refuses an order the game has no participant at", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([
+        ["an order past the last participant", [{ order: 9, name: "Robert" }], 9],
+        ["the first order absent, in the order of the body, after a participant that exists", [{ order: 1, name: "Zoé" }, { order: 5, name: "Yann" }, { order: 4, name: "Xavier" }], 5]
+    ])("should refuse %s with PARTICIPANT_NOT_FOUND naming the order, and write nothing", (_label, participants, order) => {
+        const patch = () => service.patchGame(GAME_ID, { participants });
+
+        expect(patch).toThrow(`No participant found at order ${order} for this game.`);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+    });
+});
+
+// The rename refused with VALIDATION_ERROR and its message, before the participants of the game are looked at, and nothing written.
+function expectRenameRefused(participants: unknown[], message: string) {
+    const patch = () => service.patchGame(GAME_ID, { participants });
+
+    expect(patch).toThrow(ValidationError);
+    expect(patch).toThrow(message);
+    expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+}
+
+describe("US-010/CA-39 - DefaultGameService.patchGame(id, input) requires an order that is an integer from 1 to 10", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([0, 11, -1, 1.5, "2", true, [2], { order: 2 }])("should refuse the order %j with VALIDATION_ERROR, before looking for the participant, and write nothing", (order) => {
+        expectRenameRefused([{ order: 1, name: "Zoé" }, { order, name: "Robert" }], "Participant order must be an integer from 1 to 10.");
+    });
+    it("should accept the order 1, and look for the order 10 among the participants", () => {
+        expect(service.patchGame(GAME_ID, { participants: [{ order: 1, name: "Zoé" }] }).participants[0]).toEqual({ order: 1, name: "Zoé" });
+        expect(() => service.patchGame(GAME_ID, { participants: [{ order: 10, name: "Zoé" }] })).toThrow("No participant found at order 10 for this game.");
+    });
+});
+
+describe("US-010/CA-37 and decision #10 - DefaultGameService.patchGame(id, input) requires each participant to be an object of an order and a name, nothing else", () => {
+    const NOT_A_RENAME = "Participant must be an object with an order and a name.";
+
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([
+        ["null", null], ["a string", "Robert"], ["a number", 2], ["an array", [2, "Robert"]], ["without name", { order: 2 }], ["with a null name", { order: 2, name: null }],
+        ["without order", { name: "Robert" }], ["with a null order", { order: null, name: "Robert" }], ["with a field more", { order: 2, name: "Robert", buzzer: "quiz_buzzer_01" }]
+    ])("should refuse a participant %s with VALIDATION_ERROR, and write nothing", (_label, entry) => {
+        expectRenameRefused([{ order: 1, name: "Zoé" }, entry], NOT_A_RENAME);
+    });
+    it("should judge a mistyped order before a missing name", () => {
+        expectRenameRefused([{ order: 2 }, { order: "3" }], "Participant order must be an integer from 1 to 10.");
+    });
+});
+
+describe("US-010/CA-40 - DefaultGameService.patchGame(id, input) judges each new name as the creation does", () => {
+    const BAD_NAME = "Participant name must be a string of 1 to 50 characters.";
+
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([["an empty name", ""], ["a name of 51 characters", "A".repeat(51)], ["a number", 42], ["a boolean", true], ["an array", ["Robert"]]])("should refuse %s with VALIDATION_ERROR, and write nothing", (_label, name) => {
+        expectRenameRefused([{ order: 1, name: "Zoé" }, { order: 2, name }], BAD_NAME);
+    });
+    it("should judge a mistyped name before a missing order, and a mistyped order before a mistyped name", () => {
+        expectRenameRefused([{ order: 2, name: "Robert" }, { name: 42 }], BAD_NAME);
+        expectRenameRefused([{ order: 2, name: 42 }, { order: 0, name: "Robert" }], "Participant order must be an integer from 1 to 10.");
+    });
+    it("should accept a name of 50 characters, counted in code points", () => {
+        const name = "🦄".repeat(50);
+
+        expect(service.patchGame(GAME_ID, { participants: [{ order: 2, name }] }).participants[1]).toEqual({ order: 2, name });
+    });
+});
+
+describe("US-010/CA-37 - DefaultGameService.patchGame(id, input) requires participants to rename, each once", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should refuse an empty list with VALIDATION_ERROR, and write nothing", () => {
+        expectRenameRefused([], "Game participants must contain at least one entry.");
+    });
+    it("should refuse an order given twice with VALIDATION_ERROR naming it, even with the same name, and write nothing", () => {
+        expectRenameRefused([{ order: 3, name: "Zoé" }, { order: 2, name: "Robert" }, { order: 2, name: "Robert" }], "Participant order 2 is not unique.");
+    });
+});
+
+describe("US-010/CA-40 - DefaultGameService.patchGame(id, input) keeps the names of the game unique once renamed", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([
+        ["the name of a participant not renamed", [{ order: 2, name: "Alice" }], "Alice"],
+        ["the same new name for two participants", [{ order: 1, name: "Zoé" }, { order: 3, name: "Zoé" }], "Zoé"],
+        ["the name of a participant, at an order the game does not have, before that order is looked for", [{ order: 9, name: "Charlie" }], "Charlie"]
+    ])("should refuse %s with VALIDATION_ERROR naming it, and write nothing", (_label, participants, name) => {
+        expectRenameRefused(participants, `Participant name "${name}" is not unique.`);
+    });
+});
+
+describe("US-010/CA-40 - DefaultGameService.patchGame(id, input) judges the names once every participant given is renamed", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should exchange the names of two participants in one PATCH, and write both", () => {
+        const game = service.patchGame(GAME_ID, { participants: [{ order: 1, name: "Bob" }, { order: 2, name: "Alice" }] });
+
+        expect(game.participants).toEqual([{ order: 1, name: "Bob" }, { order: 2, name: "Alice" }, { order: 3, name: "Charlie" }]);
+        expect(gameRepository.renameParticipants).toHaveBeenCalledExactlyOnceWith(GAME_ID, [{ order: 1, name: "Bob" }, { order: 2, name: "Alice" }], RENAMED_AT);
+    });
+    it("should compare the names as written: another case is another name", () => {
+        expect(service.patchGame(GAME_ID, { participants: [{ order: 2, name: "alice" }] }).participants[1]).toEqual({ order: 2, name: "alice" });
+    });
+});
+
+describe("US-010/CA-37 - DefaultGameService.patchGame(id, input) writes the names that change only", () => {
+    it("should hand the repository the participants whose name changes, not those given their own name", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        service.patchGame(GAME_ID, { participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Robert" }] });
+
+        expect(gameRepository.renameParticipants).toHaveBeenCalledExactlyOnceWith(GAME_ID, [{ order: 2, name: "Robert" }], RENAMED_AT);
+    });
+    it.each<GameStatus>(["PENDING", ...STARTED_STATUSES])("should accept the names a %s game has, return the game unchanged and write nothing, not even the date", (status) => {
+        const stored = { ...OPEN_GAME, status };
+        vi.mocked(gameRepository.getById).mockReturnValue(stored);
+
+        expect(service.patchGame(GAME_ID, { participants: [{ order: 3, name: "Charlie" }, { order: 1, name: "Alice" }] })).toEqual(stored);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-37 to CA-41 - DefaultGameService.patchGame(id, input) judges the quiz, the status, then the participants, before any write", () => {
+    it.each(STARTED_STATUSES)("should refuse a new name for a %s game with GAME_ALREADY_STARTED, a name given as stored beside it, and write nothing", (status) => {
+        vi.mocked(gameRepository.getById).mockReturnValue({ ...OPEN_GAME, status });
+
+        expect(() => service.patchGame(GAME_ID, { participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Robert" }] })).toThrow(GameAlreadyStartedError);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+    });
+    it("should look for the orders of a started game before refusing to rename it: an absent order is PARTICIPANT_NOT_FOUND", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        expect(() => service.patchGame(GAME_ID, { participants: [{ order: 9, name: "Zoé" }] })).toThrow("No participant found at order 9 for this game.");
+    });
+    it("should refuse another quiz id with IMMUTABLE_FIELD before the participants, and write nothing (CA-41)", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.patchGame(GAME_ID, { quiz_id: "019d6cdd-30db-7437-ac57-5826c0695333", participants: [{ order: 9, name: "Zoé" }] })).toThrow(ImmutableFieldError);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+    });
+    it("should accept the quiz id of the game, and rename", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(service.patchGame(GAME_ID, { quiz_id: QUIZ_ID, participants: [{ order: 1, name: "Zoé" }] }).participants[0]).toEqual({ order: 1, name: "Zoé" });
+    });
+    it("should judge the transition before the participants: a PENDING game asked to be COMPLETED with a new name is refused with INVALID_TRANSITION", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.patchGame(GAME_ID, { status: "COMPLETED", participants: [{ order: 1, name: "Zoé" }] })).toThrow(InvalidTransitionError);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+    });
+    it("should complete an OPEN game given its own names, and write the status only", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        expect(service.patchGame(GAME_ID, { status: "COMPLETED", participants: [{ order: 2, name: "Bob" }] })).toEqual({ ...OPEN_GAME, status: "COMPLETED", last_updated_at: RENAMED_AT });
+        expect(gameRepository.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "COMPLETED", RENAMED_AT);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+    });
+    it("should refuse an OPEN game asked to be COMPLETED with a new name with GAME_ALREADY_STARTED, and leave it OPEN", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        expect(() => service.patchGame(GAME_ID, { status: "COMPLETED", participants: [{ order: 2, name: "Robert" }] })).toThrow(GameAlreadyStartedError);
+        expect(gameRepository.transition).not.toHaveBeenCalled();
     });
 });

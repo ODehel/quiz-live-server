@@ -10,7 +10,7 @@ export interface BodyField {
 }
 
 // A field that is absent or null is not mistyped: it is missing.
-function isPresent(value: unknown): boolean {
+export function isPresent(value: unknown): boolean {
     return value !== undefined && value !== null;
 }
 

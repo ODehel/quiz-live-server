@@ -1,4 +1,5 @@
 import { Clock } from "../common/clock.interface";
+import { isJsonObject, isPresent } from "../common/find-body-refusal";
 import { NotFoundError } from "../common/not-found-error";
 import { paginate } from "../common/paginate";
 import { Pagination } from "../common/pagination.interface";
@@ -17,6 +18,8 @@ import { Game } from "./game.interface";
 import { ImmutableFieldError } from "./immutable-field-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
+import { ParticipantNotFoundError } from "./participant-not-found-error";
+import { PatchGameInput } from "./patch-game-input.interface";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { QuizSummaries } from "./quiz-summaries.interface";
@@ -27,6 +30,7 @@ import { ValidationError } from "./validation-error";
 const MIN_PARTICIPANTS = 1;
 const MAX_PARTICIPANTS = 10;
 const MAX_NAME_LENGTH = 50;
+const NOT_A_RENAME = "Participant must be an object with an order and a name.";
 
 // The participants of a game in the order of the list of names, numbered from 1 (CA-10, CA-30).
 function numbered(names: string[]): Game["participants"] {
@@ -36,6 +40,29 @@ function numbered(names: string[]): Game["participants"] {
 // Whether the list of names is the list of the participants of the game, name for name, in their order.
 function sameNames(participants: Game["participants"], names: string[]): boolean {
     return participants.length === names.length && participants.every((participant, index) => participant.name === names[index]);
+}
+
+// The names of the participants once those given are renamed, by the order of the game, then the orders the game does not have in the order given.
+function namesOnceRenamed(participants: Game["participants"], renamed: Game["participants"]): string[] {
+    const names = new Map(participants.map(participant => [participant.order, participant.name]));
+    renamed.forEach(rename => names.set(rename.order, rename.name));
+    return [...names.values()];
+}
+
+// The first value that appears again, in the order of the list; undefined when each appears once.
+function firstRepeated<T>(values: T[]): T | undefined {
+    return values.find((value, index) => values.indexOf(value) < index);
+}
+
+// An object of an order and a name, nothing else, once the type of its fields is judged.
+function isRename(entry: Record<string, unknown>): entry is Record<string, unknown> & Game["participants"][number] {
+    return Object.keys(entry).length === 2 && isPresent(entry.order) && isPresent(entry.name);
+}
+
+// A change of the participants of a game: the list the game has once it is written, and how to write it at the date given.
+interface ParticipantsChange {
+    participants: Game["participants"];
+    write: (updatedAt: string) => void;
 }
 
 export class DefaultGameService implements GameService {
@@ -90,21 +117,35 @@ export class DefaultGameService implements GameService {
         };
     }
 
-    // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine. Every check is made before any write.
+    // The PUT: the list given replaces that of the game (CA-22, CA-30).
     updateGame(id: string, input: UpdateGameInput): Game {
+        return this.applyUpdate(id, input, game => this.replacementOf(game, input.participants));
+    }
+
+    // The PATCH: each participant given is renamed by its order (CA-37).
+    patchGame(id: string, input: PatchGameInput): Game {
+        return this.applyUpdate(id, input, game => this.renamingOf(game, input.participants));
+    }
+
+    // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine. Only a PENDING game takes other
+    // participants (decision #223). Every check is made before any write.
+    private applyUpdate(id: string, input: { quiz_id?: string, status?: string }, participantsChangeOf: (game: Game) => ParticipantsChange | undefined): Game {
         const game = this.getStoredGame(id);
         this.rejectChangedQuiz(game.quiz_id, input.quiz_id);
         this.rejectForbiddenTransition(game.status, input.status);
-        const participants = this.changedParticipants(game, input.participants);
+        const change = participantsChangeOf(game);
+        if (change !== undefined && game.status !== "PENDING") {
+            throw new GameAlreadyStartedError();
+        }
         const updatedAt = this.clock.now().toISOString();
         if (input.status !== undefined) {
-            // The transition passed only on an OPEN game: changedParticipants has kept its list or refused another.
+            // The transition passed only on an OPEN game: the participants are not changed there.
             this.gameRepository.transition(id, "COMPLETED", updatedAt);
             return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
         }
-        if (participants !== undefined) {
-            this.gameRepository.replaceParticipants(id, participants, updatedAt);
-            return { ...game, last_updated_at: updatedAt, participants };
+        if (change !== undefined) {
+            change.write(updatedAt);
+            return { ...game, last_updated_at: updatedAt, participants: change.participants };
         }
         return game;
     }
@@ -133,7 +174,7 @@ export class DefaultGameService implements GameService {
     // The quiz id is compared as written to that of the game, a malformed one included (CA-24).
     private rejectChangedQuiz(storedQuizId: string, quizId: string | undefined): void {
         if (quizId !== undefined && quizId !== storedQuizId) {
-            throw new ImmutableFieldError("quiz_id");
+            throw new ImmutableFieldError();
         }
     }
 
@@ -143,9 +184,8 @@ export class DefaultGameService implements GameService {
         }
     }
 
-    // The participants to write, undefined when no list is given or when it is the stored one. The list follows the rules of the creation;
-    // only a PENDING game takes another list (decision #223).
-    private changedParticipants(game: Game, names: string[] | undefined): Game["participants"] | undefined {
+    // The new list of the game, undefined when no list is given or when it is the stored one. The list follows the rules of the creation.
+    private replacementOf(game: Game, names: string[] | undefined): ParticipantsChange | undefined {
         if (names === undefined) {
             return undefined;
         }
@@ -153,10 +193,55 @@ export class DefaultGameService implements GameService {
         if (sameNames(game.participants, names)) {
             return undefined;
         }
-        if (game.status !== "PENDING") {
-            throw new GameAlreadyStartedError();
+        const participants = numbered(names);
+        return { participants, write: updatedAt => this.gameRepository.replaceParticipants(game.id, participants, updatedAt) };
+    }
+
+    // The participants of the game once those given are renamed, undefined when none is given or when each has the name given.
+    private renamingOf(game: Game, entries: unknown[] | undefined): ParticipantsChange | undefined {
+        if (entries === undefined) {
+            return undefined;
         }
-        return numbered(names);
+        const renamed = this.renamesOf(entries);
+        this.rejectDuplicateNames(namesOnceRenamed(game.participants, renamed));
+        const storedNames = new Map(game.participants.map(participant => [participant.order, participant.name]));
+        const absent = renamed.find(rename => !storedNames.has(rename.order));
+        if (absent !== undefined) {
+            throw new ParticipantNotFoundError(absent.order);
+        }
+        const changed = renamed.filter(rename => storedNames.get(rename.order) !== rename.name);
+        if (changed.length === 0) {
+            return undefined;
+        }
+        const participants = game.participants.map(participant => changed.find(rename => rename.order === participant.order) ?? participant);
+        return { participants, write: updatedAt => this.gameRepository.renameParticipants(game.id, changed, updatedAt) };
+    }
+
+    // The participants given, each an object of an order and a name, nothing else; a mistyped field is judged before a missing or an unknown one (decision #10).
+    private renamesOf(entries: unknown[]): Game["participants"] {
+        if (entries.length === 0) {
+            throw new ValidationError("Game participants must contain at least one entry.");
+        }
+        if (!entries.every(isJsonObject)) {
+            throw new ValidationError(NOT_A_RENAME);
+        }
+        this.rejectBadOrders(entries);
+        this.rejectBadNames(entries.map(entry => entry.name).filter(isPresent));
+        if (!entries.every(isRename)) {
+            throw new ValidationError(NOT_A_RENAME);
+        }
+        const repeated = firstRepeated(entries.map(entry => entry.order));
+        if (repeated !== undefined) {
+            throw new ValidationError(`Participant order ${repeated} is not unique.`);
+        }
+        return entries;
+    }
+
+    // An order given is an integer from 1 to 10 (CA-39), the bound of the participants of a game.
+    private rejectBadOrders(entries: Record<string, unknown>[]): void {
+        if (entries.some(entry => isPresent(entry.order) && (!Number.isInteger(entry.order) || (entry.order as number) < 1 || (entry.order as number) > MAX_PARTICIPANTS))) {
+            throw new ValidationError(`Participant order must be an integer from 1 to ${MAX_PARTICIPANTS}.`);
+        }
     }
 
     private rejectMalformedId(id: string): void {
@@ -186,12 +271,9 @@ export class DefaultGameService implements GameService {
     }
 
     private rejectDuplicateNames(participants: string[]): void {
-        const seen = new Set<string>();
-        for (const name of participants) {
-            if (seen.has(name)) {
-                throw new ValidationError(`Participant name "${name}" is not unique.`);
-            }
-            seen.add(name);
+        const repeated = firstRepeated(participants);
+        if (repeated !== undefined) {
+            throw new ValidationError(`Participant name "${repeated}" is not unique.`);
         }
     }
 

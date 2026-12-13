@@ -1,5 +1,5 @@
 import Fastify, { FastifyInstance, LightMyRequestResponse } from "fastify";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import gameRoute from "./game-route";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
@@ -15,6 +15,7 @@ import { ActiveGameExistsError } from "./active-game-exists-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { ImmutableFieldError } from "./immutable-field-error";
 import { GameAlreadyStartedError } from "./game-already-started-error";
+import { ParticipantNotFoundError } from "./participant-not-found-error";
 import { NotFoundError } from "../common/not-found-error";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
@@ -36,7 +37,7 @@ let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
-    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn(), updateGame: vi.fn(), deleteGame: vi.fn(), getAll: vi.fn() };
+    gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn(), updateGame: vi.fn(), patchGame: vi.fn(), deleteGame: vi.fn(), getAll: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
@@ -98,7 +99,7 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
         ["POST", () => postGame(VALID_PAYLOAD), () => vi.mocked(gameService.createGame)],
         ["GET", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)],
         ["start", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)],
-        ["PATCH", () => patchGame(CREATED.id, COMPLETE_PAYLOAD), () => vi.mocked(gameService.updateGame)],
+        ["PATCH", () => patchGame(CREATED.id, COMPLETE_PAYLOAD), () => vi.mocked(gameService.patchGame)],
         ["PUT", () => putGame(CREATED.id, REPLACE_PAYLOAD), () => vi.mocked(gameService.updateGame)],
         ["list", () => app.inject({ method: "GET", url: "/api/v1/games" }), () => vi.mocked(gameService.getAll)]
     ])("should answer the standard body to a %s, without the technical message, and log the technical message at error level", async (_method, ask, serviceCall) => {
@@ -261,15 +262,19 @@ describe.each([
     it.each([
         ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
         ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }]
-    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
-        serviceCall().mockImplementation(() => { throw error; });
-
-        const response = await ask();
-
-        expect(response.statusCode).toBe(status);
-        expect(response.json()).toEqual(body);
+    ])("should answer %s with its status and its standard body", async (_label, error, _status, body) => {
+        await expectServiceRefusalAnswered(serviceCall(), ask, error, body);
     });
 });
+
+// The service refuses with the error, and the route answers the body of the refusal with its status.
+async function expectServiceRefusalAnswered(serviceCall: Mock<(...args: never[]) => unknown>, ask: () => Promise<LightMyRequestResponse>, error: Error, body: { status: number, error: string, message: string }) {
+    serviceCall.mockImplementation(() => { throw error; });
+
+    const response = await ask();
+
+    expect([response.statusCode, response.json()]).toEqual([body.status, body]);
+}
 
 function startGame(id: string, init: { headers?: Record<string, string>, payload?: string } = {}): Promise<LightMyRequestResponse> {
     return app.inject({ method: "POST", url: `/api/v1/games/${id}/start`, ...init });
@@ -398,41 +403,41 @@ async function expectPatchRefusal(payload: string, body: { status: number, error
 
     expect(response.statusCode).toBe(body.status);
     expect(response.json()).toEqual(body);
+    expectNoUpdate();
+}
+
+function expectNoUpdate() {
     expect(gameService.updateGame).not.toHaveBeenCalled();
+    expect(gameService.patchGame).not.toHaveBeenCalled();
 }
 
 describe("US-010/CA-36 - PATCH /api/v1/games/:id answers the game updated", () => {
     it("should answer 200 with the game of the service, asked for the id of the path and the status of the body", async () => {
-        vi.mocked(gameService.updateGame).mockReturnValue(COMPLETED);
+        vi.mocked(gameService.patchGame).mockReturnValue(COMPLETED);
 
         const response = await patchGame(CREATED.id, COMPLETE_PAYLOAD);
 
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(COMPLETED);
-        expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { status: "COMPLETED" });
+        expect(gameService.patchGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { status: "COMPLETED" });
     });
     it("should hand the service the status whatever its value, the machine of the service judges it", async () => {
         await patchGame(CREATED.id, '{"status":"OPEN"}');
 
-        expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { status: "OPEN" });
+        expect(gameService.patchGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { status: "OPEN" });
     });
 });
 
 describe.each([
-    ["PATCH", "CA-36 to CA-45", (id: string) => patchGame(id, COMPLETE_PAYLOAD)],
-    ["PUT", "CA-23 to CA-34", (id: string) => putGame(id, REPLACE_PAYLOAD)]
-] as const)("US-010/%s - %s - The update answers the refusals of the service with their code", (_method, _criteria, update) => {
+    ["PATCH", "CA-36 to CA-45", (id: string) => patchGame(id, COMPLETE_PAYLOAD), () => vi.mocked(gameService.patchGame)],
+    ["PUT", "CA-23 to CA-34", (id: string) => putGame(id, REPLACE_PAYLOAD), () => vi.mocked(gameService.updateGame)]
+] as const)("US-010/%s - %s - The update answers the refusals of the service with their code", (_method, _criteria, update, serviceCall) => {
     it.each([
         ["a transition the machine does not have", new InvalidTransitionError("PENDING", "COMPLETED"), 422, { status: 422, error: "INVALID_TRANSITION", message: "Cannot transition from PENDING to COMPLETED." }],
         ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
         ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }]
-    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
-        vi.mocked(gameService.updateGame).mockImplementation(() => { throw error; });
-
-        const response = await update(CREATED.id);
-
-        expect(response.statusCode).toBe(status);
-        expect(response.json()).toEqual(body);
+    ])("should answer %s with its status and its standard body", async (_label, error, _status, body) => {
+        await expectServiceRefusalAnswered(serviceCall(), () => update(CREATED.id), error, body);
     });
 });
 
@@ -445,31 +450,7 @@ describe.each([
 
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
-        expect(gameService.updateGame).not.toHaveBeenCalled();
-    });
-});
-
-describe("US-010/CA-36 and CA-43 - PATCH /api/v1/games/:id judges the body before the service", () => {
-    it.each(["null", "[]", '"COMPLETED"', "42", "true"])("should answer 400 INVALID_BODY for %s", async (payload) => {
-        await expectPatchRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
-    });
-    it.each(["42", "true", '["COMPLETED"]', '{"is":"COMPLETED"}'])("should answer 400 VALIDATION_ERROR for a status written %s", async (status) => {
-        await expectPatchRefusal(`{"status":${status}}`, { status: 400, error: "VALIDATION_ERROR", message: "Game status must be a string." });
-    });
-    it.each(["{}", '{"status":null}'])("should answer 400 VALIDATION_ERROR for the body %s, which has no status", async (payload) => {
-        await expectPatchRefusal(payload, { status: 400, error: "VALIDATION_ERROR", message: "Game status is required." });
-    });
-    it.each([
-        ["participants", '{"status":"COMPLETED","participants":[{"order":1,"name":"Zoé"}]}', "participants"],
-        ["participants alone", '{"participants":[{"order":1,"name":"Zoé"}]}', "participants"],
-        ["quiz_id", `{"status":"COMPLETED","quiz_id":"${QUIZ_ID}"}`, "quiz_id"],
-        ["quiz_id alone", `{"quiz_id":"${QUIZ_ID}"}`, "quiz_id"],
-        ["every unknown field, in the order of the body", '{"omega":1,"status":"COMPLETED","beta":2}', "omega, beta"]
-    ])("should answer 400 UNKNOWN_FIELDS naming %s", async (_label, payload, names) => {
-        await expectPatchRefusal(payload, { status: 400, error: "UNKNOWN_FIELDS", message: `Unknown field(s): ${names}.` });
-    });
-    it("should judge a mistyped status before an unknown field", async () => {
-        await expectPatchRefusal('{"status":42,"extra":true}', { status: 400, error: "VALIDATION_ERROR", message: "Game status must be a string." });
+        expectNoUpdate();
     });
 });
 
@@ -482,7 +463,7 @@ describe.each([
 
         expect(response.statusCode).toBe(415);
         expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
-        expect(gameService.updateGame).not.toHaveBeenCalled();
+        expectNoUpdate();
     });
     it("should answer the native 415 without content type and without body, before the form of the id", async () => {
         const response = await app.inject({ method, url: "/api/v1/games/pas-un-uuid" });
@@ -510,10 +491,11 @@ describe.each([
 
         expect(unauthorized.statusCode).toBe(401);
         expect(forbidden.statusCode).toBe(403);
-        expect(gameService.updateGame).not.toHaveBeenCalled();
+        expectNoUpdate();
     });
     it("should update the game for an administrator", async () => {
         vi.mocked(gameService.updateGame).mockReturnValue(COMPLETED);
+        vi.mocked(gameService.patchGame).mockReturnValue(COMPLETED);
 
         const response = await update(CREATED.id, { authorization: "Bearer admin", "content-type": "application/json" });
 
@@ -539,47 +521,50 @@ describe("US-010/CA-22 and CA-23 - PUT /api/v1/games/:id answers the game update
     });
 });
 
-describe("US-010/CA-32 and decisions #10 and #223 - PUT /api/v1/games/:id judges the body before the service", () => {
-    const expectPutRefusal = (payload: string, body: { status: number, error: string, message: string }) => expectPatchRefusal(payload, body, putGame);
+describe.each([
+    ["PATCH", "CA-43 amended", patchGame, () => vi.mocked(gameService.patchGame)],
+    ["PUT", "CA-32", putGame, () => vi.mocked(gameService.updateGame)]
+] as const)("US-010/%s - %s and decisions #10 and #223 - The update judges the body before the service", (_method, _criterion, update, serviceCall) => {
+    const expectUpdateRefusal = (payload: string, body: { status: number, error: string, message: string }) => expectPatchRefusal(payload, body, update);
     const FIELDS_REQUIRED = { status: 400, error: "VALIDATION_ERROR", message: "Game status or participants is required." };
 
     it.each(["null", "[]", '"COMPLETED"', "42", "true"])("should answer 400 INVALID_BODY for %s", async (payload) => {
-        await expectPutRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
+        await expectUpdateRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
     });
     it.each([
         ["quiz_id", '{"quiz_id":42,"status":42,"participants":42}', "a string"],
         ["status", '{"status":["COMPLETED"],"participants":"Alice"}', "a string"],
-        ["participants", '{"participants":{"first":"Alice"}}', "an array"]
+        ["participants", '{"participants":{"order":1,"name":"Alice"}}', "an array"]
     ])("should answer 400 VALIDATION_ERROR naming the first mistyped field, %s, in the order quiz_id, status, participants", async (field, payload, expected) => {
-        await expectPutRefusal(payload, { status: 400, error: "VALIDATION_ERROR", message: `Game ${field} must be ${expected}.` });
+        await expectUpdateRefusal(payload, { status: 400, error: "VALIDATION_ERROR", message: `Game ${field} must be ${expected}.` });
     });
     it("should judge a mistyped field before an unknown field", async () => {
-        await expectPutRefusal('{"extra":true,"participants":"Alice"}', { status: 400, error: "VALIDATION_ERROR", message: "Game participants must be an array." });
+        await expectUpdateRefusal('{"extra":true,"participants":"Alice"}', { status: 400, error: "VALIDATION_ERROR", message: "Game participants must be an array." });
     });
     it.each([
         ["an id", `{"id":"${CREATED.id}","participants":["Alice"]}`, "id"],
         ["every unknown field, in the order of the body", '{"omega":1,"status":"COMPLETED","beta":2}', "omega, beta"],
         ["an unknown field alone, before the missing fields", '{"extra":true}', "extra"]
     ])("should answer 400 UNKNOWN_FIELDS naming %s", async (_label, payload, names) => {
-        await expectPutRefusal(payload, { status: 400, error: "UNKNOWN_FIELDS", message: `Unknown field(s): ${names}.` });
+        await expectUpdateRefusal(payload, { status: 400, error: "UNKNOWN_FIELDS", message: `Unknown field(s): ${names}.` });
     });
     it.each(["{}", `{"quiz_id":"${QUIZ_ID}"}`, '{"status":null,"participants":null}', `{"quiz_id":null}`])("should answer 400 VALIDATION_ERROR for the body %s, which has neither status nor participants", async (payload) => {
-        await expectPutRefusal(payload, FIELDS_REQUIRED);
+        await expectUpdateRefusal(payload, FIELDS_REQUIRED);
     });
     it.each([
         ["the status alone", '{"status":"COMPLETED"}', { status: "COMPLETED" }],
-        ["the participants alone", '{"participants":["Zoé"]}', { participants: ["Zoé"] }],
-        ["the status, null fields left out as missing", '{"quiz_id":null,"status":"COMPLETED","participants":null}', { status: "COMPLETED" }]
+        ["the participants alone, whatever they hold", '{"participants":[{"order":2,"name":"Robert"},"Zoé"]}', { participants: [{ order: 2, name: "Robert" }, "Zoé"] }],
+        ["the quiz id and the status, null fields left out as missing", `{"quiz_id":"${QUIZ_ID}","status":"COMPLETED","participants":null}`, { quiz_id: QUIZ_ID, status: "COMPLETED" }]
     ])("should hand the service a body of %s", async (_label, payload, input) => {
-        await putGame(CREATED.id, payload);
+        await update(CREATED.id, payload);
 
-        expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, input);
+        expect(serviceCall()).toHaveBeenCalledExactlyOnceWith(CREATED.id, input);
     });
 });
 
 describe("US-010/CA-24 and CA-22 amended (decision #223) - PUT /api/v1/games/:id answers the refusals that only a PUT meets", () => {
     it.each([
-        ["a quiz id other than that of the game", new ImmutableFieldError("quiz_id"), 400, { status: 400, error: "IMMUTABLE_FIELD", message: "quiz_id cannot be changed after creation." }],
+        ["a quiz id other than that of the game", new ImmutableFieldError(), 400, { status: 400, error: "IMMUTABLE_FIELD", message: "quiz_id cannot be changed after creation." }],
         ["new participants for a started game", new GameAlreadyStartedError(), 409, { status: 409, error: "GAME_ALREADY_STARTED", message: "Participants cannot be changed once the game has started." }],
         ["a participant name the rules refuse", new ValidationError('Participant name "Bob" is not unique.'), 400, { status: 400, error: "VALIDATION_ERROR", message: 'Participant name "Bob" is not unique.' }]
     ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
@@ -588,5 +573,12 @@ describe("US-010/CA-24 and CA-22 amended (decision #223) - PUT /api/v1/games/:id
         const response = await putGame(CREATED.id, REPLACE_PAYLOAD);
 
         expect([response.statusCode, response.json()]).toEqual([status, body]);
+    });
+});
+
+describe("US-010/CA-38 - PATCH /api/v1/games/:id answers the refusal that only a rename meets", () => {
+    it("should answer an order the game has no participant at with 404 PARTICIPANT_NOT_FOUND and the message of the service", async () => {
+        await expectServiceRefusalAnswered(vi.mocked(gameService.patchGame), () => patchGame(CREATED.id, '{"participants":[{"order":9,"name":"Robert"}]}'), new ParticipantNotFoundError(9),
+            { status: 404, error: "PARTICIPANT_NOT_FOUND", message: "No participant found at order 9 for this game." });
     });
 });
