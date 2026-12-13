@@ -64,7 +64,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-22 | Modifier l'ensemble des participants d'une partie. **Amendé (décision #223)** : seulement sur une partie `PENDING` ; sur une partie d'un autre statut, seule une liste identique à celle stockée (mêmes noms, même ordre) est acceptée, sans rien écrire | `200 OK` avec la partie mise à jour ; liste différente sur une partie qui n'est pas `PENDING` → `409 GAME_ALREADY_STARTED` |
+| CA-22 | Modifier l'ensemble des participants d'une partie. **Amendé (décision #223)** : seulement sur une partie `PENDING` ; sur une partie d'un autre statut, seule une liste identique à celle stockée (mêmes noms, même ordre) est acceptée | `200 OK` avec la partie mise à jour ; liste différente sur une partie qui n'est pas `PENDING` → `409 GAME_ALREADY_STARTED` |
 | CA-23 | Modifier le statut d'une partie vers `COMPLETED` (seule transition de statut permise par `PUT`, CA-25) | `200 OK` avec la partie mise à jour |
 | CA-24 | `quiz_id` est immuable — s'il est présent dans le body, il doit correspondre à l'ID en base | Sinon → `400 IMMUTABLE_FIELD` |
 | CA-25 | Transition de statut autorisée via `PUT` : `OPEN → COMPLETED`. `PENDING → OPEN` ne passe que par `POST /api/v1/games/:id/start` (CA-59) ; un `status: "OPEN"` envoyé à `PUT` sur une partie `PENDING` est refusé (décision #116) | `OPEN → COMPLETED` : `200 OK` ; `PENDING → OPEN` : `422 INVALID_TRANSITION` |
@@ -269,7 +269,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 
 ### Modification complète — constats reportés (décision #223)
 
-> Choix d'Olivier (2026-12-13) : participants modifiables sur une partie `PENDING` seulement (CA-22 amendé), statut égal au statut actuel refusé, corps sans `status` ni `participants` refusé. Le reste est reporté d'office, aligné sur le `PATCH` (#189) et le `POST` (#126) : seul l'administrateur appelle `PUT`, aucun client ne l'envoie encore. **Aucun CA n'est ajouté, retiré ni renuméroté** ; CA-22 et CA-30 sont amendés ; CA-22 à CA-35 sont livrés.
+> Choix d'Olivier (2026-12-13) : participants modifiables sur une partie `PENDING` seulement, une liste identique étant acceptée ailleurs (CA-22 amendé), statut égal au statut actuel refusé, corps sans `status` ni `participants` refusé. Reportés d'office par l'orchestrateur à la revue, à challenger : une liste identique n'écrit rien, quel que soit le statut, `PENDING` compris ; un `quiz_id` mal formé répond `IMMUTABLE_FIELD` (CA-24 à la lettre). Le reste est reporté d'office, aligné sur le `PATCH` (#189) et le `POST` (#126) : seul l'administrateur appelle `PUT`, aucun client ne l'envoie encore. **Aucun CA n'est ajouté, retiré ni renuméroté** ; CA-22 et CA-30 sont amendés ; CA-22 à CA-35 sont livrés.
 
 **Ordre des contrôles du `PUT /api/v1/games/:id`** (celui du `PATCH`, puis `quiz_id`, la transition et les participants). Tous les contrôles précèdent toute écriture : un refus n'écrit rien.
 
@@ -283,13 +283,13 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | 6 | Un champ autre que `quiz_id`, `status` et `participants` | `400 UNKNOWN_FIELDS`, `Unknown field(s): <noms dans l'ordre du corps>.` (CA-32) |
 | 7 | Ni `status` ni `participants` (`{}`, `quiz_id` seul, champs `null`) | `400 VALIDATION_ERROR`, `Game status or participants is required.` |
 | 8 | Aucune partie sous cet identifiant | `404 NOT_FOUND` (CA-33) |
-| 9 | `quiz_id` mal formé, puis différent de celui de la partie (comparé tel que reçu, casse comprise) | `400 INVALID_UUID`, puis `400 IMMUTABLE_FIELD`, `quiz_id cannot be changed after creation.` (CA-24) |
+| 9 | `quiz_id` différent de celui de la partie (comparé tel que reçu, casse comprise, mal formé compris) | `400 IMMUTABLE_FIELD`, `quiz_id cannot be changed after creation.` (CA-24) |
 | 10 | `status` présent : seule `OPEN → COMPLETED` existe | `422 INVALID_TRANSITION` (CA-25 à 29) |
 | 11 | `participants` présent : règles de la création, puis liste différente de la liste stockée sur une partie qui n'est pas `PENDING` | `400 VALIDATION_ERROR` avec les messages de la création (CA-31), puis `409 GAME_ALREADY_STARTED` (CA-22 amendé) |
 | 12 | Écriture | `200` avec la partie, sous la forme de `GET` |
 
-- **Écriture.** `status` présent (donc `OPEN → COMPLETED`) : `GAM_STATUS` et `GAM_LAST_UPDATED_AT` seuls, comme le `PATCH` ; la liste donnée est forcément celle de la partie, rien d'autre n'est écrit (ni participants, ni buzzers assignés `GPA_BUZZER_SUB`). `participants` sur une partie `PENDING` : la liste est supprimée puis réinsérée avec son ordre 1-based et `GAM_LAST_UPDATED_AT`, dans une transaction (CA-30), même si elle est identique ; aucun buzzer n'est assigné avant `/start`. Statut et participants ne sont jamais écrits ensemble : le statut ne passe que sur une partie `OPEN`, la liste ne se remplace que sur une partie `PENDING`. `GAM_LAST_UPDATED_AT` prend la date de l'horloge à chaque écriture.
-- **Liste identique sans `status` hors `PENDING`.** `200` avec la partie telle qu'elle est, sans écriture : `last_updated_at` ne change pas.
+- **Écriture.** `status` présent (donc `OPEN → COMPLETED`) : `GAM_STATUS` et `GAM_LAST_UPDATED_AT` seuls, comme le `PATCH` ; la liste donnée est forcément celle de la partie, rien d'autre n'est écrit (ni participants, ni buzzers assignés `GPA_BUZZER_SUB`). `participants` différent de la liste stockée sur une partie `PENDING` : la liste est supprimée puis réinsérée avec son ordre 1-based et `GAM_LAST_UPDATED_AT`, dans une transaction (CA-30) ; aucun buzzer n'est assigné avant `/start`. Statut et participants ne sont jamais écrits ensemble : le statut ne passe que sur une partie `OPEN`, la liste ne se remplace que sur une partie `PENDING`. `GAM_LAST_UPDATED_AT` prend la date de l'horloge à chaque écriture.
+- **Liste identique sans `status`, quel que soit le statut (`PENDING` compris).** `200` avec la partie telle qu'elle est, sans écriture : `last_updated_at` ne change pas (reporté d'office par l'orchestrateur, à challenger).
 - **Valeur du statut.** Comme le `PATCH` : toute chaîne est transmise à la machine ; un `status` égal au statut actuel (`PENDING` sur `PENDING`, `OPEN` sur `OPEN`), `OPEN`, `PENDING`, `IN_ERROR` ou une chaîne inconnue répond `422`, et toute demande sur une partie qui n'est pas `OPEN` (`PENDING`, `QUESTION_*`, `COMPLETED`, `IN_ERROR`).
 - **Partie en état de question.** Pas de transition `PUT` vers `COMPLETED` : `422 INVALID_TRANSITION` (comme CA-42, décision #187).
 - **Aucun message WebSocket (décision #187).** Une partie `COMPLETED` par `PUT` n'est annoncée à personne ; le pilote relit le statut en base et ne la pilote plus (testé sur le hub assemblé, comme le `PATCH`).
