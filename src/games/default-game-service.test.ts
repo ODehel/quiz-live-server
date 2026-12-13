@@ -742,3 +742,47 @@ describe("US-010/CA-37 - DefaultGameService.patchGame(id, input) writes the name
         expect(gameRepository.transition).not.toHaveBeenCalled();
     });
 });
+
+describe("US-010/CA-37 to CA-41 - DefaultGameService.patchGame(id, input) judges the quiz, the status, then the participants, before any write", () => {
+    it.each(STARTED_STATUSES)("should refuse a new name for a %s game with GAME_ALREADY_STARTED, a name given as stored beside it, and write nothing", (status) => {
+        vi.mocked(gameRepository.getById).mockReturnValue({ ...OPEN_GAME, status });
+
+        expect(() => service.patchGame(GAME_ID, { participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Robert" }] })).toThrow(GameAlreadyStartedError);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+    });
+    it("should look for the orders of a started game before refusing to rename it: an absent order is PARTICIPANT_NOT_FOUND", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        expect(() => service.patchGame(GAME_ID, { participants: [{ order: 9, name: "Zoé" }] })).toThrow("No participant found at order 9 for this game.");
+    });
+    it("should refuse another quiz id with IMMUTABLE_FIELD before the participants, and write nothing (CA-41)", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.patchGame(GAME_ID, { quiz_id: "019d6cdd-30db-7437-ac57-5826c0695333", participants: [{ order: 9, name: "Zoé" }] })).toThrow(ImmutableFieldError);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+    });
+    it("should accept the quiz id of the game, and rename", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(service.patchGame(GAME_ID, { quiz_id: QUIZ_ID, participants: [{ order: 1, name: "Zoé" }] }).participants[0]).toEqual({ order: 1, name: "Zoé" });
+    });
+    it("should judge the transition before the participants: a PENDING game asked to be COMPLETED with a new name is refused with INVALID_TRANSITION", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.patchGame(GAME_ID, { status: "COMPLETED", participants: [{ order: 1, name: "Zoé" }] })).toThrow(InvalidTransitionError);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+    });
+    it("should complete an OPEN game given its own names, and write the status only", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        expect(service.patchGame(GAME_ID, { status: "COMPLETED", participants: [{ order: 2, name: "Bob" }] })).toEqual({ ...OPEN_GAME, status: "COMPLETED", last_updated_at: RENAMED_AT });
+        expect(gameRepository.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "COMPLETED", RENAMED_AT);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+    });
+    it("should refuse an OPEN game asked to be COMPLETED with a new name with GAME_ALREADY_STARTED, and leave it OPEN", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        expect(() => service.patchGame(GAME_ID, { status: "COMPLETED", participants: [{ order: 2, name: "Robert" }] })).toThrow(GameAlreadyStartedError);
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
