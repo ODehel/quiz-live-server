@@ -4,6 +4,7 @@ import { UserRole } from "../users/user-role";
 import { FORBIDDEN, UNAUTHORIZED } from "../common/error-codes";
 import { sendErrorBody } from "../common/send-error-body";
 import { DecodedToken } from "./decoded-token.interface";
+import { readBearerToken } from "./read-bearer-token";
 
 export default function authenticationMiddleware(app: FastifyInstance, options: ProtectionOptions) {
     protect(app, options, decodedToken => decodedToken?.role === UserRole.ADMIN);
@@ -18,7 +19,7 @@ export function readerAuthenticationMiddleware(app: FastifyInstance, options: Pr
 function protect(app: FastifyInstance, options: ProtectionOptions, isAllowed: (decodedToken: DecodedToken | undefined) => boolean) {
     const { tokenValidator, tokenDecoder } = options;
     app.addHook('onRequest', async (request, reply) => {
-        const token = getToken(request.headers.authorization);
+        const token = readBearerToken(request.headers.authorization);
         if (token === undefined || !tokenValidator.validateToken(token)) {
             sendErrorBody(reply, {
                 status: 401,
@@ -33,8 +34,4 @@ function protect(app: FastifyInstance, options: ProtectionOptions, isAllowed: (d
             });
         }
     });
-}
-
-function getToken(authorization: string | undefined): string | undefined {
-    return  authorization?.substring(7);
 }

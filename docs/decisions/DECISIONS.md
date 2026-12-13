@@ -4292,3 +4292,23 @@ Preuve : `repositories-question-usage.test.ts` change de double (objet du port),
 **Conséquences.**
 - `DEBTS.md` : dette soldée supprimée.
 - À challenger : (a) le nom `QuizQuestionLookup` ; (b) `containsQuestion` reste sur `QuizRepository` (le service de quiz ne l'appelle toujours pas) ; (c) Stryker en local a rendu 2 erreurs et aucun mutant sur le fichier (espace de l'agent) : la CI fait foi.
+
+## #228 — fix(authentication): reject an Authorization header without the Bearer prefix
+
+*US-004 CA-32, `docs/shared/SECURITE-TRANSVERSALE.md` (CA-Bearer) ; `DEBTS.md`.*
+
+**Contexte.** Les middlewares de protection (admin et lecteur) et le refus d'accès de la méthode non supportée (`not-found-route`) lisaient le jeton par `authorization?.substring(7)` : `XXXXXXX<jeton valide>` et `bearer <jeton>` répondaient comme un jeton valide, `Basic <jeton>` n'était refusé que par hasard. L'annexe exige `Authorization: Bearer <token_jwt>` et `401` pour un format incorrect.
+
+**Décision.** Constat reporté d'office, accord d'Olivier (2026-12-13) : aucune partie jouée n'est touchée, aucun client n'envoie un autre format.
+1. Une seule lecture, `authentication/read-bearer-token.ts`, partagée par les deux sites : l'en-tête commence par `Bearer ` exact (casse stricte, un seul espace) suivi d'un jeton non vide qui ne commence pas par un espace ; sinon pas de jeton, `401` au même corps qu'avant.
+2. `Bearer  <jeton>` (deux espaces) est refusé : le jeton aurait un espace initial, invalide. Avant, le code passait ce jeton espacé au validateur, qui le refusait.
+3. Le WebSocket n'est pas touché (jeton par message, US-009/US-021). L'expiration réelle d'un jeton reste en dette.
+
+- **Écartées** : accepter `bearer` sans tenir compte de la casse (RFC 9110 : le schéma est insensible à la casse) ; couper les espaces autour du jeton.
+
+Preuve : `authentication-middleware.test.ts` (middlewares admin et lecteur, 11 formats refusés chacun, jeton transmis au validateur) et `server.test.ts` (refus de la méthode non supportée, serveur assemblé) ; avant le correctif, 18 + 5 rouges.
+
+**Conséquences.**
+- `DEBTS.md` : la partie préfixe de la dette « Authentification » est supprimée ; reste l'expiration.
+- `ETAT-DES-LIEUX-socle-hub.md` laissé tel quel (relevé daté du 2026-11-25).
+- À challenger : (a) casse stricte et refus des deux espaces, choix d'Olivier et non du CDC ; (b) le test d'un jeton valide transmis au validateur est né vert (contrat du cas inchangé).
