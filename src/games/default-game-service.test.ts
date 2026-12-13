@@ -467,6 +467,10 @@ describe("US-010/CA-22 and CA-30 - DefaultGameService.updateGame(id, input) repl
         expect(gameRepository.replaceParticipants).toHaveBeenCalledExactlyOnceWith(GAME_ID, [{ order: 1, name: "Zoé" }, { order: 2, name: "Charlie" }], "2026-11-28T10:00:00.000Z");
         expect(gameRepository.transition).not.toHaveBeenCalled();
     });
+    it("should accept the list of a PENDING game as it is stored, return the game unchanged and write nothing", () => {
+        expect(service.updateGame(GAME_ID, { participants: ["Alice", "Bob", "Charlie"] })).toEqual(PENDING_GAME);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
 });
 
 describe("US-010/CA-31 - DefaultGameService.updateGame(id, input) judges the new participants as the creation does", () => {
