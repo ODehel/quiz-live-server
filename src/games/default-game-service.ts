@@ -7,11 +7,14 @@ import { UuidValidator } from "../common/uuid-validator.interface";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { CreateGameInput } from "./create-game-input.interface";
+import { GameAlreadyStartedError } from "./game-already-started-error";
 import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
+import { GameStatus } from "./game-status.interface";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
+import { ImmutableFieldError } from "./immutable-field-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
@@ -25,6 +28,16 @@ const MIN_PARTICIPANTS = 1;
 const MAX_PARTICIPANTS = 10;
 const MAX_NAME_LENGTH = 50;
 
+// The participants of a game in the order of the list of names, numbered from 1 (CA-10, CA-30).
+function numbered(names: string[]): Game["participants"] {
+    return names.map((name, index) => ({ order: index + 1, name }));
+}
+
+// Whether the list of names is the list of the participants of the game, name for name, in their order.
+function sameNames(participants: Game["participants"], names: string[]): boolean {
+    return participants.length === names.length && participants.every((participant, index) => participant.name === names[index]);
+}
+
 export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
         private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers, private gameMemory: GameMemory,
@@ -34,9 +47,7 @@ export class DefaultGameService implements GameService {
     createGame(input: CreateGameInput): Game {
         const { quiz_id: quizId, participants } = input;
         this.rejectMalformedId(quizId);
-        this.rejectBadParticipantCount(participants);
-        this.rejectBadNames(participants);
-        this.rejectDuplicateNames(participants);
+        this.rejectBadParticipants(participants);
         this.rejectUnknownQuiz(quizId);
 
         const game: Game = {
@@ -45,7 +56,7 @@ export class DefaultGameService implements GameService {
             status: "PENDING",
             created_at: this.clock.now().toISOString(),
             last_updated_at: null,
-            participants: participants.map((name, index) => ({ order: index + 1, name }))
+            participants: numbered(participants)
         };
 
         if (!this.gameRepository.insertIfNoActiveGame(game)) {
@@ -79,15 +90,23 @@ export class DefaultGameService implements GameService {
         };
     }
 
-    // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine.
+    // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine. Every check is made before any write.
     updateGame(id: string, input: UpdateGameInput): Game {
         const game = this.getStoredGame(id);
-        if (game.status !== "OPEN" || input.status !== "COMPLETED") {
-            throw new InvalidTransitionError(game.status, input.status);
-        }
+        this.rejectChangedQuiz(game.quiz_id, input.quiz_id);
+        this.rejectForbiddenTransition(game.status, input.status);
+        const participants = this.changedParticipants(game, input.participants);
         const updatedAt = this.clock.now().toISOString();
-        this.gameRepository.transition(id, "COMPLETED", updatedAt);
-        return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
+        if (input.status !== undefined) {
+            // The transition passed only on an OPEN game: changedParticipants has kept its list or refused another.
+            this.gameRepository.transition(id, "COMPLETED", updatedAt);
+            return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
+        }
+        if (participants !== undefined) {
+            this.gameRepository.replaceParticipants(id, participants, updatedAt);
+            return { ...game, last_updated_at: updatedAt, participants };
+        }
+        return game;
     }
 
     deleteGame(id: string): void {
@@ -111,10 +130,46 @@ export class DefaultGameService implements GameService {
         return game;
     }
 
+    // The quiz id is compared as written to that of the game, a malformed one included (CA-24).
+    private rejectChangedQuiz(storedQuizId: string, quizId: string | undefined): void {
+        if (quizId !== undefined && quizId !== storedQuizId) {
+            throw new ImmutableFieldError("quiz_id");
+        }
+    }
+
+    private rejectForbiddenTransition(current: GameStatus, target: string | undefined): void {
+        if (target !== undefined && (current !== "OPEN" || target !== "COMPLETED")) {
+            throw new InvalidTransitionError(current, target);
+        }
+    }
+
+    // The participants to write, undefined when no list is given or when it is the stored one. The list follows the rules of the creation;
+    // only a PENDING game takes another list (decision #223).
+    private changedParticipants(game: Game, names: string[] | undefined): Game["participants"] | undefined {
+        if (names === undefined) {
+            return undefined;
+        }
+        this.rejectBadParticipants(names);
+        if (sameNames(game.participants, names)) {
+            return undefined;
+        }
+        if (game.status !== "PENDING") {
+            throw new GameAlreadyStartedError();
+        }
+        return numbered(names);
+    }
+
     private rejectMalformedId(id: string): void {
         if (!this.uuidValidator.validate(id)) {
             throw new InvalidUuidError();
         }
+    }
+
+    // The rules of a list of participants, the same at the creation and at the replacement (CA-8, CA-9, CA-9a, CA-31).
+    private rejectBadParticipants(participants: string[]): void {
+        this.rejectBadParticipantCount(participants);
+        this.rejectBadNames(participants);
+        this.rejectDuplicateNames(participants);
     }
 
     private rejectBadParticipantCount(participants: string[]): void {

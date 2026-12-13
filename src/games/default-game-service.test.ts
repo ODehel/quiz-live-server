@@ -10,6 +10,8 @@ import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
+import { GameAlreadyStartedError } from "./game-already-started-error";
+import { ImmutableFieldError } from "./immutable-field-error";
 import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
@@ -34,7 +36,7 @@ let service: DefaultGameService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
-    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), transition: vi.fn(), delete: vi.fn(), getAll: vi.fn(), deleteFinishedOf: vi.fn(), hasActiveGameOf: vi.fn(), hasAnswerFor: vi.fn(), count: vi.fn() };
+    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), transition: vi.fn(), replaceParticipants: vi.fn(), delete: vi.fn(), getAll: vi.fn(), deleteFinishedOf: vi.fn(), hasActiveGameOf: vi.fn(), hasAnswerFor: vi.fn(), count: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
     gameMemory = { forgetGame: vi.fn() };
@@ -366,6 +368,72 @@ describe("US-010/CA-25 to CA-29, CA-36 and CA-42 - DefaultGameService.updateGame
     });
 });
 
+describe("US-010/CA-23 - DefaultGameService.updateGame(id, input) completes an OPEN game given with its own participants", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+    });
+
+    it("should return the game COMPLETED with the current date as last update date, its participants kept, and write the status only", () => {
+        const game = service.updateGame(GAME_ID, { status: "COMPLETED", participants: ["Alice", "Bob", "Charlie"] });
+
+        expect(game).toEqual({ ...OPEN_GAME, status: "COMPLETED", last_updated_at: "2026-11-28T10:00:00.000Z" });
+        expect(gameRepository.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "COMPLETED", "2026-11-28T10:00:00.000Z");
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-25 and CA-31 (decision #223) - DefaultGameService.updateGame(id, input) judges the status and the participants together, all or nothing", () => {
+    it("should judge the transition before the participants: a PENDING game asked to be OPEN with a bad list is refused with INVALID_TRANSITION", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { status: "OPEN", participants: [] })).toThrow(InvalidTransitionError);
+    });
+    it("should refuse a PENDING game given its own status and a valid new list with INVALID_TRANSITION, and write neither", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { status: "PENDING", participants: ["Zoé"] })).toThrow("Cannot transition from PENDING to PENDING.");
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+    it("should refuse an OPEN game asked to be COMPLETED with another list with GAME_ALREADY_STARTED, and leave it OPEN", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { status: "COMPLETED", participants: ["Zoé"] })).toThrow(GameAlreadyStartedError);
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-24 - DefaultGameService.updateGame(id, input) keeps the quiz of the game", () => {
+    const OTHER_QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695333";
+
+    it("should accept the quiz id of the game, and replace the participants it is given with", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(service.updateGame(GAME_ID, { quiz_id: QUIZ_ID, participants: ["Zoé"] }).participants).toEqual([{ order: 1, name: "Zoé" }]);
+    });
+    it("should refuse another quiz id with IMMUTABLE_FIELD, before the transition, and write nothing", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        const update = () => service.updateGame(GAME_ID, { quiz_id: OTHER_QUIZ_ID, status: "OPEN" });
+
+        expect(update).toThrow(ImmutableFieldError);
+        expect(update).toThrow("quiz_id cannot be changed after creation.");
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+    it("should compare the quiz id as written: the quiz id of the game in capitals is another quiz id", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { quiz_id: QUIZ_ID.toUpperCase(), participants: ["Zoé"] })).toThrow(ImmutableFieldError);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
+    it.each(["pas-un-uuid", "", "019d6cdd-30db-7437-ac57-5826c069522"])("should refuse the malformed quiz id %j with IMMUTABLE_FIELD, as any id that is not that of the game, and write nothing", (quizId) => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { quiz_id: quizId, participants: ["Zoé"] })).toThrow(ImmutableFieldError);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-010/CA-45 - DefaultGameService.updateGame(id, input) judges the form of the id", () => {
     it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, and neither read nor write", (id) => {
         expect(() => service.updateGame(id, { status: "COMPLETED" })).toThrow(InvalidUuidError);
@@ -379,6 +447,83 @@ describe("US-010/CA-44 - DefaultGameService.updateGame(id, input) refuses a game
         vi.mocked(gameRepository.getById).mockReturnValue(undefined);
 
         expect(() => service.updateGame(GAME_ID, { status: "COMPLETED" })).toThrow(NotFoundError);
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-22 and CA-30 - DefaultGameService.updateGame(id, input) replaces the participants of a PENDING game", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should return the game with the new participants numbered from 1 in the order of the list, the current date as last update date and the other fields of the game", () => {
+        const game = service.updateGame(GAME_ID, { participants: ["Zoé", "Charlie"] });
+
+        expect(game).toEqual({ ...PENDING_GAME, last_updated_at: "2026-11-28T10:00:00.000Z", participants: [{ order: 1, name: "Zoé" }, { order: 2, name: "Charlie" }] });
+    });
+    it("should hand the id, the participants numbered and the current date to the repository, and change no status", () => {
+        service.updateGame(GAME_ID, { participants: ["Zoé", "Charlie"] });
+
+        expect(gameRepository.replaceParticipants).toHaveBeenCalledExactlyOnceWith(GAME_ID, [{ order: 1, name: "Zoé" }, { order: 2, name: "Charlie" }], "2026-11-28T10:00:00.000Z");
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+    it("should accept the list of a PENDING game as it is stored, return the game unchanged and write nothing", () => {
+        expect(service.updateGame(GAME_ID, { participants: ["Alice", "Bob", "Charlie"] })).toEqual(PENDING_GAME);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-31 - DefaultGameService.updateGame(id, input) judges the new participants as the creation does", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([
+        ["no participant", [], "Game participants must contain 1 to 10 entries."],
+        ["11 participants", namesOf(11), "Game participants must contain 1 to 10 entries."],
+        ["an empty name", ["Alice", ""], "Participant name must be a string of 1 to 50 characters."],
+        ["a name of 51 characters", ["A".repeat(51)], "Participant name must be a string of 1 to 50 characters."],
+        ["a name that is not a string", ["Alice", 42], "Participant name must be a string of 1 to 50 characters."],
+        ["a name that appears twice", ["Bob", "Alice", "Bob"], 'Participant name "Bob" is not unique.']
+    ])("should refuse %s with VALIDATION_ERROR and the message of the creation, and write nothing", (_label, participants, message) => {
+        const update = () => service.updateGame(GAME_ID, { participants: participants as string[] });
+
+        expect(update).toThrow(ValidationError);
+        expect(update).toThrow(message);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
+    it.each([1, 10])("should accept %i participant(s)", (count) => {
+        expect(service.updateGame(GAME_ID, { participants: namesOf(count) }).participants).toHaveLength(count);
+    });
+});
+
+const STARTED_STATUSES: GameStatus[] = ["OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "COMPLETED", "IN_ERROR"];
+
+describe("US-010/CA-22 amended (decision #223) - DefaultGameService.updateGame(id, input) refuses to change the participants of a game that is not PENDING", () => {
+    it.each(STARTED_STATUSES)("should refuse another list for a %s game with GAME_ALREADY_STARTED, and write nothing", (status) => {
+        vi.mocked(gameRepository.getById).mockReturnValue({ ...PENDING_GAME, status });
+
+        const update = () => service.updateGame(GAME_ID, { participants: ["Alice", "Bob", "Zoé"] });
+
+        expect(update).toThrow(GameAlreadyStartedError);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["another name", ["Alice", "Bob", "Zoé"]],
+        ["the same names in another order", ["Bob", "Alice", "Charlie"]],
+        ["a name fewer", ["Alice", "Bob"]],
+        ["a name more", ["Alice", "Bob", "Charlie", "Zoé"]]
+    ])("should judge a list with %s as another list", (_label, participants) => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { participants })).toThrow(GameAlreadyStartedError);
+    });
+    it.each(STARTED_STATUSES)("should accept the list of a %s game as it is stored, return the game unchanged and write nothing", (status) => {
+        const stored = { ...OPEN_GAME, status };
+        vi.mocked(gameRepository.getById).mockReturnValue(stored);
+
+        expect(service.updateGame(GAME_ID, { participants: ["Alice", "Bob", "Charlie"] })).toEqual(stored);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
         expect(gameRepository.transition).not.toHaveBeenCalled();
     });
 });

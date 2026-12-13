@@ -1,4 +1,6 @@
-// The body of the update of a game: the status is the only field the update knows, and it is a string, whatever its value.
+// The body of an update of a game: what the client asks to change; the quiz id, if given, must be that of the game. The status is any string, the participants the names of the list (judged by the service).
 export interface UpdateGameInput {
-    status: string;
+    quiz_id?: string;
+    status?: string;
+    participants?: string[];
 }
