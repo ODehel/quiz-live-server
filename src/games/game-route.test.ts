@@ -505,3 +505,21 @@ describe("US-010/CA-36 - Only an administrator with a valid token updates a game
         expect(response.statusCode).toBe(200);
     });
 });
+
+const REPLACE_PAYLOAD = JSON.stringify({ quiz_id: QUIZ_ID, status: "COMPLETED", participants: ["Alice", "Bob"] });
+
+function putGame(id: string, payload: string, headers: Record<string, string> = { "content-type": "application/json" }): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "PUT", url: `/api/v1/games/${id}`, headers, payload });
+}
+
+describe("US-010/CA-22 and CA-23 - PUT /api/v1/games/:id answers the game updated", () => {
+    it("should answer 200 with the game of the service, asked for the id of the path and the fields of the body", async () => {
+        vi.mocked(gameService.updateGame).mockReturnValue(COMPLETED);
+
+        const response = await putGame(CREATED.id, REPLACE_PAYLOAD);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(COMPLETED);
+        expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { quiz_id: QUIZ_ID, status: "COMPLETED", participants: ["Alice", "Bob"] });
+    });
+});

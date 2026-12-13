@@ -210,7 +210,7 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
     });
     it.each([
         ["PUT", "/api/v1/games", "GET, POST"], ["PATCH", "/api/v1/games", "GET, POST"], ["DELETE", "/api/v1/games", "GET, POST"],
-        ["POST", `/api/v1/games/${GAME_ID}`, "GET, PATCH, DELETE"], ["PUT", `/api/v1/games/${GAME_ID}`, "GET, PATCH, DELETE"]
+        ["POST", `/api/v1/games/${GAME_ID}`, "GET, PUT, PATCH, DELETE"]
     ] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on %s, with the methods served on it in Allow (%s)", async (method, url, allow) => {
         const response = await server.inject({ method, url, headers: { authorization: "Bearer admin" } });
 
@@ -218,25 +218,25 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
         expect(response.headers["allow"]).toBe(allow);
         expect(response.json()).toEqual({ status: 405, error: "METHOD_NOT_ALLOWED", message: `HTTP method ${method} is not allowed on this resource.` });
     });
-    it.each(["HEAD", "OPTIONS"] as const)("answers 405 with Allow GET, PATCH, DELETE, without HEAD or OPTIONS in it, to an administrator's %s on a game by id", async (method) => {
+    it.each(["HEAD", "OPTIONS"] as const)("answers 405 with Allow GET, PUT, PATCH, DELETE, without HEAD or OPTIONS in it, to an administrator's %s on a game by id", async (method) => {
         const response = await server.inject({ method, url: `/api/v1/games/${GAME_ID}`, headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("GET, PATCH, DELETE");
+        expect(response.headers["allow"]).toBe("GET, PUT, PATCH, DELETE");
     });
-    it.each(["POST", "PUT"] as const)("answers 405 with Allow GET, PATCH, DELETE to an administrator's %s on the game resource with a trailing slash", async (method) => {
-        const response = await server.inject({ method, url: "/api/v1/games/", headers: { authorization: "Bearer admin" } });
+    it("answers 405 with Allow GET, PUT, PATCH, DELETE to an administrator's POST on the game resource with a trailing slash", async () => {
+        const response = await server.inject({ method: "POST", url: "/api/v1/games/", headers: { authorization: "Bearer admin" } });
 
         expect(response.statusCode).toBe(405);
-        expect(response.headers["allow"]).toBe("GET, PATCH, DELETE");
+        expect(response.headers["allow"]).toBe("GET, PUT, PATCH, DELETE");
     });
-    it("judges a PATCH on the game resource with a trailing slash as an update of an empty id: 400 INVALID_UUID, as the read and the delete do", async () => {
-        const response = await server.inject({ method: "PATCH", url: "/api/v1/games/", headers: ADMIN, payload: '{"status":"COMPLETED"}' });
+    it.each(["PATCH", "PUT"] as const)("judges a %s on the game resource with a trailing slash as an update of an empty id: 400 INVALID_UUID, as the read and the delete do", async (method) => {
+        const response = await server.inject({ method, url: "/api/v1/games/", headers: ADMIN, payload: '{"status":"COMPLETED"}' });
 
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
     });
-    it("answers 401 to a PUT on a game by id without a valid token, before the 405", async () => {
+    it("answers 401 to a PUT on a game by id without a valid token, before its content type is judged", async () => {
         const response = await server.inject({ method: "PUT", url: `/api/v1/games/${GAME_ID}`, headers: { authorization: `Bearer ${INVALID_TOKEN}` } });
 
         expect(response.statusCode).toBe(401);
