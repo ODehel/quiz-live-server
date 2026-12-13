@@ -1,4 +1,5 @@
 import { Clock } from "../common/clock.interface";
+import { isJsonObject, isPresent } from "../common/find-body-refusal";
 import { NotFoundError } from "../common/not-found-error";
 import { paginate } from "../common/paginate";
 import { Pagination } from "../common/pagination.interface";
@@ -29,6 +30,7 @@ import { ValidationError } from "./validation-error";
 const MIN_PARTICIPANTS = 1;
 const MAX_PARTICIPANTS = 10;
 const MAX_NAME_LENGTH = 50;
+const NOT_A_RENAME = "Participant must be an object with an order and a name.";
 
 // The participants of a game in the order of the list of names, numbered from 1 (CA-10, CA-30).
 function numbered(names: string[]): Game["participants"] {
@@ -38,6 +40,11 @@ function numbered(names: string[]): Game["participants"] {
 // Whether the list of names is the list of the participants of the game, name for name, in their order.
 function sameNames(participants: Game["participants"], names: string[]): boolean {
     return participants.length === names.length && participants.every((participant, index) => participant.name === names[index]);
+}
+
+// An object of an order and a name, nothing else, once the type of its fields is judged.
+function isRename(entry: Record<string, unknown>): entry is Record<string, unknown> & Game["participants"][number] {
+    return Object.keys(entry).length === 2 && isPresent(entry.order) && isPresent(entry.name);
 }
 
 // A change of the participants of a game: the list the game has once it is written, and how to write it at the date given.
@@ -183,8 +190,7 @@ export class DefaultGameService implements GameService {
         if (entries === undefined) {
             return undefined;
         }
-        this.rejectBadOrders(entries as Record<string, unknown>[]);
-        const renamed = entries as Game["participants"];
+        const renamed = this.renamesOf(entries);
         const absent = renamed.find(rename => !game.participants.some(participant => participant.order === rename.order));
         if (absent !== undefined) {
             throw new ParticipantNotFoundError(absent.order);
@@ -193,9 +199,21 @@ export class DefaultGameService implements GameService {
         return { participants, write: updatedAt => this.gameRepository.renameParticipants(game.id, renamed, updatedAt) };
     }
 
-    // An order is an integer from 1 to 10 (CA-39), the bound of the participants of a game.
+    // The participants given, each an object of an order and a name, nothing else; a mistyped field is judged before a missing or an unknown one (decision #10).
+    private renamesOf(entries: unknown[]): Game["participants"] {
+        if (!entries.every(isJsonObject)) {
+            throw new ValidationError(NOT_A_RENAME);
+        }
+        this.rejectBadOrders(entries);
+        if (!entries.every(isRename)) {
+            throw new ValidationError(NOT_A_RENAME);
+        }
+        return entries;
+    }
+
+    // An order given is an integer from 1 to 10 (CA-39), the bound of the participants of a game.
     private rejectBadOrders(entries: Record<string, unknown>[]): void {
-        if (entries.some(entry => !Number.isInteger(entry.order) || (entry.order as number) < 1 || (entry.order as number) > MAX_PARTICIPANTS)) {
+        if (entries.some(entry => isPresent(entry.order) && (!Number.isInteger(entry.order) || (entry.order as number) < 1 || (entry.order as number) > MAX_PARTICIPANTS))) {
             throw new ValidationError(`Participant order must be an integer from 1 to ${MAX_PARTICIPANTS}.`);
         }
     }
