@@ -204,11 +204,12 @@ export class DefaultGameService implements GameService {
         }
         const renamed = this.renamesOf(entries);
         this.rejectDuplicateNames(namesOnceRenamed(game.participants, renamed));
-        const absent = renamed.find(rename => !game.participants.some(participant => participant.order === rename.order));
+        const storedNames = new Map(game.participants.map(participant => [participant.order, participant.name]));
+        const absent = renamed.find(rename => !storedNames.has(rename.order));
         if (absent !== undefined) {
             throw new ParticipantNotFoundError(absent.order);
         }
-        const changed = renamed.filter(rename => !game.participants.some(participant => participant.order === rename.order && participant.name === rename.name));
+        const changed = renamed.filter(rename => storedNames.get(rename.order) !== rename.name);
         if (changed.length === 0) {
             return undefined;
         }
