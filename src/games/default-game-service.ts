@@ -100,7 +100,7 @@ export class DefaultGameService implements GameService {
             this.gameRepository.transition(id, "COMPLETED", updatedAt);
             return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
         }
-        if (input.participants !== undefined && game.status === "PENDING") {
+        if (input.participants !== undefined && game.status === "PENDING" && !sameNames(game.participants, input.participants)) {
             const participants = numbered(input.participants);
             this.gameRepository.replaceParticipants(id, participants, updatedAt);
             return { ...game, last_updated_at: updatedAt, participants };
