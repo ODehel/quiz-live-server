@@ -708,3 +708,19 @@ describe("US-010/CA-40 - DefaultGameService.patchGame(id, input) keeps the names
         expectRenameRefused(participants, `Participant name "${name}" is not unique.`);
     });
 });
+
+describe("US-010/CA-40 - DefaultGameService.patchGame(id, input) judges the names once every participant given is renamed", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should exchange the names of two participants in one PATCH, and write both", () => {
+        const game = service.patchGame(GAME_ID, { participants: [{ order: 1, name: "Bob" }, { order: 2, name: "Alice" }] });
+
+        expect(game.participants).toEqual([{ order: 1, name: "Bob" }, { order: 2, name: "Alice" }, { order: 3, name: "Charlie" }]);
+        expect(gameRepository.renameParticipants).toHaveBeenCalledExactlyOnceWith(GAME_ID, [{ order: 1, name: "Bob" }, { order: 2, name: "Alice" }], RENAMED_AT);
+    });
+    it("should compare the names as written: another case is another name", () => {
+        expect(service.patchGame(GAME_ID, { participants: [{ order: 2, name: "alice" }] }).participants[1]).toEqual({ order: 2, name: "alice" });
+    });
+});
