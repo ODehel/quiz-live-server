@@ -681,3 +681,13 @@ describe("US-010/CA-40 - DefaultGameService.patchGame(id, input) judges each new
         expect(service.patchGame(GAME_ID, { participants: [{ order: 2, name }] }).participants[1]).toEqual({ order: 2, name });
     });
 });
+
+describe("US-010/CA-37 - DefaultGameService.patchGame(id, input) requires participants to rename, each once", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should refuse an empty list with VALIDATION_ERROR, and write nothing", () => {
+        expectRenameRefused([], "Game participants must contain at least one entry.");
+    });
+});
