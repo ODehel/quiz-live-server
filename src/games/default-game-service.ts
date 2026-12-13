@@ -42,6 +42,13 @@ function sameNames(participants: Game["participants"], names: string[]): boolean
     return participants.length === names.length && participants.every((participant, index) => participant.name === names[index]);
 }
 
+// The names of the participants once those given are renamed, by the order of the game, then the orders the game does not have in the order given.
+function namesOnceRenamed(participants: Game["participants"], renamed: Game["participants"]): string[] {
+    const names = new Map(participants.map(participant => [participant.order, participant.name]));
+    renamed.forEach(rename => names.set(rename.order, rename.name));
+    return [...names.values()];
+}
+
 // The first value that appears again, in the order of the list; undefined when each appears once.
 function firstRepeated<T>(values: T[]): T | undefined {
     return values.find((value, index) => values.indexOf(value) < index);
@@ -196,6 +203,7 @@ export class DefaultGameService implements GameService {
             return undefined;
         }
         const renamed = this.renamesOf(entries);
+        this.rejectDuplicateNames(namesOnceRenamed(game.participants, renamed));
         const absent = renamed.find(rename => !game.participants.some(participant => participant.order === rename.order));
         if (absent !== undefined) {
             throw new ParticipantNotFoundError(absent.order);
