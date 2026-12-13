@@ -256,6 +256,7 @@ describe.each([
     it.each([
         ["a bare token", "a-token"],
         ["a token behind seven characters that are not the prefix", "XXXXXXXa-token"],
+        ["the prefix behind other characters", "Token Bearer a-token"],
         ["a lower case prefix", "bearer a-token"],
         ["an upper case prefix", "BEARER a-token"],
         ["another scheme", "Basic a-token"],
