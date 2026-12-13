@@ -79,6 +79,8 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
         return answerOfGame(gameId => options.gameService.updateGame(gameId, request.body as UpdateGameInput))(request, reply);
     });
 
+    app.put('/api/v1/games/:id', async (request, reply) => answerOfGame(id => options.gameService.updateGame(id, request.body as UpdateGameInput))(request, reply));
+
     // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
     app.register((instance) => {
         ignoreJsonBody(instance);
