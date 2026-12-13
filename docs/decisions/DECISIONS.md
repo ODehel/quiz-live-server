@@ -4368,4 +4368,4 @@ Preuve : pas de red possible, un refactor de typage : `tsc` est le filet, et le 
 
 **Conséquences.**
 - `DEBTS.md` : dette « deux dépôts entiers » supprimée ; motif de réouverture de « `trigger_title` lit le quiz deux fois » réécrit sans renvoi à elle.
-- À challenger : (a) le type de retour de `StoredQuestionLookup` redit les champs de `QuizQuestion` (un champ ajouté à `QuizQuestion` doit l'être au port) ; (b) les noms `QuizQuestionOrderLookup` et `StoredQuestionLookup`.
+- À challenger : (a) le type de retour de `StoredQuestionLookup` dérive de `QuizQuestion` par `Omit` : un champ ajouté à `QuizQuestion` s'y propage, seule la règle « `choices` pour un MCQ seulement » y est redite, et le port rend plus de champs que le seul besoin du consommateur (`QuizQuestion` est rendu tel quel) ; (b) les noms `QuizQuestionOrderLookup` et `StoredQuestionLookup`.
