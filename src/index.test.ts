@@ -1713,6 +1713,33 @@ describe('hub themes by id: the form of the id is judged, not its version (decis
     }, TEST_TIMEOUT_MS)
 })
 
+// SECURITE-TRANSVERSALE (CA-Bearer, token expiré) on the real process: a token whose `exp` is really in the past is refused with the standard
+// 401, like a missing one, while a token signed the same way with an `exp` in the future is accepted. The tokens are signed for real with the JWT_SECRET
+// of the hub (no `jwt.verify` stubbed, no fake clock), so that only the real verification of the expiry can tell the two sides of the border apart.
+// Out of scope: the WebSocket (token_expired, proved by its own tests), the reason of the refusal (the middleware does not tell expired from invalid).
+describe('hub token expiry: a really expired token is refused with 401', () => {
+    const UNAUTHORIZED = { status: 401, error: 'UNAUTHORIZED', message: 'Authentication token is missing or invalid.' }
+
+    async function listThemesWithTokenExpiring(secondsFromNow: number): Promise<Response> {
+        const { port } = await startHubOnFreePort()
+        const issuedAt = Math.floor(Date.now() / 1000) - 7200
+        const token = jwt.sign({ sub: 'an-admin', role: 'admin', iat: issuedAt, exp: Math.floor(Date.now() / 1000) + secondsFromNow }, JWT_SECRET, { algorithm: 'HS256' })
+        return fetch('http://127.0.0.1:' + port + '/api/v1/themes', { headers: { Authorization: 'Bearer ' + token } })
+    }
+
+    it.each([-1, -3600])('answers 401 UNAUTHORIZED to a token expired %i seconds ago', async (secondsFromNow) => {
+        const response = await listThemesWithTokenExpiring(secondsFromNow)
+
+        expect([response.status, await response.json()]).toEqual([401, UNAUTHORIZED])
+    }, TEST_TIMEOUT_MS)
+
+    it('answers 200 to the same token while it is not expired yet', async () => {
+        const response = await listThemesWithTokenExpiring(3600)
+
+        expect(response.status).toBe(200)
+    }, TEST_TIMEOUT_MS)
+})
+
 // US-003/CA-13 and CA-RateLimit (SECURITE-TRANSVERSALE, decisions #35, #36, #37 and #96 point 1) on the real process: an unknown URL is under the
 // limit of requests of a minute. Under it, it answers the standard 404 NOT_FOUND of CA-UnknownRoute; the next request from the same address is
 // refused with the standard 429, Retry-After 60, which comes before the 404. The rule is proved on the assembled server by server.test.ts (CA-UnknownRoute, rate limited) with a low limit injected;
