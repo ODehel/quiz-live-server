@@ -694,3 +694,17 @@ describe("US-010/CA-37 - DefaultGameService.patchGame(id, input) requires partic
         expectRenameRefused([{ order: 3, name: "Zoé" }, { order: 2, name: "Robert" }, { order: 2, name: "Robert" }], "Participant order 2 is not unique.");
     });
 });
+
+describe("US-010/CA-40 - DefaultGameService.patchGame(id, input) keeps the names of the game unique once renamed", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([
+        ["the name of a participant not renamed", [{ order: 2, name: "Alice" }], "Alice"],
+        ["the same new name for two participants", [{ order: 1, name: "Zoé" }, { order: 3, name: "Zoé" }], "Zoé"],
+        ["the name of a participant, at an order the game does not have, before that order is looked for", [{ order: 9, name: "Charlie" }], "Charlie"]
+    ])("should refuse %s with VALIDATION_ERROR naming it, and write nothing", (_label, participants, name) => {
+        expectRenameRefused(participants, `Participant name "${name}" is not unique.`);
+    });
+});
