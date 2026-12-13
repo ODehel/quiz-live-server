@@ -13,6 +13,8 @@ import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
+import { ImmutableFieldError } from "./immutable-field-error";
+import { GameAlreadyStartedError } from "./game-already-started-error";
 import { NotFoundError } from "../common/not-found-error";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
@@ -415,7 +417,10 @@ describe("US-010/CA-36 - PATCH /api/v1/games/:id answers the game updated", () =
     });
 });
 
-describe("US-010/CA-36 to CA-45 - PATCH /api/v1/games/:id answers the refusals of the service with their code", () => {
+describe.each([
+    ["PATCH", "CA-36 to CA-45", (id: string) => patchGame(id, COMPLETE_PAYLOAD)],
+    ["PUT", "CA-23 to CA-34", (id: string) => putGame(id, REPLACE_PAYLOAD)]
+] as const)("US-010/%s - %s - The update answers the refusals of the service with their code", (_method, _criteria, update) => {
     it.each([
         ["a transition the machine does not have", new InvalidTransitionError("PENDING", "COMPLETED"), 422, { status: 422, error: "INVALID_TRANSITION", message: "Cannot transition from PENDING to COMPLETED." }],
         ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
@@ -423,7 +428,7 @@ describe("US-010/CA-36 to CA-45 - PATCH /api/v1/games/:id answers the refusals o
     ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
         vi.mocked(gameService.updateGame).mockImplementation(() => { throw error; });
 
-        const response = await patchGame(CREATED.id, COMPLETE_PAYLOAD);
+        const response = await update(CREATED.id);
 
         expect(response.statusCode).toBe(status);
         expect(response.json()).toEqual(body);
@@ -565,5 +570,19 @@ describe("US-010/CA-32 and decisions #10 and #223 - PUT /api/v1/games/:id judges
         await putGame(CREATED.id, payload);
 
         expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, input);
+    });
+});
+
+describe("US-010/CA-24 and CA-22 amended (decision #223) - PUT /api/v1/games/:id answers the refusals that only a PUT meets", () => {
+    it.each([
+        ["a quiz id other than that of the game", new ImmutableFieldError("quiz_id"), 400, { status: 400, error: "IMMUTABLE_FIELD", message: "quiz_id cannot be changed after creation." }],
+        ["new participants for a started game", new GameAlreadyStartedError(), 409, { status: 409, error: "GAME_ALREADY_STARTED", message: "Participants cannot be changed once the game has started." }],
+        ["a participant name the rules refuse", new ValidationError('Participant name "Bob" is not unique.'), 400, { status: 400, error: "VALIDATION_ERROR", message: 'Participant name "Bob" is not unique.' }]
+    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
+        vi.mocked(gameService.updateGame).mockImplementation(() => { throw error; });
+
+        const response = await putGame(CREATED.id, REPLACE_PAYLOAD);
+
+        expect([response.statusCode, response.json()]).toEqual([status, body]);
     });
 });
