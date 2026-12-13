@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { ACTIVE_GAME_EXISTS, INVALID_TRANSITION, INVALID_UUID, NOT_FOUND, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
+import { ACTIVE_GAME_EXISTS, GAME_ALREADY_STARTED, IMMUTABLE_FIELD, INVALID_TRANSITION, INVALID_UUID, NOT_FOUND, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal, isJsonObject } from "../common/find-body-refusal";
 import { NotFoundError } from "../common/not-found-error";
 import { ignoreJsonBody, ignoreRequestBody } from "../common/ignore-request-body";
@@ -8,6 +8,8 @@ import { sendPage } from "../common/send-page";
 import { Refusal, sendRefusal } from "../common/send-refusal";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { ActiveGameExistsError } from "./active-game-exists-error";
+import { GameAlreadyStartedError } from "./game-already-started-error";
+import { ImmutableFieldError } from "./immutable-field-error";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameRouteConfiguration } from "./game-route-configuration.interface";
 import { InvalidTransitionError } from "./invalid-transition-error";
@@ -31,7 +33,9 @@ const REFUSALS: Refusal[] = [
     { type: NotFoundError, status: 404, error: NOT_FOUND, message: 'The requested game was not found.' },
     { type: QuizNotFoundError, status: 404, error: QUIZ_NOT_FOUND, message: 'The requested quiz was not found.' },
     { type: InvalidTransitionError, status: 422, error: INVALID_TRANSITION, message: error => error.message },
-    { type: ActiveGameExistsError, status: 409, error: ACTIVE_GAME_EXISTS, message: 'A game is already active. Delete it before creating a new one.' }
+    { type: ActiveGameExistsError, status: 409, error: ACTIVE_GAME_EXISTS, message: 'A game is already active. Delete it before creating a new one.' },
+    { type: ImmutableFieldError, status: 400, error: IMMUTABLE_FIELD, message: error => error.message },
+    { type: GameAlreadyStartedError, status: 409, error: GAME_ALREADY_STARTED, message: 'Participants cannot be changed once the game has started.' }
 ];
 
 // The handler of a route on the id of a game: the status given, 200 unless said otherwise, with what the service answers for the id, or the refusal.
