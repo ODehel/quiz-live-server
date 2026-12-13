@@ -205,6 +205,7 @@ export class DefaultGameService implements GameService {
             throw new ValidationError(NOT_A_RENAME);
         }
         this.rejectBadOrders(entries);
+        this.rejectBadNames(entries.map(entry => entry.name).filter(isPresent));
         if (!entries.every(isRename)) {
             throw new ValidationError(NOT_A_RENAME);
         }
