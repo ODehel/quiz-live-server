@@ -263,7 +263,8 @@ describe.each([
         ["the prefix without a token", "Bearer"],
         ["the prefix and its space without a token", "Bearer "],
         ["two spaces after the prefix", "Bearer  a-token"],
-        ["no space after the prefix", "Bearera-token"]
+        ["no space after the prefix", "Bearera-token"],
+        ["a tab after the prefix", "Bearer\ta-token"]
     ])("answers 401 UNAUTHORIZED to %s, valid as the token may be", async (_case, authorization) => {
         const response = await readWith(authorization);
 
