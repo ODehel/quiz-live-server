@@ -642,3 +642,21 @@ describe("US-010/CA-39 - DefaultGameService.patchGame(id, input) requires an ord
         expect(() => service.patchGame(GAME_ID, { participants: [{ order: 10, name: "Zoé" }] })).toThrow("No participant found at order 10 for this game.");
     });
 });
+
+describe("US-010/CA-37 and decision #10 - DefaultGameService.patchGame(id, input) requires each participant to be an object of an order and a name, nothing else", () => {
+    const NOT_A_RENAME = "Participant must be an object with an order and a name.";
+
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([
+        ["null", null], ["a string", "Robert"], ["a number", 2], ["an array", [2, "Robert"]], ["without name", { order: 2 }], ["with a null name", { order: 2, name: null }],
+        ["without order", { name: "Robert" }], ["with a null order", { order: null, name: "Robert" }], ["with a field more", { order: 2, name: "Robert", buzzer: "quiz_buzzer_01" }]
+    ])("should refuse a participant %s with VALIDATION_ERROR, and write nothing", (_label, entry) => {
+        expectRenameRefused([{ order: 1, name: "Zoé" }, entry], NOT_A_RENAME);
+    });
+    it("should judge a mistyped order before a missing name", () => {
+        expectRenameRefused([{ order: 2 }, { order: "3" }], "Participant order must be an integer from 1 to 10.");
+    });
+});
