@@ -4253,3 +4253,23 @@ Preuve : les trois fichiers de tests existants verts sans modification ; `partic
 - `DefaultGameService` ne garde plus de règle de forme d'un participant ; une règle de plus sur les entrées du renommage s'ajoute dans `participant-renames.ts`, une règle d'un participant dans `participant-rules.ts`.
 - Condition de réouverture : un second appelant de `isParticipant` qui n'est pas un renommage, ou une règle de participant propre au `PATCH`.
 - À challenger : (a) le garde rangé dans `participant-rules.ts` plutôt qu'avec le renommage (point 4) ; (b) le garde qui juge aussi les bornes, plus strict que le type affirmé (point 3) ; (c) `namesOnceRenamed` dans le module du renommage, l'appel de l'unicité finale dans le service.
+
+## #226 — refactor(questions): narrow the game repository port of the question usage
+
+*US-005 CA-44a, US-008 CA-43 ; `DEBTS.md`. #223, #224 et la décision d'US-005 sur `RepositoriesQuestionUsage` sont appliquées, non modifiées.*
+
+**Contexte.** La dette « `GameRepository` élargi par `replaceParticipants` et `renameParticipants` » : `RepositoriesQuestionUsage` (`questions/`) recevait un `GameRepository` entier pour ne lui poser que `hasAnswerFor` (I de SOLID).
+
+**Décision.** Périmètre : choix d'Olivier (2026-12-13, côté parties seulement). Nommage : choix de l'agent.
+1. Comportement observable inchangé : mêmes réponses, mêmes refus de suppression d'une question.
+2. `questions/question-answers.interface.ts` porte `hasAnswerFor`, sur le modèle de `QuizGames` (`quizzes/`) : le port est écrit côté consommateur, `SqliteGameRepository` le satisfait tel quel (même nom, pas d'adaptateur), `src/index.ts` ne change pas.
+3. `RepositoriesQuestionUsage` ne connaît plus `GameRepository` ; `questions/` n'importe plus rien de `games/` (le test non plus : un simple objet `{ hasAnswerFor }` suffit).
+
+- **Écartées** : le port dans `games/` à côté de `GameRepository` (contredit `QuizGames`) ; un port étroit pour `QuizRepository.containsQuestion` dans la même PR (autre dette, resterait une PR plus large).
+
+Preuve : `repositories-question-usage.test.ts` change de double (objet du port), aucun test de comportement modifié ; suites de `questions/` et `index.test.ts` vertes ; `tsc`, `lint`, `layers`, `knip`, `knip:production`, duplications verts. Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : dette soldée supprimée ; la dette `containsQuestion` ne garde que le côté quiz.
+- Condition de réouverture : un second consommateur de `hasAnswerFor`.
+- À challenger : (a) le port nommé `QuestionAnswers` (« réponses d'une question ») plutôt que `QuestionAnswerLookup` ; (b) le côté quiz laissé en dette.
