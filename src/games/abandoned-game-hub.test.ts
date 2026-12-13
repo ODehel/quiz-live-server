@@ -293,7 +293,7 @@ async function complete(method: "PATCH" | "PUT", gameId: string) {
     return server.inject({ method, url: `/api/v1/games/${gameId}`, headers: { ...ADMIN, "content-type": "application/json" }, payload: '{"status":"COMPLETED"}' });
 }
 
-describe.each([["PATCH", "CA-36"], ["PUT", "CA-23"]] as const)("US-010/%s - %s - A game completed by an update is announced to nobody and is no longer piloted, on the assembled hub", (method) => {
+describe.each(["PATCH", "PUT"] as const)("US-010/CA-36 and CA-23 - A game completed by a %s is announced to nobody and is no longer piloted, on the assembled hub", (method) => {
     it("sends no message to the buzzers nor to the admin, and answers a control of the master with INVALID_STATE", async () => {
         const hall = await seatHall();
         await startGameOf("019d6cdd-0000-7000-8000-000000000a01");
