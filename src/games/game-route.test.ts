@@ -390,8 +390,8 @@ function patchGame(id: string, payload: string, headers: Record<string, string> 
     return app.inject({ method: "PATCH", url: `/api/v1/games/${id}`, headers, payload });
 }
 
-async function expectPatchRefusal(payload: string, body: { status: number, error: string, message: string }) {
-    const response = await patchGame(CREATED.id, payload);
+async function expectPatchRefusal(payload: string, body: { status: number, error: string, message: string }, update = patchGame) {
+    const response = await update(CREATED.id, payload);
 
     expect(response.statusCode).toBe(body.status);
     expect(response.json()).toEqual(body);
@@ -527,5 +527,43 @@ describe("US-010/CA-22 and CA-23 - PUT /api/v1/games/:id answers the game update
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(COMPLETED);
         expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, { quiz_id: QUIZ_ID, status: "COMPLETED", participants: ["Alice", "Bob"] });
+    });
+});
+
+describe("US-010/CA-32 and decisions #10 and #223 - PUT /api/v1/games/:id judges the body before the service", () => {
+    const expectPutRefusal = (payload: string, body: { status: number, error: string, message: string }) => expectPatchRefusal(payload, body, putGame);
+    const FIELDS_REQUIRED = { status: 400, error: "VALIDATION_ERROR", message: "Game status or participants is required." };
+
+    it.each(["null", "[]", '"COMPLETED"', "42", "true"])("should answer 400 INVALID_BODY for %s", async (payload) => {
+        await expectPutRefusal(payload, { status: 400, error: "INVALID_BODY", message: "Request body must be a JSON object." });
+    });
+    it.each([
+        ["quiz_id", '{"quiz_id":42,"status":42,"participants":42}', "a string"],
+        ["status", '{"status":["COMPLETED"],"participants":"Alice"}', "a string"],
+        ["participants", '{"participants":{"first":"Alice"}}', "an array"]
+    ])("should answer 400 VALIDATION_ERROR naming the first mistyped field, %s, in the order quiz_id, status, participants", async (field, payload, expected) => {
+        await expectPutRefusal(payload, { status: 400, error: "VALIDATION_ERROR", message: `Game ${field} must be ${expected}.` });
+    });
+    it("should judge a mistyped field before an unknown field", async () => {
+        await expectPutRefusal('{"extra":true,"participants":"Alice"}', { status: 400, error: "VALIDATION_ERROR", message: "Game participants must be an array." });
+    });
+    it.each([
+        ["an id", `{"id":"${CREATED.id}","participants":["Alice"]}`, "id"],
+        ["every unknown field, in the order of the body", '{"omega":1,"status":"COMPLETED","beta":2}', "omega, beta"],
+        ["an unknown field alone, before the missing fields", '{"extra":true}', "extra"]
+    ])("should answer 400 UNKNOWN_FIELDS naming %s", async (_label, payload, names) => {
+        await expectPutRefusal(payload, { status: 400, error: "UNKNOWN_FIELDS", message: `Unknown field(s): ${names}.` });
+    });
+    it.each(["{}", `{"quiz_id":"${QUIZ_ID}"}`, '{"status":null,"participants":null}', `{"quiz_id":null}`])("should answer 400 VALIDATION_ERROR for the body %s, which has neither status nor participants", async (payload) => {
+        await expectPutRefusal(payload, FIELDS_REQUIRED);
+    });
+    it.each([
+        ["the status alone", '{"status":"COMPLETED"}', { status: "COMPLETED" }],
+        ["the participants alone", '{"participants":["Zoé"]}', { participants: ["Zoé"] }],
+        ["the status, null fields left out as missing", '{"quiz_id":null,"status":"COMPLETED","participants":null}', { status: "COMPLETED" }]
+    ])("should hand the service a body of %s", async (_label, payload, input) => {
+        await putGame(CREATED.id, payload);
+
+        expect(gameService.updateGame).toHaveBeenCalledExactlyOnceWith(CREATED.id, input);
     });
 });
