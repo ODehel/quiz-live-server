@@ -1,9 +1,9 @@
-import { GameRepository } from "../games/game-repository.interface";
 import { QuizRepository } from "../quizzes/quiz-repository.interface";
+import { QuestionAnswerLookup } from "./question-answer-lookup.interface";
 import { QuestionUsage } from "./question-usage.interface";
 
 export class RepositoriesQuestionUsage implements QuestionUsage {
-    constructor(private readonly quizRepository: QuizRepository, private readonly gameRepository: GameRepository) {
+    constructor(private readonly quizRepository: QuizRepository, private readonly answerLookup: QuestionAnswerLookup) {
     }
 
     isInQuiz(questionId: string): boolean {
@@ -11,6 +11,6 @@ export class RepositoriesQuestionUsage implements QuestionUsage {
     }
 
     hasAnswers(questionId: string): boolean {
-        return this.gameRepository.hasAnswerFor(questionId);
+        return this.answerLookup.hasAnswerFor(questionId);
     }
 }
