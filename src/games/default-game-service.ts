@@ -13,6 +13,7 @@ import { GameRepository } from "./game-repository.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
+import { ImmutableFieldError } from "./immutable-field-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
@@ -91,6 +92,7 @@ export class DefaultGameService implements GameService {
     // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine. Every check is made before any write.
     updateGame(id: string, input: UpdateGameInput): Game {
         const game = this.getStoredGame(id);
+        this.rejectChangedQuiz(game.quiz_id, input.quiz_id);
         this.rejectForbiddenTransition(game.status, input.status);
         this.rejectForbiddenParticipants(game, input.participants);
         const updatedAt = this.clock.now().toISOString();
@@ -125,6 +127,17 @@ export class DefaultGameService implements GameService {
             throw new NotFoundError();
         }
         return game;
+    }
+
+    // The quiz id is judged for its form, then compared as written to that of the game (CA-24).
+    private rejectChangedQuiz(storedQuizId: string, quizId: string | undefined): void {
+        if (quizId === undefined) {
+            return;
+        }
+        this.rejectMalformedId(quizId);
+        if (quizId !== storedQuizId) {
+            throw new ImmutableFieldError("quiz_id");
+        }
     }
 
     private rejectForbiddenTransition(current: string, target: string | undefined): void {
