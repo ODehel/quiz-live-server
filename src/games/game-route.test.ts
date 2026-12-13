@@ -99,6 +99,7 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
         ["GET", () => getGame(CREATED.id), () => vi.mocked(gameService.getGameById)],
         ["start", () => startGame(CREATED.id), () => vi.mocked(gameService.startGame)],
         ["PATCH", () => patchGame(CREATED.id, COMPLETE_PAYLOAD), () => vi.mocked(gameService.updateGame)],
+        ["PUT", () => putGame(CREATED.id, REPLACE_PAYLOAD), () => vi.mocked(gameService.updateGame)],
         ["list", () => app.inject({ method: "GET", url: "/api/v1/games" }), () => vi.mocked(gameService.getAll)]
     ])("should answer the standard body to a %s, without the technical message, and log the technical message at error level", async (_method, ask, serviceCall) => {
         serviceCall().mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked"); });
@@ -491,18 +492,21 @@ describe.each([
     });
 });
 
-describe("US-010/CA-36 - Only an administrator with a valid token updates a game", () => {
+describe.each([
+    ["PATCH", (id: string, headers: Record<string, string>) => patchGame(id, COMPLETE_PAYLOAD, headers)],
+    ["PUT", (id: string, headers: Record<string, string>) => putGame(id, REPLACE_PAYLOAD, headers)]
+] as const)("US-010/CA-53 and CA-54 - Only an administrator with a valid token updates a game by %s", (_method, update) => {
     beforeEach(() => {
         app = Fastify();
         app.register(gameRoute, { gameService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
     });
 
-    it("should answer 401 to a PATCH with a token that is not valid, and 403 to a user who is not an administrator", async () => {
+    it("should answer 401 to an update with a token that is not valid, and 403 to a user who is not an administrator", async () => {
         vi.mocked(tokenValidator.validateToken).mockReturnValue(false);
-        const unauthorized = await patchGame(CREATED.id, COMPLETE_PAYLOAD, { authorization: "Bearer invalid", "content-type": "application/json" });
+        const unauthorized = await update(CREATED.id, { authorization: "Bearer invalid", "content-type": "application/json" });
         vi.mocked(tokenValidator.validateToken).mockReturnValue(true);
         vi.mocked(tokenDecoder.decode).mockReturnValue({ role: UserRole.PLAYER });
-        const forbidden = await patchGame(CREATED.id, COMPLETE_PAYLOAD, { authorization: "Bearer player", "content-type": "application/json" });
+        const forbidden = await update(CREATED.id, { authorization: "Bearer player", "content-type": "application/json" });
 
         expect(unauthorized.statusCode).toBe(401);
         expect(forbidden.statusCode).toBe(403);
@@ -511,7 +515,7 @@ describe("US-010/CA-36 - Only an administrator with a valid token updates a game
     it("should update the game for an administrator", async () => {
         vi.mocked(gameService.updateGame).mockReturnValue(COMPLETED);
 
-        const response = await patchGame(CREATED.id, COMPLETE_PAYLOAD, { authorization: "Bearer admin", "content-type": "application/json" });
+        const response = await update(CREATED.id, { authorization: "Bearer admin", "content-type": "application/json" });
 
         expect(response.statusCode).toBe(200);
     });
