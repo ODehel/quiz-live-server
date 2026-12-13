@@ -1,0 +1,4 @@
+export interface QuizQuestionOrderLookup {
+    // The quiz stored under the id, reduced to the ids of its questions in their order; undefined when there is none.
+    getById(quizId: string): { question_ids: string[] } | undefined;
+}
