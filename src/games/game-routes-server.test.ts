@@ -372,6 +372,7 @@ describe("US-010/CA-57 - A failure of the database is answered with the standard
         ["read", getGame],
         ["started", (id: string) => startGame(id)],
         ["updated", (id: string) => patchGame(id, COMPLETE)],
+        ["replaced", (id: string) => putGame(id, COMPLETE)],
         ["deleted", (id: string) => deleteGame(id)]
     ])("answers the standard body, without the technical message, to a game %s", async (_label, ask) => {
         memoryDatabase.prepare("DROP TABLE T_GAME_PARTICIPANT_GPA").run();
@@ -389,6 +390,7 @@ describe("US-010/CA-55 - The reading, the start, the update and the deletion of 
         ["reading", getGame],
         ["start", (id: string) => startGame(id)],
         ["update", (id: string) => patchGame(id, COMPLETE)],
+        ["replacement", (id: string) => putGame(id, COMPLETE)],
         ["deletion", (id: string) => deleteGame(id)]
     ])("answers 429 RATE_LIMIT_EXCEEDED with Retry-After 60 to the %s that passes the limit", async (_label, ask) => {
         await server.stop();
@@ -650,6 +652,179 @@ describe("US-010/CA-53 and CA-54 - Updating a game is protected, before the cont
 
         expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
         expect(memoryDatabase.prepare("SELECT GAM_STATUS FROM T_GAME_GAM").pluck().get()).toBe("OPEN");
+    });
+});
+
+function putGame(id: string, body: unknown, headers: Record<string, string> = ADMIN) {
+    return server.inject({ method: "PUT", url: `/api/v1/games/${id}`, headers, payload: typeof body === "string" ? body : JSON.stringify(body) });
+}
+
+// What a PUT may write: the status and the last update date of the game, the name and the buzzer of each participant, in their order.
+function storedGame(): unknown {
+    return {
+        game: memoryDatabase.prepare("SELECT GAM_QUIZ_ID, GAM_STATUS, GAM_LAST_UPDATED_AT FROM T_GAME_GAM").all(),
+        participants: memoryDatabase.prepare("SELECT GPA_ORDER, GPA_NAME, GPA_BUZZER_SUB FROM T_GAME_PARTICIPANT_GPA ORDER BY GPA_ORDER").all()
+    };
+}
+
+// A game of Alice and Bob, OPEN since 10:05 with the buzzer of Alice assigned; the clock reads 10:30.
+async function openedGameWithBuzzer(): Promise<void> {
+    await createGame(["Alice", "Bob"]);
+    connectBuzzer("sub-01", "quiz_buzzer_01");
+    now = "2026-11-28T10:05:00Z";
+    await startGame(GAME_ID);
+    now = "2026-11-28T10:30:00Z";
+}
+
+describe("US-010/CA-22 and CA-30 - The participants of a PENDING game are replaced by a PUT, on the assembled server", () => {
+    it("answers 200 with the new list in its order, in the shape of the read, and writes it with the date of the update, the game staying PENDING", async () => {
+        await createGame(["Alice", "Bob", "Charlie"]);
+        now = "2026-11-28T10:20:00Z";
+
+        const response = await putGame(GAME_ID, { participants: ["Zoé", "Alice"] });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+            id: GAME_ID, quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: "2026-11-28T10:20:00.000Z",
+            participants: [{ order: 1, name: "Zoé" }, { order: 2, name: "Alice" }]
+        });
+        expect(storedGame()).toEqual({
+            game: [{ GAM_QUIZ_ID: QUIZ_ID, GAM_STATUS: "PENDING", GAM_LAST_UPDATED_AT: "2026-11-28T10:20:00.000Z" }],
+            participants: [{ GPA_ORDER: 1, GPA_NAME: "Zoé", GPA_BUZZER_SUB: null }, { GPA_ORDER: 2, GPA_NAME: "Alice", GPA_BUZZER_SUB: null }]
+        });
+        expect((await getGame(GAME_ID)).json()).toEqual(response.json());
+    });
+    it("starts the game with the new list: the buzzers are assigned to the new participants in their order", async () => {
+        await createGame(["Alice"]);
+        await putGame(GAME_ID, { quiz_id: QUIZ_ID, participants: ["Zoé", "Yann"] });
+        connectBuzzer("sub-01", "quiz_buzzer_01");
+
+        const response = await startGame(GAME_ID);
+
+        expect(response.json<{ participants: object[] }>().participants).toEqual([{ order: 1, name: "Zoé", buzzer_username: "quiz_buzzer_01" }, { order: 2, name: "Yann", buzzer_username: null }]);
+    });
+});
+
+describe("US-010/CA-23 - An OPEN game is completed by a PUT given its own participants, on the assembled server", () => {
+    it("answers 200 with the game COMPLETED, writes the status and the date, and keeps the participants and their buzzers", async () => {
+        await openedGameWithBuzzer();
+
+        const response = await putGame(GAME_ID, { status: "COMPLETED", participants: ["Alice", "Bob"] });
+
+        expect([response.statusCode, response.json()]).toEqual([200, (await getGame(GAME_ID)).json()]);
+        expect(response.json()).toMatchObject({ status: "COMPLETED", last_updated_at: "2026-11-28T10:30:00.000Z", participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }] });
+        expect(storedGame()).toEqual({
+            game: [{ GAM_QUIZ_ID: QUIZ_ID, GAM_STATUS: "COMPLETED", GAM_LAST_UPDATED_AT: "2026-11-28T10:30:00.000Z" }],
+            participants: [{ GPA_ORDER: 1, GPA_NAME: "Alice", GPA_BUZZER_SUB: "sub-01" }, { GPA_ORDER: 2, GPA_NAME: "Bob", GPA_BUZZER_SUB: null }]
+        });
+    });
+    it("frees the place of the active game when it completes it by its status alone", async () => {
+        await openedGameWithBuzzer();
+        await putGame(GAME_ID, { status: "COMPLETED" });
+        nextGameId = OTHER_GAME_ID;
+
+        expect((await createGame(["Zoé"])).statusCode).toBe(201);
+    });
+});
+
+describe("US-010/CA-22 amended (decision #223) - A started game keeps its participants, on the assembled server", () => {
+    it.each([
+        ["another name", ["Alice", "Zoé"]], ["another order", ["Bob", "Alice"]], ["a name more", ["Alice", "Bob", "Zoé"]], ["with the status COMPLETED", ["Zoé"], "COMPLETED"]
+    ])("answers 409 GAME_ALREADY_STARTED to a list with %s, and writes nothing", async (_label, participants, status?: string) => {
+        await openedGameWithBuzzer();
+        const before = storedGame();
+
+        const response = await putGame(GAME_ID, { status, participants });
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toEqual({ status: 409, error: "GAME_ALREADY_STARTED", message: "Participants cannot be changed once the game has started." });
+        expect(storedGame()).toEqual(before);
+    });
+    it("answers 200 with the game as it is to its own list alone, and writes nothing, not even the date", async () => {
+        await openedGameWithBuzzer();
+        const before = storedGame();
+
+        const response = await putGame(GAME_ID, { participants: ["Alice", "Bob"] });
+
+        expect([response.statusCode, response.json<{ last_updated_at: string }>().last_updated_at]).toEqual([200, "2026-11-28T10:05:00.000Z"]);
+        expect(storedGame()).toEqual(before);
+    });
+});
+
+describe("US-010/CA-24 - The quiz of a game cannot be changed by a PUT, on the assembled server", () => {
+    it("answers 400 IMMUTABLE_FIELD to another quiz id, even one of an existing quiz, and writes nothing", async () => {
+        await createGame(["Alice"]);
+        memoryDatabase.prepare("INSERT INTO T_QUIZ_QUZ (QUZ_ID, QUZ_NAME, QUZ_CREATED_AT) VALUES (?, ?, ?)").run("019d6cdd-30db-7437-ac57-5826c0695333", "Histoire", "2026-11-28T08:00:00.000Z");
+        const before = storedGame();
+
+        const response = await putGame(GAME_ID, { quiz_id: "019d6cdd-30db-7437-ac57-5826c0695333", participants: ["Zoé"] });
+
+        expect(response.json()).toEqual({ status: 400, error: "IMMUTABLE_FIELD", message: "quiz_id cannot be changed after creation." });
+        expect(storedGame()).toEqual(before);
+    });
+    it("answers 400 INVALID_UUID to a quiz id that is not well formed, and writes nothing", async () => {
+        await createGame(["Alice"]);
+        const before = storedGame();
+
+        const response = await putGame(GAME_ID, { quiz_id: "pas-un-uuid", participants: ["Zoé"] });
+
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+        expect(storedGame()).toEqual(before);
+    });
+});
+
+describe("US-010/CA-25 to CA-29 and decision #223 - A PUT asking for a transition the machine does not have is refused with 422 and writes nothing, on the assembled server", () => {
+    it.each([
+        ["PENDING", "PENDING"], ["PENDING", "OPEN"], ["PENDING", "COMPLETED"], ["OPEN", "OPEN"], ["OPEN", "IN_ERROR"], ["QUESTION_OPEN", "COMPLETED"], ["COMPLETED", "COMPLETED"], ["IN_ERROR", "COMPLETED"]
+    ])("answers 422 INVALID_TRANSITION to a %s game asked to be %s with its own participants", async (status, target) => {
+        await createGame(["Alice", "Bob"]);
+        memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?").run(status);
+        const before = storedGame();
+
+        const response = await putGame(GAME_ID, { status: target, participants: ["Alice", "Bob"] });
+
+        expect(response.json()).toEqual({ status: 422, error: "INVALID_TRANSITION", message: `Cannot transition from ${status} to ${target}.` });
+        expect(storedGame()).toEqual(before);
+    });
+});
+
+describe("US-010/CA-31 and CA-32 - A PUT whose body or list the rules refuse writes nothing, on the assembled server", () => {
+    it.each([
+        ["no participant", { participants: [] }, "VALIDATION_ERROR", "Game participants must contain 1 to 10 entries."],
+        ["a name of 51 characters", { participants: ["A".repeat(51)] }, "VALIDATION_ERROR", "Participant name must be a string of 1 to 50 characters."],
+        ["a name twice", { participants: ["Zoé", "Zoé"] }, "VALIDATION_ERROR", 'Participant name "Zoé" is not unique.'],
+        ["an unknown field", { participants: ["Zoé"], id: GAME_ID }, "UNKNOWN_FIELDS", "Unknown field(s): id."],
+        ["neither status nor participants", { quiz_id: QUIZ_ID }, "VALIDATION_ERROR", "Game status or participants is required."]
+    ])("answers 400 to %s", async (_label, body, error, message) => {
+        await createGame(["Alice"]);
+        const before = storedGame();
+
+        const response = await putGame(GAME_ID, body);
+
+        expect(response.json()).toEqual({ status: 400, error, message });
+        expect(storedGame()).toEqual(before);
+    });
+});
+
+describe("US-010/CA-33 to CA-35 and CA-53, CA-54 - A PUT of a game that does not exist, of a malformed id, without JSON or without the rights is refused, on the assembled server", () => {
+    it("answers 404 NOT_FOUND to a well formed id that is not the id of a game", async () => {
+        await createGame(["Alice"]);
+
+        expect((await putGame(OTHER_GAME_ID, { participants: ["Zoé"] })).json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested game was not found." });
+    });
+    it("answers 400 INVALID_UUID to an id that is not well formed, before the body is judged", async () => {
+        expect((await putGame("pas-un-uuid", "null")).json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+    });
+    it("answers the native 415 to a body that is not JSON, 401 without a valid token and 403 to a player, and writes nothing", async () => {
+        await createGame(["Alice"]);
+        const before = storedGame();
+
+        const notJson = await putGame(GAME_ID, { participants: ["Zoé"] }, { authorization: "Bearer admin", "content-type": "text/plain" });
+        const invalid = await putGame(GAME_ID, { participants: ["Zoé"] }, { authorization: `Bearer ${INVALID_TOKEN}`, "content-type": "application/json" });
+        const player = await putGame(GAME_ID, { participants: ["Zoé"] }, { authorization: "Bearer player", "content-type": "application/json" });
+
+        expect([notJson.statusCode, invalid.statusCode, player.statusCode]).toEqual([415, 401, 403]);
+        expect(storedGame()).toEqual(before);
     });
 });
 
