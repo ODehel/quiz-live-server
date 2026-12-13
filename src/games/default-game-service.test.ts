@@ -381,6 +381,27 @@ describe("US-010/CA-23 - DefaultGameService.updateGame(id, input) completes an O
     });
 });
 
+describe("US-010/CA-25 and CA-31 (decision #223) - DefaultGameService.updateGame(id, input) judges the status and the participants together, all or nothing", () => {
+    it("should judge the transition before the participants: a PENDING game asked to be OPEN with a bad list is refused with INVALID_TRANSITION", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { status: "OPEN", participants: [] })).toThrow(InvalidTransitionError);
+    });
+    it("should refuse a PENDING game given its own status and a valid new list with INVALID_TRANSITION, and write neither", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { status: "PENDING", participants: ["Zoé"] })).toThrow("Cannot transition from PENDING to PENDING.");
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+    it("should refuse an OPEN game asked to be COMPLETED with another list with GAME_ALREADY_STARTED, and leave it OPEN", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { status: "COMPLETED", participants: ["Zoé"] })).toThrow(GameAlreadyStartedError);
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-010/CA-45 - DefaultGameService.updateGame(id, input) judges the form of the id", () => {
     it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, and neither read nor write", (id) => {
         expect(() => service.updateGame(id, { status: "COMPLETED" })).toThrow(InvalidUuidError);
