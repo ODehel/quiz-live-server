@@ -709,6 +709,12 @@ describe("US-010/CA-22 and CA-30 - The participants of a PENDING game are replac
     });
 });
 
+// The game of openedGameWithBuzzer completed at 10:30, its participants and their buzzers kept.
+const COMPLETED_WITH_BUZZER = {
+    game: [{ GAM_QUIZ_ID: QUIZ_ID, GAM_STATUS: "COMPLETED", GAM_LAST_UPDATED_AT: "2026-11-28T10:30:00.000Z" }],
+    participants: [{ GPA_ORDER: 1, GPA_NAME: "Alice", GPA_BUZZER_SUB: "sub-01" }, { GPA_ORDER: 2, GPA_NAME: "Bob", GPA_BUZZER_SUB: null }]
+};
+
 describe("US-010/CA-23 - An OPEN game is completed by a PUT given its own participants, on the assembled server", () => {
     it("answers 200 with the game COMPLETED, writes the status and the date, and keeps the participants and their buzzers", async () => {
         await openedGameWithBuzzer();
@@ -717,10 +723,7 @@ describe("US-010/CA-23 - An OPEN game is completed by a PUT given its own partic
 
         expect([response.statusCode, response.json()]).toEqual([200, (await getGame(GAME_ID)).json()]);
         expect(response.json()).toMatchObject({ status: "COMPLETED", last_updated_at: "2026-11-28T10:30:00.000Z", participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }] });
-        expect(storedGame()).toEqual({
-            game: [{ GAM_QUIZ_ID: QUIZ_ID, GAM_STATUS: "COMPLETED", GAM_LAST_UPDATED_AT: "2026-11-28T10:30:00.000Z" }],
-            participants: [{ GPA_ORDER: 1, GPA_NAME: "Alice", GPA_BUZZER_SUB: "sub-01" }, { GPA_ORDER: 2, GPA_NAME: "Bob", GPA_BUZZER_SUB: null }]
-        });
+        expect(storedGame()).toEqual(COMPLETED_WITH_BUZZER);
     });
     it("frees the place of the active game when it completes it by its status alone", async () => {
         await openedGameWithBuzzer();
@@ -829,6 +832,91 @@ describe("US-010/CA-33 to CA-35 and CA-53, CA-54 - A PUT of a game that does not
 
         expect([notJson.statusCode, invalid.statusCode, player.statusCode]).toEqual([415, 401, 403]);
         expect(storedGame()).toEqual(before);
+    });
+});
+
+describe("US-010/CA-37 - The participants of a PENDING game are renamed by a PATCH, on the assembled server", () => {
+    it("answers 200 with the participant renamed, in the shape of the read, and writes its name and the date of the update only", async () => {
+        await createGame(["Alice", "Bob", "Charlie"]);
+        now = "2026-11-28T10:20:00Z";
+
+        const response = await patchGame(GAME_ID, '{"participants":[{"order":2,"name":"Robert"}]}');
+
+        expect([response.statusCode, response.json()]).toEqual([200, (await getGame(GAME_ID)).json()]);
+        expect(response.json()).toMatchObject({ status: "PENDING", last_updated_at: "2026-11-28T10:20:00.000Z", participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Robert" }, { order: 3, name: "Charlie" }] });
+        expect(storedGame()).toEqual({
+            game: [{ GAM_QUIZ_ID: QUIZ_ID, GAM_STATUS: "PENDING", GAM_LAST_UPDATED_AT: "2026-11-28T10:20:00.000Z" }],
+            participants: [{ GPA_ORDER: 1, GPA_NAME: "Alice", GPA_BUZZER_SUB: null }, { GPA_ORDER: 2, GPA_NAME: "Robert", GPA_BUZZER_SUB: null }, { GPA_ORDER: 3, GPA_NAME: "Charlie", GPA_BUZZER_SUB: null }]
+        });
+    });
+    it("exchanges the names of two participants in one PATCH, the quiz of the game given", async () => {
+        await createGame(["Alice", "Bob"]);
+
+        const response = await patchGame(GAME_ID, `{"quiz_id":"${QUIZ_ID}","participants":[{"order":2,"name":"Alice"},{"order":1,"name":"Bob"}]}`);
+
+        expect(response.json<{ participants: object[] }>().participants).toEqual([{ order: 1, name: "Bob" }, { order: 2, name: "Alice" }]);
+        expect(memoryDatabase.prepare("SELECT GPA_NAME FROM T_GAME_PARTICIPANT_GPA ORDER BY GPA_ORDER").pluck().all()).toEqual(["Bob", "Alice"]);
+    });
+});
+
+describe("US-010/CA-37 to CA-41 - A PATCH of the participants that the rules refuse writes nothing, on the assembled server", () => {
+    it.each([
+        ["an order the game does not have", [{ order: 3, name: "Zoé" }], 404, "PARTICIPANT_NOT_FOUND", "No participant found at order 3 for this game."],
+        ["an order of 11", [{ order: 11, name: "Zoé" }], 400, "VALIDATION_ERROR", "Participant order must be an integer from 1 to 10."],
+        ["an empty name", [{ order: 1, name: "" }], 400, "VALIDATION_ERROR", "Participant name must be a string of 1 to 50 characters."],
+        ["the name of another participant", [{ order: 1, name: "Bob" }], 400, "VALIDATION_ERROR", 'Participant name "Bob" is not unique.'],
+        ["a participant without name", [{ order: 1 }], 400, "VALIDATION_ERROR", "Participant must be an object with an order and a name."],
+        ["an order given twice", [{ order: 1, name: "Zoé" }, { order: 1, name: "Yann" }], 400, "VALIDATION_ERROR", "Participant order 1 is not unique."],
+        ["no participant", [], 400, "VALIDATION_ERROR", "Game participants must contain at least one entry."]
+    ])("answers %s with its refusal", async (_label, participants, status, error, message) => {
+        await createGame(["Alice", "Bob"]);
+        const before = storedGame();
+
+        const response = await patchGame(GAME_ID, JSON.stringify({ participants }));
+
+        expect(response.json()).toEqual({ status, error, message });
+        expect(storedGame()).toEqual(before);
+    });
+    it("answers 400 IMMUTABLE_FIELD to another quiz id, and writes nothing (CA-41)", async () => {
+        await createGame(["Alice"]);
+        const before = storedGame();
+
+        const response = await patchGame(GAME_ID, JSON.stringify({ quiz_id: "019d6cdd-30db-7437-ac57-5826c0695333", participants: [{ order: 1, name: "Zoé" }] }));
+
+        expect(response.json()).toEqual({ status: 400, error: "IMMUTABLE_FIELD", message: "quiz_id cannot be changed after creation." });
+        expect(storedGame()).toEqual(before);
+    });
+});
+
+describe("US-010/CA-37 and the choice of the session - A started game keeps the names of its participants against a PATCH, on the assembled server", () => {
+    it.each([
+        ["a new name", '{"participants":[{"order":1,"name":"Alice"},{"order":2,"name":"Robert"}]}'],
+        ["a new name and the status COMPLETED", '{"status":"COMPLETED","participants":[{"order":2,"name":"Robert"}]}']
+    ])("answers 409 GAME_ALREADY_STARTED to %s, and writes nothing", async (_label, payload) => {
+        await openedGameWithBuzzer();
+        const before = storedGame();
+
+        const response = await patchGame(GAME_ID, payload);
+
+        expect(response.json()).toEqual({ status: 409, error: "GAME_ALREADY_STARTED", message: "Participants cannot be changed once the game has started." });
+        expect(storedGame()).toEqual(before);
+    });
+    it("answers 200 with the game as it is to its own names, and writes nothing, not even the date", async () => {
+        await openedGameWithBuzzer();
+        const before = storedGame();
+
+        const response = await patchGame(GAME_ID, '{"participants":[{"order":2,"name":"Bob"}]}');
+
+        expect([response.statusCode, response.json<{ last_updated_at: string }>().last_updated_at]).toEqual([200, "2026-11-28T10:05:00.000Z"]);
+        expect(storedGame()).toEqual(before);
+    });
+    it("completes an OPEN game given its own names, and keeps the participants and their buzzers", async () => {
+        await openedGameWithBuzzer();
+
+        const response = await patchGame(GAME_ID, '{"status":"COMPLETED","participants":[{"order":1,"name":"Alice"}]}');
+
+        expect(response.json()).toMatchObject({ status: "COMPLETED", last_updated_at: "2026-11-28T10:30:00.000Z" });
+        expect(storedGame()).toEqual(COMPLETED_WITH_BUZZER);
     });
 });
 
