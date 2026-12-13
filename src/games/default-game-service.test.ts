@@ -10,6 +10,7 @@ import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
+import { GameAlreadyStartedError } from "./game-already-started-error";
 import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
@@ -422,6 +423,29 @@ describe("US-010/CA-31 - DefaultGameService.updateGame(id, input) judges the new
     });
     it.each([1, 10])("should accept %i participant(s)", (count) => {
         expect(service.updateGame(GAME_ID, { participants: namesOf(count) }).participants).toHaveLength(count);
+    });
+});
+
+const STARTED_STATUSES: GameStatus[] = ["OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "COMPLETED", "IN_ERROR"];
+
+describe("US-010/CA-22 amended (decision #223) - DefaultGameService.updateGame(id, input) refuses to change the participants of a game that is not PENDING", () => {
+    it.each(STARTED_STATUSES)("should refuse another list for a %s game with GAME_ALREADY_STARTED, and write nothing", (status) => {
+        vi.mocked(gameRepository.getById).mockReturnValue({ ...PENDING_GAME, status });
+
+        const update = () => service.updateGame(GAME_ID, { participants: ["Alice", "Bob", "Zoé"] });
+
+        expect(update).toThrow(GameAlreadyStartedError);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["another name", ["Alice", "Bob", "Zoé"]],
+        ["the same names in another order", ["Bob", "Alice", "Charlie"]],
+        ["a name fewer", ["Alice", "Bob"]],
+        ["a name more", ["Alice", "Bob", "Charlie", "Zoé"]]
+    ])("should judge a list with %s as another list", (_label, participants) => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { participants })).toThrow(GameAlreadyStartedError);
     });
 });
 
