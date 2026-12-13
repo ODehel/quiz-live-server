@@ -564,7 +564,7 @@ describe.each([
 
 describe("US-010/CA-24 and CA-22 amended (decision #223) - PUT /api/v1/games/:id answers the refusals that only a PUT meets", () => {
     it.each([
-        ["a quiz id other than that of the game", new ImmutableFieldError("quiz_id"), 400, { status: 400, error: "IMMUTABLE_FIELD", message: "quiz_id cannot be changed after creation." }],
+        ["a quiz id other than that of the game", new ImmutableFieldError(), 400, { status: 400, error: "IMMUTABLE_FIELD", message: "quiz_id cannot be changed after creation." }],
         ["new participants for a started game", new GameAlreadyStartedError(), 409, { status: 409, error: "GAME_ALREADY_STARTED", message: "Participants cannot be changed once the game has started." }],
         ["a participant name the rules refuse", new ValidationError('Participant name "Bob" is not unique.'), 400, { status: 400, error: "VALIDATION_ERROR", message: 'Participant name "Bob" is not unique.' }]
     ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
