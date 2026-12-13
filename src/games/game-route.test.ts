@@ -430,9 +430,12 @@ describe("US-010/CA-36 to CA-45 - PATCH /api/v1/games/:id answers the refusals o
     });
 });
 
-describe("US-010/CA-45 - PATCH /api/v1/games/:id judges the form of the id before the body", () => {
+describe.each([
+    ["PATCH", "CA-45", patchGame],
+    ["PUT", "CA-34", putGame]
+] as const)("US-010/%s - %s - The update judges the form of the id before the body", (_method, _criterion, update) => {
     it.each(["pas-un-uuid", "019d9a00-0000-7000-8000-00000000000"])("should answer 400 INVALID_UUID for the id %j, whatever the body, without calling the service", async (id) => {
-        const response = await patchGame(id, "null");
+        const response = await update(id, "null");
 
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
