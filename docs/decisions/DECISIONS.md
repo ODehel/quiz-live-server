@@ -4273,3 +4273,22 @@ Preuve : `repositories-question-usage.test.ts` change de double (objet du port),
 - `DEBTS.md` : dette soldée supprimée ; la dette `containsQuestion` ne garde que le côté quiz.
 - Condition de réouverture : un second consommateur de `hasAnswerFor`.
 - À challenger : (a) le port nommé `QuestionAnswerLookup` (et non `QuestionAnswers`, déjà une classe de `games/`) ; (b) le côté quiz laissé en dette.
+
+## #227 — refactor(questions): narrow the quiz repository port of the question usage
+
+*US-005 CA-44a, US-008 CA-43 ; `DEBTS.md`. #226 est appliquée, non modifiée.*
+
+**Contexte.** La dette « `QuizRepository.containsQuestion` ne sert que la garde de suppression des questions » : `RepositoriesQuestionUsage` (`questions/`) recevait un `QuizRepository` entier pour ne lui poser que `containsQuestion` (I de SOLID). #226 avait laissé ce côté en dette.
+
+**Décision.** Option « miroir de #226 » : choix d'Olivier (2026-12-13). Nommage : choix de l'agent.
+1. Comportement observable inchangé : mêmes réponses, mêmes refus de suppression d'une question.
+2. `questions/quiz-question-lookup.interface.ts` porte `containsQuestion`, écrit côté consommateur comme `QuestionAnswerLookup` : `SqliteQuizRepository` le satisfait tel quel (même nom, pas d'adaptateur), `src/index.ts` ne change pas.
+3. `RepositoriesQuestionUsage` ne connaît plus `QuizRepository` ; `questions/` n'importe plus rien de `quizzes/`.
+
+- **Écartées** : retirer `containsQuestion` de `QuizRepository` (touche `quizzes/` et ses doubles, hors du but) ; un autre nom de méthode côté port avec adaptateur dans `index.ts` (code de plus pour un gain de nommage).
+
+Preuve : `repositories-question-usage.test.ts` change de double (objet du port), aucun test de comportement modifié ; suites de `questions/` et `index.test.ts`, `tsc`, `lint`, `layers`, `knip`, `knip:production` verts. Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : dette soldée supprimée.
+- À challenger : (a) le nom `QuizQuestionLookup` ; (b) `containsQuestion` reste sur `QuizRepository` (le service de quiz ne l'appelle toujours pas) ; (c) Stryker en local a rendu 2 erreurs et aucun mutant sur le fichier (espace de l'agent) : la CI fait foi.

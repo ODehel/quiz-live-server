@@ -1,13 +1,13 @@
-import { QuizRepository } from "../quizzes/quiz-repository.interface";
 import { QuestionAnswerLookup } from "./question-answer-lookup.interface";
 import { QuestionUsage } from "./question-usage.interface";
+import { QuizQuestionLookup } from "./quiz-question-lookup.interface";
 
 export class RepositoriesQuestionUsage implements QuestionUsage {
-    constructor(private readonly quizRepository: QuizRepository, private readonly answerLookup: QuestionAnswerLookup) {
+    constructor(private readonly quizLookup: QuizQuestionLookup, private readonly answerLookup: QuestionAnswerLookup) {
     }
 
     isInQuiz(questionId: string): boolean {
-        return this.quizRepository.containsQuestion(questionId);
+        return this.quizLookup.containsQuestion(questionId);
     }
 
     hasAnswers(questionId: string): boolean {
