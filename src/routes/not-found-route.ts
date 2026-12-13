@@ -5,6 +5,7 @@ import { RouteCatalog } from "./route-catalog";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { UserRole } from "../users/user-role";
+import { readBearerToken } from "../authentication/read-bearer-token";
 
 const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 const SUPPORTED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -52,7 +53,7 @@ function sendMethodNotAllowed(request: FastifyRequest, reply: FastifyReply, allo
 }
 
 function refuseAccess(request: FastifyRequest, options: NotFoundRouteOptions): ErrorBody | undefined {
-    const token = request.headers.authorization?.substring(7);
+    const token = readBearerToken(request.headers.authorization);
     if (token === undefined || !options.tokenValidator.validateToken(token)) {
         return { status: 401, error: UNAUTHORIZED, message: 'Authentication token is missing or invalid.' };
     }
