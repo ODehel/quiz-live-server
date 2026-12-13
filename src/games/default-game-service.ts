@@ -94,14 +94,14 @@ export class DefaultGameService implements GameService {
         const game = this.getStoredGame(id);
         this.rejectChangedQuiz(game.quiz_id, input.quiz_id);
         this.rejectForbiddenTransition(game.status, input.status);
-        this.rejectForbiddenParticipants(game, input.participants);
+        const participants = this.changedParticipants(game, input.participants);
         const updatedAt = this.clock.now().toISOString();
         if (input.status !== undefined) {
+            // The transition passed only on an OPEN game: changedParticipants has kept its list or refused another.
             this.gameRepository.transition(id, "COMPLETED", updatedAt);
             return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
         }
-        if (input.participants !== undefined && game.status === "PENDING" && !sameNames(game.participants, input.participants)) {
-            const participants = numbered(input.participants);
+        if (participants !== undefined) {
             this.gameRepository.replaceParticipants(id, participants, updatedAt);
             return { ...game, last_updated_at: updatedAt, participants };
         }
@@ -142,15 +142,20 @@ export class DefaultGameService implements GameService {
         }
     }
 
-    // The new list follows the rules of the creation; a game that is not PENDING keeps its own list (decision #223).
-    private rejectForbiddenParticipants(game: Game, participants: string[] | undefined): void {
-        if (participants === undefined) {
-            return;
+    // The participants to write, undefined when no list is given or when it is the stored one. The list follows the rules of the creation;
+    // only a PENDING game takes another list (decision #223).
+    private changedParticipants(game: Game, names: string[] | undefined): Game["participants"] | undefined {
+        if (names === undefined) {
+            return undefined;
         }
-        this.rejectBadParticipants(participants);
-        if (game.status !== "PENDING" && !sameNames(game.participants, participants)) {
+        this.rejectBadParticipants(names);
+        if (sameNames(game.participants, names)) {
+            return undefined;
+        }
+        if (game.status !== "PENDING") {
             throw new GameAlreadyStartedError();
         }
+        return numbered(names);
     }
 
     private rejectMalformedId(id: string): void {
