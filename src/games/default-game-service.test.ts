@@ -383,6 +383,24 @@ describe("US-010/CA-44 - DefaultGameService.updateGame(id, input) refuses a game
     });
 });
 
+describe("US-010/CA-22 and CA-30 - DefaultGameService.updateGame(id, input) replaces the participants of a PENDING game", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it("should return the game with the new participants numbered from 1 in the order of the list, the current date as last update date and the other fields of the game", () => {
+        const game = service.updateGame(GAME_ID, { participants: ["Zoé", "Charlie"] });
+
+        expect(game).toEqual({ ...PENDING_GAME, last_updated_at: "2026-11-28T10:00:00.000Z", participants: [{ order: 1, name: "Zoé" }, { order: 2, name: "Charlie" }] });
+    });
+    it("should hand the id, the participants numbered and the current date to the repository, and change no status", () => {
+        service.updateGame(GAME_ID, { participants: ["Zoé", "Charlie"] });
+
+        expect(gameRepository.replaceParticipants).toHaveBeenCalledExactlyOnceWith(GAME_ID, [{ order: 1, name: "Zoé" }, { order: 2, name: "Charlie" }], "2026-11-28T10:00:00.000Z");
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-010/CA-47 - DefaultGameService.deleteGame(id) deletes the game", () => {
     it("should ask the repository to delete the game of the id and answer nothing", () => {
         vi.mocked(gameRepository.delete).mockReturnValue(true);
