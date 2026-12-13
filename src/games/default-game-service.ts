@@ -197,7 +197,7 @@ export class DefaultGameService implements GameService {
         return { participants, write: updatedAt => this.gameRepository.replaceParticipants(game.id, participants, updatedAt) };
     }
 
-    // The participants of the game once those given are renamed, undefined when none is given.
+    // The participants of the game once those given are renamed, undefined when none is given or when each has the name given.
     private renamingOf(game: Game, entries: unknown[] | undefined): ParticipantsChange | undefined {
         if (entries === undefined) {
             return undefined;
@@ -208,8 +208,12 @@ export class DefaultGameService implements GameService {
         if (absent !== undefined) {
             throw new ParticipantNotFoundError(absent.order);
         }
-        const participants = game.participants.map(participant => renamed.find(rename => rename.order === participant.order) ?? participant);
-        return { participants, write: updatedAt => this.gameRepository.renameParticipants(game.id, renamed, updatedAt) };
+        const changed = renamed.filter(rename => !game.participants.some(participant => participant.order === rename.order && participant.name === rename.name));
+        if (changed.length === 0) {
+            return undefined;
+        }
+        const participants = game.participants.map(participant => changed.find(rename => rename.order === participant.order) ?? participant);
+        return { participants, write: updatedAt => this.gameRepository.renameParticipants(game.id, changed, updatedAt) };
     }
 
     // The participants given, each an object of an order and a name, nothing else; a mistyped field is judged before a missing or an unknown one (decision #10).
