@@ -1,7 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
-import jwt from 'jsonwebtoken'
 import { connect, createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -10,7 +9,9 @@ import { pathToFileURL } from 'node:url'
 import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
 import { readPort } from './common/read-port'
+import jwt from 'jsonwebtoken'
 import { freePort, startOnFreePortWith } from './test-support/hub-on-free-port'
+import { signedToken } from './test-support/signed-token'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // `npm start` runs `tsx src/index.ts`: these tests start the same entry point in a child process
@@ -1542,7 +1543,7 @@ async function startHubRequestingAsAdmin(overrides: Record<string, string | unde
 // Starts a hub on a free port and signs a valid admin token with the JWT_SECRET of the hub.
 async function startHubForAdmin(overrides: Record<string, string | undefined>): Promise<{ port: number, token: string }> {
     const { port } = await startHubOnFreePort(overrides)
-    return { port, token: jwt.sign({ sub: 'an-admin', role: 'admin' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 }) }
+    return { port, token: signedToken(JWT_SECRET, 'admin') }
 }
 
 // US-003/CA-13 on the real process: the real hub lets the limit of requests of a minute through `POST /api/v1/token` from one
@@ -1657,7 +1658,7 @@ describe('hub themes by id: the form of the id is judged, not its version (decis
 
     async function startThemesHub(): Promise<(method: string, path: string, init?: { contentType?: string, body?: string }) => Promise<Response>> {
         const { port } = await startHubOnFreePort()
-        const token = jwt.sign({ sub: 'an-admin', role: 'admin' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
+        const token = signedToken(JWT_SECRET, 'admin')
         return (method, path, init = {}) => fetch('http://127.0.0.1:' + port + path, {
             method,
             headers: { Authorization: 'Bearer ' + token, ...(init.contentType === undefined ? {} : { 'Content-Type': init.contentType }) },
@@ -1723,7 +1724,7 @@ describe('hub token expiry over HTTP (CA-Bearer): a really expired token is refu
     async function listThemesWithTokenExpiring(secondsFromNow: number): Promise<Response> {
         const { port } = await startHubOnFreePort()
         const issuedAt = Math.floor(Date.now() / 1000) - 7200
-        const token = jwt.sign({ sub: 'an-admin', role: 'admin', iat: issuedAt, exp: Math.floor(Date.now() / 1000) + secondsFromNow }, JWT_SECRET, { algorithm: 'HS256' })
+        const token = signedToken(JWT_SECRET, 'admin', { iat: issuedAt, exp: Math.floor(Date.now() / 1000) + secondsFromNow })
         return fetch('http://127.0.0.1:' + port + '/api/v1/themes', { headers: { Authorization: 'Bearer ' + token } })
     }
 
@@ -2069,7 +2070,7 @@ describe('hub media of a question (US-016)', () => {
     it('US-016/CA-31, CA-33 to CA-35 and CA-37 serves the image uploaded to a buzzer and to the admin, and refuses a client without a valid token or role and a name that leaves the directory', async () => {
         const { port, token, id } = await startWithAQuestionAndItsImage()
         const path = `/uploads/questions/${id}-image.jpg`
-        const tokenOf = (role: string) => jwt.sign({ sub: 'a-' + role, role }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
+        const tokenOf = (role: string) => signedToken(JWT_SECRET, role)
         const read = (url: string, bearer?: string) => fetch('http://127.0.0.1:' + port + url, { headers: bearer === undefined ? {} : { Authorization: 'Bearer ' + bearer } })
         const contentOf = async (response: Response) => [response.status, response.headers.get('content-type'), response.headers.get('content-length'), Buffer.from(await response.arrayBuffer()).equals(JPEG)]
 
@@ -2146,7 +2147,7 @@ describe('hub jingles (US-017)', () => {
     it('US-017/CA-38 and CA-39 serves the file of the jingle uploaded by the admin to a buzzer and to the admin', async () => {
         const { port, token } = await startHubForAdmin({})
         const sound = await (await uploadSoundAs(port, token, 'Générique intro', WAV)).json() as { url: string }
-        const buzzerToken = jwt.sign({ sub: 'a-buzzer', role: 'buzzer' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
+        const buzzerToken = signedToken(JWT_SECRET, 'buzzer')
         const read = (bearer: string) => fetch('http://127.0.0.1:' + port + sound.url, { headers: { Authorization: 'Bearer ' + bearer } })
         const contentOf = async (response: Response) => [response.status, response.headers.get('content-type'), response.headers.get('content-length'), Buffer.from(await response.arrayBuffer()).equals(WAV)]
 
