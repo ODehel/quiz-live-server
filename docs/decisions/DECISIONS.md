@@ -4330,3 +4330,22 @@ Preuve : `signed-token.test.ts` (4 tests, 4 mutants tués : durée, branche du `
 **Conséquences.**
 - `DEBTS.md` : dette soldée supprimée.
 - À challenger : (a) le sujet `a-admin` ; (b) le helper n'a pas de test d'un sujet explicite (aucun consommateur).
+
+## #230 — refactor(tests): share the file permission probe of the startup and seed tests
+
+*`DEBTS.md` (sonde de permissions et `restorePermissions` écrites deux fois).*
+
+**Contexte.** `restorePermissions` et `filePermissionsSkipReason` étaient recopiées à l'identique dans `src/index.test.ts` et `src/seed.test.ts`, à un détail près : le préfixe du dossier temporaire de la sonde (`quiz-hub-permission-probe-` et `quiz-seed-permission-probe-`).
+
+**Décision.** Comportement observable inchangé.
+1. `src/test-support/file-permissions.ts` : `restorePermissions(path)` rend `0o755` aux dossiers (récursivement) et `0o644` aux fichiers, sans lever sur un chemin absent ; `filePermissionsSkipReason()` rend la raison de sauter (Windows, root, `chmod 000` encore lisible, fichier encore créable dans un dossier `chmod 555`) ou `undefined`. Messages inchangés. Préfixe unique `quiz-permission-probe-`.
+2. Les deux fichiers de test l'importent ; leurs constantes (`FILE_PERMISSIONS_SKIP`, `console.warn` au préfixe `[index.test]` ou `[seed.test]`, `SKIPPED_PERMISSIONS`) restent locales : le préfixe et le libellé dépendent du fichier.
+3. `.jscpd.tests.baseline.json` perd deux empreintes, celles des copies supprimées (revue du diff : aucune empreinte ajoutée).
+
+- **Écartées** : passer le préfixe ou le libellé en paramètre (aucun consommateur ne les distingue) ; sortir aussi `FILE_PERMISSIONS_SKIP` et son `console.warn` (le préfixe de console reste propre à chaque fichier).
+
+Preuve : `file-permissions.test.ts` (9 tests ; red constaté par l'import absent, puis green ; les quatre raisons et le nettoyage de la sonde atteints sur toute machine par stub de `process.platform`, de `process.getuid` et de `chmodSync` ; les tests d'effet réel se sautent explicitement sous root et Windows). Dix mutants tués, lancés en compte non-root : chmod du fichier non restauré, dossier non traité récursivement, `0o755` et `0o644` inversés, branche Windows retirée, branche root retirée, test d'écriture dans le dossier `555` retiré, test de lecture du fichier `000` retiré, préfixe changé, dossier de sonde non supprimé, chemin absent qui lève. Survivant équivalent : le `chmod 0o644` du fichier de sonde (le `finally` le refait). `index.test.ts` et `seed.test.ts` : verts, permissions actives (compte non-root). Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : dette soldée supprimée.
+- À challenger : (a) le test de la sonde par `vi.mock("node:fs")` (un mock de module dans un fichier d'aide de test) ; (b) un `file-permissions.test.ts` qui, sous root, saute trois tests sur neuf : seul un compte non-root les exerce ; (c) le mutant équivalent laissé en place pour garder la sonde identique à ses copies.
