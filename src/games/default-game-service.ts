@@ -11,6 +11,7 @@ import { GameAlreadyStartedError } from "./game-already-started-error";
 import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
+import { GameStatus } from "./game-status.interface";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
 import { ImmutableFieldError } from "./immutable-field-error";
@@ -136,7 +137,7 @@ export class DefaultGameService implements GameService {
         }
     }
 
-    private rejectForbiddenTransition(current: string, target: string | undefined): void {
+    private rejectForbiddenTransition(current: GameStatus, target: string | undefined): void {
         if (target !== undefined && (current !== "OPEN" || target !== "COMPLETED")) {
             throw new InvalidTransitionError(current, target);
         }
