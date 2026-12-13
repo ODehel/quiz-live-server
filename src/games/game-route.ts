@@ -8,7 +8,6 @@ import { sendPage } from "../common/send-page";
 import { Refusal, sendRefusal } from "../common/send-refusal";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { ActiveGameExistsError } from "./active-game-exists-error";
-import { UpdateGameInput } from "./update-game-input.interface";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameRouteConfiguration } from "./game-route-configuration.interface";
 import { InvalidTransitionError } from "./invalid-transition-error";
@@ -20,7 +19,7 @@ const QUIZ_ID_FIELD: BodyField = { name: 'quiz_id', expected: 'a string', accept
 const PARTICIPANTS_FIELD: BodyField = { name: 'participants', expected: 'an array', accepts: Array.isArray };
 const BODY_FIELDS: BodyField[] = [QUIZ_ID_FIELD, PARTICIPANTS_FIELD];
 
-// The status is the only field of the update; its absence is judged after the unknown fields, so that a body of participants alone is refused for what it holds (CA-43).
+// The status is the only field of the PATCH, and a field of the PUT; never missing on its own, the update judges the absence of every change after the unknown fields.
 const STATUS_FIELD: BodyField = { name: 'status', expected: 'a string', accepts: value => typeof value === 'string', optional: true };
 
 // The fields of a PUT, each optional, judged for their type in this order (CA-32, decision #223).
@@ -47,23 +46,18 @@ function answerOfGame(answer: (id: string) => unknown, status = 200) {
     };
 }
 
-// The refusals of the body of a PATCH, in the order of decision #10: not an object, a mistyped status, an unknown field, then no status.
-function findUpdateBodyRefusal(body: unknown): ErrorBody | undefined {
-    const refusal = findBodyRefusal(body, 'Game', [STATUS_FIELD]);
-    if (refusal !== undefined || (isJsonObject(body) && typeof body.status === 'string')) {
+// The refusals of the body of an update, in the order of decision #10: not an object, a mistyped field, an unknown field, then none of the fields that carry a change
+// (judged after the unknown fields, so that a PATCH of participants alone is refused for what it holds, CA-43).
+function findUpdateBodyRefusal(body: unknown, fields: BodyField[], changes: string[], message: string): ErrorBody | undefined {
+    const refusal = findBodyRefusal(body, 'Game', fields);
+    if (refusal !== undefined || (isJsonObject(body) && changes.some(name => (body[name] ?? null) !== null))) {
         return refusal;
     }
-    return { status: 400, error: VALIDATION_ERROR, message: 'Game status is required.' };
+    return { status: 400, error: VALIDATION_ERROR, message };
 }
 
-// The refusals of the body of a PUT: those of the PATCH for its three fields, then neither status nor participants (decision #223).
-function findReplaceBodyRefusal(body: unknown): ErrorBody | undefined {
-    const refusal = findBodyRefusal(body, 'Game', REPLACE_FIELDS);
-    if (refusal !== undefined || (isJsonObject(body) && (Array.isArray(body.participants) || typeof body.status === 'string'))) {
-        return refusal;
-    }
-    return { status: 400, error: VALIDATION_ERROR, message: 'Game status or participants is required.' };
-}
+const findPatchBodyRefusal = (body: unknown) => findUpdateBodyRefusal(body, [STATUS_FIELD], ['status'], 'Game status is required.');
+const findPutBodyRefusal = (body: unknown) => findUpdateBodyRefusal(body, REPLACE_FIELDS, ['status', 'participants'], 'Game status or participants is required.');
 
 // A null field counts as missing, as at the creation: it is not handed to the service.
 function presentFieldsOf(body: Record<string, unknown>): Record<string, unknown> {
@@ -93,12 +87,12 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
             sendErrorBody(reply, refusal);
             return;
         }
-        return answerOfGame(gameId => options.gameService.updateGame(gameId, presentFieldsOf(request.body as Record<string, unknown>) as UpdateGameInput))(request, reply);
+        return answerOfGame(gameId => options.gameService.updateGame(gameId, presentFieldsOf(request.body as Record<string, unknown>)))(request, reply);
     };
 
-    app.patch('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findUpdateBodyRefusal));
+    app.patch('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findPatchBodyRefusal));
 
-    app.put('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findReplaceBodyRefusal));
+    app.put('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findPutBodyRefusal));
 
     // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
     app.register((instance) => {
