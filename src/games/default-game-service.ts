@@ -42,6 +42,11 @@ function sameNames(participants: Game["participants"], names: string[]): boolean
     return participants.length === names.length && participants.every((participant, index) => participant.name === names[index]);
 }
 
+// The first value that appears again, in the order of the list; undefined when each appears once.
+function firstRepeated<T>(values: T[]): T | undefined {
+    return values.find((value, index) => values.indexOf(value) < index);
+}
+
 // An object of an order and a name, nothing else, once the type of its fields is judged.
 function isRename(entry: Record<string, unknown>): entry is Record<string, unknown> & Game["participants"][number] {
     return Object.keys(entry).length === 2 && isPresent(entry.order) && isPresent(entry.name);
@@ -211,6 +216,10 @@ export class DefaultGameService implements GameService {
         this.rejectBadNames(entries.map(entry => entry.name).filter(isPresent));
         if (!entries.every(isRename)) {
             throw new ValidationError(NOT_A_RENAME);
+        }
+        const repeated = firstRepeated(entries.map(entry => entry.order));
+        if (repeated !== undefined) {
+            throw new ValidationError(`Participant order ${repeated} is not unique.`);
         }
         return entries;
     }
