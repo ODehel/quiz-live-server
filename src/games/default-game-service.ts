@@ -19,6 +19,7 @@ import { ImmutableFieldError } from "./immutable-field-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { ParticipantNotFoundError } from "./participant-not-found-error";
+import { firstRepeated, MAX_PARTICIPANTS, rejectBadNames, rejectBadParticipants, rejectDuplicateNames } from "./participant-rules";
 import { PatchGameInput } from "./patch-game-input.interface";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
 import { QuizNotFoundError } from "./quiz-not-found-error";
@@ -27,9 +28,6 @@ import { StartedGame } from "./started-game.interface";
 import { UpdateGameInput } from "./update-game-input.interface";
 import { ValidationError } from "./validation-error";
 
-const MIN_PARTICIPANTS = 1;
-const MAX_PARTICIPANTS = 10;
-const MAX_NAME_LENGTH = 50;
 const NOT_A_RENAME = "Participant must be an object with an order and a name.";
 
 // The participants of a game in the order of the list of names, numbered from 1 (CA-10, CA-30).
@@ -47,11 +45,6 @@ function namesOnceRenamed(participants: Game["participants"], renamed: Game["par
     const names = new Map(participants.map(participant => [participant.order, participant.name]));
     renamed.forEach(rename => names.set(rename.order, rename.name));
     return [...names.values()];
-}
-
-// The first value that appears again, in the order of the list; undefined when each appears once.
-function firstRepeated<T>(values: T[]): T | undefined {
-    return values.find((value, index) => values.indexOf(value) < index);
 }
 
 // An object of an order and a name, nothing else, once the type of its fields is judged.
@@ -74,7 +67,7 @@ export class DefaultGameService implements GameService {
     createGame(input: CreateGameInput): Game {
         const { quiz_id: quizId, participants } = input;
         this.rejectMalformedId(quizId);
-        this.rejectBadParticipants(participants);
+        rejectBadParticipants(participants);
         this.rejectUnknownQuiz(quizId);
 
         const game: Game = {
@@ -189,7 +182,7 @@ export class DefaultGameService implements GameService {
         if (names === undefined) {
             return undefined;
         }
-        this.rejectBadParticipants(names);
+        rejectBadParticipants(names);
         if (sameNames(game.participants, names)) {
             return undefined;
         }
@@ -203,7 +196,7 @@ export class DefaultGameService implements GameService {
             return undefined;
         }
         const renamed = this.renamesOf(entries);
-        this.rejectDuplicateNames(namesOnceRenamed(game.participants, renamed));
+        rejectDuplicateNames(namesOnceRenamed(game.participants, renamed));
         const storedNames = new Map(game.participants.map(participant => [participant.order, participant.name]));
         const absent = renamed.find(rename => !storedNames.has(rename.order));
         if (absent !== undefined) {
@@ -226,7 +219,7 @@ export class DefaultGameService implements GameService {
             throw new ValidationError(NOT_A_RENAME);
         }
         this.rejectBadOrders(entries);
-        this.rejectBadNames(entries.map(entry => entry.name).filter(isPresent));
+        rejectBadNames(entries.map(entry => entry.name).filter(isPresent));
         if (!entries.every(isRename)) {
             throw new ValidationError(NOT_A_RENAME);
         }
@@ -247,33 +240,6 @@ export class DefaultGameService implements GameService {
     private rejectMalformedId(id: string): void {
         if (!this.uuidValidator.validate(id)) {
             throw new InvalidUuidError();
-        }
-    }
-
-    // The rules of a list of participants, the same at the creation and at the replacement (CA-8, CA-9, CA-9a, CA-31).
-    private rejectBadParticipants(participants: string[]): void {
-        this.rejectBadParticipantCount(participants);
-        this.rejectBadNames(participants);
-        this.rejectDuplicateNames(participants);
-    }
-
-    private rejectBadParticipantCount(participants: string[]): void {
-        if (participants.length < MIN_PARTICIPANTS || participants.length > MAX_PARTICIPANTS) {
-            throw new ValidationError(`Game participants must contain ${MIN_PARTICIPANTS} to ${MAX_PARTICIPANTS} entries.`);
-        }
-    }
-
-    // The names come from a request body: the type of the array says string[], not what its entries are.
-    private rejectBadNames(participants: unknown[]): void {
-        if (participants.some(name => typeof name !== "string" || [...name].length < 1 || [...name].length > MAX_NAME_LENGTH)) {
-            throw new ValidationError(`Participant name must be a string of 1 to ${MAX_NAME_LENGTH} characters.`);
-        }
-    }
-
-    private rejectDuplicateNames(participants: string[]): void {
-        const repeated = firstRepeated(participants);
-        if (repeated !== undefined) {
-            throw new ValidationError(`Participant name "${repeated}" is not unique.`);
         }
     }
 
