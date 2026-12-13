@@ -724,3 +724,21 @@ describe("US-010/CA-40 - DefaultGameService.patchGame(id, input) judges the name
         expect(service.patchGame(GAME_ID, { participants: [{ order: 2, name: "alice" }] }).participants[1]).toEqual({ order: 2, name: "alice" });
     });
 });
+
+describe("US-010/CA-37 - DefaultGameService.patchGame(id, input) writes the names that change only", () => {
+    it("should hand the repository the participants whose name changes, not those given their own name", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        service.patchGame(GAME_ID, { participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Robert" }] });
+
+        expect(gameRepository.renameParticipants).toHaveBeenCalledExactlyOnceWith(GAME_ID, [{ order: 2, name: "Robert" }], RENAMED_AT);
+    });
+    it.each<GameStatus>(["PENDING", ...STARTED_STATUSES])("should accept the names a %s game has, return the game unchanged and write nothing, not even the date", (status) => {
+        const stored = { ...OPEN_GAME, status };
+        vi.mocked(gameRepository.getById).mockReturnValue(stored);
+
+        expect(service.patchGame(GAME_ID, { participants: [{ order: 3, name: "Charlie" }, { order: 1, name: "Alice" }] })).toEqual(stored);
+        expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
