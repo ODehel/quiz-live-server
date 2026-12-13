@@ -4262,7 +4262,7 @@ Preuve : les trois fichiers de tests existants verts sans modification ; `partic
 
 **Décision.** Périmètre : choix d'Olivier (2026-12-13, côté parties seulement). Nommage : choix de l'agent.
 1. Comportement observable inchangé : mêmes réponses, mêmes refus de suppression d'une question.
-2. `questions/question-answers.interface.ts` porte `hasAnswerFor`, sur le modèle de `QuizGames` (`quizzes/`) : le port est écrit côté consommateur, `SqliteGameRepository` le satisfait tel quel (même nom, pas d'adaptateur), `src/index.ts` ne change pas.
+2. `questions/question-answer-lookup.interface.ts` porte `hasAnswerFor`, sur le modèle de `QuizGames` (`quizzes/`) : le port est écrit côté consommateur, `SqliteGameRepository` le satisfait tel quel (même nom, pas d'adaptateur), `src/index.ts` ne change pas.
 3. `RepositoriesQuestionUsage` ne connaît plus `GameRepository` ; `questions/` n'importe plus rien de `games/` (le test non plus : un simple objet `{ hasAnswerFor }` suffit).
 
 - **Écartées** : le port dans `games/` à côté de `GameRepository` (contredit `QuizGames`) ; un port étroit pour `QuizRepository.containsQuestion` dans la même PR (autre dette, resterait une PR plus large).
@@ -4272,4 +4272,4 @@ Preuve : `repositories-question-usage.test.ts` change de double (objet du port),
 **Conséquences.**
 - `DEBTS.md` : dette soldée supprimée ; la dette `containsQuestion` ne garde que le côté quiz.
 - Condition de réouverture : un second consommateur de `hasAnswerFor`.
-- À challenger : (a) le port nommé `QuestionAnswers` (« réponses d'une question ») plutôt que `QuestionAnswerLookup` ; (b) le côté quiz laissé en dette.
+- À challenger : (a) le port nommé `QuestionAnswerLookup` (et non `QuestionAnswers`, déjà une classe de `games/`) ; (b) le côté quiz laissé en dette.
