@@ -16,13 +16,15 @@ import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ValidationError } from "./validation-error";
 
-const BODY_FIELDS: BodyField[] = [
-    { name: 'quiz_id', expected: 'a string', accepts: value => typeof value === 'string' },
-    { name: 'participants', expected: 'an array', accepts: Array.isArray }
-];
+const QUIZ_ID_FIELD: BodyField = { name: 'quiz_id', expected: 'a string', accepts: value => typeof value === 'string' };
+const PARTICIPANTS_FIELD: BodyField = { name: 'participants', expected: 'an array', accepts: Array.isArray };
+const BODY_FIELDS: BodyField[] = [QUIZ_ID_FIELD, PARTICIPANTS_FIELD];
 
 // The status is the only field of the update; its absence is judged after the unknown fields, so that a body of participants alone is refused for what it holds (CA-43).
 const STATUS_FIELD: BodyField = { name: 'status', expected: 'a string', accepts: value => typeof value === 'string', optional: true };
+
+// The fields of a PUT, each optional, judged for their type in this order (CA-32, decision #223).
+const REPLACE_FIELDS: BodyField[] = [{ ...QUIZ_ID_FIELD, optional: true }, STATUS_FIELD, { ...PARTICIPANTS_FIELD, optional: true }];
 
 const REFUSALS: Refusal[] = [
     { type: ValidationError, status: 400, error: VALIDATION_ERROR, message: error => error.message },
@@ -54,6 +56,20 @@ function findUpdateBodyRefusal(body: unknown): ErrorBody | undefined {
     return { status: 400, error: VALIDATION_ERROR, message: 'Game status is required.' };
 }
 
+// The refusals of the body of a PUT: those of the PATCH for its three fields, then neither status nor participants (decision #223).
+function findReplaceBodyRefusal(body: unknown): ErrorBody | undefined {
+    const refusal = findBodyRefusal(body, 'Game', REPLACE_FIELDS);
+    if (refusal !== undefined || (isJsonObject(body) && (Array.isArray(body.participants) || typeof body.status === 'string'))) {
+        return refusal;
+    }
+    return { status: 400, error: VALIDATION_ERROR, message: 'Game status or participants is required.' };
+}
+
+// A null field counts as missing, as at the creation: it is not handed to the service.
+function presentFieldsOf(body: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null));
+}
+
 export default async function gameRoute(app: FastifyInstance, options: GameRouteConfiguration) {
     await options.middleware(app, { tokenValidator: options.tokenValidator, tokenDecoder: options.tokenDecoder });
 
@@ -77,12 +93,12 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
             sendErrorBody(reply, refusal);
             return;
         }
-        return answerOfGame(gameId => options.gameService.updateGame(gameId, request.body as UpdateGameInput))(request, reply);
+        return answerOfGame(gameId => options.gameService.updateGame(gameId, presentFieldsOf(request.body as Record<string, unknown>) as UpdateGameInput))(request, reply);
     };
 
     app.patch('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findUpdateBodyRefusal));
 
-    app.put('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(() => undefined));
+    app.put('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findReplaceBodyRefusal));
 
     // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
     app.register((instance) => {
