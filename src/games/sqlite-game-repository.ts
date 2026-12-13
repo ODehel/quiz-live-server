@@ -76,10 +76,13 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         })();
     }
 
+    // The participants renamed are removed, then written again with their new names: SQLite judges the unique name of the game row by row, an exchange
+    // of two names would fail one update at a time.
     renameParticipants(id: string, participants: Game["participants"], updatedAt: string): void {
         this.db.transaction(() => {
-            const rename = this.db.prepare("UPDATE T_GAME_PARTICIPANT_GPA SET GPA_NAME = ? WHERE GPA_GAME_ID = ? AND GPA_ORDER = ?");
-            participants.forEach(participant => rename.run(participant.name, id, participant.order));
+            const remove = this.db.prepare("DELETE FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? AND GPA_ORDER = ?");
+            participants.forEach(participant => remove.run(id, participant.order));
+            this.insertParticipants(id, participants);
             this.db.prepare("UPDATE T_GAME_GAM SET GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(updatedAt, id);
         })();
     }

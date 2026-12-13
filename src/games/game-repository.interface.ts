@@ -11,6 +11,7 @@ export interface GameRepository {
     // Puts the participants given in place of those of the game, and sets its last update date; nothing else of the game changes.
     replaceParticipants(id: string, participants: Game["participants"], updatedAt: string): void;
     // Gives each participant of the game whose order is given the name given, and sets the last update date of the game; nothing else of the game changes.
+    // A participant renamed is written again without buzzer: only a PENDING game, which has none, is renamed.
     renameParticipants(id: string, participants: Game["participants"], updatedAt: string): void;
     // Removes the game, whatever its status, with its participants and its answers; false when no game has that id.
     delete(id: string): boolean;
