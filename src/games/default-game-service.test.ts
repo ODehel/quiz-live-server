@@ -690,4 +690,7 @@ describe("US-010/CA-37 - DefaultGameService.patchGame(id, input) requires partic
     it("should refuse an empty list with VALIDATION_ERROR, and write nothing", () => {
         expectRenameRefused([], "Game participants must contain at least one entry.");
     });
+    it("should refuse an order given twice with VALIDATION_ERROR naming it, even with the same name, and write nothing", () => {
+        expectRenameRefused([{ order: 3, name: "Zoé" }, { order: 2, name: "Robert" }, { order: 2, name: "Robert" }], "Participant order 2 is not unique.");
+    });
 });
