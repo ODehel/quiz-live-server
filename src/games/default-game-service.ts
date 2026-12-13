@@ -25,6 +25,11 @@ const MIN_PARTICIPANTS = 1;
 const MAX_PARTICIPANTS = 10;
 const MAX_NAME_LENGTH = 50;
 
+// The participants of a game in the order of the list of names, numbered from 1 (CA-10, CA-30).
+function numbered(names: string[]): Game["participants"] {
+    return names.map((name, index) => ({ order: index + 1, name }));
+}
+
 export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
         private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers, private gameMemory: GameMemory,
@@ -45,7 +50,7 @@ export class DefaultGameService implements GameService {
             status: "PENDING",
             created_at: this.clock.now().toISOString(),
             last_updated_at: null,
-            participants: participants.map((name, index) => ({ order: index + 1, name }))
+            participants: numbered(participants)
         };
 
         if (!this.gameRepository.insertIfNoActiveGame(game)) {
@@ -84,7 +89,7 @@ export class DefaultGameService implements GameService {
         const game = this.getStoredGame(id);
         if (input.participants !== undefined) {
             const replacedAt = this.clock.now().toISOString();
-            const participants = input.participants.map((name, index) => ({ order: index + 1, name }));
+            const participants = numbered(input.participants);
             this.gameRepository.replaceParticipants(id, participants, replacedAt);
             return { ...game, last_updated_at: replacedAt, participants };
         }
