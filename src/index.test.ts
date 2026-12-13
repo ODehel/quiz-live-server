@@ -11,6 +11,7 @@ import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
 import { readPort } from './common/read-port'
 import { freePort, startOnFreePortWith } from './test-support/hub-on-free-port'
+import { filePermissionsSkipReason, restorePermissions } from './test-support/file-permissions'
 import { signedToken } from './test-support/signed-token'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -59,16 +60,6 @@ afterEach(async () => {
     restorePermissions(workDirectory)
     rmSync(workDirectory, { recursive: true, force: true, maxRetries: 5 })
 })
-
-// A test may leave a read-only file or directory behind: a directory without write permission cannot be emptied, so every
-// permission is given back before the removal (a no-op for what the tests never restricted).
-function restorePermissions(path: string): void {
-    try {
-        const isDirectory = statSync(path).isDirectory()
-        chmodSync(path, isDirectory ? 0o755 : 0o644)
-        if (isDirectory) readdirSync(path).forEach(name => restorePermissions(join(path, name)))
-    } catch { /* already gone, or not ours to change: the removal reports what matters */ }
-}
 
 // The environment is explicit, so that the result depends neither on a .env nor on the machine.
 // The working directory is the temporary one, so that no .env of the repository is read either.
@@ -1128,35 +1119,6 @@ describe('hub startup: unusable database', () => {
         expect(hub.errors()).not.toMatch(STARTUP_FAILURE)
     }, TEST_TIMEOUT_MS)
 })
-
-// The permission tests cannot prove anything where permissions do not apply: root ignores them and Windows does not have
-// the POSIX ones (the Windows behaviour was probed by hand on 2026-11-18, see decision #70, and these tests are skipped
-// there for want of a written equivalent, see DEBTS.md). They are skipped, with the reason in the title
-// and on the console, never silently green. A final probe covers any other machine where chmod has no effect.
-function filePermissionsSkipReason(): string | undefined {
-    if (process.platform === 'win32') return 'Windows: POSIX file permissions do not apply'
-    if (process.getuid?.() === 0) return 'running as root: file permissions have no effect'
-    const probeDirectory = mkdtempSync(join(tmpdir(), 'quiz-hub-permission-probe-'))
-    try {
-        const file = join(probeDirectory, 'file')
-        writeFileSync(file, 'x')
-        chmodSync(file, 0o000)
-        let readable = true
-        try { readFileSync(file) } catch { readable = false }
-        if (readable) return 'a chmod 000 file can still be read: file permissions have no effect here'
-        chmodSync(file, 0o644)
-        const folder = join(probeDirectory, 'folder')
-        mkdirSync(folder)
-        chmodSync(folder, 0o555)
-        let writable = true
-        try { writeFileSync(join(folder, 'file'), 'x') } catch { writable = false }
-        if (writable) return 'a file can still be created in a chmod 555 directory: directory permissions have no effect here'
-        return undefined
-    } finally {
-        restorePermissions(probeDirectory)
-        rmSync(probeDirectory, { recursive: true, force: true })
-    }
-}
 
 // The privileged port of the CA-8 test: the probe must see this very process refused on it (EACCES), not allowed, not occupied.
 const PRIVILEGED_PORT = 80

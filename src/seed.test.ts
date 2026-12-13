@@ -9,6 +9,7 @@ import { SqliteQuestionRepository } from './questions/sqlite-question-repository
 import { SqliteThemeRepository } from './themes/sqlite-theme-repository'
 import { SqliteUserRepository } from './users/sqlite-user-repository'
 import { UserRole } from './users/user-role'
+import { filePermissionsSkipReason, restorePermissions } from './test-support/file-permissions'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 // `npm run seed` runs `tsx src/seed.ts`: these tests run the same entry point in a child process
@@ -32,16 +33,6 @@ afterEach(() => {
     restorePermissions(workDirectory)
     rmSync(workDirectory, { recursive: true, force: true, maxRetries: 5 })
 })
-
-// A test may leave a read-only file or directory behind: a directory without write permission cannot be emptied, so every
-// permission is given back before the removal (a no-op for what the tests never restricted).
-function restorePermissions(path: string): void {
-    try {
-        const isDirectory = statSync(path).isDirectory()
-        chmodSync(path, isDirectory ? 0o755 : 0o644)
-        if (isDirectory) readdirSync(path).forEach(name => restorePermissions(join(path, name)))
-    } catch { /* already gone, or not ours to change: the removal reports what matters */ }
-}
 
 // The environment is explicit, so that the result depends neither on a .env nor on the machine.
 // The working directory is the temporary one, so that no .env of the repository is read either.
@@ -888,34 +879,6 @@ describe('seed: passwords written in a .env file', () => {
         }
     }, TEST_TIMEOUT_MS)
 })
-
-// The permission tests cannot prove anything where permissions do not apply: root ignores them (the seed writes, decision #72, point 6)
-// and Windows does not have the POSIX ones (the seed was not probed there). They are skipped, with the reason in the title and on the console,
-// never silently green. A final probe covers any other machine where chmod has no effect. Same model as src/index.test.ts.
-function filePermissionsSkipReason(): string | undefined {
-    if (process.platform === 'win32') return 'Windows: POSIX file permissions do not apply'
-    if (process.getuid?.() === 0) return 'running as root: file permissions have no effect'
-    const probeDirectory = mkdtempSync(join(tmpdir(), 'quiz-seed-permission-probe-'))
-    try {
-        const file = join(probeDirectory, 'file')
-        writeFileSync(file, 'x')
-        chmodSync(file, 0o000)
-        let readable = true
-        try { readFileSync(file) } catch { readable = false }
-        if (readable) return 'a chmod 000 file can still be read: file permissions have no effect here'
-        chmodSync(file, 0o644)
-        const folder = join(probeDirectory, 'folder')
-        mkdirSync(folder)
-        chmodSync(folder, 0o555)
-        let writable = true
-        try { writeFileSync(join(folder, 'file'), 'x') } catch { writable = false }
-        if (writable) return 'a file can still be created in a chmod 555 directory: directory permissions have no effect here'
-        return undefined
-    } finally {
-        restorePermissions(probeDirectory)
-        rmSync(probeDirectory, { recursive: true, force: true })
-    }
-}
 
 const FILE_PERMISSIONS_SKIP = filePermissionsSkipReason()
 if (FILE_PERMISSIONS_SKIP !== undefined) console.warn('[seed.test] SKIPPED the read-only database tests: ' + FILE_PERMISSIONS_SKIP)
