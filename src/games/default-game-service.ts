@@ -96,6 +96,9 @@ export class DefaultGameService implements GameService {
             if (game.status !== "PENDING" && !sameNames(game.participants, input.participants)) {
                 throw new GameAlreadyStartedError();
             }
+            if (game.status !== "PENDING") {
+                return game;
+            }
             const replacedAt = this.clock.now().toISOString();
             const participants = numbered(input.participants);
             this.gameRepository.replaceParticipants(id, participants, replacedAt);
