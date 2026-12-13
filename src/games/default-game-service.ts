@@ -39,9 +39,7 @@ export class DefaultGameService implements GameService {
     createGame(input: CreateGameInput): Game {
         const { quiz_id: quizId, participants } = input;
         this.rejectMalformedId(quizId);
-        this.rejectBadParticipantCount(participants);
-        this.rejectBadNames(participants);
-        this.rejectDuplicateNames(participants);
+        this.rejectBadParticipants(participants);
         this.rejectUnknownQuiz(quizId);
 
         const game: Game = {
@@ -88,9 +86,7 @@ export class DefaultGameService implements GameService {
     updateGame(id: string, input: UpdateGameInput): Game {
         const game = this.getStoredGame(id);
         if (input.participants !== undefined) {
-            this.rejectBadParticipantCount(input.participants);
-            this.rejectBadNames(input.participants);
-            this.rejectDuplicateNames(input.participants);
+            this.rejectBadParticipants(input.participants);
             const replacedAt = this.clock.now().toISOString();
             const participants = numbered(input.participants);
             this.gameRepository.replaceParticipants(id, participants, replacedAt);
@@ -129,6 +125,13 @@ export class DefaultGameService implements GameService {
         if (!this.uuidValidator.validate(id)) {
             throw new InvalidUuidError();
         }
+    }
+
+    // The rules of a list of participants, the same at the creation and at the replacement (CA-8, CA-9, CA-9a, CA-31).
+    private rejectBadParticipants(participants: string[]): void {
+        this.rejectBadParticipantCount(participants);
+        this.rejectBadNames(participants);
+        this.rejectDuplicateNames(participants);
     }
 
     private rejectBadParticipantCount(participants: string[]): void {
