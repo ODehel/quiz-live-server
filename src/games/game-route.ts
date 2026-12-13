@@ -65,21 +65,24 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
 
     app.get('/api/v1/games/:id', answerOfGame(id => options.gameService.getGameById(id)));
 
-    app.patch('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
+    // An update judges the form of the id, then its body, before the service (decision #189).
+    const updateJudgedBy = (findBodyRefusalOf: (body: unknown) => ErrorBody | undefined) => async (request: FastifyRequest, reply: FastifyReply) => {
         const { id } = request.params as { id: string };
         if (!options.uuidValidator.validate(id)) {
             sendRefusal(reply, new InvalidUuidError(), REFUSALS);
             return;
         }
-        const refusal = findUpdateBodyRefusal(request.body);
+        const refusal = findBodyRefusalOf(request.body);
         if (refusal !== undefined) {
             sendErrorBody(reply, refusal);
             return;
         }
         return answerOfGame(gameId => options.gameService.updateGame(gameId, request.body as UpdateGameInput))(request, reply);
-    });
+    };
 
-    app.put('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => answerOfGame(id => options.gameService.updateGame(id, request.body as UpdateGameInput))(request, reply));
+    app.patch('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(findUpdateBodyRefusal));
+
+    app.put('/api/v1/games/:id', { onRequest: rejectUnsupportedContentType }, updateJudgedBy(() => undefined));
 
     // The start does not read its body (CA-60): its own plugin gives it a parser that drops whatever is announced as JSON.
     app.register((instance) => {
