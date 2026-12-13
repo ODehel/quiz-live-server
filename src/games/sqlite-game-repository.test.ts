@@ -235,6 +235,16 @@ describe("US-010/CA-59 and CA-65 - SqliteGameRepository.start(id, startedAt, ass
     });
 });
 
+describe("US-010/CA-22 and CA-30 - SqliteGameRepository.replaceParticipants(id, participants, updatedAt) replaces the participants of the game", () => {
+    it("should store the new participants in place of the old ones, with their order, set the last update date, and keep the rest of the game", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        repository.replaceParticipants(GAME_ID, [{ order: 1, name: "Zoé" }, { order: 2, name: "Charlie" }], "2026-11-28T10:20:00.000Z");
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf({ last_updated_at: "2026-11-28T10:20:00.000Z", participants: [{ order: 1, name: "Zoé" }, { order: 2, name: "Charlie" }] }));
+    });
+});
+
 describe("US-011/CA-2 - SqliteGameRepository.getActive() reads the active game with its status and its current question index", () => {
     it.each(ACTIVE_STATUSES)("should return the id, the quiz, the status %s and the current question index of the active game", (status) => {
         insertRowWithStatus(GAME_ID, status);
