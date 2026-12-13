@@ -289,17 +289,17 @@ describe("US-010/CA-47 - A game that was deleted leaves the hub without a questi
     });
 });
 
-async function complete(gameId: string) {
-    return server.inject({ method: "PATCH", url: `/api/v1/games/${gameId}`, headers: { ...ADMIN, "content-type": "application/json" }, payload: '{"status":"COMPLETED"}' });
+async function complete(method: "PATCH" | "PUT", gameId: string) {
+    return server.inject({ method, url: `/api/v1/games/${gameId}`, headers: { ...ADMIN, "content-type": "application/json" }, payload: '{"status":"COMPLETED"}' });
 }
 
-describe("US-010/CA-36 - A game completed by a PATCH is announced to nobody and is no longer piloted, on the assembled hub", () => {
+describe.each([["PATCH", "CA-36"], ["PUT", "CA-23"]] as const)("US-010/%s - %s - A game completed by an update is announced to nobody and is no longer piloted, on the assembled hub", (method) => {
     it("sends no message to the buzzers nor to the admin, and answers a control of the master with INVALID_STATE", async () => {
         const hall = await seatHall();
         await startGameOf("019d6cdd-0000-7000-8000-000000000a01");
         const marks = await settle(hall);
 
-        const response = await complete("019d9a00-0000-7000-8000-000000000001");
+        const response = await complete(method, "019d9a00-0000-7000-8000-000000000001");
         const control = receiveUntil(hall.admin, "error", marks.admin);
         hall.admin.socket.send(JSON.stringify({ type: "trigger_title" }));
 
