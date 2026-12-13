@@ -1269,16 +1269,9 @@ describe('US-005/CA-53 - US-004/CA-35 - US-003/CA-16 (decisions #31 to #33) - An
 		const protectedQuestionConfiguration: QuestionRouteConfiguration = { ...mockQuestionRouteConfiguration, tokenValidator, tokenDecoder, middleware: authenticationMiddleware }
 		server = new QuizServer({ ...mockConfigurations, theme: protectedThemeConfiguration, question: protectedQuestionConfiguration })
 	})
-	it('answers 401 UNAUTHORIZED, without an Allow header, when the token is missing', async () => {
+	it.each([undefined, 'admin', 'bearer admin', 'XXXXXXXadmin', 'Basic admin', 'Bearer'])('answers 401 UNAUTHORIZED, without an Allow header, when the Authorization header is %j, so without a token read as Bearer <token>', async (authorization) => {
 		await server.start()
-		const response = await server.inject({ method: 'PATCH', url: '/api/v1/themes' })
-		expect(response.statusCode).toBe(401)
-		expect(response.headers['allow']).toBeUndefined()
-		expect(response.json()).toEqual({ status: 401, error: 'UNAUTHORIZED', message: 'Authentication token is missing or invalid.' })
-	})
-	it.each(['admin', 'bearer admin', 'XXXXXXXadmin', 'Basic admin', 'Bearer'])('answers 401 UNAUTHORIZED, without an Allow header, to the Authorization header %j that does not read Bearer <token>', async (authorization) => {
-		await server.start()
-		const response = await server.inject({ method: 'PATCH', url: '/api/v1/themes', headers: { authorization } })
+		const response = await server.inject({ method: 'PATCH', url: '/api/v1/themes', headers: authorization === undefined ? {} : { authorization } })
 		expect(response.statusCode).toBe(401)
 		expect(response.headers['allow']).toBeUndefined()
 		expect(response.json()).toEqual({ status: 401, error: 'UNAUTHORIZED', message: 'Authentication token is missing or invalid.' })
