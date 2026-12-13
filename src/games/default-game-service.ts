@@ -88,28 +88,22 @@ export class DefaultGameService implements GameService {
         };
     }
 
-    // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine.
+    // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine. Every check is made before any write.
     updateGame(id: string, input: UpdateGameInput): Game {
         const game = this.getStoredGame(id);
-        if (input.participants !== undefined) {
-            this.rejectBadParticipants(input.participants);
-            if (game.status !== "PENDING" && !sameNames(game.participants, input.participants)) {
-                throw new GameAlreadyStartedError();
-            }
-            if (game.status !== "PENDING") {
-                return game;
-            }
-            const replacedAt = this.clock.now().toISOString();
-            const participants = numbered(input.participants);
-            this.gameRepository.replaceParticipants(id, participants, replacedAt);
-            return { ...game, last_updated_at: replacedAt, participants };
-        }
-        if (game.status !== "OPEN" || input.status !== "COMPLETED") {
-            throw new InvalidTransitionError(game.status, String(input.status));
-        }
+        this.rejectForbiddenTransition(game.status, input.status);
+        this.rejectForbiddenParticipants(game, input.participants);
         const updatedAt = this.clock.now().toISOString();
-        this.gameRepository.transition(id, "COMPLETED", updatedAt);
-        return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
+        if (input.status !== undefined) {
+            this.gameRepository.transition(id, "COMPLETED", updatedAt);
+            return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
+        }
+        if (input.participants !== undefined && game.status === "PENDING") {
+            const participants = numbered(input.participants);
+            this.gameRepository.replaceParticipants(id, participants, updatedAt);
+            return { ...game, last_updated_at: updatedAt, participants };
+        }
+        return game;
     }
 
     deleteGame(id: string): void {
@@ -131,6 +125,23 @@ export class DefaultGameService implements GameService {
             throw new NotFoundError();
         }
         return game;
+    }
+
+    private rejectForbiddenTransition(current: string, target: string | undefined): void {
+        if (target !== undefined && (current !== "OPEN" || target !== "COMPLETED")) {
+            throw new InvalidTransitionError(current, target);
+        }
+    }
+
+    // The new list follows the rules of the creation; a game that is not PENDING keeps its own list (decision #223).
+    private rejectForbiddenParticipants(game: Game, participants: string[] | undefined): void {
+        if (participants === undefined) {
+            return;
+        }
+        this.rejectBadParticipants(participants);
+        if (game.status !== "PENDING" && !sameNames(game.participants, participants)) {
+            throw new GameAlreadyStartedError();
+        }
     }
 
     private rejectMalformedId(id: string): void {
