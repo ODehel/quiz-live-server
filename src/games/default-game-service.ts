@@ -17,6 +17,7 @@ import { Game } from "./game.interface";
 import { ImmutableFieldError } from "./immutable-field-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
+import { ParticipantNotFoundError } from "./participant-not-found-error";
 import { PatchGameInput } from "./patch-game-input.interface";
 import { QuizExistenceChecker } from "./quiz-existence-checker.interface";
 import { QuizNotFoundError } from "./quiz-not-found-error";
@@ -183,6 +184,10 @@ export class DefaultGameService implements GameService {
             return undefined;
         }
         const renamed = entries as Game["participants"];
+        const absent = renamed.find(rename => !game.participants.some(participant => participant.order === rename.order));
+        if (absent !== undefined) {
+            throw new ParticipantNotFoundError(absent.order);
+        }
         const participants = game.participants.map(participant => renamed.find(rename => rename.order === participant.order) ?? participant);
         return { participants, write: updatedAt => this.gameRepository.renameParticipants(game.id, renamed, updatedAt) };
     }
