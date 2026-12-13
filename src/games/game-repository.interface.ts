@@ -10,6 +10,8 @@ export interface GameRepository {
     transition(id: string, status: GameStatus, updatedAt: string): void;
     // Puts the participants given in place of those of the game, and sets its last update date; nothing else of the game changes.
     replaceParticipants(id: string, participants: Game["participants"], updatedAt: string): void;
+    // Gives each participant of the game whose order is given the name given, and sets the last update date of the game; nothing else of the game changes.
+    renameParticipants(id: string, participants: Game["participants"], updatedAt: string): void;
     // Removes the game, whatever its status, with its participants and its answers; false when no game has that id.
     delete(id: string): boolean;
     // The games of the page, the latest created first (the greatest id first among those created at the same instant), whatever their status.

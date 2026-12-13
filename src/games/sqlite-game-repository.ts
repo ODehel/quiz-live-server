@@ -76,6 +76,9 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         })();
     }
 
+    // Not written yet: the red test of the rename asks for it.
+    renameParticipants: GameRepository["renameParticipants"] = () => { };
+
     delete(id: string): boolean {
         return this.db.prepare("DELETE FROM T_GAME_GAM WHERE GAM_ID = ?").run(id).changes > 0;
     }
