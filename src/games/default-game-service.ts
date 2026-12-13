@@ -88,6 +88,9 @@ export class DefaultGameService implements GameService {
     updateGame(id: string, input: UpdateGameInput): Game {
         const game = this.getStoredGame(id);
         if (input.participants !== undefined) {
+            this.rejectBadParticipantCount(input.participants);
+            this.rejectBadNames(input.participants);
+            this.rejectDuplicateNames(input.participants);
             const replacedAt = this.clock.now().toISOString();
             const participants = numbered(input.participants);
             this.gameRepository.replaceParticipants(id, participants, replacedAt);
