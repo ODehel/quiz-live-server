@@ -464,16 +464,19 @@ describe("US-010/CA-36 and CA-43 - PATCH /api/v1/games/:id judges the body befor
     });
 });
 
-describe("US-010/CA-46 - A PATCH whose content type is not application/json in utf-8 is refused with 415", () => {
+describe.each([
+    ["PATCH", "CA-46", (id: string, payload: string, headers?: Record<string, string>) => patchGame(id, payload, headers)],
+    ["PUT", "CA-35", (id: string, payload: string, headers?: Record<string, string>) => putGame(id, payload, headers)]
+] as const)("US-010/%s - %s - An update whose content type is not application/json in utf-8 is refused with 415", (method, _criterion, update) => {
     it.each(["text/plain", "application/xml", "application/x-www-form-urlencoded", "application/json; charset=latin1"])("should answer the native 415 to the content type %s", async (contentType) => {
-        const response = await patchGame(CREATED.id, COMPLETE_PAYLOAD, { "content-type": contentType });
+        const response = await update(CREATED.id, COMPLETE_PAYLOAD, { "content-type": contentType });
 
         expect(response.statusCode).toBe(415);
         expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
         expect(gameService.updateGame).not.toHaveBeenCalled();
     });
     it("should answer the native 415 without content type and without body, before the form of the id", async () => {
-        const response = await app.inject({ method: "PATCH", url: "/api/v1/games/pas-un-uuid" });
+        const response = await app.inject({ method, url: "/api/v1/games/pas-un-uuid" });
 
         expect(response.statusCode).toBe(415);
         expect(response.json()).toEqual(UNSUPPORTED_MEDIA_TYPE);
