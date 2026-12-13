@@ -76,8 +76,13 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         })();
     }
 
-    // Not written yet: the red test of the rename asks for it.
-    renameParticipants: GameRepository["renameParticipants"] = () => { };
+    renameParticipants(id: string, participants: Game["participants"], updatedAt: string): void {
+        this.db.transaction(() => {
+            const rename = this.db.prepare("UPDATE T_GAME_PARTICIPANT_GPA SET GPA_NAME = ? WHERE GPA_GAME_ID = ? AND GPA_ORDER = ?");
+            participants.forEach(participant => rename.run(participant.name, id, participant.order));
+            this.db.prepare("UPDATE T_GAME_GAM SET GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(updatedAt, id);
+        })();
+    }
 
     delete(id: string): boolean {
         return this.db.prepare("DELETE FROM T_GAME_GAM WHERE GAM_ID = ?").run(id).changes > 0;
