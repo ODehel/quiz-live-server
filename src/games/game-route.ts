@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { ACTIVE_GAME_EXISTS, GAME_ALREADY_STARTED, IMMUTABLE_FIELD, INVALID_TRANSITION, INVALID_UUID, NOT_FOUND, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
+import { ACTIVE_GAME_EXISTS, GAME_ALREADY_STARTED, IMMUTABLE_FIELD, INVALID_TRANSITION, INVALID_UUID, NOT_FOUND, PARTICIPANT_NOT_FOUND, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal, isJsonObject } from "../common/find-body-refusal";
 import { NotFoundError } from "../common/not-found-error";
 import { ignoreJsonBody, ignoreRequestBody } from "../common/ignore-request-body";
@@ -15,6 +15,7 @@ import { GameRouteConfiguration } from "./game-route-configuration.interface";
 import { Game } from "./game.interface";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
+import { ParticipantNotFoundError } from "./participant-not-found-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ValidationError } from "./validation-error";
 
@@ -32,6 +33,7 @@ const REFUSALS: Refusal[] = [
     { type: ValidationError, status: 400, error: VALIDATION_ERROR, message: error => error.message },
     { type: InvalidUuidError, status: 400, error: INVALID_UUID, message: 'The provided ID is not a valid UUID.' },
     { type: NotFoundError, status: 404, error: NOT_FOUND, message: 'The requested game was not found.' },
+    { type: ParticipantNotFoundError, status: 404, error: PARTICIPANT_NOT_FOUND, message: error => error.message },
     { type: QuizNotFoundError, status: 404, error: QUIZ_NOT_FOUND, message: 'The requested quiz was not found.' },
     { type: InvalidTransitionError, status: 422, error: INVALID_TRANSITION, message: error => error.message },
     { type: ActiveGameExistsError, status: 409, error: ACTIVE_GAME_EXISTS, message: 'A game is already active. Delete it before creating a new one.' },
