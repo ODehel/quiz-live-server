@@ -102,9 +102,9 @@ export class DefaultGameService implements GameService {
         return this.applyUpdate(id, input, game => this.replacementOf(game, input.participants));
     }
 
-    // The PATCH.
+    // The PATCH: each participant given is renamed by its order (CA-37).
     patchGame(id: string, input: PatchGameInput): Game {
-        return this.applyUpdate(id, input, () => undefined);
+        return this.applyUpdate(id, input, game => this.renamingOf(game, input.participants));
     }
 
     // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine. Only a PENDING game takes other
@@ -175,6 +175,16 @@ export class DefaultGameService implements GameService {
         }
         const participants = numbered(names);
         return { participants, write: updatedAt => this.gameRepository.replaceParticipants(game.id, participants, updatedAt) };
+    }
+
+    // The participants of the game once those given are renamed, undefined when none is given.
+    private renamingOf(game: Game, entries: unknown[] | undefined): ParticipantsChange | undefined {
+        if (entries === undefined) {
+            return undefined;
+        }
+        const renamed = entries as Game["participants"];
+        const participants = game.participants.map(participant => renamed.find(rename => rename.order === participant.order) ?? participant);
+        return { participants, write: updatedAt => this.gameRepository.renameParticipants(game.id, renamed, updatedAt) };
     }
 
     private rejectMalformedId(id: string): void {
