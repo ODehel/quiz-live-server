@@ -84,13 +84,13 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-36 | Modifier le statut seul vers `COMPLETED` (partie `OPEN`). `status: "OPEN"` est refusé comme en CA-25 (décision #116). **Livré par le jalon « ambiance de partie »** (décisions #187 et #189) : seul le statut est modifiable par `PATCH` ; la partie ne change aucun autre champ et le hub n'émet aucun message | `200 OK` avec la partie mise à jour ; `PENDING → OPEN` : `422 INVALID_TRANSITION` |
-| CA-37 | Modifier un ou plusieurs participants individuellement via `{ "participants": [{ "order": 2, "name": "Nouveau nom" }] }` | `200 OK` avec la partie mise à jour |
+| CA-37 | Modifier un ou plusieurs participants individuellement via `{ "participants": [{ "order": 2, "name": "Nouveau nom" }] }`. **Amendé (décision #224)** : seulement sur une partie `PENDING` ; sur une partie d'un autre statut, seuls des noms identiques aux noms stockés sont acceptés (sans écriture) | `200 OK` avec la partie mise à jour ; nom différent sur une partie qui n'est pas `PENDING` → `409 GAME_ALREADY_STARTED` |
 | CA-38 | `order` doit correspondre à un participant existant dans la partie | Sinon → `404 PARTICIPANT_NOT_FOUND` |
 | CA-39 | `order` doit être un entier entre 1 et 10 | Sinon → `400 VALIDATION_ERROR` |
 | CA-40 | Le nom modifié respecte les mêmes règles que la création (non vide, max 50 chars, unicité au sein de la partie) | Sinon → `400 VALIDATION_ERROR` |
 | CA-41 | `quiz_id` est immuable — s'il est présent dans le body, il doit correspondre à l'ID en base | Sinon → `400 IMMUTABLE_FIELD` |
 | CA-42 | Les mêmes règles de transition de statut s'appliquent (CA-25 à CA-29). Une partie dans un état de question (`QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`) n'a pas de transition `PATCH` vers `COMPLETED` : `422 INVALID_TRANSITION` (constat reporté, décision #187) | Mêmes codes d'erreur |
-| CA-43 | Le body ne doit contenir que les champs `quiz_id` (optionnel), `status` (optionnel) et `participants` (optionnel). **Jalon « ambiance de partie »** : tant que CA-37 à 41 sont repoussés, seul `status` est connu ; `participants` et `quiz_id` sont traités comme des champs inconnus (décision #187) | Champs inconnus → `400 UNKNOWN_FIELDS` |
+| CA-43 | Le body ne doit contenir que les champs `quiz_id` (optionnel), `status` (optionnel) et `participants` (optionnel). **Amendé (décision #224)** : les trois champs sont connus depuis la livraison de CA-37 à 41 (le jalon « ambiance de partie », décision #187, ne connaissait que `status`) | Champs inconnus → `400 UNKNOWN_FIELDS` |
 | CA-44 | ID inexistant dans l'URL | `404 NOT_FOUND` |
 | CA-45 | ID mal formé dans l'URL | `400 INVALID_UUID` |
 | CA-46 | Le `Content-Type` doit être `application/json` | Sinon → `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` |
@@ -242,11 +242,11 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - **Aucun message de suppression.** Les buzzers et l'admin ne sont pas prévenus qu'une partie est supprimée : aucun nouveau message n'existe. L'admin a la réponse `204` ; un buzzer connecté ne reçoit rien, et ses `answer` et `buzz` suivants sont ignorés (`INVALID_STATE`, journalisés) tant qu'aucune nouvelle question n'est ouverte.
 - **Sortie d'une partie bloquée.** `DELETE` est la sortie d'une partie qu'aucun client ne sait terminer : une SPEED que le hub ne sait plus clore après un redémarrage, ou toute partie active qui bloque `POST /api/v1/games` (CA-7).
 
-### Modification partielle — constats reportés (décision #189)
+### Modification partielle — constats reportés (décisions #189 et #224)
 
-> Constats reportés d'office : seul l'administrateur appelle `PATCH`, et aucun client ne l'envoie encore (smokes d'Angular exceptés). Le CDC fixe CA-36 et CA-42 à CA-46, pas l'ordre des contrôles ni le sort d'un corps sans `status`. Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté** ; CA-37 à 41 restent repoussés.
+> Constats reportés d'office : seul l'administrateur appelle `PATCH`, et aucun client ne l'envoie encore (smokes d'Angular exceptés). Le CDC fixe CA-36 à CA-46, pas l'ordre des contrôles ni le sort d'un corps sans `status` ni `participants`. Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté** ; CA-37 à 41 sont livrés par `feat(games): rename a participant with PATCH` (décision #224), CA-37 et CA-43 amendés. Choix d'Olivier (2026-12-13) : le renommage n'est permis que sur une partie `PENDING`. Le reste du renommage est reporté d'office par l'orchestrateur, aligné sur le `PUT` (#223) et le `POST` (#126), à challenger.
 
-**Ordre des contrôles du `PATCH /api/v1/games/:id`** (comme le `PUT` des quiz et des questions : `Content-Type`, identifiant, corps, puis le service).
+**Ordre des contrôles du `PATCH /api/v1/games/:id`** (celui du `PUT`, #223 : `Content-Type`, identifiant, corps, puis le service). Tous les contrôles précèdent toute écriture : un refus n'écrit rien.
 
 | Rang | Contrôle | Réponse |
 |---|---|---|
@@ -254,17 +254,34 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | 2 | `Content-Type` `application/json` (utf-8) | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` (CA-46) |
 | 3 | Forme de l'identifiant (`8-4-4-4-12`, toute version, décision #1) | `400 INVALID_UUID` (CA-45) |
 | 4 | Le corps n'est pas un objet JSON | `400 INVALID_BODY`, `Request body must be a JSON object.` |
-| 5 | `status` n'est pas une chaîne | `400 VALIDATION_ERROR`, `Game status must be a string.` (décision #10) |
-| 6 | Un champ autre que `status`, `participants` et `quiz_id` compris (CA-43 amendé) | `400 UNKNOWN_FIELDS`, `Unknown field(s): <noms dans l'ordre du corps>.` |
-| 7 | `status` absent ou `null` | `400 VALIDATION_ERROR`, `Game status is required.` |
+| 5 | Le premier champ mal typé, dans l'ordre `quiz_id` (chaîne), `status` (chaîne), `participants` (tableau) | `400 VALIDATION_ERROR`, `Game <champ> must be a string.` ou `Game participants must be an array.` (décision #10) |
+| 6 | Un champ autre que `quiz_id`, `status` et `participants` (CA-43 amendé) | `400 UNKNOWN_FIELDS`, `Unknown field(s): <noms dans l'ordre du corps>.` |
+| 7 | Ni `status` ni `participants` (`{}`, `quiz_id` seul, champs `null`) | `400 VALIDATION_ERROR`, `Game status or participants is required.` |
 | 8 | Aucune partie sous cet identifiant | `404 NOT_FOUND` (CA-44) |
-| 9 | Transition : seule `OPEN → COMPLETED` existe | `422 INVALID_TRANSITION`, `Cannot transition from <statut> to <cible>.` (CA-25 à 29, 36, 42) |
-| 10 | Écriture du statut et de `last_updated_at` | `200` avec la partie, sous la forme de `GET` (CA-36) |
+| 9 | `quiz_id` différent de celui de la partie (comparé tel que reçu, casse comprise, mal formé compris) | `400 IMMUTABLE_FIELD`, `quiz_id cannot be changed after creation.` (CA-41) |
+| 10 | `status` présent : seule `OPEN → COMPLETED` existe | `422 INVALID_TRANSITION`, `Cannot transition from <statut> to <cible>.` (CA-25 à 29, 36, 42) |
+| 11 | `participants` présent : la forme des éléments, puis CA-39 et CA-40, dans l'ordre de la liste ci-dessous | `400 VALIDATION_ERROR` |
+| 12 | `participants` présent : un `order` (entier de 1 à 10) sans participant dans la partie, le premier dans l'ordre du corps | `404 PARTICIPANT_NOT_FOUND`, `No participant found at order <n> for this game.` (CA-38) |
+| 13 | `participants` présent : un nom différent du nom stocké, sur une partie qui n'est pas `PENDING` | `409 GAME_ALREADY_STARTED`, `Participants cannot be changed once the game has started.` (CA-37 amendé) |
+| 14 | Écriture | `200` avec la partie, sous la forme de `GET` (CA-36, CA-37) |
 
-- **Corps sans `status`.** Le rang 6 précède le rang 7 : un corps `{ "participants": [...] }` ou `{ "quiz_id": "..." }` répond `UNKNOWN_FIELDS` (CA-43), non `status is required`. `{}` et `{ "status": null }` répondent `VALIDATION_ERROR` : le CDC dit `status` « optionnel » mais ne dit pas ce qu'un `PATCH` vide modifie ; sans autre champ connu, il ne modifie rien et est refusé.
+**Rang 11, dans cet ordre** (chaque règle est jugée sur toute la liste avant la suivante ; messages de l'agent, sauf ceux de CA-40 repris de la création) :
+1. Tableau vide : `Game participants must contain at least one entry.`
+2. Un élément qui n'est pas un objet JSON : `Participant must be an object with an order and a name.`
+3. Un `order` présent (non `null`) qui n'est pas un entier de 1 à 10 (`0`, `11`, `1.5`, `"2"`, `true`…) : `Participant order must be an integer from 1 to 10.` (CA-39 ; `2.0` est l'entier `2` une fois le JSON lu).
+4. Un `name` présent (non `null`) qui n'est pas une chaîne de 1 à 50 caractères (points de code) : `Participant name must be a string of 1 to 50 characters.` (CA-40, règle de la création).
+5. Un élément sans `order` ou sans `name` (`null` compte comme absent), ou avec un autre champ : `Participant must be an object with an order and a name.` (un champ mal typé est signalé avant un champ manquant ou inconnu, décision #10).
+6. Un `order` donné deux fois, même avec le même nom : `Participant order <n> is not unique.`
+7. Un nom répété dans la liste finale (les participants de la partie par `order`, chacun avec son nouveau nom, puis les `order` absents de la partie dans l'ordre du corps) : `Participant name "<nom>" is not unique.`, le message de la création (CA-40, #126). Un échange `Alice ↔ Bob` dans un même corps passe. Un `order` absent de la partie compte dans cette liste : `[{ "order": 9, "name": "<nom d'un participant>" }]` répond ce `400`, avant le `404` du rang 12.
+
+- **Corps sans `status` ni `participants`.** Le rang 6 précède le rang 7 : un corps `{ "extra": true }` répond `UNKNOWN_FIELDS`. `{}`, `{ "quiz_id": "..." }` et `{ "status": null }` répondent `VALIDATION_ERROR` : le CDC dit les trois champs « optionnels » mais ne dit pas ce qu'un `PATCH` sans changement modifie ; il ne modifie rien et est refusé, comme au `PUT` (#223).
+- **Renommage (CA-37).** Seuls les participants dont le nom change sont écrits : leurs lignes de `T_GAME_PARTICIPANT_GPA` sont supprimées puis réinsérées avec leur `order` et leur nouveau nom (un `UPDATE` ligne à ligne violerait `UNIQUE (GPA_GAME_ID, GPA_NAME)` dans un échange), avec `GAM_LAST_UPDATED_AT`, dans une transaction ; les autres participants et le statut ne changent pas. Une ligne réinsérée n'a pas de buzzer : seule une partie `PENDING`, qui n'en a aucun, est renommée.
+- **Noms identiques aux noms stockés, quel que soit le statut (`PENDING` compris).** `200` avec la partie telle qu'elle est, sans écriture : `last_updated_at` ne change pas (reporté d'office, comme la liste identique du `PUT`). Un corps qui mêle un nom identique et un nom différent n'écrit que le second (`PENDING`) ou répond `409` (autre statut).
+- **`status` et `participants` ensemble.** Jugés dans l'ordre du tableau, la transition d'abord. Ils ne réussissent jamais ensemble : le statut ne passe que sur une partie `OPEN`, le renommage que sur une partie `PENDING`. Une partie `OPEN` passée à `COMPLETED` avec ses propres noms est complétée, seul le statut s'écrit ; avec un nom différent, `409` et rien n'est écrit ; une partie `PENDING` répond `422` à `status` avant tout jugement des participants.
+- **Noms comparés tels que reçus** (#126) : `"alice"` n'est pas `"Alice"`, ni pour l'unicité ni pour l'identité au nom stocké.
 - **Valeur du statut.** Toute chaîne est transmise à la machine : `COMPLETED` sur une partie `OPEN` passe ; toute autre valeur (`OPEN`, `PENDING`, `IN_ERROR`, ou une chaîne qui n'est pas un statut) répond `422 INVALID_TRANSITION`, comme toute demande sur une partie qui n'est pas `OPEN` (`PENDING`, `QUESTION_*`, `COMPLETED`, `IN_ERROR`). Le CDC ne distingue pas un statut inconnu d'un statut interdit.
 - **Écriture.** `GAM_STATUS` passe à `COMPLETED` et `GAM_LAST_UPDATED_AT` à la date de l'horloge ; rien d'autre ne change (ni participants, ni buzzers assignés, ni `GAM_CURRENT_QUESTION_INDEX`). La partie n'est plus active : une nouvelle partie peut être créée (CA-7).
-- **Aucun message WebSocket (décision #187).** Ni les buzzers ni l'admin ne sont prévenus ; `game_completed` n'est pas émis (lot B). Le pilote relit le statut de la partie active en base à chaque message : une partie `COMPLETED` par `PATCH` n'est plus pilotée, un contrôle du maître (`trigger_title`) répond `INVALID_STATE` (testé sur le hub assemblé).
+- **Aucun message WebSocket (décision #187).** Ni les buzzers ni l'admin ne sont prévenus ; `game_completed` n'est pas émis (lot B). Un renommage n'émet rien non plus (#224) : aucun buzzer n'est assigné avant `/start`. Le pilote relit le statut de la partie active en base à chaque message : une partie `COMPLETED` par `PATCH` n'est plus pilotée, un contrôle du maître (`trigger_title`) répond `INVALID_STATE` (testé sur le hub assemblé).
 - **Segment vide.** `PATCH /api/v1/games/` est une modification d'identifiant vide : `400 INVALID_UUID` avec un `Content-Type` JSON, `415` sans.
 
 ### Modification complète — constats reportés (décision #223)
@@ -762,7 +779,7 @@ Modifier le statut seul :
 | `/api/v1/games/:id` | `GET, PUT, PATCH, DELETE` |
 | `/api/v1/games/:id/start` | `POST` |
 
-Livré à ce jour (décisions #127, #130, #157, #159, #189 et #223) : `/api/v1/games` répond `GET` (la liste) et `POST`, `/api/v1/games/:id` répond `GET`, `PUT` (CA-22 à CA-35), `PATCH` (statut seul) et `DELETE`, `/api/v1/games/:id/start` répond `POST` : la cible du tableau est atteinte. Restent repoussés CA-37 à CA-41 (`PATCH` des participants et de `quiz_id`).
+Livré à ce jour (décisions #127, #130, #157, #159, #189, #223 et #224) : `/api/v1/games` répond `GET` (la liste) et `POST`, `/api/v1/games/:id` répond `GET`, `PUT` (CA-22 à CA-35), `PATCH` (CA-36 à CA-46 : statut, renommage des participants, `quiz_id`) et `DELETE`, `/api/v1/games/:id/start` répond `POST` : la cible du tableau est atteinte, aucun CA de `PUT` ni de `PATCH` n'est repoussé.
 
 ---
 
@@ -785,9 +802,9 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 |---|---|---|---|
 | `QUIZ_NOT_FOUND` | `404` | `"The requested quiz was not found."` | Quiz référencé inexistant |
 | `ACTIVE_GAME_EXISTS` | `409` | `"A game is already active. Delete it before creating a new one."` | Création impossible : une partie active (statut ni `COMPLETED` ni `IN_ERROR`) existe déjà |
-| `PARTICIPANT_NOT_FOUND` | `404` | `"No participant found at order <n> for this game."` | Position de participant inexistante (PATCH) |
+| `PARTICIPANT_NOT_FOUND` | `404` | `"No participant found at order <n> for this game."` | Position de participant inexistante (PATCH, CA-38, décision #224) |
 | `INVALID_TRANSITION` | `422` | `"Cannot transition from <current> to <target>."` | Transition de statut interdite par la machine à états |
-| `GAME_ALREADY_STARTED` | `409` | `"Participants cannot be changed once the game has started."` | `PUT` d'une liste de participants différente de la liste stockée sur une partie qui n'est pas `PENDING` (CA-22 amendé, décision #223) |
+| `GAME_ALREADY_STARTED` | `409` | `"Participants cannot be changed once the game has started."` | `PUT` d'une liste de participants différente de la liste stockée (CA-22 amendé, décision #223), ou `PATCH` d'un nom différent du nom stocké (CA-37 amendé, décision #224), sur une partie qui n'est pas `PENDING` |
 | `INVALID_PAGINATION` | `400` | `"Invalid pagination parameters."` | Paramètres `page` ou `limit` invalides (page < 1, limit < 1, limit > 100, ou non-entier) |
 
 ---
@@ -897,11 +914,11 @@ Le PUT remplace intégralement la liste des participants. L'implémentation doit
 
 ### Modification individuelle des participants (PATCH)
 
-Le PATCH ne modifie que les participants dont le `order` est fourni. Chaque `order` doit correspondre à un participant existant (`GPA_ORDER` présent en base pour ce `GAM_ID`). L'absence d'un `order` → `404 PARTICIPANT_NOT_FOUND`.
+Le PATCH ne modifie que les participants dont le `order` est fourni. Chaque `order` doit correspondre à un participant existant (`GPA_ORDER` présent en base pour ce `GAM_ID`). L'absence d'un `order` → `404 PARTICIPANT_NOT_FOUND`. Livré par la décision #224 : partie `PENDING` seulement (CA-37 amendé), lignes renommées supprimées puis réinsérées dans une transaction (voir « Modification partielle — constats reportés »).
 
 ### Transactions
 
-Toute opération impliquant `T_GAME_GAM` et `T_GAME_PARTICIPANT_GPA` simultanément (création, PUT) doit être effectuée dans une transaction SQLite atomique.
+Toute opération impliquant `T_GAME_GAM` et `T_GAME_PARTICIPANT_GPA` simultanément (création, PUT, renommage par PATCH) doit être effectuée dans une transaction SQLite atomique.
 
 ### Suppression en cascade
 

@@ -101,9 +101,9 @@ Spécifiés par la décision #201 (tranches 6 et 7 de `JALON-images-et-sons.md`)
 |---|---|---|---|
 | `QUIZ_NOT_FOUND` | `404` | `"The requested quiz was not found."` | Quiz référencé inexistant |
 | `ACTIVE_GAME_EXISTS` | `409` | `"A game is already active. Delete it before creating a new one."` | Création impossible : une partie active (tous les états sauf `COMPLETED` ou `IN_ERROR`) existe déjà |
-| `PARTICIPANT_NOT_FOUND` | `404` | `"No participant found at order <n> for this game."` | Position de participant inexistante (PATCH) |
+| `PARTICIPANT_NOT_FOUND` | `404` | `"No participant found at order <n> for this game."` | Position de participant inexistante (PATCH, CA-38 ; émis depuis la décision #224) |
 | `INVALID_TRANSITION` | `422` | `"Cannot transition from <current> to <target>."` | Transition de statut interdite par la machine à états |
-| `GAME_ALREADY_STARTED` | `409` | `"Participants cannot be changed once the game has started."` | `PUT` d'une liste de participants différente de la liste stockée sur une partie qui n'est pas `PENDING` (US-010 CA-22 amendé, décision #223) |
+| `GAME_ALREADY_STARTED` | `409` | `"Participants cannot be changed once the game has started."` | `PUT` d'une liste de participants différente de la liste stockée (US-010 CA-22 amendé, décision #223), ou `PATCH` d'un nom différent du nom stocké (US-010 CA-37 amendé, décision #224), sur une partie qui n'est pas `PENDING` |
 
 ---
 
@@ -286,7 +286,7 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `QUESTION_IN_GAME` | 409 | US-005 | Questions |
 | `ACTIVE_GAME_EXISTS` | 409 | US-010 | Game |
 | `INVALID_TRANSITION` | 422 | US-010 | Game |
-| `GAME_ALREADY_STARTED` | 409 | US-010 | Game (décision #223) |
+| `GAME_ALREADY_STARTED` | 409 | US-010 | Game (décisions #223 et #224) |
 | `GAME_NOT_COMPLETED` | 409 | US-013 | Game Results |
 | `SOUND_ALREADY_EXISTS` | 409 | US-017 | Jingles (décision #201, émis depuis #202) |
 | `MEDIA_NOT_FOUND` | WS `error` | US-016 | Médias (décision #199) |
