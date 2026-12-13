@@ -245,6 +245,16 @@ describe("US-010/CA-22 and CA-30 - SqliteGameRepository.replaceParticipants(id, 
     });
 });
 
+describe("US-010/CA-30 - SqliteGameRepository.replaceParticipants(id, participants, updatedAt) writes all or nothing", () => {
+    it("should keep the old participants and the last update date when a new participant cannot be stored", () => {
+        repository.insertIfNoActiveGame(gameOf());
+
+        expect(() => repository.replaceParticipants(GAME_ID, [{ order: 1, name: "Zoé" }, { order: 2, name: "Zoé" }], "2026-11-28T10:20:00.000Z")).toThrow();
+
+        expect(repository.getById(GAME_ID)).toEqual(gameOf());
+    });
+});
+
 describe("US-011/CA-2 - SqliteGameRepository.getActive() reads the active game with its status and its current question index", () => {
     it.each(ACTIVE_STATUSES)("should return the id, the quiz, the status %s and the current question index of the active game", (status) => {
         insertRowWithStatus(GAME_ID, status);
