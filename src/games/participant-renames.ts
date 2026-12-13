@@ -1,6 +1,6 @@
 import { isJsonObject, isPresent } from "../common/find-body-refusal";
 import { Game } from "./game.interface";
-import { firstRepeated, isParticipant, MAX_PARTICIPANTS, rejectBadNames } from "./participant-rules";
+import { firstRepeated, isParticipant, isParticipantOrder, MAX_PARTICIPANTS, rejectBadNames } from "./participant-rules";
 import { ValidationError } from "./validation-error";
 
 const NOT_A_RENAME = "Participant must be an object with an order and a name.";
@@ -26,9 +26,9 @@ export function renamesOf(entries: unknown[]): Game["participants"] {
     return entries;
 }
 
-// An order given is an integer from 1 to 10 (CA-39), the bound of the participants of a game.
+// An order given is an order of a participant (CA-39).
 function rejectBadOrders(entries: Record<string, unknown>[]): void {
-    if (entries.some(entry => isPresent(entry.order) && (!Number.isInteger(entry.order) || (entry.order as number) < 1 || (entry.order as number) > MAX_PARTICIPANTS))) {
+    if (entries.some(entry => isPresent(entry.order) && !isParticipantOrder(entry.order))) {
         throw new ValidationError(`Participant order must be an integer from 1 to ${MAX_PARTICIPANTS}.`);
     }
 }

@@ -10,9 +10,19 @@ export function firstRepeated<T>(values: T[]): T | undefined {
     return values.find((value, index) => values.indexOf(value) < index);
 }
 
-// An object of an integer order and a string name, nothing else.
+// An order of a participant is an integer from 1 to 10 (CA-39), the bound of the participants of a game.
+export function isParticipantOrder(order: unknown): order is number {
+    return Number.isInteger(order) && (order as number) >= 1 && (order as number) <= MAX_PARTICIPANTS;
+}
+
+// A name of a participant is a string of 1 to 50 characters (CA-9), counted by code point.
+function isParticipantName(name: unknown): name is string {
+    return typeof name === "string" && [...name].length >= 1 && [...name].length <= MAX_NAME_LENGTH;
+}
+
+// An object of an order and a name of a participant, nothing else.
 export function isParticipant(entry: Record<string, unknown>): entry is Record<string, unknown> & Game["participants"][number] {
-    return Object.keys(entry).length === 2 && Number.isInteger(entry.order) && typeof entry.name === "string";
+    return Object.keys(entry).length === 2 && isParticipantOrder(entry.order) && isParticipantName(entry.name);
 }
 
 // The rules of a list of participants, the same at the creation and at the replacement (CA-8, CA-9, CA-9a, CA-31).
@@ -30,7 +40,7 @@ function rejectBadParticipantCount(participants: string[]): void {
 
 // The names come from a request body: the type of the array says string[], not what its entries are.
 export function rejectBadNames(participants: unknown[]): void {
-    if (participants.some(name => typeof name !== "string" || [...name].length < 1 || [...name].length > MAX_NAME_LENGTH)) {
+    if (!participants.every(isParticipantName)) {
         throw new ValidationError(`Participant name must be a string of 1 to ${MAX_NAME_LENGTH} characters.`);
     }
 }
