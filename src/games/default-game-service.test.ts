@@ -367,6 +367,20 @@ describe("US-010/CA-25 to CA-29, CA-36 and CA-42 - DefaultGameService.updateGame
     });
 });
 
+describe("US-010/CA-23 - DefaultGameService.updateGame(id, input) completes an OPEN game given with its own participants", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+    });
+
+    it("should return the game COMPLETED with the current date as last update date, its participants kept, and write the status only", () => {
+        const game = service.updateGame(GAME_ID, { status: "COMPLETED", participants: ["Alice", "Bob", "Charlie"] });
+
+        expect(game).toEqual({ ...OPEN_GAME, status: "COMPLETED", last_updated_at: "2026-11-28T10:00:00.000Z" });
+        expect(gameRepository.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "COMPLETED", "2026-11-28T10:00:00.000Z");
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-010/CA-45 - DefaultGameService.updateGame(id, input) judges the form of the id", () => {
     it.each(["pas-un-uuid", "", "019d9a00-0000-7000-8000-00000000000"])("should refuse the id %j with INVALID_UUID, and neither read nor write", (id) => {
         expect(() => service.updateGame(id, { status: "COMPLETED" })).toThrow(InvalidUuidError);
