@@ -619,3 +619,26 @@ describe("US-010/CA-38 - DefaultGameService.patchGame(id, input) refuses an orde
         expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
     });
 });
+
+// The rename refused with VALIDATION_ERROR and its message, before the participants of the game are looked at, and nothing written.
+function expectRenameRefused(participants: unknown[], message: string) {
+    const patch = () => service.patchGame(GAME_ID, { participants });
+
+    expect(patch).toThrow(ValidationError);
+    expect(patch).toThrow(message);
+    expect(gameRepository.renameParticipants).not.toHaveBeenCalled();
+}
+
+describe("US-010/CA-39 - DefaultGameService.patchGame(id, input) requires an order that is an integer from 1 to 10", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+    });
+
+    it.each([0, 11, -1, 1.5, "2", true, [2], { order: 2 }])("should refuse the order %j with VALIDATION_ERROR, before looking for the participant, and write nothing", (order) => {
+        expectRenameRefused([{ order: 1, name: "Zoé" }, { order, name: "Robert" }], "Participant order must be an integer from 1 to 10.");
+    });
+    it("should accept the order 1, and look for the order 10 among the participants", () => {
+        expect(service.patchGame(GAME_ID, { participants: [{ order: 1, name: "Zoé" }] }).participants[0]).toEqual({ order: 1, name: "Zoé" });
+        expect(() => service.patchGame(GAME_ID, { participants: [{ order: 10, name: "Zoé" }] })).toThrow("No participant found at order 10 for this game.");
+    });
+});
