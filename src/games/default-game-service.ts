@@ -129,13 +129,9 @@ export class DefaultGameService implements GameService {
         return game;
     }
 
-    // The quiz id is judged for its form, then compared as written to that of the game (CA-24).
+    // The quiz id is compared as written to that of the game, a malformed one included (CA-24).
     private rejectChangedQuiz(storedQuizId: string, quizId: string | undefined): void {
-        if (quizId === undefined) {
-            return;
-        }
-        this.rejectMalformedId(quizId);
-        if (quizId !== storedQuizId) {
+        if (quizId !== undefined && quizId !== storedQuizId) {
             throw new ImmutableFieldError("quiz_id");
         }
     }
