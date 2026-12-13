@@ -11,6 +11,7 @@ import { QuizNotFoundError } from "./quiz-not-found-error";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { GameAlreadyStartedError } from "./game-already-started-error";
+import { ImmutableFieldError } from "./immutable-field-error";
 import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
@@ -399,6 +400,37 @@ describe("US-010/CA-25 and CA-31 (decision #223) - DefaultGameService.updateGame
 
         expect(() => service.updateGame(GAME_ID, { status: "COMPLETED", participants: ["Zoé"] })).toThrow(GameAlreadyStartedError);
         expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-24 - DefaultGameService.updateGame(id, input) keeps the quiz of the game", () => {
+    const OTHER_QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695333";
+
+    it("should accept the quiz id of the game, and replace the participants it is given with", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(service.updateGame(GAME_ID, { quiz_id: QUIZ_ID, participants: ["Zoé"] }).participants).toEqual([{ order: 1, name: "Zoé" }]);
+    });
+    it("should refuse another quiz id with IMMUTABLE_FIELD, before the transition, and write nothing", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+
+        const update = () => service.updateGame(GAME_ID, { quiz_id: OTHER_QUIZ_ID, status: "OPEN" });
+
+        expect(update).toThrow(ImmutableFieldError);
+        expect(update).toThrow("quiz_id cannot be changed after creation.");
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+    it("should compare the quiz id as written: the quiz id of the game in capitals is another quiz id", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { quiz_id: QUIZ_ID.toUpperCase(), participants: ["Zoé"] })).toThrow(ImmutableFieldError);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+    });
+    it.each(["pas-un-uuid", "", "019d6cdd-30db-7437-ac57-5826c069522"])("should refuse the quiz id %j with INVALID_UUID, and write nothing", (quizId) => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        expect(() => service.updateGame(GAME_ID, { quiz_id: quizId, participants: ["Zoé"] })).toThrow(InvalidUuidError);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
     });
 });
 
