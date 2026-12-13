@@ -447,6 +447,14 @@ describe("US-010/CA-22 amended (decision #223) - DefaultGameService.updateGame(i
 
         expect(() => service.updateGame(GAME_ID, { participants })).toThrow(GameAlreadyStartedError);
     });
+    it.each(STARTED_STATUSES)("should accept the list of a %s game as it is stored, return the game unchanged and write nothing", (status) => {
+        const stored = { ...OPEN_GAME, status };
+        vi.mocked(gameRepository.getById).mockReturnValue(stored);
+
+        expect(service.updateGame(GAME_ID, { participants: ["Alice", "Bob", "Charlie"] })).toEqual(stored);
+        expect(gameRepository.replaceParticipants).not.toHaveBeenCalled();
+        expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
 });
 
 describe("US-010/CA-47 - DefaultGameService.deleteGame(id) deletes the game", () => {
