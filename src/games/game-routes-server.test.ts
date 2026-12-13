@@ -600,19 +600,23 @@ describe("US-010/CA-25 to CA-29 and CA-42 - A transition the machine does not ha
     });
 });
 
-describe("US-010/CA-43 - A PATCH that holds a field other than status is refused with UNKNOWN_FIELDS and changes nothing, on the assembled server", () => {
-    it.each([
-        ["participants", '{"participants":[{"order":1,"name":"Zoé"}]}', "participants"],
-        ["participants with the status", '{"status":"COMPLETED","participants":[{"order":1,"name":"Zoé"}]}', "participants"],
-        ["quiz_id", `{"status":"COMPLETED","quiz_id":"${QUIZ_ID}"}`, "quiz_id"]
-    ])("answers 400 UNKNOWN_FIELDS to a body of %s", async (_label, payload, names) => {
+describe("US-010/CA-43 amended - A PATCH knows quiz_id, status and participants, and refuses any other field, on the assembled server", () => {
+    it("answers 400 UNKNOWN_FIELDS to a field other than the three, and changes nothing", async () => {
         await openedGame();
 
-        const response = await patchGame(GAME_ID, payload);
+        const response = await patchGame(GAME_ID, '{"status":"COMPLETED","participants":[{"order":1,"name":"Zoé"}],"extra":true}');
 
-        expect(response.statusCode).toBe(400);
-        expect(response.json()).toEqual({ status: 400, error: "UNKNOWN_FIELDS", message: `Unknown field(s): ${names}.` });
+        expect(response.json()).toEqual({ status: 400, error: "UNKNOWN_FIELDS", message: "Unknown field(s): extra." });
         expect(memoryDatabase.prepare("SELECT GAM_STATUS FROM T_GAME_GAM").pluck().get()).toBe("OPEN");
+    });
+    it("hands the service the participants and the quiz id: an OPEN game is completed given its quiz, and keeps its participants against a new name", async () => {
+        await openedGame();
+
+        const renamed = await patchGame(GAME_ID, '{"participants":[{"order":1,"name":"Zoé"}]}');
+        const completed = await patchGame(GAME_ID, `{"status":"COMPLETED","quiz_id":"${QUIZ_ID}"}`);
+
+        expect(renamed.json()).toEqual({ status: 409, error: "GAME_ALREADY_STARTED", message: "Participants cannot be changed once the game has started." });
+        expect([completed.statusCode, completed.json<{ status: string }>().status]).toEqual([200, "COMPLETED"]);
         expect(memoryDatabase.prepare("SELECT GPA_NAME FROM T_GAME_PARTICIPANT_GPA ORDER BY GPA_ORDER").pluck().all()).toEqual(["Alice", "Bob"]);
     });
 });
