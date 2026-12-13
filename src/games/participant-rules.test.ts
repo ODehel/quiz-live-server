@@ -10,3 +10,16 @@ describe("US-010 CA-37 and decision #224 point 3 - isParticipant(entry), called 
         expect(isParticipant(entry)).toBe(false);
     });
 });
+
+describe("US-010 CA-37 and decision #224 point 3 - isParticipant(entry) is an order and a name of a participant, nothing else", () => {
+    it("should accept an order and a name of a participant", () => {
+        expect(isParticipant({ order: 10, name: "Alice" })).toBe(true);
+    });
+    it.each([
+        ["a third field", { order: 1, name: "Alice", team: "red" }],
+        ["a missing name", { order: 1, nickname: "Alice" }],
+        ["a null order", { order: null, name: "Alice" }]
+    ])("should refuse %s", (_, entry) => {
+        expect(isParticipant(entry)).toBe(false);
+    });
+});
