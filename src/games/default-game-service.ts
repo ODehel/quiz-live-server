@@ -82,8 +82,14 @@ export class DefaultGameService implements GameService {
     // The only transition a client asks for is OPEN to COMPLETED; the others (CA-25 to CA-29, CA-42) are not in the machine.
     updateGame(id: string, input: UpdateGameInput): Game {
         const game = this.getStoredGame(id);
+        if (input.participants !== undefined) {
+            const replacedAt = this.clock.now().toISOString();
+            const participants = input.participants.map((name, index) => ({ order: index + 1, name }));
+            this.gameRepository.replaceParticipants(id, participants, replacedAt);
+            return { ...game, last_updated_at: replacedAt, participants };
+        }
         if (game.status !== "OPEN" || input.status !== "COMPLETED") {
-            throw new InvalidTransitionError(game.status, input.status);
+            throw new InvalidTransitionError(game.status, String(input.status));
         }
         const updatedAt = this.clock.now().toISOString();
         this.gameRepository.transition(id, "COMPLETED", updatedAt);
