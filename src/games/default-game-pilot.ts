@@ -19,8 +19,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     private speed: SpeedQuestion | undefined;
     // Whether this hub announced a title: a hub restarted since does not remember the one that the game is at.
     private titleAnnounced = false;
-    // The media of the question to come that this hub announced last.
-    private announcedMedia: AnnouncedMedia | undefined;
+    // The media that this hub announced last, with the game and the index of the question to come it was announced for.
+    private announcedMedia: OpenQuestion & { media: AnnouncedMedia } | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator, private readonly buzzerUsernames: BuzzerUsernames) {
@@ -335,31 +335,27 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     questionMedia(media: AnnouncedMedia): MediaLookup {
-        const lookup = this.mediaOfQuestionToCome(media);
-        if (lookup.kind === "found") {
-            this.announcedMedia = media;
-        }
-        return lookup;
-    }
-
-    mediaToReplay(): ReplayedMedia | undefined {
-        if (this.announcedMedia === undefined) {
-            return undefined;
-        }
-        const media = this.announcedMedia;
-        const lookup = this.mediaOfQuestionToCome(media);
-        return lookup.kind === "found" ? { question_index: lookup.question_index, media, path: lookup.path } : undefined;
-    }
-
-    // The file of the image or of the sound of the question to come, as stored now.
-    private mediaOfQuestionToCome(media: AnnouncedMedia): MediaLookup {
         const coming = this.questionToCome();
         if (coming.kind !== "coming") {
             return coming;
         }
         const { game, question } = coming;
-        const path = media === "image" ? question.image_path : question.audio_path;
-        return path === null ? { kind: "media_not_found" } : { kind: "found", question_index: game.current_question_index, path };
+        const path = pathOf(question, media);
+        if (path === null) {
+            return { kind: "media_not_found" };
+        }
+        this.announcedMedia = { ...openQuestionOf(game), media };
+        return { kind: "found", question_index: game.current_question_index, path };
+    }
+
+    mediaToReplay(): ReplayedMedia | undefined {
+        const coming = this.questionToCome();
+        const announced = this.announcedMedia;
+        if (coming.kind !== "coming" || announced?.game_id !== coming.game.id || announced.question_index !== coming.game.current_question_index) {
+            return undefined;
+        }
+        const path = pathOf(coming.question, announced.media);
+        return path === null ? undefined : { question_index: announced.question_index, media: announced.media, path };
     }
 
     // The question to come, the one at the current index of the quiz of the active game, while that game is OPEN (between two questions, before the title);
@@ -464,6 +460,11 @@ function lockReplayedTo(sub: string, holder: Buzz | undefined): ReplayedMessage[
         return [{ type: "buzz_accepted" }];
     }
     return [{ type: "buzz_locked", buzzer_username: holder.username, participant_order: holder.participant_order, participant_name: holder.participant_name }];
+}
+
+// The path of the file of the image or of the sound of the question, as stored; null when the question has none.
+function pathOf(question: QuizQuestion, media: AnnouncedMedia): string | null {
+    return media === "image" ? question.image_path : question.audio_path;
 }
 
 // The question open in the game now, as the timer that is started for it names it.
