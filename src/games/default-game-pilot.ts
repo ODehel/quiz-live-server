@@ -334,7 +334,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "ranked", game_id: game.id, game_status: game.status, ranking };
     }
 
-    questionMedia(media: AnnouncedMedia): MediaLookup {
+    announceMedia(media: AnnouncedMedia): MediaLookup {
         const coming = this.questionToCome();
         if (coming.kind !== "coming") {
             return coming;

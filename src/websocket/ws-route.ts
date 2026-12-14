@@ -280,7 +280,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify(WS_ERROR_INVALID_MEDIA));
                 return;
             }
-            const lookup = config.gamePilot.questionMedia(media);
+            const lookup = config.gamePilot.announceMedia(media);
             if (lookup.kind === "found") {
                 const targetsReached = sendToBuzzersAnd(socket, questionMediaOf(config.mediaBaseUrl, { question_index: lookup.question_index, media, path: lookup.path }));
                 config.wsEventReporter.questionMediaSent({ question_index: lookup.question_index, media, targets_reached: targetsReached });

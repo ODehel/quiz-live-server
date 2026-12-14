@@ -169,7 +169,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), replayOf: vi.fn().mockReturnValue([]), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), questionMedia: vi.fn(), mediaToReplay: vi.fn() };
+        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), replayOf: vi.fn().mockReturnValue([]), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), announceMedia: vi.fn(), mediaToReplay: vi.fn() };
         jinglePaths = { pathOf: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
@@ -1325,7 +1325,7 @@ describe("WebSocket", () => {
         expect(gamePilot.correctQuestion).not.toHaveBeenCalled();
         expect(gamePilot.moveToNextQuestion).not.toHaveBeenCalled();
         expect(gamePilot.intermediateRanking).not.toHaveBeenCalled();
-        expect(gamePilot.questionMedia).not.toHaveBeenCalled();
+        expect(gamePilot.announceMedia).not.toHaveBeenCalled();
     });
     it("US-018/CA-15 reports an ignored message, plays nothing and answers nothing when a buzzer sends trigger_system_sound", async () => {
         const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("buzzer", { type: "trigger_system_sound", sound_id: "WAITING" });
@@ -2283,7 +2283,7 @@ describe("WebSocket", () => {
         const questionMedia = { type: "question_media", question_index: 4, media, url: MEDIA_BASE_URL + path };
         expect(adminMessages).toEqual([questionMedia, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[questionMedia, GAME_STATE_SYNC], [questionMedia, GAME_STATE_SYNC]]);
-        expect(gamePilot.questionMedia).toHaveBeenCalledExactlyOnceWith(media);
+        expect(gamePilot.announceMedia).toHaveBeenCalledExactlyOnceWith(media);
     });
     it("US-016/CA-52 reports the media sent with the index of the question, the media and the two buzzers reached", async () => {
         await triggerMediaWithTwoBuzzers("sound", { kind: "found", question_index: 4, path: AUDIO_PATH });
@@ -2292,7 +2292,7 @@ describe("WebSocket", () => {
     });
     it("US-016/CA-52 sends question_media to the admin, and reports no buzzer reached, when no buzzer is connected", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
-        vi.mocked(gamePilot.questionMedia).mockReturnValue({ kind: "found", question_index: 0, path: IMAGE_PATH });
+        vi.mocked(gamePilot.announceMedia).mockReturnValue({ kind: "found", question_index: 0, path: IMAGE_PATH });
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const reception = receiveUntil(admin, "game_state_sync");
 
@@ -2313,12 +2313,12 @@ describe("WebSocket", () => {
         ["is video", { media: "video" }],
         ["is in capitals", { media: "IMAGE" }]
     ])("US-016/CA-46 and CA-48 sends an INVALID_MESSAGE error to the admin alone, and asks the pilot nothing, when media %s", async (_case, fields) => {
-        vi.mocked(gamePilot.questionMedia).mockReturnValue({ kind: "invalid_state" });
+        vi.mocked(gamePilot.announceMedia).mockReturnValue({ kind: "invalid_state" });
 
         const outcome = await sendWithTwoBuzzers("admin", { type: "trigger_media", ...fields });
 
         expectRefusedToTheAdminAlone(outcome, { type: "error", code: "INVALID_MESSAGE", message: "Missing or invalid field: media." });
-        expect(gamePilot.questionMedia).not.toHaveBeenCalled();
+        expect(gamePilot.announceMedia).not.toHaveBeenCalled();
         expect(mockWsEventReporter.questionMediaSent).not.toHaveBeenCalled();
     });
     it.each([
@@ -2915,8 +2915,8 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.intermediateRanking).mockResolvedValue(outcome);
         return await sendWithTwoBuzzers("admin", { type: "trigger_intermediate_ranking" });
     }
-    async function triggerMediaWithTwoBuzzers(media: unknown, lookup: ReturnType<GamePilot["questionMedia"]>) {
-        vi.mocked(gamePilot.questionMedia).mockReturnValue(lookup);
+    async function triggerMediaWithTwoBuzzers(media: unknown, lookup: ReturnType<GamePilot["announceMedia"]>) {
+        vi.mocked(gamePilot.announceMedia).mockReturnValue(lookup);
         return await sendWithTwoBuzzers("admin", { type: "trigger_media", media });
     }
     async function triggerNextQuestionWithTwoBuzzers(move: ReturnType<GamePilot["moveToNextQuestion"]>) {

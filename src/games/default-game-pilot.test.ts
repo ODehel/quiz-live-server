@@ -1933,54 +1933,54 @@ describe("US-014/CA-13 - DefaultGamePilot.intermediateRanking() changes nothing 
 const IMAGE_PATH = `/uploads/questions/${QUESTION_ID}-image.jpg`;
 const AUDIO_PATH = `/uploads/questions/${QUESTION_ID}-audio.wav`;
 
-describe("US-016/CA-41 and CA-42 - DefaultGamePilot.questionMedia(media) finds the media of the question to come", () => {
+describe("US-016/CA-41 and CA-42 - DefaultGamePilot.announceMedia(media) finds the media of the question to come", () => {
     it.each([
         ["image", IMAGE_PATH],
         ["sound", AUDIO_PATH]
     ] as const)("should find the %s of the question at the current index of the quiz of the game, with that index", (media, path) => {
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: AUDIO_PATH }));
 
-        expect(pilot.questionMedia(media)).toEqual({ kind: "found", question_index: 2, path });
+        expect(pilot.announceMedia(media)).toEqual({ kind: "found", question_index: 2, path });
         expect(quizQuestions.questionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
     });
 });
 
-describe("US-016/CA-44 - DefaultGamePilot.questionMedia(media) refuses a game that is not between two questions, before its title", () => {
+describe("US-016/CA-44 - DefaultGamePilot.announceMedia(media) refuses a game that is not between two questions, before its title", () => {
     it.each<GameStatus>(["PENDING", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "COMPLETED", "IN_ERROR"])("should refuse a game whose status is %s, read nothing and write nothing", (status) => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
 
-        expectRefusedWithoutReadOrWrite(() => pilot.questionMedia("image"));
+        expectRefusedWithoutReadOrWrite(() => pilot.announceMedia("image"));
     });
 
     it("should refuse when there is no active game, read nothing and write nothing", () => {
         vi.mocked(games.getActive).mockReturnValue(undefined);
 
-        expectRefusedWithoutReadOrWrite(() => pilot.questionMedia("sound"));
+        expectRefusedWithoutReadOrWrite(() => pilot.announceMedia("sound"));
     });
 });
 
-describe("US-016/CA-45 - DefaultGamePilot.questionMedia(media) has no question to come", () => {
+describe("US-016/CA-45 - DefaultGamePilot.announceMedia(media) has no question to come", () => {
     it("should say there is no more question when the quiz has none at the current index, and read no question", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
 
-        expect(pilot.questionMedia("image")).toEqual({ kind: "no_more_questions" });
+        expect(pilot.announceMedia("image")).toEqual({ kind: "no_more_questions" });
         expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 2);
         expect(quizQuestions.questionAt).not.toHaveBeenCalled();
     });
 });
 
-describe("US-016/CA-47 - DefaultGamePilot.questionMedia(media) of a question that has not that media", () => {
+describe("US-016/CA-47 - DefaultGamePilot.announceMedia(media) of a question that has not that media", () => {
     it.each([
         ["image", quizQuestion({ image_path: null, audio_path: AUDIO_PATH })],
         ["sound", quizQuestion({ image_path: IMAGE_PATH, audio_path: null })]
     ] as const)("should say the %s is not found when its path is null, whatever the other", (media, question) => {
         vi.mocked(quizQuestions.questionAt).mockReturnValue(question);
 
-        expect(pilot.questionMedia(media)).toEqual({ kind: "media_not_found" });
+        expect(pilot.announceMedia(media)).toEqual({ kind: "media_not_found" });
     });
 });
 
-describe("US-016/CA-48 - DefaultGamePilot.questionMedia(media) names the first refusal of a message that cumulates them", () => {
+describe("US-016/CA-48 - DefaultGamePilot.announceMedia(media) names the first refusal of a message that cumulates them", () => {
     it.each([
         ["INVALID_STATE before NO_MORE_QUESTIONS", "QUESTION_CLOSED", false, { image_path: IMAGE_PATH }, { kind: "invalid_state" }],
         ["INVALID_STATE before MEDIA_NOT_FOUND", "QUESTION_CLOSED", true, { image_path: null }, { kind: "invalid_state" }],
@@ -1991,7 +1991,7 @@ describe("US-016/CA-48 - DefaultGamePilot.questionMedia(media) names the first r
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(hasQuestion);
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion(paths));
 
-        expect(pilot.questionMedia("image")).toEqual(refusal);
+        expect(pilot.announceMedia("image")).toEqual(refusal);
     });
 });
 
@@ -2001,7 +2001,7 @@ describe("US-019/CA-41 - DefaultGamePilot.mediaToReplay() is the media announced
         ["sound", AUDIO_PATH]
     ] as const)("should be the %s announced, with the index of the question to come and the path of its file", (media, path) => {
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: AUDIO_PATH }));
-        pilot.questionMedia(media);
+        pilot.announceMedia(media);
 
         expect(pilot.mediaToReplay()).toEqual({ question_index: 2, media, path });
     });
@@ -2010,7 +2010,7 @@ describe("US-019/CA-41 - DefaultGamePilot.mediaToReplay() is the media announced
 describe("US-019/CA-43 - DefaultGamePilot.mediaToReplay() reads the media of the question to come again", () => {
     it("should be the path of the file stored now when the file was replaced since the announcement", () => {
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH }));
-        pilot.questionMedia("image");
+        pilot.announceMedia("image");
         const replaced = `/uploads/questions/${QUESTION_ID}-image.png`;
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: replaced }));
 
@@ -2028,16 +2028,16 @@ describe("US-019/CA-42 - DefaultGamePilot.mediaToReplay() is the last media anno
         [["sound", "image"], { media: "image", path: IMAGE_PATH }],
         [["image", "image", "image"], { media: "image", path: IMAGE_PATH }]
     ] as const)("should be the last of %j, alone", (announced, last) => {
-        announced.forEach(media => pilot.questionMedia(media));
+        announced.forEach(media => pilot.announceMedia(media));
 
         expect(pilot.mediaToReplay()).toEqual({ question_index: 2, ...last });
     });
 
     it("should be the image accepted when the sound announced after it is refused, the question having no sound", () => {
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: null }));
-        pilot.questionMedia("image");
+        pilot.announceMedia("image");
 
-        expect(pilot.questionMedia("sound")).toEqual({ kind: "media_not_found" });
+        expect(pilot.announceMedia("sound")).toEqual({ kind: "media_not_found" });
         expect(pilot.mediaToReplay()).toEqual({ question_index: 2, media: "image", path: IMAGE_PATH });
     });
 });
@@ -2054,7 +2054,7 @@ describe("US-019/CA-43 and CA-44 - DefaultGamePilot.mediaToReplay() is nothing w
         ["the sound announced was deleted, even with an image left", "sound", { image_path: IMAGE_PATH, audio_path: null }]
     ] as const)("should be nothing when %s", (_case, media, paths) => {
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: AUDIO_PATH }));
-        pilot.questionMedia(media);
+        pilot.announceMedia(media);
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion(paths));
 
         expect(pilot.mediaToReplay()).toBeUndefined();
@@ -2062,7 +2062,7 @@ describe("US-019/CA-43 and CA-44 - DefaultGamePilot.mediaToReplay() is nothing w
 
     it("should be nothing when the quiz has no question left at the current index", () => {
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH }));
-        pilot.questionMedia("image");
+        pilot.announceMedia("image");
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
 
         expect(pilot.mediaToReplay()).toBeUndefined();
@@ -2075,7 +2075,7 @@ describe("US-019/CA-44 - DefaultGamePilot.mediaToReplay() is for the question to
         ["another game is OPEN on the same question index", activeGame({ id: OTHER_GAME_ID })]
     ])("should be nothing when %s", (_case, game) => {
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH }));
-        pilot.questionMedia("image");
+        pilot.announceMedia("image");
         vi.mocked(games.getActive).mockReturnValue(game);
 
         expect(pilot.mediaToReplay()).toBeUndefined();
@@ -2085,7 +2085,7 @@ describe("US-019/CA-44 - DefaultGamePilot.mediaToReplay() is for the question to
 describe("US-019/CA-45 - DefaultGamePilot.mediaToReplay() is nothing once the game is no more between two questions", () => {
     it.each<[GameStatus | "no game"]>([["QUESTION_TITLE"], ["QUESTION_OPEN"], ["QUESTION_BUZZED"], ["QUESTION_CLOSED"], ["COMPLETED"], ["no game"]])("should be nothing when the game is %s, on the question the media was announced for", (status) => {
         vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH }));
-        pilot.questionMedia("image");
+        pilot.announceMedia("image");
         vi.mocked(games.getActive).mockReturnValue(status === "no game" ? undefined : activeGame({ status }));
 
         expect(pilot.mediaToReplay()).toBeUndefined();
