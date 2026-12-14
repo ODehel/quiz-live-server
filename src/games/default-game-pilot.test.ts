@@ -2006,3 +2006,14 @@ describe("US-019/CA-41 - DefaultGamePilot.mediaToReplay() is the media announced
         expect(pilot.mediaToReplay()).toEqual({ question_index: 2, media, path });
     });
 });
+
+describe("US-019/CA-43 - DefaultGamePilot.mediaToReplay() reads the media of the question to come again", () => {
+    it("should be the path of the file stored now when the file was replaced since the announcement", () => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH }));
+        pilot.questionMedia("image");
+        const replaced = `/uploads/questions/${QUESTION_ID}-image.png`;
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: replaced }));
+
+        expect(pilot.mediaToReplay()).toEqual({ question_index: 2, media: "image", path: replaced });
+    });
+});
