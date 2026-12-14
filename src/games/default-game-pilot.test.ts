@@ -2041,3 +2041,30 @@ describe("US-019/CA-42 - DefaultGamePilot.mediaToReplay() is the last media anno
         expect(pilot.mediaToReplay()).toEqual({ question_index: 2, media: "image", path: IMAGE_PATH });
     });
 });
+
+describe("US-019/CA-43 and CA-44 - DefaultGamePilot.mediaToReplay() is nothing without a media of the question to come to replay", () => {
+    it("should be nothing when no media was announced, whatever the media of the question to come", () => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: AUDIO_PATH }));
+
+        expect(pilot.mediaToReplay()).toBeUndefined();
+    });
+
+    it.each([
+        ["the image announced was deleted, even with a sound left", "image", { image_path: null, audio_path: AUDIO_PATH }],
+        ["the sound announced was deleted, even with an image left", "sound", { image_path: IMAGE_PATH, audio_path: null }]
+    ] as const)("should be nothing when %s", (_case, media, paths) => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: AUDIO_PATH }));
+        pilot.questionMedia(media);
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion(paths));
+
+        expect(pilot.mediaToReplay()).toBeUndefined();
+    });
+
+    it("should be nothing when the quiz has no question left at the current index", () => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH }));
+        pilot.questionMedia("image");
+        vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(false);
+
+        expect(pilot.mediaToReplay()).toBeUndefined();
+    });
+});
