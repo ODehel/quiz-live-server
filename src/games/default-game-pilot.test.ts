@@ -2081,3 +2081,13 @@ describe("US-019/CA-44 - DefaultGamePilot.mediaToReplay() is for the question to
         expect(pilot.mediaToReplay()).toBeUndefined();
     });
 });
+
+describe("US-019/CA-45 - DefaultGamePilot.mediaToReplay() is nothing once the game is no more between two questions", () => {
+    it.each<[GameStatus | "no game"]>([["QUESTION_TITLE"], ["QUESTION_OPEN"], ["QUESTION_BUZZED"], ["QUESTION_CLOSED"], ["COMPLETED"], ["no game"]])("should be nothing when the game is %s, on the question the media was announced for", (status) => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH }));
+        pilot.questionMedia("image");
+        vi.mocked(games.getActive).mockReturnValue(status === "no game" ? undefined : activeGame({ status }));
+
+        expect(pilot.mediaToReplay()).toBeUndefined();
+    });
+});
