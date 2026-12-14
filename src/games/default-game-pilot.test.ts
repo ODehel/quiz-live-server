@@ -1994,3 +1994,15 @@ describe("US-016/CA-48 - DefaultGamePilot.questionMedia(media) names the first r
         expect(pilot.questionMedia("image")).toEqual(refusal);
     });
 });
+
+describe("US-019/CA-41 - DefaultGamePilot.mediaToReplay() is the media announced for the question to come", () => {
+    it.each([
+        ["image", IMAGE_PATH],
+        ["sound", AUDIO_PATH]
+    ] as const)("should be the %s announced, with the index of the question to come and the path of its file", (media, path) => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: AUDIO_PATH }));
+        pilot.questionMedia(media);
+
+        expect(pilot.mediaToReplay()).toEqual({ question_index: 2, media, path });
+    });
+});
