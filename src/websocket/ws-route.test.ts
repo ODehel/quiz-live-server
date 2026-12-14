@@ -169,7 +169,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), replayOf: vi.fn().mockReturnValue([]), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), questionMedia: vi.fn() };
+        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), replayOf: vi.fn().mockReturnValue([]), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn(), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), questionMedia: vi.fn(), mediaToReplay: vi.fn() };
         jinglePaths = { pathOf: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
@@ -1679,6 +1679,20 @@ describe("WebSocket", () => {
         expect(buzzer.messages.slice(1, 4)).toEqual([{ type: "game_resumed", question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" }, QUESTION_TITLE_MESSAGE, { type: "answer_received" }]);
         expect(gamePilot.replayOf).toHaveBeenCalledExactlyOnceWith("token-B");
         expect(Object.keys(mockWsEventReporter).filter(event => vi.mocked(mockWsEventReporter[event as keyof typeof mockWsEventReporter]).mock.calls.length > 0)).toEqual(["connected", "authenticated"]);
+        buzzer.client.close();
+    });
+    it("US-019/CA-41 and CA-47 sends the buzzer that authenticates the question_media of the media that the pilot replays, with the URL of its file, right after game_resumed, and reports no media sent", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 25, status: "OPEN" });
+        vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
+
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(3));
+
+        expect(buzzer.messages.slice(1, 3)).toEqual([
+            { type: "game_resumed", question_index: 2, cumulative_score: 25, status: "OPEN" }, { type: "question_media", question_index: 2, media: "image", url: MEDIA_BASE_URL + IMAGE_PATH }
+        ]);
+        expect(mockWsEventReporter.questionMediaSent).not.toHaveBeenCalled();
         buzzer.client.close();
     });
     it("US-019/CA-27 replays nothing to a buzzer that is sent no game_resumed, whatever the pilot would replay", async () => {
