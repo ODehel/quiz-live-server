@@ -4369,3 +4369,23 @@ Preuve : pas de red possible, un refactor de typage : `tsc` est le filet, et le 
 **Conséquences.**
 - `DEBTS.md` : dette « deux dépôts entiers » supprimée ; motif de réouverture de « `trigger_title` lit le quiz deux fois » réécrit sans renvoi à elle.
 - À challenger : (a) le type de retour de `StoredQuestionLookup` dérive de `QuizQuestion` par `Omit` : un champ ajouté à `QuizQuestion` s'y propage, seule la règle « `choices` pour un MCQ seulement » y est redite, et le port rend plus de champs que le seul besoin du consommateur (`QuizQuestion` est rendu tel quel) ; (b) les noms `QuizQuestionOrderLookup` et `StoredQuestionLookup`.
+
+## #232 — refactor(games): write the rule of a correct answer once
+
+*`DEBTS.md` (la règle « réponse juste » du `question_result` écrite à plusieurs endroits, #222).*
+
+**Contexte.** La justesse d'une réponse était écrite à quatre endroits : `outcomeOf` (MCQ, correction), `replayedResult` (MCQ, rejeu), `speedResultOf` (SPEED, correction) et `replayedResult` (SPEED, rejeu), plus le littéral `"SPEED_WIN"` à l'enregistrement et dans le type de `QuestionResult`.
+
+**Décision.** Comportement observable inchangé.
+1. `src/games/correct-answer.ts` : constante `SPEED_WIN`, `isCorrectMcqAnswer(answer, correctAnswer)` (`answer` : lettre, `null` enregistré ou `undefined` en mémoire ; faux sans réponse, vrai seulement si la lettre est la bonne) et `isCorrectSpeedAnswer(answer)` (`answer === SPEED_WIN`).
+2. `outcomeOf`, le rejeu MCQ, `speedResultOf` et le rejeu SPEED appellent ces fonctions ; `SPEED_WIN` est écrit une fois, l'enregistrement et le type de `QuestionResult.answer` (`typeof SPEED_WIN`) le reprennent.
+3. Le rejeu MCQ recalcule toujours `correct` sur le quiz courant : une question modifiée par `PUT` entre la correction et la reconnexion rejoue `correct: true` avec `points_earned: 0` (CA-35, inchangé).
+4. Le cast `saved.answer as AnswerValue | null` reste (dette voisine).
+
+- **Écartées** : un `correct` enregistré avec la réponse (changerait le rejeu CA-35 et le schéma) ; une seule fonction pour MCQ et SPEED (les deux règles diffèrent : lettre comparée à la bonne réponse, ou marque de victoire) ; garder `savedTimeMs !== undefined` dans `speedResultOf` (la règle resterait écrite deux fois : `speedResultOf` en déduit la réponse qui sera enregistrée, puis la juge par la même fonction que le rejeu).
+
+Preuve : red `correct-answer.test.ts` (module absent), green du module, refactor des sites sous les tests existants inchangés dans leurs assertions (4473 verts). Stryker sur `correct-answer.ts`, `speed-result.ts` et `default-game-pilot.ts` : score 100 %, aucun survivant ni NoCoverage. Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : dette « réponse juste écrite deux fois » supprimée ; la dette du cast reste.
+- À challenger : (a) `speedResultOf` déduit `answer` (`null` ou `SPEED_WIN`) pour appeler `isCorrectSpeedAnswer`, un détour pour garder une seule règle ; (b) `isCorrectMcqAnswer` accepte `null` et `undefined` pour servir les deux sites ; (c) les noms et le fichier `correct-answer.ts`.
