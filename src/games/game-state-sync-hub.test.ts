@@ -5,6 +5,7 @@ import { UserRepositoryParticipantResolver } from "../authentication/user-reposi
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
+import { SqliteSoundRepository } from "../sounds/sqlite-sound-repository";
 import { buildHub, connectClient, stopHub, HubClient, HubMessage } from "../test-support/assembled-hub";
 import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
@@ -827,6 +828,31 @@ describe("US-019/CA-44, CA-45 and CA-46 - A buzzer that reconnects is sent no me
 
         expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: "OPEN", question_index: 0 });
         expect(await replayOf(alice)).toEqual([]);
+    });
+});
+
+describe("US-019/CA-48 - A buzzer that reconnects while the game is OPEN is sent again neither the jingle nor the system sound played before, on the assembled hub", () => {
+    const JINGLE_ID = "019d6cdd-0000-7000-8000-00000000d001";
+
+    it.each([
+        ["after the image announced, it is sent that image only", true],
+        ["with no media announced, it is sent nothing more than game_resumed", false]
+    ])("%s", async (_case, announced) => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, null);
+        new SqliteSoundRepository(database).insert({ id: JINGLE_ID, name: "Générique", filename: `${JINGLE_ID}.wav`, created_at: "2026-11-30T08:00:00.000Z" });
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        const media = announced ? [await announceMedia(hall.admin, "image")] : [];
+        await receive(hall.bob, "play_system_sound", 0); // GAME_START, sent by the start of the game: the sounds awaited come after it
+        const mark = hall.bob.inbox.length;
+        hall.admin.socket.send(JSON.stringify({ type: "play_sound", sound_id: JINGLE_ID }));
+        hall.admin.socket.send(JSON.stringify({ type: "trigger_system_sound", sound_id: "SUSPENSE" }));
+        const played = [await receive(hall.bob, "play_sound_url", mark), await receive(hall.bob, "play_system_sound", mark)];
+
+        const alice = await reconnect("alice");
+
+        expect(played).toEqual([{ type: "play_sound_url", sound_id: JINGLE_ID, url: `/uploads/sounds/${JINGLE_ID}.wav` }, { type: "play_system_sound", sound_id: "SUSPENSE" }]);
+        expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: "OPEN" });
+        expect(await replayOf(alice)).toEqual(media);
     });
 });
 
