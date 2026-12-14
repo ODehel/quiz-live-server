@@ -20,7 +20,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     // Whether this hub announced a title: a hub restarted since does not remember the one that the game is at.
     private titleAnnounced = false;
     // The media of the question to come that this hub announced last.
-    private announcedMedia: ReplayedMedia | undefined;
+    private announcedMedia: AnnouncedMedia | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator, private readonly buzzerUsernames: BuzzerUsernames) {
@@ -335,21 +335,31 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     questionMedia(media: AnnouncedMedia): MediaLookup {
+        const lookup = this.mediaOfQuestionToCome(media);
+        if (lookup.kind === "found") {
+            this.announcedMedia = media;
+        }
+        return lookup;
+    }
+
+    mediaToReplay(): ReplayedMedia | undefined {
+        if (this.announcedMedia === undefined) {
+            return undefined;
+        }
+        const media = this.announcedMedia;
+        const lookup = this.mediaOfQuestionToCome(media);
+        return lookup.kind === "found" ? { question_index: lookup.question_index, media, path: lookup.path } : undefined;
+    }
+
+    // The file of the image or of the sound of the question to come, as stored now.
+    private mediaOfQuestionToCome(media: AnnouncedMedia): MediaLookup {
         const coming = this.questionToCome();
         if (coming.kind !== "coming") {
             return coming;
         }
         const { game, question } = coming;
         const path = media === "image" ? question.image_path : question.audio_path;
-        if (path === null) {
-            return { kind: "media_not_found" };
-        }
-        this.announcedMedia = { question_index: game.current_question_index, media, path };
-        return { kind: "found", question_index: game.current_question_index, path };
-    }
-
-    mediaToReplay(): ReplayedMedia | undefined {
-        return this.announcedMedia;
+        return path === null ? { kind: "media_not_found" } : { kind: "found", question_index: game.current_question_index, path };
     }
 
     // The question to come, the one at the current index of the quiz of the active game, while that game is OPEN (between two questions, before the title);
