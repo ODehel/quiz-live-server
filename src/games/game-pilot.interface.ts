@@ -247,4 +247,7 @@ export interface GamePilot {
     intermediateRanking(): Promise<IntermediateRankingOutcome>;
     // The file of the image or of the sound of the question to come: nothing is written and the status of the game does not change.
     questionMedia(media: AnnouncedMedia): MediaLookup;
+    // The media that the master announced last for the question to come, as stored now, which the buzzer that authenticates is sent again; undefined when there is none.
+    // Read in one step, without waiting.
+    mediaToReplay(): ReplayedMedia | undefined;
 }

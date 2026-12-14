@@ -1,7 +1,7 @@
 import { RawData, WebSocket } from "ws";
 import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
-import { GameResumption, GameState, ReplayedMessage } from "../games/game-pilot.interface";
+import { AnnouncedMedia, GameResumption, GameState, ReplayedMessage } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
@@ -12,8 +12,8 @@ import { refuseRenewal } from "./token-refresh";
 import { WS_CLOSE_INVALID_TOKEN, WS_CLOSE_TOKEN_EXPIRED } from "./ws-close-codes";
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 
-// What a buzzer is told of the game in progress right after auth_success: game_resumed, then the replay of the question in play.
-type BuzzerNews = Array<({ type: "game_resumed" } & GameResumption) | ReplayedMessage>;
+// What a buzzer is told of the game in progress right after auth_success: game_resumed, then the replay of the question in play, then the media of the question to come.
+type BuzzerNews = Array<({ type: "game_resumed" } & GameResumption) | ReplayedMessage | { type: "question_media", question_index: number, media: AnnouncedMedia, url: string }>;
 
 const WS_CLOSE_AUTH_TIMEOUT = { code: 4003, reason: "Authentication timeout." } as const;
 const WS_CLOSE_SESSION_REPLACED = { code: 4004, reason: "Session replaced." } as const;
@@ -195,11 +195,18 @@ export class ConnectionSession {
         return true;
     }
 
-    // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed, then the replay of the question in play (US-019 CA-27);
+    // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed, then the replay of the question in play (US-019 CA-27),
+    // then the media of the question to come (CA-41);
     // nothing when no game is in progress. Read in one step, without waiting.
     private buzzerNews(sub: string): BuzzerNews {
-        const resumption = this.config.gamePilot.resumptionOf(sub);
-        return resumption === undefined ? [] : [{ type: "game_resumed", ...resumption }, ...this.config.gamePilot.replayOf(sub)];
+        const { gamePilot, mediaBaseUrl } = this.config;
+        const resumption = gamePilot.resumptionOf(sub);
+        if (resumption === undefined) {
+            return [];
+        }
+        const media = gamePilot.mediaToReplay();
+        const replayedMedia = media === undefined ? [] : [{ type: "question_media" as const, question_index: media.question_index, media: media.media, url: mediaBaseUrl + media.path }];
+        return [{ type: "game_resumed", ...resumption }, ...gamePilot.replayOf(sub), ...replayedMedia];
     }
 
     private announce(participant: Participant, token: string, gameState: GameState | undefined, buzzerNews: BuzzerNews): void {
