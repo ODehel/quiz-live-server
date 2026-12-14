@@ -1,3 +1,4 @@
+import { SPEED_WIN } from "./correct-answer";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
 
@@ -19,7 +20,7 @@ export interface QuestionResult {
     id: string;
     question_id: string;
     participant_order: number;
-    answer: AnswerValue | "SPEED_WIN" | null;
+    answer: AnswerValue | typeof SPEED_WIN | null;
     time_ms: number;
     points_earned: number;
     cumulative_score: number;
