@@ -205,6 +205,13 @@ export type MediaLookup =
     | { kind: "no_more_questions" }
     | { kind: "invalid_state" };
 
+// A media of the question to come, with the index of that question and the path of its file as stored: the one the master announces, or the one replayed.
+export interface QuestionMediaFile {
+    question_index: number;
+    media: AnnouncedMedia;
+    path: string;
+}
+
 export interface GamePilot {
     // The state of the game in progress now.
     gameState(): Promise<GameState | undefined>;
@@ -238,6 +245,10 @@ export interface GamePilot {
     moveToNextQuestion(): NextQuestionMove;
     // The ranking of the game between two questions, read from the scores saved: nothing is written and the status of the game does not change.
     intermediateRanking(): Promise<IntermediateRankingOutcome>;
-    // The file of the image or of the sound of the question to come: nothing is written and the status of the game does not change.
-    questionMedia(media: AnnouncedMedia): MediaLookup;
+    // The file of the image or of the sound of the question to come, which the master announces: the media found is kept in memory, as the one replayed from then on
+    // (mediaToReplay); nothing is written to the database and the status of the game does not change.
+    announceMedia(media: AnnouncedMedia): MediaLookup;
+    // The media that the master announced last for the question to come, as stored now, which the buzzer that authenticates is sent again; undefined when there is none.
+    // Read in one step, without waiting.
+    mediaToReplay(): QuestionMediaFile | undefined;
 }

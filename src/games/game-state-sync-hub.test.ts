@@ -5,6 +5,7 @@ import { UserRepositoryParticipantResolver } from "../authentication/user-reposi
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
+import { SqliteSoundRepository } from "../sounds/sqlite-sound-repository";
 import { buildHub, connectClient, stopHub, HubClient, HubMessage } from "../test-support/assembled-hub";
 import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
@@ -701,6 +702,157 @@ describe("US-019/CA-27 and CA-39 - A buzzer that authenticates again and again i
         const replays = [await replayOf(await reconnect("alice")), await replayOf(await reconnect("alice")), await replayOf(await reconnect("alice"))];
 
         expect(replays).toEqual([[title], [title], [title]]);
+    });
+});
+
+type Hall = { admin: Client, alice: Client, bob: Client };
+
+const IMAGE_PATH = "/uploads/questions/question-image.jpg";
+const AUDIO_PATH = "/uploads/questions/question-audio.wav";
+
+// The files of the image and of the sound of each question of the MCQ quiz, as the upload stores them; null for none.
+function storeMediaOfMcqQuestions(image: string | null, audio: string | null): void {
+    database.prepare("UPDATE T_QUESTION_QST SET QST_IMAGE_PATH = ?, QST_AUDIO_PATH = ? WHERE QST_ID LIKE ?").run(image, audio, `${MCQ_QUIZ_ID.slice(0, -2)}%`);
+}
+
+// The admin announces the media of the question to come; the hub answers it question_media, or an error.
+function announceMedia(admin: Client, media: string, answer = "question_media"): Promise<Message> {
+    return send(admin, { type: "trigger_media", media }, answer);
+}
+
+describe("US-019/CA-41, CA-42 and CA-46 - A buzzer that reconnects while the game is OPEN is sent the last media announced for the question to come, on the assembled hub", () => {
+    it("sends Alice, and Carl who has no seat, the question_media of the sound announced after the image, the one the buzzers were sent last, once and right after game_resumed", async () => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, AUDIO_PATH);
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await announceMedia(hall.admin, "image");
+        const sound = await announceMedia(hall.admin, "sound");
+        await vi.waitFor(() => expect(hall.bob.inbox.filter(message => message.type === "question_media")).toHaveLength(2));
+        const sentToBob = hall.bob.inbox.filter(message => message.type === "question_media")[1];
+
+        const [alice, carl] = [await reconnect("alice"), await reconnect("carl")];
+
+        expect(sound).toEqual({ type: "question_media", question_index: 0, media: "sound", url: AUDIO_PATH });
+        expect(sentToBob).toEqual(sound);
+        expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: "OPEN" });
+        expect(await replayOf(alice)).toEqual([sound]);
+        expect(await replayOf(carl)).toEqual([sound]);
+    });
+
+    it("sends the image accepted when the sound announced after it is refused, the question having no sound", async () => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, null);
+        const { admin } = await startGameOf(MCQ_QUIZ_ID);
+        const image = await announceMedia(admin, "image");
+        await announceMedia(admin, "sound", "error");
+
+        expect(await replayOf(await reconnect("alice"))).toEqual([image]);
+    });
+
+    it("sends the media announced while no buzzer was connected", async () => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, null);
+        const { admin, alice, bob } = await startGameOf(MCQ_QUIZ_ID);
+        alice.socket.close();
+        bob.socket.close();
+        await vi.waitFor(() => expect(admin.inbox.filter(message => message.type === "buzzer_disconnected")).toHaveLength(2));
+        const image = await announceMedia(admin, "image");
+
+        expect(await replayOf(await reconnect("alice"))).toEqual([image]);
+    });
+
+    it("sends the media to each connection of Alice, the one that replaces another in 4004 included", async () => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, null);
+        const image = await announceMedia((await startGameOf(MCQ_QUIZ_ID)).admin, "image");
+
+        const replays = [await replayOf(await reconnect("alice")), await replayOf(await reconnect("alice"))];
+
+        expect(replays).toEqual([[image], [image]]);
+    });
+});
+
+describe("US-019/CA-43 - The media replayed is read again in the question to come, on the assembled hub", () => {
+    it("sends the URL of the file stored now when the image was replaced since its announcement", async () => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, null);
+        await announceMedia((await startGameOf(MCQ_QUIZ_ID)).admin, "image");
+        storeMediaOfMcqQuestions("/uploads/questions/question-image.png", null);
+
+        expect(await replayOf(await reconnect("alice"))).toEqual([{ type: "question_media", question_index: 0, media: "image", url: "/uploads/questions/question-image.png" }]);
+    });
+
+    it("sends nothing, not even the sound left, when the image announced was deleted since", async () => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, AUDIO_PATH);
+        await announceMedia((await startGameOf(MCQ_QUIZ_ID)).admin, "image");
+        storeMediaOfMcqQuestions(null, AUDIO_PATH);
+
+        expect(await typesAfterRequest(await reconnect("alice"))).toEqual(["auth_success", "game_resumed", "game_state_sync"]);
+    });
+});
+
+describe("US-019/CA-44, CA-45 and CA-46 - A buzzer that reconnects is sent no media announced for another question, out of OPEN or by another hub, on the assembled hub", () => {
+    it.each([
+        ["the title of the question is announced", async (hall: Hall) => { await send(hall.admin, { type: "trigger_title" }, "question_title"); }, ["question_title"]],
+        ["the question is corrected", correctQuestionOf, ["question_result"]],
+        ["the game moved to the next question, which has the same media", async (hall: Hall) => {
+            await correctQuestionOf(hall);
+            hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
+            await requestGameState(hall.admin);
+        }, []]
+    ])("replays no question_media once %s", async (_case, play, replay) => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, AUDIO_PATH);
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await announceMedia(hall.admin, "image");
+        await play(hall);
+
+        expect((await typesAfterRequest(await reconnect("alice"))).slice(2)).toEqual([...replay, "game_state_sync"]);
+    });
+
+    it("replays nothing once the hub restarted, its memory empty", async () => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, null);
+        await announceMedia((await startGameOf(MCQ_QUIZ_ID)).admin, "image");
+
+        const alice = await reconnectToRestartedHub("alice");
+
+        expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: "OPEN" });
+        expect(await replayOf(alice)).toEqual([]);
+    });
+
+    it("replays nothing for a new game OPEN on the same question once the game the media was announced in is deleted", async () => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, null);
+        await connect("alice");
+        const admin = await connect("admin");
+        const deleted = await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
+        await startGame(deleted);
+        await announceMedia(admin, "image");
+        expect((await server.inject({ method: "DELETE", url: `/api/v1/games/${deleted}`, headers: ADMIN })).statusCode).toBe(204);
+        await startGame(await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]));
+
+        const alice = await reconnect("alice");
+
+        expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: "OPEN", question_index: 0 });
+        expect(await replayOf(alice)).toEqual([]);
+    });
+});
+
+describe("US-019/CA-48 - A buzzer that reconnects while the game is OPEN is sent again neither the jingle nor the system sound played before, on the assembled hub", () => {
+    const JINGLE_ID = "019d6cdd-0000-7000-8000-00000000d001";
+
+    it.each([
+        ["after the image announced, it is sent that image only", true],
+        ["with no media announced, it is sent nothing more than game_resumed", false]
+    ])("%s", async (_case, announced) => {
+        storeMediaOfMcqQuestions(IMAGE_PATH, null);
+        new SqliteSoundRepository(database).insert({ id: JINGLE_ID, name: "Générique", filename: `${JINGLE_ID}.wav`, created_at: "2026-11-30T08:00:00.000Z" });
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        const media = announced ? [await announceMedia(hall.admin, "image")] : [];
+        await receive(hall.bob, "play_system_sound", 0); // GAME_START, sent by the start of the game: the sounds awaited come after it
+        const mark = hall.bob.inbox.length;
+        hall.admin.socket.send(JSON.stringify({ type: "play_sound", sound_id: JINGLE_ID }));
+        hall.admin.socket.send(JSON.stringify({ type: "trigger_system_sound", sound_id: "SUSPENSE" }));
+        const played = [await receive(hall.bob, "play_sound_url", mark), await receive(hall.bob, "play_system_sound", mark)];
+
+        const alice = await reconnect("alice");
+
+        expect(played).toEqual([{ type: "play_sound_url", sound_id: JINGLE_ID, url: `/uploads/sounds/${JINGLE_ID}.wav` }, { type: "play_system_sound", sound_id: "SUSPENSE" }]);
+        expect(alice.inbox[1]).toMatchObject({ type: "game_resumed", status: "OPEN" });
+        expect(await replayOf(alice)).toEqual(media);
     });
 });
 

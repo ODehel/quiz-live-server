@@ -4,7 +4,7 @@ import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer, SPEED_WIN } from "./correct-answer";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionChoices, QuestionOpen, QuestionTitle, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionChoices, QuestionOpen, QuestionTitle, QuestionMediaFile, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -19,6 +19,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     private speed: SpeedQuestion | undefined;
     // Whether this hub announced a title: a hub restarted since does not remember the one that the game is at.
     private titleAnnounced = false;
+    // The media that this hub announced last, with the game and the index of the question to come it was announced for.
+    private announcedMedia: OpenQuestion & { media: AnnouncedMedia } | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator, private readonly buzzerUsernames: BuzzerUsernames) {
@@ -332,14 +334,28 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "ranked", game_id: game.id, game_status: game.status, ranking };
     }
 
-    questionMedia(media: AnnouncedMedia): MediaLookup {
+    announceMedia(media: AnnouncedMedia): MediaLookup {
         const coming = this.questionToCome();
         if (coming.kind !== "coming") {
             return coming;
         }
         const { game, question } = coming;
-        const path = media === "image" ? question.image_path : question.audio_path;
-        return path === null ? { kind: "media_not_found" } : { kind: "found", question_index: game.current_question_index, path };
+        const path = pathOf(question, media);
+        if (path === null) {
+            return { kind: "media_not_found" };
+        }
+        this.announcedMedia = { ...openQuestionOf(game), media };
+        return { kind: "found", question_index: game.current_question_index, path };
+    }
+
+    mediaToReplay(): QuestionMediaFile | undefined {
+        const coming = this.questionToCome();
+        const announced = this.announcedMedia;
+        if (coming.kind !== "coming" || announced === undefined || !isAt(coming.game, announced)) {
+            return undefined;
+        }
+        const path = pathOf(coming.question, announced.media);
+        return path === null ? undefined : { question_index: announced.question_index, media: announced.media, path };
     }
 
     // The question to come, the one at the current index of the quiz of the active game, while that game is OPEN (between two questions, before the title);
@@ -400,7 +416,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     // was deleted, or the game moved to another question.
     private gameOpenAt(open: OpenQuestion): PilotedGame | undefined {
         const game = this.activeGameIn("QUESTION_OPEN");
-        return game?.id === open.game_id && game.current_question_index === open.question_index ? game : undefined;
+        return game !== undefined && isAt(game, open) ? game : undefined;
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.
@@ -444,6 +460,16 @@ function lockReplayedTo(sub: string, holder: Buzz | undefined): ReplayedMessage[
         return [{ type: "buzz_accepted" }];
     }
     return [{ type: "buzz_locked", buzzer_username: holder.username, participant_order: holder.participant_order, participant_name: holder.participant_name }];
+}
+
+// The path of the file of the image or of the sound of the question, as stored; null when the question has none.
+function pathOf(question: QuizQuestion, media: AnnouncedMedia): string | null {
+    return media === "image" ? question.image_path : question.audio_path;
+}
+
+// Whether the game is the one named and is at the question named: neither deleted and replaced by another game, nor moved to another question since.
+function isAt(game: PilotedGame, { game_id, question_index }: OpenQuestion): boolean {
+    return game.id === game_id && game.current_question_index === question_index;
 }
 
 // The question open in the game now, as the timer that is started for it names it.

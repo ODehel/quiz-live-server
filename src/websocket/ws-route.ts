@@ -14,6 +14,7 @@ import { parseSoundRequest, SystemSounds } from "./system-sounds";
 import { JinglePlayer } from "./jingle-player";
 import { readSoundFields } from "./sound-request";
 import { WS_CLOSE_INTERNAL_ERROR } from "./ws-close-codes";
+import { questionMediaOf } from "./question-media";
 
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
 
@@ -279,9 +280,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify(WS_ERROR_INVALID_MEDIA));
                 return;
             }
-            const lookup = config.gamePilot.questionMedia(media);
+            const lookup = config.gamePilot.announceMedia(media);
             if (lookup.kind === "found") {
-                const targetsReached = sendToBuzzersAnd(socket, { type: "question_media", question_index: lookup.question_index, media, url: config.mediaBaseUrl + lookup.path });
+                const targetsReached = sendToBuzzersAnd(socket, questionMediaOf(config.mediaBaseUrl, { question_index: lookup.question_index, media, path: lookup.path }));
                 config.wsEventReporter.questionMediaSent({ question_index: lookup.question_index, media, targets_reached: targetsReached });
             } else if (lookup.kind === "media_not_found") {
                 socket.send(JSON.stringify(WS_ERROR_MEDIA_NOT_FOUND));
