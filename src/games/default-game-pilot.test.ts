@@ -2068,3 +2068,16 @@ describe("US-019/CA-43 and CA-44 - DefaultGamePilot.mediaToReplay() is nothing w
         expect(pilot.mediaToReplay()).toBeUndefined();
     });
 });
+
+describe("US-019/CA-44 - DefaultGamePilot.mediaToReplay() is for the question to come of the game it was announced in only", () => {
+    it.each([
+        ["the game is OPEN on the next question, which has the same media", activeGame({ current_question_index: 3 })],
+        ["another game is OPEN on the same question index", activeGame({ id: OTHER_GAME_ID })]
+    ])("should be nothing when %s", (_case, game) => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH }));
+        pilot.questionMedia("image");
+        vi.mocked(games.getActive).mockReturnValue(game);
+
+        expect(pilot.mediaToReplay()).toBeUndefined();
+    });
+});
