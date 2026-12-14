@@ -2,6 +2,7 @@ import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
+import { isCorrectMcqAnswer, isCorrectSpeedAnswer, SPEED_WIN } from "./correct-answer";
 import { GameMemory } from "./game-memory.interface";
 import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionChoices, QuestionOpen, QuestionTitle, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
@@ -87,12 +88,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const saved = this.games.savedResultOf(game.id, question.id, seat.order);
         if (question.type === "SPEED") {
-            return [speedQuestionResultOf(question.correct_answer, { correct: saved.answer === "SPEED_WIN", points_earned: saved.points_earned, cumulative_score: seat.score })];
+            return [speedQuestionResultOf(question.correct_answer, { correct: isCorrectSpeedAnswer(saved.answer), points_earned: saved.points_earned, cumulative_score: seat.score })];
         }
         const correctAnswer = correctAnswerOf(question.choices, question.correct_answer);
         // An MCQ saves a letter, or null for no answer: SPEED_WIN is saved for a SPEED question only.
         const answer = saved.answer as AnswerValue | null;
-        return [mcqQuestionResultOf(correctAnswer ?? null, { answer, correct: answer === correctAnswer, points_earned: saved.points_earned, cumulative_score: seat.score })];
+        return [mcqQuestionResultOf(correctAnswer ?? null, { answer, correct: isCorrectMcqAnswer(answer, correctAnswer), points_earned: saved.points_earned, cumulative_score: seat.score })];
     }
 
     // The question open as this hub opened it; nothing when the hub did not open it (it was restarted since).
@@ -366,7 +367,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     private closeSpeedQuestion(game: PilotedGame, invalidated: readonly Buzz[], winner: Buzz | undefined): ClosedSpeedQuestion {
         const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const closed = speedResultOf(game.id, game.current_question_index, this.games.participantScores(game.id), question, invalidated, winner);
-        const saved = closed.winner === null ? [] : [this.resultOf({ ...closed.winner, answer: "SPEED_WIN" }, question.id)];
+        const saved = closed.winner === null ? [] : [this.resultOf({ ...closed.winner, answer: SPEED_WIN }, question.id)];
         this.games.closeQuestion(game.id, saved, this.clock.now().toISOString());
         return closed;
     }
@@ -452,7 +453,7 @@ function openQuestionOf(game: PilotedGame): OpenQuestion {
 
 // What a participant of the game gets for the question: what it answered, or nothing, the points that earns and its place in the total of the game.
 function outcomeOf(standing: ParticipantScore, given: GivenAnswer | undefined, correctAnswer: AnswerValue | undefined, question: QuizQuestion): { outcome: ParticipantOutcome, total_time_ms: number } {
-    const correct = given !== undefined && given.answer === correctAnswer;
+    const correct = isCorrectMcqAnswer(given?.answer, correctAnswer);
     const points = correct ? question.points : 0;
     const timeMs = given?.time_ms ?? question.time_limit * 1000;
     return {
