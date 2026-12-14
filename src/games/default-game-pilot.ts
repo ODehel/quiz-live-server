@@ -351,7 +351,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     mediaToReplay(): ReplayedMedia | undefined {
         const coming = this.questionToCome();
         const announced = this.announcedMedia;
-        if (coming.kind !== "coming" || announced?.game_id !== coming.game.id || announced.question_index !== coming.game.current_question_index) {
+        if (coming.kind !== "coming" || announced === undefined || !isAt(coming.game, announced)) {
             return undefined;
         }
         const path = pathOf(coming.question, announced.media);
@@ -416,7 +416,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     // was deleted, or the game moved to another question.
     private gameOpenAt(open: OpenQuestion): PilotedGame | undefined {
         const game = this.activeGameIn("QUESTION_OPEN");
-        return game?.id === open.game_id && game.current_question_index === open.question_index ? game : undefined;
+        return game !== undefined && isAt(game, open) ? game : undefined;
     }
 
     // The active game when it is in the given status; undefined when there is none or it is in another one.
@@ -465,6 +465,11 @@ function lockReplayedTo(sub: string, holder: Buzz | undefined): ReplayedMessage[
 // The path of the file of the image or of the sound of the question, as stored; null when the question has none.
 function pathOf(question: QuizQuestion, media: AnnouncedMedia): string | null {
     return media === "image" ? question.image_path : question.audio_path;
+}
+
+// Whether the game is the one named and is at the question named: neither deleted and replaced by another game, nor moved to another question since.
+function isAt(game: PilotedGame, { game_id, question_index }: OpenQuestion): boolean {
+    return game.id === game_id && game.current_question_index === question_index;
 }
 
 // The question open in the game now, as the timer that is started for it names it.
