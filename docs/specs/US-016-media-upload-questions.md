@@ -89,7 +89,7 @@ Tranche 5 de `JALON-images-et-sons.md`. La route sert en lecture les fichiers é
 
 ### Annonce du média — `trigger_media` et `question_media` (décision #199)
 
-Le maître du jeu fait afficher la photo, ou jouer le son, de la question à venir sur les buzzers, entre deux questions, avant son titre. Contrat aligné sur le firmware (décision firmware #63 ; US-FW-020 CA-1 à CA-10 ; US-FW-021 CA-7). « Question à venir » : la question du quiz au rang `current_question_index` de la partie, celle que `trigger_title` annoncerait (US-011 CA-5, US-012).
+Le maître du jeu fait afficher la photo, ou jouer le son, de la question à venir sur les buzzers, entre deux questions, avant son titre. Contrat aligné sur le firmware (décision firmware #63 ; US-FW-020 CA-1 à CA-10 ; US-FW-021 CA-7). « Question à venir » : la question du quiz au rang `current_question_index` de la partie, celle que `trigger_title` annoncerait (US-011 CA-5, US-012). **Rejeu à la reconnexion (décision #233, spécifié le 2026-12-14, code à venir)** : le dernier `question_media` accepté (CA-41, CA-42) est rejoué à un buzzer qui s'authentifie pendant que la partie est en `OPEN` ; voir US-019 CA-41 à CA-48.
 
 | # | Critère | Résultat attendu |
 |---|---|---|

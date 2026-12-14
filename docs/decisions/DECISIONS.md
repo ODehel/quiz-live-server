@@ -4389,3 +4389,20 @@ Preuve : red `correct-answer.test.ts` (module absent), green du module, refactor
 **Conséquences.**
 - `DEBTS.md` : dette « réponse juste écrite deux fois » supprimée ; la dette du cast reste.
 - À challenger : (a) `speedResultOf` déduit `answer` (`null` ou `SPEED_WIN`) pour appeler `isCorrectSpeedAnswer`, un détour pour garder une seule règle ; (b) `isCorrectMcqAnswer` accepte `null` et `undefined` pour servir les deux sites ; (c) les noms et le fichier `correct-answer.ts`.
+
+## #233 — docs(specs): specify replaying the question media to a reconnecting buzzer
+
+*US-019 CA-28, CA-38, CA-40 (amendés) et CA-41 à CA-48 (nouveaux) ; US-016 CA-41 à CA-52 ; US-FW-020 CA-5 ; US-FW-021 CA-7 ; #199, #220, #221, #222 ; `DEBTS.md`.*
+
+**Contexte.** Un buzzer qui s'authentifie en `OPEN` après un `trigger_media` ne reçoit que `game_resumed` : il garde l'écran qu'il avait (dette #199). Le firmware remplace l'écran à chaque `question_media` et ne garde pas la photo après le titre (US-FW-020 CA-5, constat 6). Le hub ne retient rien aujourd'hui des médias annoncés (`questionMedia` ne fait que lire le chemin).
+
+**Décision.** Sur choix d'Olivier (2026-12-14, trois cartes), écrit dans US-019 (CA-28, CA-38, CA-40 amendés sans renumérotation, CA-41 à CA-48 ajoutés ; **spécifié, code à venir** par `feat(websocket): replay the question media to a reconnecting buzzer`) :
+1. **Q1, quoi rejouer** : le dernier média annoncé seulement (un seul `question_media`, image ou son), celui qu'ont les autres buzzers à l'écran.
+2. **Q2, média changé depuis l'annonce** : le hub relit le chemin actuel du média de la question à venir au rejeu ; média supprimé ou absent : rien n'est rejoué, sans repli sur l'autre média ; fichier remplacé : l'URL du fichier actuel.
+3. **Q3, alignement** : mêmes règles que le rejeu de la question (CA-27 à CA-40) : après `game_resumed`, avant `buzzer_connected` ; l'admin ne reçoit rien ; aucun rejeu après `auth_refresh` ; rejeu à chaque authentification initiale (dont le remplacement en `4004`) ; le buzzer sans siège le reçoit ; hub redémarré : rien.
+
+- **Constats reportés d'office** : (1) hors `OPEN` aucun rejeu (le titre remplace l'écran du média côté firmware, déjà dans les CA de la question) ; (2) le média retenu vaut pour la question à venir seulement (index d'annonce = `current_question_index`), jamais pour une autre question ou une autre partie ; (3) une annonce faite sans buzzer connecté est retenue ; (4) pas de ligne `QUESTION_MEDIA_SENT` pour un rejeu, ni de journal de rejeu (CA-40) ; (5) un son rejoué est entendu de nouveau par le buzzer qui le reçoit (US-FW-021 CA-7) ; (6) `play_sound_url` reste non rejoué (dette #201), `game_state_sync` sans médias (dette #199).
+- **Écartées** : rejouer tous les médias annoncés dans l'ordre ; rejouer l'image seule ; rejouer le message tel qu'annoncé (URL d'origine) même si le fichier n'existe plus ; rejouer le média après le titre ; ne rien rejouer à un buzzer sans siège.
+
+**Conséquences.** La dette « Un buzzer qui se connecte après `question_media` ne reçoit rien » passe à « spécifié, code à venir » et ne se retire qu'avec le code. Aucun code de production, aucun test, aucun code d'erreur. Les diagrammes d'US-019 ne sont pas régénérés (dette existante).
+- À challenger : (a) un seul média rejoué plutôt que tous (une question avec image et son voit l'image perdue après la reconnexion) ; (b) le son est rejoué à la reconnexion, sans option pour le taire ; (c) la relecture du chemin au rejeu, qui rend le rejeu muet si le média a été supprimé ; (d) l'annonce n'est retenue qu'en mémoire du pilote (hub redémarré : rien), alors que le quiz suffirait à reconstruire un média si l'on savait lequel a été annoncé.
