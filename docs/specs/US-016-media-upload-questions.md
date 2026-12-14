@@ -89,7 +89,7 @@ Tranche 5 de `JALON-images-et-sons.md`. La route sert en lecture les fichiers é
 
 ### Annonce du média — `trigger_media` et `question_media` (décision #199)
 
-Le maître du jeu fait afficher la photo, ou jouer le son, de la question à venir sur les buzzers, entre deux questions, avant son titre. Contrat aligné sur le firmware (décision firmware #63 ; US-FW-020 CA-1 à CA-10 ; US-FW-021 CA-7). « Question à venir » : la question du quiz au rang `current_question_index` de la partie, celle que `trigger_title` annoncerait (US-011 CA-5, US-012).
+Le maître du jeu fait afficher la photo, ou jouer le son, de la question à venir sur les buzzers, entre deux questions, avant son titre. Contrat aligné sur le firmware (décision firmware #63 ; US-FW-020 CA-1 à CA-10 ; US-FW-021 CA-7). « Question à venir » : la question du quiz au rang `current_question_index` de la partie, celle que `trigger_title` annoncerait (US-011 CA-5, US-012). **Rejeu à la reconnexion (décision #233, spécifié le 2026-12-14, code à venir)** : le dernier `question_media` accepté (CA-41, CA-42) est rejoué à un buzzer qui s'authentifie pendant que la partie est en `OPEN` ; voir US-019 CA-41 à CA-48.
 
 | # | Critère | Résultat attendu |
 |---|---|---|
@@ -463,7 +463,7 @@ Envoyés dans un message `error` (`{ type, code, message }`) à l'admin émetteu
 |---|---|
 | Upload image (JPEG) et audio (WAV) via `multipart/form-data` | Interface Angular |
 | Remplacement d'un fichier existant (suppression physique de l'ancien) | Redimensionnement / transcodage des fichiers |
-| Suppression d'un fichier avec remise à `null` en base | Rejeu de `question_media` à un buzzer qui se connecte après l'envoi ; médias dans `game_state_sync` ; son système joint à l'annonce ; `GET` restreint aux médias de la question en cours (`DEBTS.md`, décision #199) |
+| Suppression d'un fichier avec remise à `null` en base | Rejeu de `question_media` à un buzzer qui se connecte après l'envoi (spécifié par la décision #233 : US-019 CA-41 à CA-48, code à venir) ; médias dans `game_state_sync` ; son système joint à l'annonce ; `GET` restreint aux médias de la question en cours (`DEBTS.md`, décision #199) |
 | Validation du type (MIME annoncé et octets magiques) et de la taille | Gestion des médias des jingles (US-017) |
 | Convention de nommage sans collision (`<uuid>-<type>.<ext>`) | Déploiement / CI-CD |
 | Cohérence avec `GET /api/v1/questions/:id` (US-005) ; la suppression physique du `PATCH` (CA-24) est sans objet tant que le hub n'a pas de `PATCH` (décision #198) | Conversion, redimensionnement, autres formats (décision #194) |
