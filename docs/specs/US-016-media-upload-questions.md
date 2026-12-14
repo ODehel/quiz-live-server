@@ -463,7 +463,7 @@ Envoyés dans un message `error` (`{ type, code, message }`) à l'admin émetteu
 |---|---|
 | Upload image (JPEG) et audio (WAV) via `multipart/form-data` | Interface Angular |
 | Remplacement d'un fichier existant (suppression physique de l'ancien) | Redimensionnement / transcodage des fichiers |
-| Suppression d'un fichier avec remise à `null` en base | Rejeu de `question_media` à un buzzer qui se connecte après l'envoi ; médias dans `game_state_sync` ; son système joint à l'annonce ; `GET` restreint aux médias de la question en cours (`DEBTS.md`, décision #199) |
+| Suppression d'un fichier avec remise à `null` en base | Rejeu de `question_media` à un buzzer qui se connecte après l'envoi (spécifié par la décision #233 : US-019 CA-41 à CA-48, code à venir) ; médias dans `game_state_sync` ; son système joint à l'annonce ; `GET` restreint aux médias de la question en cours (`DEBTS.md`, décision #199) |
 | Validation du type (MIME annoncé et octets magiques) et de la taille | Gestion des médias des jingles (US-017) |
 | Convention de nommage sans collision (`<uuid>-<type>.<ext>`) | Déploiement / CI-CD |
 | Cohérence avec `GET /api/v1/questions/:id` (US-005) ; la suppression physique du `PATCH` (CA-24) est sans objet tant que le hub n'a pas de `PATCH` (décision #198) | Conversion, redimensionnement, autres formats (décision #194) |
