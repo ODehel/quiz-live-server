@@ -2017,3 +2017,27 @@ describe("US-019/CA-43 - DefaultGamePilot.mediaToReplay() reads the media of the
         expect(pilot.mediaToReplay()).toEqual({ question_index: 2, media: "image", path: replaced });
     });
 });
+
+describe("US-019/CA-42 - DefaultGamePilot.mediaToReplay() is the last media announced and accepted", () => {
+    beforeEach(() => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: AUDIO_PATH }));
+    });
+
+    it.each([
+        [["image", "sound"], { media: "sound", path: AUDIO_PATH }],
+        [["sound", "image"], { media: "image", path: IMAGE_PATH }],
+        [["image", "image", "image"], { media: "image", path: IMAGE_PATH }]
+    ] as const)("should be the last of %j, alone", (announced, last) => {
+        announced.forEach(media => pilot.questionMedia(media));
+
+        expect(pilot.mediaToReplay()).toEqual({ question_index: 2, ...last });
+    });
+
+    it("should be the image accepted when the sound announced after it is refused, the question having no sound", () => {
+        vi.mocked(quizQuestions.questionAt).mockReturnValue(quizQuestion({ image_path: IMAGE_PATH, audio_path: null }));
+        pilot.questionMedia("image");
+
+        expect(pilot.questionMedia("sound")).toEqual({ kind: "media_not_found" });
+        expect(pilot.mediaToReplay()).toEqual({ question_index: 2, media: "image", path: IMAGE_PATH });
+    });
+});
