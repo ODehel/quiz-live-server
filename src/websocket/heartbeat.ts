@@ -1,11 +1,11 @@
 import { WebSocket } from "ws";
 import { CancelHandle, Scheduler } from "../common/scheduler.interface";
 import { HeartbeatTimeout, WsEventReporter } from "./ws-event-reporter.interface";
+import { WS_CLOSE_INTERNAL_ERROR } from "./ws-close-codes";
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const MAX_MISSED_PINGS = 3;
 const WS_CLOSE_NORMAL = 1000;
-const WS_CLOSE_INTERNAL_ERROR = { code: 1011, reason: "Internal server error." } as const;
 
 type HeartbeatSocket = Pick<WebSocket, "ping" | "close" | "terminate" | "on">;
 type HeartbeatPeer = Pick<HeartbeatTimeout, "username" | "role" | "ip">;
