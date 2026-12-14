@@ -4,7 +4,7 @@ import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer, SPEED_WIN } from "./correct-answer";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionChoices, QuestionOpen, QuestionTitle, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionChoices, QuestionOpen, QuestionTitle, ReplayedMedia, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -19,6 +19,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     private speed: SpeedQuestion | undefined;
     // Whether this hub announced a title: a hub restarted since does not remember the one that the game is at.
     private titleAnnounced = false;
+    // The media of the question to come that this hub announced last.
+    private announcedMedia: ReplayedMedia | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator, private readonly buzzerUsernames: BuzzerUsernames) {
@@ -339,7 +341,15 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         const { game, question } = coming;
         const path = media === "image" ? question.image_path : question.audio_path;
-        return path === null ? { kind: "media_not_found" } : { kind: "found", question_index: game.current_question_index, path };
+        if (path === null) {
+            return { kind: "media_not_found" };
+        }
+        this.announcedMedia = { question_index: game.current_question_index, media, path };
+        return { kind: "found", question_index: game.current_question_index, path };
+    }
+
+    mediaToReplay(): ReplayedMedia | undefined {
+        return this.announcedMedia;
     }
 
     // The question to come, the one at the current index of the quiz of the active game, while that game is OPEN (between two questions, before the title);

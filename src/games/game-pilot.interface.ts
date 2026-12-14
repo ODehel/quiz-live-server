@@ -205,6 +205,13 @@ export type MediaLookup =
     | { kind: "no_more_questions" }
     | { kind: "invalid_state" };
 
+// The media of the question to come that the master announced last, with the index of that question and the path of its file.
+export interface ReplayedMedia {
+    question_index: number;
+    media: AnnouncedMedia;
+    path: string;
+}
+
 export interface GamePilot {
     // The state of the game in progress now.
     gameState(): Promise<GameState | undefined>;
