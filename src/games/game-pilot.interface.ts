@@ -205,8 +205,8 @@ export type MediaLookup =
     | { kind: "no_more_questions" }
     | { kind: "invalid_state" };
 
-// The media of the question to come that the master announced last, with the index of that question and the path of its file.
-export interface ReplayedMedia {
+// A media of the question to come, with the index of that question and the path of its file as stored: the one the master announces, or the one replayed.
+export interface QuestionMediaFile {
     question_index: number;
     media: AnnouncedMedia;
     path: string;
@@ -250,5 +250,5 @@ export interface GamePilot {
     announceMedia(media: AnnouncedMedia): MediaLookup;
     // The media that the master announced last for the question to come, as stored now, which the buzzer that authenticates is sent again; undefined when there is none.
     // Read in one step, without waiting.
-    mediaToReplay(): ReplayedMedia | undefined;
+    mediaToReplay(): QuestionMediaFile | undefined;
 }
