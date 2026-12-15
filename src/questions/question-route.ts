@@ -14,6 +14,7 @@ import { sendPage } from "../common/send-page";
 import { QUESTION_IN_GAME, QUESTION_IN_QUIZ } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
 import { sendErrorBody } from "../common/send-error-body";
+import { rejectInvalidBodyId } from "../common/reject-invalid-body-id";
 import { isJsonObject } from "../common/find-body-refusal";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import questionMediaRoute from "./question-media-route";
@@ -128,11 +129,11 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
             return;
         }
 
-        const input = request.body as CreateMcqInput | CreateSpeedInput;
-
-        if (rejectInvalidIdFromBody(body.id, id, reply)) {
+        if (rejectInvalidBodyId(body, id, uuidValidator, reply)) {
             return;
         }
+
+        const input = request.body as CreateMcqInput | CreateSpeedInput;
 
         try {
             const updated = questionService.updateQuestion(id, input);
@@ -225,24 +226,6 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
         });
     }
 
-    function rejectInvalidIdFromBody(idFromBody: unknown, id: string, reply: FastifyReply): boolean {
-        if (idFromBody === undefined) {
-            return false;
-        }
-
-        if (typeof idFromBody !== 'string' || !uuidValidator.validate(idFromBody)) {
-            sendInvalidUuid(reply);
-            return true;
-        }
-
-        if (idFromBody !== id) {
-            sendIdMismatch(reply);
-            return true;
-        }
-
-        return false;
-    }
-
     function sendInvalidBody(reply: FastifyReply) {
         sendErrorBody(reply, {
             status: 400,
@@ -299,14 +282,6 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
             status: 400,
             error: 'INVALID_UUID',
             message: 'The provided ID is not a valid UUID.'
-        });
-    }
-
-    function sendIdMismatch(reply: FastifyReply) {
-        sendErrorBody(reply, {
-            status: 400,
-            error: 'ID_MISMATCH',
-            message: 'The ID in the request body does not match the URL parameter.'
         });
     }
 
