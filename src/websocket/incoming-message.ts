@@ -1,5 +1,6 @@
 import { UserRole } from "../users/user-role";
 import { IgnoredMessageReason } from "./ws-event-reporter.interface";
+import { parseClientMessage } from "./client-message";
 
 // What a well-formed message of the right role carries for its treatment, whatever its type: each treatment reads its own fields.
 export interface AcceptedFields {
@@ -31,16 +32,6 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
     ["buzz", UserRole.PLAYER]
 ]);
 
-// The message as an object; null when the text is not JSON or the JSON is not an object (number, string, array; the JSON null is null itself).
-function parseObject(raw: string): { type?: unknown, value?: unknown, token?: unknown, sound_id?: unknown, targets?: unknown, media?: unknown } | null {
-    try {
-        const parsed: unknown = JSON.parse(raw);
-        return typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-    } catch {
-        return null;
-    }
-}
-
 // An auth_refresh is open to both roles, but only to a connection that is registered: its role is known.
 function classifyAuthRefresh(token: unknown, role: UserRole | undefined): IncomingMessageVerdict {
     if (typeof token !== "string") {
@@ -50,7 +41,7 @@ function classifyAuthRefresh(token: unknown, role: UserRole | undefined): Incomi
 }
 
 export function classifyIncomingMessage(raw: string, role: UserRole | undefined): IncomingMessageVerdict {
-    const message = parseObject(raw);
+    const message = parseClientMessage(raw);
     if (message === null) {
         return { kind: "ignored", reason: "invalid_message" };
     }
