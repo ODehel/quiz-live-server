@@ -9,7 +9,7 @@ import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { AnswerValue } from "./question-answers";
-import { RecordedAnswer } from "./recorded-answer";
+import { letter, NO_ANSWER, SPEED_WIN } from "../test-support/recorded-answers";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
@@ -19,14 +19,6 @@ const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 
 const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
 const QUESTION_ID = "019d6cdd-0000-7000-8000-000000000003";
-
-const NO_ANSWER: RecordedAnswer = { kind: "none" };
-const SPEED_WIN: RecordedAnswer = { kind: "speed_win" };
-
-// The answer recorded for a participant who gave that letter.
-function letter(value: AnswerValue): RecordedAnswer {
-    return { kind: "letter", letter: value };
-}
 
 let clock: Clock;
 let games: GamePilotRepository;

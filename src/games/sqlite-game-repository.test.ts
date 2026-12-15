@@ -3,8 +3,7 @@ import Database from "better-sqlite3";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { Game } from "./game.interface";
 import { QuestionResult } from "./game-pilot-repository.interface";
-import { AnswerValue } from "./question-answers";
-import { RecordedAnswer } from "./recorded-answer";
+import { letter, NO_ANSWER, SPEED_WIN } from "../test-support/recorded-answers";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
@@ -384,14 +383,6 @@ describe("US-011/CA-22 - SqliteGameRepository.participantOfBuzzer(gameId, sub) a
         expect(repository.participantOfBuzzer(OTHER_GAME_ID, "sub-other")).toEqual({ order: 1, name: "Zoé" });
     });
 });
-
-const NO_ANSWER: RecordedAnswer = { kind: "none" };
-const SPEED_WIN: RecordedAnswer = { kind: "speed_win" };
-
-// The answer recorded for a participant who gave that letter.
-function letter(value: AnswerValue): RecordedAnswer {
-    return { kind: "letter", letter: value };
-}
 
 function resultOf(overrides: Partial<QuestionResult> = {}): QuestionResult {
     return {
