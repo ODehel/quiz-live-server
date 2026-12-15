@@ -443,6 +443,15 @@ describe("WebSocket", () => {
         });
         expect(mockWsEventReporter.connected).toHaveBeenCalledWith("127.0.0.1");
     });
+    it("rejects a first message that is the JSON null with 4001 and reports the invalid token", async () => {
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        client.on('open', () => client.send("null"));
+        const received = await new Promise<{ code: number, reason: string }>((resolve) => {
+            client.on('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+        });
+        expect(received).toEqual({ code: 4001, reason: "Invalid token." });
+        expect(mockWsEventReporter.invalidToken).toHaveBeenCalledWith("127.0.0.1");
+    });
     it("reports an authentication failure on an invalid token", async () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "invalid" });
         const client = new WebSocket(`ws://localhost:${port}/ws`);
