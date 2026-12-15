@@ -400,12 +400,13 @@ function resultOf(overrides: Partial<QuestionResult> = {}): QuestionResult {
 }
 
 describe("US-011/CA-33 and CA-34 - SqliteGameRepository.closeQuestion(gameId, results, closedAt) saves one row per result", () => {
-    it("should store the id, the game, the question, the participant, the answer, the time, the points, the cumulative score and the date of each result", () => {
+    it("should store the id, the game, the question, the participant, the answer (the letter, SPEED_WIN or NULL), the time, the points, the cumulative score and the date of each result", () => {
         repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
 
         repository.closeQuestion(GAME_ID, [
             resultOf(),
-            resultOf({ id: "019d9a00-0000-7000-8000-0000000000b2", participant_order: 2, answer: NO_ANSWER, time_ms: 30000, points_earned: 0, cumulative_score: 25 })
+            resultOf({ id: "019d9a00-0000-7000-8000-0000000000b2", participant_order: 2, answer: NO_ANSWER, time_ms: 30000, points_earned: 0, cumulative_score: 25 }),
+            resultOf({ id: "019d9a00-0000-7000-8000-0000000000b3", participant_order: 3, answer: SPEED_WIN, time_ms: 4100, points_earned: 20, cumulative_score: 20 })
         ], "2026-11-29T10:00:32.000Z");
 
         const rows = database.prepare("SELECT * FROM T_GAME_ANSWER_GAA ORDER BY GAA_PARTICIPANT_ORDER").all();
@@ -417,6 +418,10 @@ describe("US-011/CA-33 and CA-34 - SqliteGameRepository.closeQuestion(gameId, re
             {
                 GAA_ID: "019d9a00-0000-7000-8000-0000000000b2", GAA_GAME_ID: GAME_ID, GAA_QUESTION_ID: QUESTION_ID, GAA_PARTICIPANT_ORDER: 2, GAA_ANSWER: null,
                 GAA_TIME_MS: 30000, GAA_POINTS_EARNED: 0, GAA_CUMULATIVE_SCORE: 25, GAA_CREATED_AT: "2026-11-29T10:00:32.000Z"
+            },
+            {
+                GAA_ID: "019d9a00-0000-7000-8000-0000000000b3", GAA_GAME_ID: GAME_ID, GAA_QUESTION_ID: QUESTION_ID, GAA_PARTICIPANT_ORDER: 3, GAA_ANSWER: "SPEED_WIN",
+                GAA_TIME_MS: 4100, GAA_POINTS_EARNED: 20, GAA_CUMULATIVE_SCORE: 20, GAA_CREATED_AT: "2026-11-29T10:00:32.000Z"
             }
         ]);
     });
