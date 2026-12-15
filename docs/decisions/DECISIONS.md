@@ -4475,3 +4475,14 @@ US-009 CA-11 : un premier message sans `type: "auth"` ni `token` ferme la connex
 **Preuve.** Sonde sur socket réelle : `null` donnait `1011` (le `red:` échoue sur `expected 1011 to be 4001`) ; `42`, `"x"` et `[]` donnaient déjà `4001` et ne tuent aucun mutant distinct de celui de `null` : pas de test pour eux. Test de `ws-route.test.ts` : `4001`, « Invalid token. » et `invalidToken` signalé. `npm run mutation:changed -- --base origin/main` : 186 mutants de `connection-session.ts`, aucun survivant ni NoCoverage (le chaînage optionnel retiré fait revenir le `1011` : tué par le test de `null`).
 
 **Conséquences.** Aucun comportement du CDC n'a changé : le code rejoint US-009 CA-11. `DEBTS.md` : dette « Premier message `null` » supprimée ; la dette du `JSON.parse(...) as` ajuste son constat. Aucune dette nouvelle.
+
+## #238 — refactor(websocket): check the shape of the authentication message
+
+US-009 CA-7, CA-10, CA-11 : un premier message non JSON, ou sans `type: "auth"` et `token`, ferme la connexion en `4001` « Invalid token. ». `readAuthToken` affirmait le type du message (`{ type?: string, token?: string }`) : un `token` non chaîne allait au validateur de tokens, que `jsonwebtoken` refusait seul.
+
+**Décision.** Comportement observable inchangé.
+1. `readAuthToken` ne rend le token que si c'est une chaîne ; sinon `4001` sans consulter le validateur.
+2. Le message d'un client se lit en un seul endroit : `parseClientMessage` (`src/websocket/client-message.ts`), partagé par `readAuthToken` et `classifyIncomingMessage`. Il rend un objet dont les champs connus du protocole (`type`, `token`, `value`, `sound_id`, `targets`, `media`) sont optionnels et `unknown`, ou `null` (texte non JSON, JSON qui n'est pas un objet, tableau compris).
+3. Champs nommés plutôt qu'une signature d'index (`{ [field: string]: unknown }`) : `object` ne s'y affecte qu'avec un `as` ou un prédicat de type ; le type à champs optionnels s'affecte sans transtypage. Il ne refuse pas un tableau : le mutant qui retire `!Array.isArray` (ou le remplace par `true`) passe `npx tsc --noEmit` (code 0). Stryker le classe pourtant `CompileError`, à tort ; appliqué à la main, il est tué par `ws-route.test.ts` (`it.each` « valid JSON … that is not an object », cas `[]` et `[{"type":"request_game_state"}]` : `unknown_type` au lieu d'`invalid_message`). Les tableaux sont donc prouvés par ces tests, pas par le type.
+
+**Conséquences.** Un tableau en premier message est désormais `null` dès l'analyse (il l'était déjà au test de `type`) : `4001` comme avant. Un champ nouveau du protocole s'ajoute au type de `client-message.ts`, et à `AcceptedFields` (`incoming-message.ts`) s'il est transmis. `DEBTS.md` : dette « Message d'authentification lu par `JSON.parse(...) as {...}` » supprimée ; dettes nouvelles : faux `CompileError` de Stryker comptés tués par la garde (zone outillage), champ du protocole écrit à deux endroits (zone websocket).

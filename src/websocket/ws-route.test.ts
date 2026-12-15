@@ -452,6 +452,21 @@ describe("WebSocket", () => {
         expect(received).toEqual({ code: 4001, reason: "Invalid token." });
         expect(mockWsEventReporter.invalidToken).toHaveBeenCalledWith("127.0.0.1");
     });
+    it("rejects an auth message whose token is not a string with 4001, without asking the token validator", async () => {
+        mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
+        mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
+        mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ id: "any-id", username: "any-user-name", role: UserRole.PLAYER });
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        client.on('open', () => client.send(JSON.stringify({ type: "auth", token: 42 })));
+        const outcome = await new Promise<{ code: number, reason: string } | { message: string }>((resolve) => {
+            client.on('message', (data) => resolve({ message: rawDataToString(data) }));
+            client.on('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+        });
+        client.close();
+        expect(outcome).toEqual({ code: 4001, reason: "Invalid token." });
+        expect(mockWsEventReporter.invalidToken).toHaveBeenCalledWith("127.0.0.1");
+        expect(mockTokenValidator.inspectToken).not.toHaveBeenCalled();
+    });
     it("reports an authentication failure on an invalid token", async () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "invalid" });
         const client = new WebSocket(`ws://localhost:${port}/ws`);
