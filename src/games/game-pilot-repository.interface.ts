@@ -1,9 +1,10 @@
+import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { RecordedAnswer } from "./recorded-answer";
 
 // A game as the pilot reads it, whatever its status: the one in progress, or the last one when it is over.
 export interface PilotedGame {
-    id: string;
+    id: GameId;
     quiz_id: string;
     status: GameStatus;
     current_question_index: number;
@@ -41,15 +42,15 @@ export interface GamePilotRepository {
     getActive(): PilotedGame | undefined;
     // The game created last, whatever its status; undefined when there is none.
     getLast(): PilotedGame | undefined;
-    transition(id: string, status: GameStatus, updatedAt: string): void;
+    transition(id: GameId, status: GameStatus, updatedAt: string): void;
     // Sets the question index and moves the game to OPEN, in one write.
-    moveToQuestion(id: string, index: number, updatedAt: string): void;
+    moveToQuestion(id: GameId, index: number, updatedAt: string): void;
     // The participant of the game the buzzer with that subject was assigned to at the start; undefined when there is none.
-    participantOfBuzzer(gameId: string, sub: string): BuzzerParticipant | undefined;
+    participantOfBuzzer(gameId: GameId, sub: string): BuzzerParticipant | undefined;
     // Every participant of the game with the points and the time of the questions saved so far, by order.
-    participantScores(gameId: string): ParticipantScore[];
+    participantScores(gameId: GameId): ParticipantScore[];
     // What the participant of the game is credited with for the question saved: no answer and no point when nothing is saved for it (a SPEED question it did not win).
-    savedResultOf(gameId: string, questionId: string, participantOrder: number): SavedResult;
+    savedResultOf(gameId: GameId, questionId: string, participantOrder: number): SavedResult;
     // Saves the results of a question and moves the game to QUESTION_CLOSED, both or neither.
-    closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void;
+    closeQuestion(gameId: GameId, results: QuestionResult[], closedAt: string): void;
 }

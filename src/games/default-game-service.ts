@@ -8,6 +8,7 @@ import { ActiveGameExistsError } from "./active-game-exists-error";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameAlreadyStartedError } from "./game-already-started-error";
+import { gameIdOf } from "./game-id";
 import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
@@ -130,7 +131,7 @@ export class DefaultGameService implements GameService {
 
     deleteGame(id: string): void {
         this.rejectMalformedId(id);
-        this.gameMemory.forgetGame(id);
+        this.gameMemory.forgetGame(gameIdOf(id));
         if (!this.gameRepository.delete(id)) {
             throw new NotFoundError();
         }

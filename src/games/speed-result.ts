@@ -1,3 +1,4 @@
+import { GameId } from "./game-id";
 import { ParticipantScore } from "./game-pilot-repository.interface";
 import { ClosedSpeedQuestion } from "./game-pilot.interface";
 import { QuizQuestion } from "./quiz-questions.interface";
@@ -8,7 +9,7 @@ import { TimeLimit } from "./time-limit";
 // What a SPEED question gave each participant of the game once judged: only the winner, if any, earns the points of the question (decision #119), and only
 // the winner's time is saved, so only it enters the total time; an invalidated buzzer is shown with the time limit, a value that is not saved (decision #149).
 // The buzzers are in the order of the buzzes: the invalidated ones as they were invalidated, then the winner.
-export function speedResultOf(gameId: string, questionIndex: number, scores: ParticipantScore[], question: QuizQuestion, invalidated: readonly Buzz[], winner: Buzz | undefined): ClosedSpeedQuestion {
+export function speedResultOf(gameId: GameId, questionIndex: number, scores: ParticipantScore[], question: QuizQuestion, invalidated: readonly Buzz[], winner: Buzz | undefined): ClosedSpeedQuestion {
     const participants = scores.map(score => {
         const savedTimeMs = winner?.participant_order === score.order ? winner.time_ms : undefined;
         const pointsEarned = savedTimeMs === undefined ? 0 : question.points;

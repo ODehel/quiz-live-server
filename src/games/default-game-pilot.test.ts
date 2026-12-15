@@ -3,6 +3,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { Clock } from "../common/clock.interface";
 import { PilotedGame, GamePilotRepository, SavedResult } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
+import { gameIdOf } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
@@ -11,8 +12,8 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { AnswerValue } from "./question-answers";
 import { letter, NO_ANSWER, SPEED_WIN } from "../test-support/recorded-answers";
 
-const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
-const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
+const GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000001");
+const OTHER_GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000002");
 // The question that the default active game has open: the one a timer started for.
 const OPEN_QUESTION = { game_id: GAME_ID, question_index: 2 };
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
