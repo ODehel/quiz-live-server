@@ -1772,6 +1772,16 @@ describe("WebSocket", () => {
         expect(gamePilot.resumptionOf).toHaveBeenCalledExactlyOnceWith("token-B");
         closeAll(admin.client, buzzer.client);
     });
+    it("US-009/CA-27 tells the admin nothing of its own connection: buzzer_connected is for the arrival of a buzzer", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        const { client: admin, messages } = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(messages.some(message => message.type === "auth_success")).toBe(true));
+
+        await requestGameState(admin);
+
+        expect(messages.map(message => message.type)).not.toContain("buzzer_connected");
+        closeAll(admin);
+    });
     it("US-009/CA-27 tells the admin nothing about a buzzer that is refused because the server is full, and reports no authentication for it", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
         mockWsRouteConfiguration.maxConnections = 1;
