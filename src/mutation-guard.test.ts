@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 // The mutation guard (`npm run mutation:changed`) is proved here on throwaway git repositories: each one holds the real
 // configuration file and a fake Stryker that writes the report the case describes. The guard then reads the
 // files the branch changed against its base, and a surviving mutant, a mutant without coverage or a comment that switches
-// mutation off in one of them must fail the command.
+// mutation off in one of them must fail the command. A mutant the tool calls a compile error counts as killed only when tsc
+// refuses it too (decision #239): the guard replays it, in memory, on the real source of the throwaway repository.
 
 const ROOT = resolve(__dirname, '..');
 const SCRIPT = join(ROOT, 'scripts/mutation-guard.mjs');
@@ -50,12 +51,13 @@ if (script.report !== null) {
 process.exit(script.exit);
 `;
 
-interface FakeMutant { mutatorName: string; status: string; replacement: string; line: number; statusReason?: string }
+interface Span { start: { line: number; column: number }; end: { line: number; column: number } }
+interface FakeMutant { mutatorName: string; status: string; replacement: string; line: number; statusReason?: string; span?: Span }
 
 function reportOf(mutants: Record<string, FakeMutant[]>): unknown {
     const files = Object.fromEntries(Object.entries(mutants).map(([path, list]) => [path, {
         language: 'typescript',
-        mutants: list.map(({ line, ...rest }, index) => ({ id: String(index), ...rest, location: { start: { line, column: 1 }, end: { line, column: 2 } } }))
+        mutants: list.map(({ line, span, ...rest }, index) => ({ id: String(index), ...rest, location: span ?? { start: { line, column: 1 }, end: { line, column: 2 } } }))
     }]));
     return { schemaVersion: '1.0', files };
 }
@@ -69,6 +71,7 @@ function branchOf({ base, changes, report = null, strykerExit = 0 }: Branch): st
     repositories.push(repository);
     git(repository, 'init', '-q', '-b', 'main');
     copyFileSync(join(ROOT, 'stryker.config.json'), join(repository, 'stryker.config.json'));
+    copyFileSync(join(ROOT, 'tsconfig.json'), join(repository, 'tsconfig.json'));
     write(repository, {
         'node_modules/@stryker-mutator/core/bin/stryker.js': FAKE_STRYKER,
         'fake-stryker.json': JSON.stringify({ report, exit: strykerExit })
@@ -211,7 +214,6 @@ describe('which mutants fail the command', () => {
     it.each([
         ['is killed', { status: 'Killed' }],
         ['times out, which counts as killed', { status: 'Timeout' }],
-        ['does not compile', { status: 'CompileError' }],
         ['is static and the tool was asked to ignore the static ones', { status: 'Ignored', statusReason: STATIC }]
     ])('does not fail when a mutant %s', (_name, mutant) => {
         const run = guard(branchWithMutants([{ mutatorName: 'EqualityOperator', replacement: 'a >= b', line: 7, ...mutant }]), '--base', 'main');
@@ -237,6 +239,87 @@ describe('which mutants fail the command', () => {
         expect(run.output).toContain('src/themes/a.ts:3 Survived');
         expect(run.output).toContain('src/questions/b.ts:5 NoCoverage');
         expect(run.output).not.toContain('No surviving mutant');
+    });
+});
+
+// Stryker's positions: line and column count from 1, the end is exclusive.
+function spanOf(source: string, snippet: string): Span {
+    const positionOf = (index: number) => {
+        const lines = source.slice(0, index).split('\n');
+        return { line: lines.length, column: (lines.at(-1) ?? '').length + 1 };
+    };
+    const offset = source.indexOf(snippet);
+    return { start: positionOf(offset), end: positionOf(offset + snippet.length) };
+}
+
+function compileError(source: string, snippet: string, replacement: string): FakeMutant {
+    const span = spanOf(source, snippet);
+    return { mutatorName: 'ConditionalExpression', status: 'CompileError', replacement, line: span.start.line, span };
+}
+
+const LABEL = 'export function label(value: string): string {\n    return value.length > 0 ? value : "none";\n}\n';
+const LIMIT = 'export const LIMIT = 1;\n';
+const NEXT = "import { LIMIT } from './a.js';\nexport const next: number = LIMIT + 1;\n";
+
+function branchWithCompileErrors(source: string, mutants: FakeMutant[], others: Record<string, string> = {}): string {
+    return branchOf({
+        base: { 'src/themes/a.ts': source + '// base\n', ...others },
+        changes: { 'src/themes/a.ts': source },
+        report: reportOf({ 'src/themes/a.ts': [KILLED, ...mutants] })
+    });
+}
+
+describe('a mutant the mutation tool calls a compile error', () => {
+    it.each([
+        ['a value of the wrong type', compileError(LABEL, '"none"', '1')],
+        ['a body that no longer returns, over several lines', compileError(LABEL, '{\n    return value.length > 0 ? value : "none";\n}', '{}')]
+    ])('counts as killed when tsc refuses it too: %s', (_name, mutant) => {
+        const run = guard(branchWithCompileErrors(LABEL, [mutant]), '--base', 'main');
+        expect([run.status, run.output.includes('No surviving mutant')]).toEqual([0, true]);
+    });
+
+    it('counts as killed when tsc refuses it in another file than the mutated one', () => {
+        const run = guard(branchWithCompileErrors(LIMIT, [compileError(LIMIT, '1', '"x"')], { 'src/themes/b.ts': NEXT }), '--base', 'main');
+        expect(run.status).toBe(0);
+    });
+
+    it('survives when tsc accepts it, and is named TscAccepted like any other survivor', () => {
+        const run = guard(branchWithCompileErrors(LABEL, [compileError(LABEL, 'value.length > 0', 'true')]), '--base', 'main');
+        expect(run.status).toBe(1);
+        expect(run.output).toContain('1 mutant(s) not killed in the changed files:\nsrc/themes/a.ts:2 TscAccepted ConditionalExpression => true');
+    });
+
+    it('names only the mutants tsc accepts when the tool reports others that it refuses', () => {
+        const run = guard(branchWithCompileErrors(LABEL, [compileError(LABEL, '"none"', '1'), compileError(LABEL, 'value.length > 0', 'true'), compileError(LABEL, 'value.length', '""')]), '--base', 'main');
+        expect(run.output).toContain('1 mutant(s) not killed');
+        expect(run.output).toContain('src/themes/a.ts:2 TscAccepted ConditionalExpression => true');
+    });
+
+    it('reports the mutants tsc accepts together with the other survivors', () => {
+        const survivor: FakeMutant = { mutatorName: 'EqualityOperator', status: 'Survived', replacement: 'a >= b', line: 3 };
+        const run = guard(branchWithCompileErrors(LABEL, [survivor, compileError(LABEL, 'value.length > 0', 'true')]), '--base', 'main');
+        expect(run.output).toContain('2 mutant(s) not killed');
+        expect(run.output).toContain('src/themes/a.ts:3 Survived EqualityOperator => a >= b');
+        expect(run.output).toContain('src/themes/a.ts:2 TscAccepted ConditionalExpression => true');
+    });
+
+    it('is replayed in memory: the files on disk and the working tree are the ones of the branch afterwards', () => {
+        const repository = branchWithCompileErrors(LABEL, [compileError(LABEL, 'value.length > 0', 'true'), compileError(LABEL, '"none"', '1')]);
+        const before = git(repository, 'status', '--porcelain');
+        guard(repository, '--base', 'main');
+        expect([readFileSync(join(repository, 'src/themes/a.ts'), 'utf8'), git(repository, 'diff'), git(repository, 'status', '--porcelain')]).toEqual([LABEL, '', before]);
+    });
+
+    it('fails, instead of replaying, when tsc already refuses the tree without any mutant', () => {
+        const run = guard(branchWithCompileErrors(LABEL, [compileError(LABEL, '"none"', '1')], { 'src/themes/broken.ts': 'export const broken: number = "x";\n' }), '--base', 'main');
+        expect(run.status).toBe(1);
+        expect(run.output).toContain('tsc reports an error before any mutant is applied');
+        expect(run.output).toContain("Type 'string' is not assignable to type 'number'");
+    });
+
+    it('is not replayed when the tool reports none, so a tree tsc refuses does not matter then', () => {
+        const run = guard(branchWithCompileErrors(LABEL, [], { 'src/themes/broken.ts': 'export const broken: number = "x";\n' }), '--base', 'main');
+        expect(run.status).toBe(0);
     });
 });
 
