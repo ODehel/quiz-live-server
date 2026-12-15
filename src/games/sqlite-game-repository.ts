@@ -4,10 +4,15 @@ import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, 
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
+import { AnswerValue } from "./question-answers";
+import { RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
 import { pageOffset } from "../common/page-offset";
 
 // An active game is one that is neither COMPLETED nor IN_ERROR (decision #117).
 const IS_ACTIVE = "GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')";
+
+// What GAA_ANSWER holds for the winner of a SPEED question, which has no letter to give (US-012 CA-27).
+const SPEED_WIN = "SPEED_WIN";
 
 interface GameRow {
     GAM_ID: string;
@@ -27,6 +32,11 @@ interface PilotedGameRow {
 interface ParticipantRow {
     GPA_ORDER: number;
     GPA_NAME: string;
+}
+
+interface SavedResultRow {
+    GAA_ANSWER: string | null;
+    GAA_POINTS_EARNED: number;
 }
 
 export class SqliteGameRepository implements GameRepository, GamePilotRepository {
@@ -142,16 +152,16 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     savedResultOf(gameId: string, questionId: string, participantOrder: number): SavedResult {
-        const saved = this.db.prepare(`SELECT GAA_ANSWER AS answer, GAA_POINTS_EARNED AS points_earned FROM T_GAME_ANSWER_GAA
-            WHERE GAA_GAME_ID = ? AND GAA_QUESTION_ID = ? AND GAA_PARTICIPANT_ORDER = ?`).get(gameId, questionId, participantOrder) as SavedResult | undefined;
-        return saved ?? { answer: null, points_earned: 0 };
+        const row = this.db.prepare(`SELECT GAA_ANSWER, GAA_POINTS_EARNED FROM T_GAME_ANSWER_GAA
+            WHERE GAA_GAME_ID = ? AND GAA_QUESTION_ID = ? AND GAA_PARTICIPANT_ORDER = ?`).get(gameId, questionId, participantOrder) as SavedResultRow | undefined;
+        return row === undefined ? { answer: { kind: "none" }, points_earned: 0 } : { answer: recordedAnswerOfColumn(row.GAA_ANSWER), points_earned: row.GAA_POINTS_EARNED };
     }
 
     closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void {
         this.db.transaction(() => {
             const insert = this.db.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS,
                 GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-            results.forEach(result => insert.run(result.id, gameId, result.question_id, result.participant_order, result.answer, result.time_ms,
+            results.forEach(result => insert.run(result.id, gameId, result.question_id, result.participant_order, columnOf(result.answer), result.time_ms,
                 result.points_earned, result.cumulative_score, closedAt));
             this.transition(gameId, "QUESTION_CLOSED", closedAt);
         })();
@@ -219,4 +229,21 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     UNIQUE (GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER)
 )`).run();
     }
+}
+
+// GAA_ANSWER for the answer recorded: the letter, SPEED_WIN, or NULL for no answer.
+function columnOf(answer: RecordedAnswer): string | null {
+    switch (answer.kind) {
+        case "letter":
+            return answer.letter;
+        case "speed_win":
+            return SPEED_WIN;
+        case "none":
+            return null;
+    }
+}
+
+// The answer recorded that GAA_ANSWER holds.
+function recordedAnswerOfColumn(column: string | null): RecordedAnswer {
+    return column === SPEED_WIN ? { kind: "speed_win" } : recordedAnswerOf(column as AnswerValue | null);
 }

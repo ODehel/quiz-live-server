@@ -2,7 +2,7 @@ import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
-import { isCorrectMcqAnswer, isCorrectSpeedAnswer, SPEED_WIN } from "./correct-answer";
+import { isCorrectMcqAnswer, isCorrectSpeedAnswer } from "./correct-answer";
 import { GameMemory } from "./game-memory.interface";
 import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionChoices, QuestionOpen, QuestionTitle, QuestionMediaFile, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
@@ -11,6 +11,7 @@ import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswe
 import { placeParticipants, RankedParticipant, rankParticipants, Standing } from "./ranking";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "./question-result";
+import { letterOf, RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
 import { speedResultOf } from "./speed-result";
 import { Buzz, SpeedQuestion } from "./speed-question";
 import { TimeLimit } from "./time-limit";
@@ -94,8 +95,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return [speedQuestionResultOf(question.correct_answer, { correct: isCorrectSpeedAnswer(saved.answer), points_earned: saved.points_earned, cumulative_score: seat.score })];
         }
         const correctAnswer = correctAnswerOf(question.choices, question.correct_answer);
-        // An MCQ saves a letter, or null for no answer: SPEED_WIN is saved for a SPEED question only.
-        const answer = saved.answer as AnswerValue | null;
+        const answer = letterOf(saved.answer);
         return [mcqQuestionResultOf(correctAnswer ?? null, { answer, correct: isCorrectMcqAnswer(answer, correctAnswer), points_earned: saved.points_earned, cumulative_score: seat.score })];
     }
 
@@ -297,7 +297,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const correctAnswer = correctAnswerOf(quizQuestion.choices, quizQuestion.correct_answer);
         const rows = this.games.participantScores(game.id).map(standing => outcomeOf(standing, question.answerOf(standing.order), correctAnswer, quizQuestion));
-        this.games.closeQuestion(game.id, rows.map(({ outcome }) => this.resultOf(outcome, quizQuestion.id)), this.clock.now().toISOString());
+        this.games.closeQuestion(game.id, rows.map(({ outcome }) => this.resultOf(outcome, recordedAnswerOf(outcome.answer), quizQuestion.id)), this.clock.now().toISOString());
         return {
             kind: "corrected", game_id: game.id, question_index: game.current_question_index, participants_count: rows.length,
             correct_answer: correctAnswer ?? null, results: rows.map(({ outcome }) => outcome),
@@ -384,15 +384,15 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     private closeSpeedQuestion(game: PilotedGame, invalidated: readonly Buzz[], winner: Buzz | undefined): ClosedSpeedQuestion {
         const question = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const closed = speedResultOf(game.id, game.current_question_index, this.games.participantScores(game.id), question, invalidated, winner);
-        const saved = closed.winner === null ? [] : [this.resultOf({ ...closed.winner, answer: SPEED_WIN }, question.id)];
+        const saved = closed.winner === null ? [] : [this.resultOf(closed.winner, { kind: "speed_win" }, question.id)];
         this.games.closeQuestion(game.id, saved, this.clock.now().toISOString());
         return closed;
     }
 
-    // What is saved for a participant of the game, under the question and with an id of its own.
-    private resultOf(outcome: Omit<QuestionResult, "id" | "question_id">, questionId: string): QuestionResult {
+    // What is saved for a participant of the game, with the answer recorded for it, under the question and with an id of its own.
+    private resultOf(outcome: Omit<QuestionResult, "id" | "question_id" | "answer">, answer: RecordedAnswer, questionId: string): QuestionResult {
         return {
-            id: this.uuids.generate(), question_id: questionId, participant_order: outcome.participant_order, answer: outcome.answer,
+            id: this.uuids.generate(), question_id: questionId, participant_order: outcome.participant_order, answer,
             time_ms: outcome.time_ms, points_earned: outcome.points_earned, cumulative_score: outcome.cumulative_score
         };
     }

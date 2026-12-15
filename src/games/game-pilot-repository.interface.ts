@@ -1,6 +1,5 @@
-import { SPEED_WIN } from "./correct-answer";
 import { GameStatus } from "./game-status.interface";
-import { AnswerValue } from "./question-answers";
+import { RecordedAnswer } from "./recorded-answer";
 
 // A game as the pilot reads it, whatever its status: the one in progress, or the last one when it is over.
 export interface PilotedGame {
@@ -15,12 +14,12 @@ export interface BuzzerParticipant {
     name: string;
 }
 
-// What a participant is credited with for a question; answer is null for a participant who gave none, SPEED_WIN for the winner of a SPEED question.
+// What a participant is credited with for a question: the letter it gave to an MCQ, the win of a SPEED question, or no answer.
 export interface QuestionResult {
     id: string;
     question_id: string;
     participant_order: number;
-    answer: AnswerValue | typeof SPEED_WIN | null;
+    answer: RecordedAnswer;
     time_ms: number;
     points_earned: number;
     cumulative_score: number;
