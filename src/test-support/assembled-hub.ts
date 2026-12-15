@@ -94,7 +94,7 @@ export function buildHub(parts: HubParts): QuizServer {
         server: serverConfiguration({ clock, port, ...limitOf(parts.maxRequestsPerMinute) }),
         ws: {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
-            participantResolver: parts.participantResolver, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
+            participantResolver: parts.participantResolver, expirationExtractor: { extract: () => clock.now().getTime() / 1000 + 3600 },
             clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: parts.mediaBaseUrl ?? '',
             jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator()
         },
@@ -112,12 +112,17 @@ export function buildHub(parts: HubParts): QuizServer {
 
 // A client that authenticates with the token and keeps what it receives; it is added to the clients, which the test closes. It resolves on auth_success.
 export function connectClient(port: number, clients: HubClient[], token: string, options?: ClientOptions): Promise<HubClient> {
+    return authenticateWith(port, clients, { type: "auth", token }, options);
+}
+
+// The same client, which sends the authentication message given as it is.
+export function authenticateWith(port: number, clients: HubClient[], auth: object, options?: ClientOptions): Promise<HubClient> {
     return new Promise((resolve, reject) => {
         const socket = new WebSocket(`ws://localhost:${port}/ws`, options);
         const client: HubClient = { socket, inbox: [] };
         clients.push(client);
         socket.on("message", data => client.inbox.push(JSON.parse(rawDataToString(data)) as HubMessage));
-        socket.once("open", () => socket.send(JSON.stringify({ type: "auth", token })));
+        socket.once("open", () => socket.send(JSON.stringify(auth)));
         socket.once("message", () => resolve(client));
         socket.once("error", reject);
     });

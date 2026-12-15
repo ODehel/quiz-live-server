@@ -7,7 +7,7 @@ import { SqliteQuestionRepository } from "../questions/sqlite-question-repositor
 import { QuizServer } from "../quiz-server";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { SqliteSoundRepository } from "../sounds/sqlite-sound-repository";
-import { buildHub, connectClient, HubClient, HubMessage, stopHub } from "../test-support/assembled-hub";
+import { authenticateWith, buildHub, HubClient, HubMessage, stopHub } from "../test-support/assembled-hub";
 import { DrivenScheduler } from "../test-support/driven-scheduler";
 import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
@@ -43,14 +43,14 @@ interface Party {
 }
 
 const T0 = Date.UTC(2026, 11, 15, 10, 0, 0);
-// The tokens that the hub of the test accepts: each is the subject of its user. The expiration of every token is an hour after T0.
+// The tokens that the hub of the test accepts: each is the subject of its user. Every token expires an hour after it is sent, by the clock of the hub.
 const USERS: Record<string, { username: string, role: UserRole }> = {
     "admin-token": { username: "quiz_admin", role: UserRole.ADMIN },
     "buzzer-01-token": { username: "quiz_buzzer_01", role: UserRole.PLAYER },
     "buzzer-02-token": { username: "quiz_buzzer_02", role: UserRole.PLAYER },
     "buzzer-03-token": { username: "quiz_buzzer_03", role: UserRole.PLAYER }
 };
-const EXPIRATION_MS = T0 + 3_600_000;
+const TOKEN_LIFETIME_MS = 3_600_000;
 const EXPIRED_TOKEN = "expired-token";
 const MEDIA_BASE_URL = "http://192.168.1.10:3000";
 const THEME_ID = "019d9a00-0000-7000-8000-0000000000e1";
@@ -115,9 +115,6 @@ function buildServer(free: number): QuizServer {
 
 beforeEach(async () => {
     vi.spyOn(console, "log").mockImplementation(() => { });
-    // The hub of the tests reads the expiration of a token from the date of the system: it stands still at T0.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(T0);
     database = new Database(":memory:");
     insertQuizzes();
     clients = [];
@@ -131,7 +128,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
     await stopHub(clients, server, database);
-    vi.useRealTimers();
     vi.restoreAllMocks();
 });
 
@@ -158,6 +154,9 @@ function closed(socket: WebSocket): Promise<void> {
 
 const admin = (): Party => parties[0] as Party;
 
+// The client asks for the state of the game; resolves once it has received it.
+const askState = (party: Party): Promise<void> => exchange(party, example(party.role, "request_game_state"), [[party, "game_state_sync"]]);
+
 // The client sends the message; resolves once each party named has received a message of the type named with it.
 async function exchange(sender: Party, message: object, expected: Array<[Party, string]>): Promise<void> {
     const marks = expected.map(([party]) => party.client.inbox.length);
@@ -165,12 +164,16 @@ async function exchange(sender: Party, message: object, expected: Array<[Party, 
     await Promise.all(expected.map(([party, type], index) => arrival(party.client, type, marks[index] as number)));
 }
 
-// The client authenticates with the token: the admin connected, if any, is told, and so is the client itself when it is the admin (US-009 CA-27).
-async function connect(role: Role, token: string, news?: string): Promise<Party> {
+// The client sends the auth of the file, with another token when one is given; resolves once it is authenticated (auth_success) and, for a buzzer,
+// once the admin is told (US-009 CA-27).
+async function connect(role: Role, token?: string, news?: string): Promise<Party> {
     const mark = parties.length === 0 ? 0 : admin().client.inbox.length;
-    const party = { role, client: await connectClient(port, clients, token) };
+    const auth = token === undefined ? example(role, "auth") : { ...example(role, "auth"), token };
+    const party = { role, client: await authenticateWith(port, clients, auth) };
     parties.push(party);
-    await arrival(admin().client, "buzzer_connected", mark);
+    if (role === "buzzer") {
+        await arrival(admin().client, "buzzer_connected", mark);
+    }
     if (news !== undefined) {
         await arrival(party.client, news, 0);
     }
@@ -221,32 +224,30 @@ interface Table {
 
 // Before the game: the admin and three buzzers connect, ask for the state, and the admin is refused a title.
 async function beforeTheGame(): Promise<Table> {
-    const adminAuth = example("admin", "auth");
-    expect(adminAuth).toEqual({ type: "auth", token: adminAuth.token });
-    const master = await connect("admin", adminAuth.token as string);
-    await exchange(master, example("admin", "request_game_state"), [[master, "game_state_sync"]]);
-    const buzzerAuth = example("buzzer", "auth");
-    expect(buzzerAuth).toEqual({ type: "auth", token: buzzerAuth.token });
-    const alice = await connect("buzzer", buzzerAuth.token as string);
+    const master = await connect("admin");
+    await askState(master);
+    const alice = await connect("buzzer");
     const bob = await connect("buzzer", "buzzer-02-token");
     const carl = await connect("buzzer", "buzzer-03-token");
-    await exchange(alice, example("buzzer", "request_game_state"), [[alice, "game_state_sync"]]);
-    await exchange(master, { type: "trigger_title" }, [[master, "error"]]);
+    await askState(alice);
+    await exchange(master, example("admin", "trigger_title"), [[master, "error"]]);
     return { master, alice, bob, carl };
 }
 
-// The admin is refused each field of a system sound, a jingle and a media, then plays a system sound and a jingle.
+// The admin is refused each field of a system sound, a jingle and a media, each an example of the file with that field changed, then plays a system sound and a jingle.
 async function soundsAndRefusals({ master, alice, bob }: Table): Promise<void> {
+    const systemSound = example("admin", "trigger_system_sound");
+    const jingle = example("admin", "play_sound");
+    const media = example("admin", "trigger_media");
     const refused = [
-        { type: "trigger_system_sound", sound_id: "NOT_A_SOUND" }, { type: "trigger_system_sound", sound_id: 42 },
-        { type: "trigger_system_sound", sound_id: "SUSPENSE", targets: "quiz_buzzer_01" }, { type: "play_sound", sound_id: "019d9a00-0000-7000-8000-00000000a0ff" },
-        { type: "trigger_media", media: "sound" }, { type: "trigger_media", media: "video" }
+        { ...systemSound, sound_id: "NOT_A_SOUND" }, { ...systemSound, sound_id: 42 }, { ...systemSound, targets: "quiz_buzzer_01" },
+        { ...jingle, sound_id: "019d9a00-0000-7000-8000-00000000a0ff" }, { ...media, media: "sound" }, { ...media, media: "video" }
     ];
     for (const message of refused) {
         await exchange(master, message, [[master, "error"]]);
     }
-    await exchange(master, example("admin", "trigger_system_sound"), [[alice, "play_system_sound"]]);
-    await exchange(master, example("admin", "play_sound"), [[bob, "play_sound_url"]]);
+    await exchange(master, systemSound, [[alice, "play_system_sound"]]);
+    await exchange(master, jingle, [[bob, "play_sound_url"]]);
 }
 
 const toEach = (parties: Party[], type: string): Array<[Party, string]> => parties.map(party => [party, type]);
@@ -268,15 +269,15 @@ async function mcqQuestion(table: Table): Promise<void> {
     nowMs += 1000;
     await exchange(master, example("admin", "trigger_choices"), toEach([master, table.carl], "question_choices"));
     const choicesAt = nowMs;
-    await exchange(master, { type: "request_game_state" }, [[master, "game_state_sync"]]);
-    await exchange(alice, { type: "request_game_state" }, [[alice, "game_state_sync"]]);
+    await askState(master);
+    await askState(alice);
     nowMs += 3000;
     table.bob = await reconnect(table.bob, "buzzer-02-token", "question_choices");
     nowMs += 2500;
     await exchange(alice, example("buzzer", "answer"), [[alice, "answer_received"], [master, "player_answered"]]);
-    await exchange(master, { type: "trigger_correction" }, [[master, "error"]]);
+    await exchange(master, example("admin", "trigger_correction"), [[master, "error"]]);
     nowMs += 1500;
-    await exchange(table.bob, { type: "answer", value: "B" }, [[table.bob, "answer_received"], [master, "all_answered"]]);
+    await exchange(table.bob, { ...example("buzzer", "answer"), value: "B" }, [[table.bob, "answer_received"], [master, "all_answered"]]);
     const mark = master.client.inbox.length;
     expire(lastTimerOf(MCQ_TIME_LIMIT_MS), choicesAt + MCQ_TIME_LIMIT_MS);
     await arrival(master.client, "timer_end", mark);
@@ -288,41 +289,42 @@ async function mcqQuestion(table: Table): Promise<void> {
 async function speedQuestion(table: Table): Promise<void> {
     const { master, alice, bob } = table;
     await exchange(master, example("admin", "trigger_next_question"), []);
-    await exchange(master, { type: "trigger_title" }, toEach([master, alice], "question_open"));
+    await exchange(master, example("admin", "trigger_title"), toEach([master, alice], "question_open"));
     nowMs += 1200;
     await exchange(bob, example("buzzer", "buzz"), [[bob, "buzz_accepted"], [master, "buzz_locked"], [alice, "buzz_locked"]]);
-    await exchange(master, { type: "request_game_state" }, [[master, "game_state_sync"]]);
+    await askState(master);
     nowMs += 2000;
     table.carl = await reconnect(table.carl, "buzzer-03-token", "buzz_locked");
     await exchange(master, example("admin", "invalidate_answer"), [[bob, "buzz_invalidated"], ...toEach([master, alice, table.carl], "buzz_unlocked")]);
     nowMs += 800;
-    await exchange(alice, { type: "buzz" }, [[alice, "buzz_accepted"], [master, "buzz_locked"]]);
+    await exchange(alice, example("buzzer", "buzz"), [[alice, "buzz_accepted"], [master, "buzz_locked"]]);
     await exchange(master, example("admin", "validate_answer"), [[master, "question_result_summary"], [alice, "question_result"]]);
-    await exchange(master, { type: "trigger_next_question" }, toEach([master, alice, bob, table.carl], "game_completed"));
-    await exchange(master, { type: "request_game_state" }, [[master, "game_state_sync"]]);
+    await exchange(master, example("admin", "trigger_next_question"), toEach([master, alice, bob, table.carl], "game_completed"));
+    await askState(master);
 }
 
 // A game with no question refuses its title; the hub refuses three renewals of a token, each client renews its own, then the hub warns and closes on expiry.
 async function tokens(table: Table): Promise<void> {
     const { master, alice } = table;
     await startGame(EMPTY_QUIZ_ID, ["Alice"]);
-    await exchange(master, { type: "trigger_title" }, [[master, "error"]]);
+    await exchange(master, example("admin", "trigger_title"), [[master, "error"]]);
     for (const token of ["buzzer-02-token", "unknown-token", EXPIRED_TOKEN]) {
         const refused = table.carl;
-        await leave(refused, () => refused.client.socket.send(JSON.stringify({ type: "auth_refresh", token })));
+        await leave(refused, () => refused.client.socket.send(JSON.stringify({ ...example("buzzer", "auth_refresh"), token })));
         table.carl = await connect("buzzer", "buzzer-03-token");
     }
+    const expirationMs = nowMs + TOKEN_LIFETIME_MS;
     const adminTimers = scheduler.timers.length;
     await exchange(master, example("admin", "auth_refresh"), [[master, "auth_success"]]);
     const aliceTimers = scheduler.timers.length;
     await exchange(alice, example("buzzer", "auth_refresh"), [[alice, "auth_success"]]);
     const marks = [master, alice].map(party => party.client.inbox.length);
-    expire(adminTimers, EXPIRATION_MS - 300_000);
-    expire(aliceTimers, EXPIRATION_MS - 300_000);
+    expire(adminTimers, expirationMs - 300_000);
+    expire(aliceTimers, expirationMs - 300_000);
     await Promise.all([master, alice].map((party, index) => arrival(party.client, "token_expiring_soon", marks[index] as number)));
-    await leave(alice, () => expire(aliceTimers + 1, EXPIRATION_MS));
+    await leave(alice, () => expire(aliceTimers + 1, expirationMs));
     const adminEnded = closed(master.client.socket);
-    expire(adminTimers + 1, EXPIRATION_MS);
+    expire(adminTimers + 1, expirationMs);
     await adminEnded;
 }
 
