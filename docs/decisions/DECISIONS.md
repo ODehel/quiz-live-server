@@ -4425,3 +4425,23 @@ Preuve : `default-game-pilot.test.ts` (dernier média accepté, refus qui ne rem
 
 **Conséquences.** Dette retirée de `DEBTS.md` : « Un buzzer qui se connecte après `question_media` ne reçoit rien (#199) ». Mises à jour : `play_sound_url` non rejoué (#201, ne renvoie plus à `question_media`), garde de socket fermée (#170, le média compris), ordre avec `buzzer_connected` (#170, le média compris). US-019 (statuts, version 1.5) et US-016 : mentions « code à venir » remplacées. Aucune dette nouvelle.
 - À challenger : (a) `mediaToReplay()` et `replayOf(sub)` lisent chacun la partie active dans le même tour synchrone (trois lectures avec `resumptionOf`) ; (b) et (c), relevés par la revue, réglés : `ReplayedMedia` renommé `QuestionMediaFile` (il sert aussi à l'annonce), `questionMedia` renommé `announceMedia` (il écrit en mémoire du pilote) ; (d) `announceMedia` prolonge la famille `announceTitle`, mais rend un `MediaLookup` que `ws-route.ts` diffuse lui-même.
+
+## #235 — refactor(games): write the conversion of the time limit once
+
+*Limite de temps d'une question (`time_limit`, en secondes) ; chrono SPEED (`SpeedQuestion`) ; dette de l'arrondi des secondes restantes (#221), inchangée.*
+
+**Contexte.** La conversion secondes ↔ millisecondes de la limite de temps d'une question était écrite huit fois : cinq dans `default-game-pilot.ts` (secondes restantes d'une MCQ rejouée, `time_limit` de l'état d'une SPEED, ouverture d'une SPEED, `speedOpenOf`, temps d'un participant sans réponse dans `outcomeOf`), une dans `speed-result.ts` (temps d'un invalidé) et deux dans `ws-route.ts` (chrono de la SPEED et de la MCQ). `SpeedQuestion` portait `timeLimitMs: number`.
+
+**Décision.** Comportement observable inchangé ; choix d'Olivier (2026-12-15) : 1, 2, 3 ci-dessous.
+1. **Value Object `TimeLimit`** (`src/games/time-limit.ts`) : constructeur privé, fabrique `TimeLimit.ofSeconds(seconds)`, accesseurs `seconds` (lecture seule) et `milliseconds` (calculé), immuable. **Aucun contrôle de bornes** : la règle 5..60 reste à l'entrée de l'API (un refactor ne change pas le comportement).
+2. **Périmètre** : le VO vit dans le pilote et le chrono seulement. `QuizQuestion.time_limit`, la persistance SQLite et les messages du protocole (`QuestionTitle`, `QuestionOpen`, `QuestionChoices`, `time_limit` en secondes) restent des `number` ; la conversion se fait à la lecture par `TimeLimit.ofSeconds`. `SpeedQuestion` porte un `TimeLimit`.
+3. **`ws-route.ts`** lit les millisecondes du chrono par `TimeLimit.ofSeconds(<annonce>.question.time_limit).milliseconds` : ni le type des annonces (`TitleAnnouncement`, `ChoicesRevelation`) ni les messages envoyés ne changent. `time-limit.ts` n'est pas un fichier concret pour `.dependency-cruiser.cjs` : `websocket/` peut l'importer (`npm run layers` vert).
+4. **Hors périmètre** : l'arrondi au supérieur des secondes restantes (`secondsLeftOf`, `buzz_unlocked`), dette #221, n'est pas touché ; ses `/ 1000` convertissent un temps restant, pas la limite.
+
+- **Écartées** : un invariant 5..60 dans le VO (changerait le comportement d'un quiz déjà stocké hors bornes) ; `TimeLimit` dans `QuizQuestion` ou dans les messages (élargit le diff aux repositories et au protocole, sérialisation à écrire) ; un champ `TimeLimit` de plus dans `TitleAnnouncement` et `ChoicesRevelation` pour `ws-route.ts` (change l'interface du pilote et ses doubles de test pour une conversion d'une ligne) ; de simples fonctions `secondsToMs` / `msToSeconds` (la limite redeviendrait un `number` dans `SpeedQuestion`, sans unité dans le type).
+
+Preuve : red `time-limit.test.ts` (module absent), green ; red (accesseur `seconds` absent, assertions `undefined`), green ; refactor des huit sites sous les tests existants inchangés (4513 verts). `npm run mutation:changed -- --base origin/main` : aucun survivant ni NoCoverage dans `time-limit.ts`, `speed-question.ts`, `speed-result.ts`, `default-game-pilot.ts`, `ws-route.ts`. Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : la dette de l'arrondi (#221) précise qu'elle reste hors de `TimeLimit`. Aucune dette nouvelle, aucune soldée.
+- À challenger : (a) les noms `seconds` / `milliseconds` (propriété et accesseur, pas de méthode) ; (b) `ws-route.ts` construit un `TimeLimit` à partir des secondes du message, plutôt que de le recevoir du pilote ; (c) `replayedMcq` et `outcomeOf` construisent un `TimeLimit` jetable pour lire des millisecondes.
