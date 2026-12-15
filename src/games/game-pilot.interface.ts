@@ -91,10 +91,10 @@ export type SpeedAnswerValidation =
     | { kind: "validated", question: ClosedSpeedQuestion }
     | { kind: "invalid_state" };
 
-// The question is open again for every buzzer but the invalidated ones (invalidated_subs, the latest being invalidated_sub), with remaining_ms on its timer;
+// The question is open again for every buzzer but the invalidated ones (invalidated_subs, the latest being invalidated_sub), with remaining_ms on its timer and remaining_seconds, the same rounded up (decision #152), for the clients;
 // it is closed instead when no player is available or no time is left.
 export type SpeedAnswerInvalidation =
-    | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number, open: OpenQuestion }
+    | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number, remaining_seconds: number, open: OpenQuestion }
     | { kind: "closed", invalidated_sub: string, question: ClosedSpeedQuestion }
     | { kind: "invalid_state" };
 

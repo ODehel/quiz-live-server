@@ -188,7 +188,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 return;
             }
             questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(invalidation.open), invalidation.remaining_ms);
-            sendToBuzzersAnd(socket, { type: "buzz_unlocked", remaining_seconds: Math.ceil(invalidation.remaining_ms / 1000) }, invalidation.invalidated_subs);
+            sendToBuzzersAnd(socket, { type: "buzz_unlocked", remaining_seconds: invalidation.remaining_seconds }, invalidation.invalidated_subs);
         };
         // The ranking between two questions goes to every buzzer connected, whether or not it has a participant, and to the admin whose message it answers; nothing is
         // replayed to a buzzer that is not connected. The admin is refused when the game is not between two questions.

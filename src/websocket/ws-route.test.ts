@@ -2803,10 +2803,10 @@ describe("WebSocket", () => {
         expect(buzzerMessages[0]).toEqual([BUZZ_UNLOCKED_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages[1]).not.toContainEqual(BUZZ_UNLOCKED_MESSAGE);
     });
-    it.each([[10_900, 11], [10_001, 11], [10_000, 10], [1, 1]])("US-012/CA-24 rounds %i ms left up to %i seconds in buzz_unlocked (decision #152)", async (remainingMs, seconds) => {
-        const { adminMessages } = await invalidateWithTwoBuzzers({ ...REOPENED_WITHOUT_CHARLIE, remaining_ms: remainingMs });
+    it("US-012/CA-24 sends in buzz_unlocked the seconds left that the pilot gives, as they are: the pilot rounds them (decision #152), not the route", async () => {
+        const { adminMessages } = await invalidateWithTwoBuzzers({ ...REOPENED_WITHOUT_CHARLIE, remaining_seconds: 7 });
 
-        expect(adminMessages[0]).toEqual({ type: "buzz_unlocked", remaining_seconds: seconds });
+        expect(adminMessages[0]).toEqual({ type: "buzz_unlocked", remaining_seconds: 7 });
     });
     it("US-012/CA-13 starts the timer again with the time left, in milliseconds, when the pilot puts the question back in play", async () => {
         await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE);
@@ -3157,7 +3157,7 @@ const SPEED_WON_BY_CHARLIE = {
         { rank: 2, participant_name: "Alice", cumulative_score: 45, total_time_ms: 20000 }
     ]
 };
-const REOPENED_WITHOUT_CHARLIE = { kind: "reopened" as const, invalidated_sub: "token-C", invalidated_subs: ["token-C"], remaining_ms: 10_900, open: OPEN_QUESTION };
+const REOPENED_WITHOUT_CHARLIE = { kind: "reopened" as const, invalidated_sub: "token-C", invalidated_subs: ["token-C"], remaining_ms: 10_900, remaining_seconds: 11, open: OPEN_QUESTION };
 const BUZZ_INVALIDATED_MESSAGE = { type: "buzz_invalidated" };
 const BUZZ_UNLOCKED_MESSAGE = { type: "buzz_unlocked", remaining_seconds: 11 };
 const SPEED_EXPIRED = {
