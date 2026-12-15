@@ -1,3 +1,5 @@
+import { TimeLimit } from "./time-limit";
+
 // A buzz on a SPEED question: the buzzer, its username, the participant it is assigned to, and the time the timer had run when it buzzed, the suspensions not counted.
 export interface Buzz {
     sub: string;
@@ -14,7 +16,7 @@ export class SpeedQuestion {
     private lockedBuzz: Buzz | undefined;
     private readonly invalidated: Buzz[] = [];
 
-    constructor(readonly startedAt: Date, readonly timeLimitMs: number) {
+    constructor(readonly startedAt: Date, readonly timeLimit: TimeLimit) {
         this.runningSince = startedAt;
     }
 
@@ -41,12 +43,12 @@ export class SpeedQuestion {
     // What is left of the time limit at the date, the suspensions not counted: the timer is stopped while a buzz holds the question.
     remainingMs(now: Date): number {
         const ranMs = this.lockedBuzz?.time_ms ?? this.ranBeforeMs + now.getTime() - this.runningSince.getTime();
-        return this.timeLimitMs - ranMs;
+        return this.timeLimit.milliseconds - ranMs;
     }
 
     // What is left of the time limit when the timer stopped on the buzz.
     remainingMsAt(buzz: Buzz): number {
-        return this.timeLimitMs - buzz.time_ms;
+        return this.timeLimit.milliseconds - buzz.time_ms;
     }
 
     // The buzz is invalidated and the timer runs again from the date, with what it had run when it stopped.

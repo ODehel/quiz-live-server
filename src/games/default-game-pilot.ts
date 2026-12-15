@@ -13,6 +13,7 @@ import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "./question-result";
 import { speedResultOf } from "./speed-result";
 import { Buzz, SpeedQuestion } from "./speed-question";
+import { TimeLimit } from "./time-limit";
 
 export class DefaultGamePilot implements GamePilot, GameMemory {
     private question: QuestionAnswers | undefined;
@@ -120,7 +121,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
     private replayedMcq(game: PilotedGame, question: QuestionAnswers, sub: string): ReplayedMessage[] {
         const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        const remainingMs = quizQuestion.time_limit * 1000 - question.elapsedAt(this.clock.now());
+        const remainingMs = TimeLimit.ofSeconds(quizQuestion.time_limit).milliseconds - question.elapsedAt(this.clock.now());
         const replayed: ReplayedMessage[] = [
             { type: "question_title", ...titleOf(game, quizQuestion) },
             { type: "question_choices", ...choicesOf(game, quizQuestion, question), remaining_seconds: Math.max(0, secondsLeftOf(remainingMs)) }
@@ -150,7 +151,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return {};
         }
         if (this.speed !== undefined) {
-            return { started_at: this.speed.startedAt.toISOString(), time_limit: this.speed.timeLimitMs / 1000, remaining_seconds: this.remainingSecondsOf(this.speed) };
+            return { started_at: this.speed.startedAt.toISOString(), time_limit: this.speed.timeLimit.seconds, remaining_seconds: this.remainingSecondsOf(this.speed) };
         }
         if (this.question === undefined) {
             return {};
@@ -173,7 +174,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             const now = this.clock.now();
             this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
             this.question = undefined;
-            this.speed = new SpeedQuestion(now, time_limit * 1000);
+            this.speed = new SpeedQuestion(now, TimeLimit.ofSeconds(time_limit));
             return { kind: "opened", question: speedOpenOf(game, title, this.speed), open: openQuestionOf(game) };
         }
         this.games.transition(game.id, "QUESTION_TITLE", this.clock.now().toISOString());
@@ -448,7 +449,7 @@ function choicesOf(game: PilotedGame, { choices, time_limit }: QuizQuestion, que
 
 // A SPEED question that the game is at, as the buzzers are told it is open: when it was opened and how long it lasts, in seconds.
 function speedOpenOf(game: PilotedGame, title: string, speed: SpeedQuestion): QuestionOpen {
-    return { question_index: game.current_question_index, question_type: "SPEED", title, started_at: speed.startedAt.toISOString(), time_limit: speed.timeLimitMs / 1000 };
+    return { question_index: game.current_question_index, question_type: "SPEED", title, started_at: speed.startedAt.toISOString(), time_limit: speed.timeLimit.seconds };
 }
 
 // Who holds the SPEED question, as the buzzer was told when it was locked: buzz_accepted for the holder, buzz_locked for any other buzzer; nothing while nobody holds it.
@@ -481,7 +482,7 @@ function openQuestionOf(game: PilotedGame): OpenQuestion {
 function outcomeOf(standing: ParticipantScore, given: GivenAnswer | undefined, correctAnswer: AnswerValue | undefined, question: QuizQuestion): { outcome: ParticipantOutcome, total_time_ms: number } {
     const correct = isCorrectMcqAnswer(given?.answer, correctAnswer);
     const points = correct ? question.points : 0;
-    const timeMs = given?.time_ms ?? question.time_limit * 1000;
+    const timeMs = given?.time_ms ?? TimeLimit.ofSeconds(question.time_limit).milliseconds;
     return {
         outcome: {
             participant_order: standing.order, participant_name: standing.name, buzzer_sub: standing.buzzer_sub, answer: given?.answer ?? null, time_ms: timeMs,
