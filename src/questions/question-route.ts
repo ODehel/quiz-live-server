@@ -114,13 +114,19 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
 
     app.put('/api/v1/questions/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         const { id } = request.params as { id: string };
-        const input = request.body as CreateMcqInput | CreateSpeedInput;
-        const idFromBody = (request.body as { id?: unknown }).id;
 
         if (!uuidValidator.validate(id)) {
             sendInvalidUuid(reply);
             return;
         }
+
+        if (!isJsonObject(request.body)) {
+            sendInvalidBody(reply);
+            return;
+        }
+
+        const input = request.body as CreateMcqInput | CreateSpeedInput;
+        const idFromBody = (request.body as { id?: unknown }).id;
 
         if (idFromBody !== undefined && (typeof idFromBody !== 'string' || !uuidValidator.validate(idFromBody))) {
             sendInvalidUuid(reply);
@@ -221,6 +227,10 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
             error: 'VALIDATION_ERROR',
             message: 'Question title must be a string.'
         });
+    }
+
+    function isJsonObject(body: unknown): boolean {
+        return typeof body === 'object' && body !== null && !Array.isArray(body);
     }
 
     function sendInvalidBody(reply: FastifyReply) {
