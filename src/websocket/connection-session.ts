@@ -24,13 +24,14 @@ const AUTH_TIMEOUT_WS = 60_000;
 
 // The token of an authentication message; undefined when the message is not JSON, is not of type "auth" or carries no token.
 function readAuthToken(data: RawData): string | undefined {
-    let message: { type?: string, token?: string };
+    let message: { type?: string, token?: string } | null;
     try {
-        message = JSON.parse(rawDataToString(data)) as { type?: string, token?: string };
+        const parsed: unknown = JSON.parse(rawDataToString(data));
+        message = typeof parsed === "object" ? parsed : null;
     } catch {
         return undefined;
     }
-    if (message.type !== "auth") {
+    if (message?.type !== "auth") {
         return undefined;
     }
     return message.token;
