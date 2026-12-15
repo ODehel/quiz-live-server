@@ -3157,7 +3157,7 @@ const SPEED_WON_BY_CHARLIE = {
         { rank: 2, participant_name: "Alice", cumulative_score: 45, total_time_ms: 20000 }
     ]
 };
-const REOPENED_WITHOUT_CHARLIE = { kind: "reopened" as const, invalidated_sub: "token-C", invalidated_subs: ["token-C"], remaining_ms: 10_900, open: OPEN_QUESTION };
+const REOPENED_WITHOUT_CHARLIE = { kind: "reopened" as const, invalidated_sub: "token-C", invalidated_subs: ["token-C"], remaining_ms: 10_900, remaining_seconds: 11, open: OPEN_QUESTION };
 const BUZZ_INVALIDATED_MESSAGE = { type: "buzz_invalidated" };
 const BUZZ_UNLOCKED_MESSAGE = { type: "buzz_unlocked", remaining_seconds: 11 };
 const SPEED_EXPIRED = {

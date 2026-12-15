@@ -336,7 +336,7 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
         aBuzzAt("sub-C", "10:00:04.100");
         vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:30.000Z"));
 
-        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900, open: OPEN_QUESTION });
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900, remaining_seconds: 11, open: OPEN_QUESTION });
         expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_OPEN", "2026-11-29T10:00:30.000Z");
         expect(games.closeQuestion).not.toHaveBeenCalled();
     });
@@ -359,7 +359,7 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_BUZZED" }));
         vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:01:00.000Z"));
 
-        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-A", invalidated_subs: ["sub-C", "sub-A"], remaining_ms: 7900, open: OPEN_QUESTION });
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-A", invalidated_subs: ["sub-C", "sub-A"], remaining_ms: 7900, remaining_seconds: 8, open: OPEN_QUESTION });
     });
     it.each([
         ["10:00:07.999", 7001, 8],
@@ -734,7 +734,7 @@ describe("US-012 and decision #150 - DefaultGamePilot leaves the SPEED question 
         vi.mocked(games.transition).mockImplementationOnce(() => { throw new Error("disk full"); });
 
         expect(() => pilot.invalidateAnswer()).toThrow("disk full");
-        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900, open: OPEN_QUESTION });
+        expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900, remaining_seconds: 11, open: OPEN_QUESTION });
     });
 });
 

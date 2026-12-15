@@ -255,7 +255,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         this.games.transition(game.id, "QUESTION_OPEN", now.toISOString());
         speed.reopen(buzz, now);
-        return { kind: "reopened", invalidated_sub: buzz.sub, invalidated_subs: invalidated.map(({ sub }) => sub), remaining_ms: remainingMs, open: openQuestionOf(game) };
+        return { kind: "reopened", invalidated_sub: buzz.sub, invalidated_subs: invalidated.map(({ sub }) => sub), remaining_ms: remainingMs, remaining_seconds: secondsLeftOf(remainingMs), open: openQuestionOf(game) };
     }
 
     closeExpiredSpeedQuestion(open: OpenQuestion): SpeedQuestionClosing {
