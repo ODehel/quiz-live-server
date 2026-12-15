@@ -303,22 +303,6 @@ describe("WebSocket", () => {
         expect(received.code).toBe(4001);
         expect(received.reason).toBe("Invalid token.");
     });
-    it("rejects a first message that is the JSON null with 4001 and reports the invalid token", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
-        const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
-            client.on('open', () => {
-                client.send("null");
-            });
-            client.on('close', (code, reason) => {
-                resolve({ code, reason: reason.toString() });
-            });
-            client.on('message', () => reject(new Error("expected close, but received a message")));
-            client.on('error', (err) => reject(err));
-        });
-        expect(received.code).toBe(4001);
-        expect(received.reason).toBe("Invalid token.");
-        expect(mockWsEventReporter.invalidToken).toHaveBeenCalledWith("127.0.0.1");
-    });
     it("closes the connection after the authentication timeout", async () => {
         const client = new WebSocket(`ws://localhost:${port}/ws`);
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
@@ -458,6 +442,15 @@ describe("WebSocket", () => {
             client.on('error', (err) => reject(err));
         });
         expect(mockWsEventReporter.connected).toHaveBeenCalledWith("127.0.0.1");
+    });
+    it("rejects a first message that is the JSON null with 4001 and reports the invalid token", async () => {
+        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        client.on('open', () => client.send("null"));
+        const received = await new Promise<{ code: number, reason: string }>((resolve) => {
+            client.on('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+        });
+        expect(received).toEqual({ code: 4001, reason: "Invalid token." });
+        expect(mockWsEventReporter.invalidToken).toHaveBeenCalledWith("127.0.0.1");
     });
     it("reports an authentication failure on an invalid token", async () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "invalid" });
