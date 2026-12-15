@@ -1,0 +1,1196 @@
+{
+  "messages": [
+    {
+      "type": "auth",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "auth",
+        "token": "admin-token"
+      }
+    },
+    {
+      "type": "auth",
+      "from": "buzzer",
+      "to": "hub",
+      "example": {
+        "type": "auth",
+        "token": "buzzer-01-token"
+      }
+    },
+    {
+      "type": "request_game_state",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "request_game_state"
+      }
+    },
+    {
+      "type": "request_game_state",
+      "from": "buzzer",
+      "to": "hub",
+      "example": {
+        "type": "request_game_state"
+      }
+    },
+    {
+      "type": "auth_refresh",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "auth_refresh",
+        "token": "admin-token"
+      }
+    },
+    {
+      "type": "auth_refresh",
+      "from": "buzzer",
+      "to": "hub",
+      "example": {
+        "type": "auth_refresh",
+        "token": "buzzer-01-token"
+      }
+    },
+    {
+      "type": "trigger_intermediate_ranking",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "trigger_intermediate_ranking"
+      }
+    },
+    {
+      "type": "trigger_media",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "trigger_media",
+        "media": "image"
+      }
+    },
+    {
+      "type": "trigger_system_sound",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "trigger_system_sound",
+        "sound_id": "SUSPENSE",
+        "targets": [
+          "quiz_buzzer_01"
+        ]
+      }
+    },
+    {
+      "type": "play_sound",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "play_sound",
+        "sound_id": "019d9a00-0000-7000-8000-00000000a001",
+        "targets": [
+          "quiz_buzzer_02"
+        ]
+      }
+    },
+    {
+      "type": "trigger_title",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "trigger_title"
+      }
+    },
+    {
+      "type": "trigger_choices",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "trigger_choices"
+      }
+    },
+    {
+      "type": "answer",
+      "from": "buzzer",
+      "to": "hub",
+      "example": {
+        "type": "answer",
+        "value": "A"
+      }
+    },
+    {
+      "type": "trigger_correction",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "trigger_correction"
+      }
+    },
+    {
+      "type": "trigger_next_question",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "trigger_next_question"
+      }
+    },
+    {
+      "type": "buzz",
+      "from": "buzzer",
+      "to": "hub",
+      "example": {
+        "type": "buzz"
+      }
+    },
+    {
+      "type": "invalidate_answer",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "invalidate_answer"
+      }
+    },
+    {
+      "type": "validate_answer",
+      "from": "admin",
+      "to": "hub",
+      "example": {
+        "type": "validate_answer"
+      }
+    },
+    {
+      "type": "auth_success",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "auth_success",
+        "username": "quiz_admin",
+        "role": "admin",
+        "expires_in": 3600
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "connected_buzzers": []
+      }
+    },
+    {
+      "type": "buzzer_connected",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "buzzer_connected",
+        "username": "quiz_buzzer_01"
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
+        "code": "INVALID_STATE",
+        "message": "This action is not allowed in the current game state."
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "OPEN",
+        "question_index": 0,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_02",
+          "quiz_buzzer_03"
+        ]
+      }
+    },
+    {
+      "type": "intermediate_ranking",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "intermediate_ranking",
+        "ranking": [
+          {
+            "rank": 1,
+            "participant_name": "Alice",
+            "participant_order": 1,
+            "buzzer_username": "quiz_buzzer_01",
+            "cumulative_score": 0,
+            "total_time_ms": 0
+          },
+          {
+            "rank": 1,
+            "participant_name": "Bob",
+            "participant_order": 2,
+            "buzzer_username": "quiz_buzzer_02",
+            "cumulative_score": 0,
+            "total_time_ms": 0
+          }
+        ]
+      }
+    },
+    {
+      "type": "question_media",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "question_media",
+        "question_index": 0,
+        "media": "image",
+        "url": "http://192.168.1.10:3000/uploads/questions/019d9a00-0000-7000-8000-0000000000b1-image.jpg"
+      }
+    },
+    {
+      "type": "buzzer_disconnected",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "buzzer_disconnected",
+        "username": "quiz_buzzer_03"
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
+        "code": "UNKNOWN_SYSTEM_SOUND",
+        "message": "Unknown system sound identifier."
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
+        "code": "INVALID_MESSAGE",
+        "message": "Missing or invalid field: sound_id."
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
+        "code": "INVALID_MESSAGE",
+        "message": "Missing or invalid field: targets."
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
+        "code": "SOUND_NOT_FOUND",
+        "message": "The requested sound was not found."
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
+        "code": "MEDIA_NOT_FOUND",
+        "message": "The question has no media of this type."
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
+        "code": "INVALID_MESSAGE",
+        "message": "Missing or invalid field: media."
+      }
+    },
+    {
+      "type": "question_title",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "question_title",
+        "question_index": 0,
+        "question_type": "MCQ",
+        "title": "Quelle est la capitale de la France ?",
+        "time_limit": 20
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_TITLE",
+        "question_index": 0,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_02",
+          "quiz_buzzer_03"
+        ]
+      }
+    },
+    {
+      "type": "question_choices",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "question_choices",
+        "question_index": 0,
+        "choices": [
+          "Paris",
+          "Lyon",
+          "Marseille",
+          "Toulouse"
+        ],
+        "started_at": "2026-12-15T10:00:01.000Z",
+        "time_limit": 20
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_OPEN",
+        "question_index": 0,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "started_at": "2026-12-15T10:00:01.000Z",
+        "time_limit": 20,
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_02",
+          "quiz_buzzer_03"
+        ]
+      }
+    },
+    {
+      "type": "player_answered",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "player_answered",
+        "participant_order": 1,
+        "participant_name": "Alice",
+        "answer": "A",
+        "time_ms": 5500
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
+        "code": "ANSWERS_PENDING",
+        "message": "Some players have not answered yet."
+      }
+    },
+    {
+      "type": "all_answered",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "all_answered"
+      }
+    },
+    {
+      "type": "timer_end",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "timer_end"
+      }
+    },
+    {
+      "type": "question_result_summary",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "question_result_summary",
+        "correct_answer": "A",
+        "results": [
+          {
+            "participant_order": 1,
+            "participant_name": "Alice",
+            "answer": "A",
+            "time_ms": 5500,
+            "correct": true,
+            "points_earned": 10,
+            "cumulative_score": 10
+          },
+          {
+            "participant_order": 2,
+            "participant_name": "Bob",
+            "answer": "B",
+            "time_ms": 7000,
+            "correct": false,
+            "points_earned": 0,
+            "cumulative_score": 0
+          }
+        ],
+        "ranking": [
+          {
+            "rank": 1,
+            "participant_name": "Alice",
+            "cumulative_score": 10,
+            "total_time_ms": 5500
+          },
+          {
+            "rank": 2,
+            "participant_name": "Bob",
+            "cumulative_score": 0,
+            "total_time_ms": 7000
+          }
+        ]
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_CLOSED",
+        "question_index": 0,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 10,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_03",
+          "quiz_buzzer_02"
+        ]
+      }
+    },
+    {
+      "type": "question_open",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "question_open",
+        "question_index": 1,
+        "question_type": "SPEED",
+        "title": "Quel est le plus grand océan du monde ?",
+        "started_at": "2026-12-15T10:00:21.000Z",
+        "time_limit": 15
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_OPEN",
+        "question_index": 1,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 10,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "started_at": "2026-12-15T10:00:21.000Z",
+        "time_limit": 15,
+        "remaining_seconds": 15,
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_03",
+          "quiz_buzzer_02"
+        ]
+      }
+    },
+    {
+      "type": "buzz_locked",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "buzz_locked",
+        "buzzer_username": "quiz_buzzer_02",
+        "participant_order": 2,
+        "participant_name": "Bob"
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_BUZZED",
+        "question_index": 1,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 10,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "started_at": "2026-12-15T10:00:21.000Z",
+        "time_limit": 15,
+        "remaining_seconds": 14,
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_03",
+          "quiz_buzzer_02"
+        ]
+      }
+    },
+    {
+      "type": "buzz_unlocked",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "buzz_unlocked",
+        "remaining_seconds": 14
+      }
+    },
+    {
+      "type": "question_result_summary",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "question_result_summary",
+        "winner": {
+          "participant_order": 1,
+          "participant_name": "Alice",
+          "time_ms": 2000,
+          "points_earned": 20,
+          "cumulative_score": 30
+        },
+        "buzzers": [
+          {
+            "participant_order": 2,
+            "participant_name": "Bob",
+            "status": "invalidated",
+            "time_ms": 15000,
+            "points_earned": 0,
+            "cumulative_score": 0
+          },
+          {
+            "participant_order": 1,
+            "participant_name": "Alice",
+            "status": "winner",
+            "time_ms": 2000,
+            "points_earned": 20,
+            "cumulative_score": 30
+          }
+        ],
+        "ranking": [
+          {
+            "rank": 1,
+            "participant_name": "Alice",
+            "cumulative_score": 30,
+            "total_time_ms": 7500
+          },
+          {
+            "rank": 2,
+            "participant_name": "Bob",
+            "cumulative_score": 0,
+            "total_time_ms": 7000
+          }
+        ]
+      }
+    },
+    {
+      "type": "game_completed",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_completed",
+        "ranking": [
+          {
+            "rank": 1,
+            "participant_name": "Alice",
+            "cumulative_score": 30,
+            "total_time_ms": 7500
+          },
+          {
+            "rank": 2,
+            "participant_name": "Bob",
+            "cumulative_score": 0,
+            "total_time_ms": 7000
+          }
+        ]
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "COMPLETED",
+        "question_index": 1,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 30,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "ranking": [
+          {
+            "rank": 1,
+            "participant_name": "Alice",
+            "cumulative_score": 30,
+            "total_time_ms": 7500
+          },
+          {
+            "rank": 2,
+            "participant_name": "Bob",
+            "cumulative_score": 0,
+            "total_time_ms": 7000
+          }
+        ],
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_02",
+          "quiz_buzzer_03"
+        ]
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
+        "code": "NO_MORE_QUESTIONS",
+        "message": "There is no more question to play."
+      }
+    },
+    {
+      "type": "token_expiring_soon",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "token_expiring_soon",
+        "expires_in": 300
+      }
+    },
+    {
+      "type": "token_expired",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "token_expired"
+      }
+    },
+    {
+      "type": "auth_success",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "auth_success",
+        "username": "quiz_buzzer_01",
+        "role": "buzzer",
+        "expires_in": 3600
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_state_sync",
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_02",
+          "quiz_buzzer_03"
+        ]
+      }
+    },
+    {
+      "type": "game_started",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_started",
+        "quiz_name": "Culture générale",
+        "question_count": 2,
+        "player_count": 2
+      }
+    },
+    {
+      "type": "play_system_sound",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "play_system_sound",
+        "sound_id": "GAME_START"
+      }
+    },
+    {
+      "type": "intermediate_ranking",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "intermediate_ranking",
+        "ranking": [
+          {
+            "rank": 1,
+            "participant_name": "Alice",
+            "participant_order": 1,
+            "buzzer_username": "quiz_buzzer_01",
+            "cumulative_score": 0,
+            "total_time_ms": 0
+          },
+          {
+            "rank": 1,
+            "participant_name": "Bob",
+            "participant_order": 2,
+            "buzzer_username": "quiz_buzzer_02",
+            "cumulative_score": 0,
+            "total_time_ms": 0
+          }
+        ]
+      }
+    },
+    {
+      "type": "question_media",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "question_media",
+        "question_index": 0,
+        "media": "image",
+        "url": "http://192.168.1.10:3000/uploads/questions/019d9a00-0000-7000-8000-0000000000b1-image.jpg"
+      }
+    },
+    {
+      "type": "question_title",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "question_title",
+        "question_index": 0,
+        "question_type": "MCQ",
+        "title": "Quelle est la capitale de la France ?",
+        "time_limit": 20
+      }
+    },
+    {
+      "type": "question_choices",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "question_choices",
+        "question_index": 0,
+        "choices": [
+          "Paris",
+          "Lyon",
+          "Marseille",
+          "Toulouse"
+        ],
+        "started_at": "2026-12-15T10:00:01.000Z",
+        "time_limit": 20
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_OPEN",
+        "question_index": 0,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "started_at": "2026-12-15T10:00:01.000Z",
+        "time_limit": 20,
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_02",
+          "quiz_buzzer_03"
+        ]
+      }
+    },
+    {
+      "type": "answer_received",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "answer_received"
+      }
+    },
+    {
+      "type": "timer_end",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "timer_end"
+      }
+    },
+    {
+      "type": "question_result",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "question_result",
+        "correct_answer": "A",
+        "player_answer": "A",
+        "correct": true,
+        "points_earned": 10,
+        "cumulative_score": 10
+      }
+    },
+    {
+      "type": "question_open",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "question_open",
+        "question_index": 1,
+        "question_type": "SPEED",
+        "title": "Quel est le plus grand océan du monde ?",
+        "started_at": "2026-12-15T10:00:21.000Z",
+        "time_limit": 15
+      }
+    },
+    {
+      "type": "buzz_locked",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "buzz_locked",
+        "buzzer_username": "quiz_buzzer_02",
+        "participant_order": 2,
+        "participant_name": "Bob"
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_BUZZED",
+        "question_index": 1,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 10,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "started_at": "2026-12-15T10:00:21.000Z",
+        "time_limit": 15,
+        "remaining_seconds": 14,
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_03",
+          "quiz_buzzer_02"
+        ]
+      }
+    },
+    {
+      "type": "buzz_unlocked",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "buzz_unlocked",
+        "remaining_seconds": 14
+      }
+    },
+    {
+      "type": "buzz_accepted",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "buzz_accepted"
+      }
+    },
+    {
+      "type": "question_result",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "question_result",
+        "correct_answer": "Pacifique",
+        "correct": true,
+        "points_earned": 20,
+        "cumulative_score": 30
+      }
+    },
+    {
+      "type": "game_completed",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_completed",
+        "ranking": [
+          {
+            "rank": 1,
+            "participant_name": "Alice",
+            "cumulative_score": 30,
+            "total_time_ms": 7500
+          },
+          {
+            "rank": 2,
+            "participant_name": "Bob",
+            "cumulative_score": 0,
+            "total_time_ms": 7000
+          }
+        ]
+      }
+    },
+    {
+      "type": "token_expiring_soon",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "token_expiring_soon",
+        "expires_in": 300
+      }
+    },
+    {
+      "type": "token_expired",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "token_expired"
+      }
+    },
+    {
+      "type": "play_sound_url",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "play_sound_url",
+        "sound_id": "019d9a00-0000-7000-8000-00000000a001",
+        "url": "http://192.168.1.10:3000/uploads/sounds/019d9a00-0000-7000-8000-00000000a001.wav"
+      }
+    },
+    {
+      "type": "game_resumed",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_resumed",
+        "question_index": 0,
+        "cumulative_score": 0,
+        "status": "OPEN"
+      }
+    },
+    {
+      "type": "game_resumed",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_resumed",
+        "question_index": 0,
+        "cumulative_score": 0,
+        "status": "QUESTION_OPEN"
+      }
+    },
+    {
+      "type": "question_choices",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "question_choices",
+        "question_index": 0,
+        "choices": [
+          "Paris",
+          "Lyon",
+          "Marseille",
+          "Toulouse"
+        ],
+        "started_at": "2026-12-15T10:00:01.000Z",
+        "time_limit": 20,
+        "remaining_seconds": 17
+      }
+    },
+    {
+      "type": "buzz_invalidated",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "buzz_invalidated"
+      }
+    },
+    {
+      "type": "game_resumed",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_resumed",
+        "question_index": 1,
+        "cumulative_score": 0,
+        "status": "QUESTION_BUZZED"
+      }
+    },
+    {
+      "type": "question_open",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "question_open",
+        "question_index": 1,
+        "question_type": "SPEED",
+        "title": "Quel est le plus grand océan du monde ?",
+        "started_at": "2026-12-15T10:00:21.000Z",
+        "time_limit": 15,
+        "remaining_seconds": 14
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "error",
+        "code": "TOKEN_MISMATCH",
+        "message": "Token identity does not match the current session."
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "error",
+        "code": "TOKEN_INVALID",
+        "message": "The provided token is invalid."
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "error",
+        "code": "TOKEN_EXPIRED",
+        "message": "The provided token has already expired."
+      }
+    }
+  ]
+}

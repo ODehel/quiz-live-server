@@ -65,6 +65,10 @@ export interface HubParts {
     soundRoute?: Partial<Pick<SoundRouteConfiguration, "soundService" | "soundFiles" | "uuidValidator">>;
     // The requests of a minute that the hub accepts from one address; no limit when it is not given.
     maxRequestsPerMinute?: number;
+    // What the hub puts before the path of a media file or of a jingle that it sends to the clients; none when it is not given.
+    mediaBaseUrl?: string;
+    // How the hub judges a token that a client sends over the WebSocket; every token is valid when it is not given.
+    inspectToken?: (token: string) => { valid: boolean, reason: string };
 }
 
 function limitOf(maxRequestsPerMinute: number | undefined): Partial<QuizServerConfiguration> {
@@ -78,7 +82,7 @@ export function buildHub(parts: HubParts): QuizServer {
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
     const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids, parts.buzzerUsernames);
     const tokens = {
-        tokenValidator: { validateToken: (token: string) => token in roles, inspectToken: () => ({ valid: true, reason: "valid" }) },
+        tokenValidator: { validateToken: (token: string) => token in roles, inspectToken: parts.inspectToken ?? (() => ({ valid: true, reason: "valid" })) },
         tokenDecoder: { decode: (token: string) => ({ role: roles[token] ?? UserRole.PLAYER }) }
     };
     const adminProtection = { ...tokens, middleware: authenticationMiddleware };
@@ -90,8 +94,8 @@ export function buildHub(parts: HubParts): QuizServer {
         server: serverConfiguration({ clock, port, ...limitOf(parts.maxRequestsPerMinute) }),
         ws: {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
-            participantResolver: parts.participantResolver, expirationExtractor: { extract: () => Date.now() / 1000 + 3600 },
-            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: '',
+            participantResolver: parts.participantResolver, expirationExtractor: { extract: () => clock.now().getTime() / 1000 + 3600 },
+            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: parts.mediaBaseUrl ?? '',
             jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator()
         },
         question: { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration,
@@ -108,12 +112,17 @@ export function buildHub(parts: HubParts): QuizServer {
 
 // A client that authenticates with the token and keeps what it receives; it is added to the clients, which the test closes. It resolves on auth_success.
 export function connectClient(port: number, clients: HubClient[], token: string, options?: ClientOptions): Promise<HubClient> {
+    return authenticateWith(port, clients, { type: "auth", token }, options);
+}
+
+// The same client, which sends the authentication message given as it is.
+export function authenticateWith(port: number, clients: HubClient[], auth: object, options?: ClientOptions): Promise<HubClient> {
     return new Promise((resolve, reject) => {
         const socket = new WebSocket(`ws://localhost:${port}/ws`, options);
         const client: HubClient = { socket, inbox: [] };
         clients.push(client);
         socket.on("message", data => client.inbox.push(JSON.parse(rawDataToString(data)) as HubMessage));
-        socket.once("open", () => socket.send(JSON.stringify({ type: "auth", token })));
+        socket.once("open", () => socket.send(JSON.stringify(auth)));
         socket.once("message", () => resolve(client));
         socket.once("error", reject);
     });
