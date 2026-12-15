@@ -126,15 +126,8 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
         }
 
         const input = request.body as CreateMcqInput | CreateSpeedInput;
-        const idFromBody = (request.body as { id?: unknown }).id;
 
-        if (idFromBody !== undefined && (typeof idFromBody !== 'string' || !uuidValidator.validate(idFromBody))) {
-            sendInvalidUuid(reply);
-            return;
-        }
-
-        if (idFromBody !== undefined && idFromBody !== id) {
-            sendIdMismatch(reply);
+        if (rejectInvalidIdFromBody((request.body as { id?: unknown }).id, id, reply)) {
             return;
         }
 
@@ -227,6 +220,24 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
             error: 'VALIDATION_ERROR',
             message: 'Question title must be a string.'
         });
+    }
+
+    function rejectInvalidIdFromBody(idFromBody: unknown, id: string, reply: FastifyReply): boolean {
+        if (idFromBody === undefined) {
+            return false;
+        }
+
+        if (typeof idFromBody !== 'string' || !uuidValidator.validate(idFromBody)) {
+            sendInvalidUuid(reply);
+            return true;
+        }
+
+        if (idFromBody !== id) {
+            sendIdMismatch(reply);
+            return true;
+        }
+
+        return false;
     }
 
     function isJsonObject(body: unknown): boolean {
