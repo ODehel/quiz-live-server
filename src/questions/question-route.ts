@@ -14,6 +14,7 @@ import { sendPage } from "../common/send-page";
 import { QUESTION_IN_GAME, QUESTION_IN_QUIZ } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
 import { sendErrorBody } from "../common/send-error-body";
+import { isJsonObject } from "../common/find-body-refusal";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import questionMediaRoute from "./question-media-route";
 import Ajv from "ajv";
@@ -120,14 +121,16 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
             return;
         }
 
-        if (!isJsonObject(request.body)) {
+        const body: unknown = request.body;
+
+        if (!isJsonObject(body)) {
             sendInvalidBody(reply);
             return;
         }
 
         const input = request.body as CreateMcqInput | CreateSpeedInput;
 
-        if (rejectInvalidIdFromBody((request.body as { id?: unknown }).id, id, reply)) {
+        if (rejectInvalidIdFromBody(body.id, id, reply)) {
             return;
         }
 
@@ -238,10 +241,6 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
         }
 
         return false;
-    }
-
-    function isJsonObject(body: unknown): boolean {
-        return typeof body === 'object' && body !== null && !Array.isArray(body);
     }
 
     function sendInvalidBody(reply: FastifyReply) {
