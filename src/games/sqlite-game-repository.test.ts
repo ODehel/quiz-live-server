@@ -580,6 +580,13 @@ describe("US-019/CA-34 and CA-35 - SqliteGameRepository.savedResultOf(gameId, qu
     it("should be no answer and no point when nothing is saved for that participant on that question, as for a SPEED question it did not win", () => {
         expect(repository.savedResultOf(GAME_ID, OTHER_QUESTION_ID, 2)).toEqual({ answer: NO_ANSWER, points_earned: 0 });
     });
+
+    it.each(["E", "a", "speed_win", ""])("should refuse to read %j, an answer that the hub never saves (neither a letter A to D, nor SPEED_WIN, nor NULL; decision #236)", (column) => {
+        database.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT)
+            VALUES ('id-unreadable', ?, ?, 2, ?, 1000, '2026-11-29T10:01:32.000Z')`).run(GAME_ID, OTHER_QUESTION_ID, column);
+
+        expect(() => repository.savedResultOf(GAME_ID, OTHER_QUESTION_ID, 2)).toThrow(`Unreadable answer saved: ${JSON.stringify(column)}`);
+    });
 });
 
 describe("US-010/CA-47 and CA-48 - SqliteGameRepository.delete(id) removes the game with its participants and its answers", () => {
