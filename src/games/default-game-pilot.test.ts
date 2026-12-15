@@ -361,6 +361,17 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
 
         expect(pilot.invalidateAnswer()).toEqual({ kind: "reopened", invalidated_sub: "sub-A", invalidated_subs: ["sub-C", "sub-A"], remaining_ms: 7900, open: OPEN_QUESTION });
     });
+    it.each([
+        ["10:00:07.999", 7001, 8],
+        ["10:00:04.100", 10900, 11],
+        ["10:00:05.000", 10000, 10],
+        ["10:00:14.999", 1, 1]
+    ])("should give the seconds left, rounded up (decision #152), for a buzz at %s: %i ms left are %i seconds", (time, remainingMs, seconds) => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", time);
+
+        expect(pilot.invalidateAnswer()).toMatchObject({ kind: "reopened", remaining_ms: remainingMs, remaining_seconds: seconds });
+    });
 });
 
 describe("US-012/CA-22 and CA-25 - DefaultGamePilot.invalidateAnswer() closes the question when no player is available", () => {
