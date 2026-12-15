@@ -4,7 +4,7 @@ import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, 
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
-import { AnswerValue } from "./question-answers";
+import { isAnswerValue } from "./question-answers";
 import { RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
 import { pageOffset } from "../common/page-offset";
 
@@ -243,7 +243,13 @@ function columnOf(answer: RecordedAnswer): string | null {
     }
 }
 
-// The answer recorded that GAA_ANSWER holds.
+// The answer recorded that GAA_ANSWER holds; any other value is refused, the hub never saves it (decision #236).
 function recordedAnswerOfColumn(column: string | null): RecordedAnswer {
-    return column === SPEED_WIN ? { kind: "speed_win" } : recordedAnswerOf(column as AnswerValue | null);
+    if (column === SPEED_WIN) {
+        return { kind: "speed_win" };
+    }
+    if (column === null || isAnswerValue(column)) {
+        return recordedAnswerOf(column);
+    }
+    throw new Error(`Unreadable answer saved: ${JSON.stringify(column)}`);
 }
