@@ -364,6 +364,7 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
     it.each([
         ["10:00:07.999", 7001, 8],
         ["10:00:04.100", 10900, 11],
+        ["10:00:04.999", 10001, 11],
         ["10:00:05.000", 10000, 10],
         ["10:00:14.999", 1, 1]
     ])("should give the seconds left, rounded up (decision #152), for a buzz at %s: %i ms left are %i seconds", (time, remainingMs, seconds) => {
