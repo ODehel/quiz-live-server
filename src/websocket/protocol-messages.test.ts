@@ -256,6 +256,7 @@ const toEach = (parties: Party[], type: string): Array<[Party, string]> => parti
 async function beforeTheMcq(table: Table): Promise<void> {
     const { master, alice, bob, carl } = table;
     await startGame(QUIZ_ID, ["Alice", "Bob"]);
+    await askState(master);
     await exchange(master, example("admin", "trigger_intermediate_ranking"), toEach([master, alice, bob, carl], "intermediate_ranking"));
     await exchange(master, example("admin", "trigger_media"), toEach([master, alice, bob, carl], "question_media"));
     table.carl = await reconnect(carl, "buzzer-03-token", "question_media");
@@ -266,6 +267,7 @@ async function beforeTheMcq(table: Table): Promise<void> {
 async function mcqQuestion(table: Table): Promise<void> {
     const { master, alice } = table;
     await exchange(master, example("admin", "trigger_title"), toEach([master, table.carl], "question_title"));
+    await askState(master);
     nowMs += 1000;
     await exchange(master, example("admin", "trigger_choices"), toEach([master, table.carl], "question_choices"));
     const choicesAt = nowMs;
@@ -282,6 +284,7 @@ async function mcqQuestion(table: Table): Promise<void> {
     expire(lastTimerOf(MCQ_TIME_LIMIT_MS), choicesAt + MCQ_TIME_LIMIT_MS);
     await arrival(master.client, "timer_end", mark);
     await exchange(master, example("admin", "trigger_correction"), [[master, "question_result_summary"], [alice, "question_result"], [table.bob, "question_result"]]);
+    await askState(master);
 }
 
 // The SPEED question opens on its title: Bob buzzes and is invalidated, the buzzer without a seat comes back meanwhile, then Alice buzzes and is validated.
@@ -290,9 +293,11 @@ async function speedQuestion(table: Table): Promise<void> {
     const { master, alice, bob } = table;
     await exchange(master, example("admin", "trigger_next_question"), []);
     await exchange(master, example("admin", "trigger_title"), toEach([master, alice], "question_open"));
+    await askState(master);
     nowMs += 1200;
     await exchange(bob, example("buzzer", "buzz"), [[bob, "buzz_accepted"], [master, "buzz_locked"], [alice, "buzz_locked"]]);
     await askState(master);
+    await askState(alice);
     nowMs += 2000;
     table.carl = await reconnect(table.carl, "buzzer-03-token", "buzz_locked");
     await exchange(master, example("admin", "invalidate_answer"), [[bob, "buzz_invalidated"], ...toEach([master, alice, table.carl], "buzz_unlocked")]);
@@ -340,16 +345,23 @@ async function playTheGame(): Promise<void> {
     }));
 }
 
-// What tells two messages of a type apart: the code and the text of an error, the fields of any other message.
+// What tells two messages of a type apart: the code and the text of an error, the fields of any other message and the status of the game it tells.
 function shapeOf(message: HubMessage): string {
-    return message.type === "error" ? `${String(message.code)} ${String(message.message)}` : Object.keys(message).sort().join(",");
+    if (message.type === "error") {
+        return `${String(message.code)} ${String(message.message)}`;
+    }
+    const fields = Object.keys(message).sort().join(",");
+    return typeof message.status === "string" ? `${fields} ${message.status}` : fields;
 }
+
+// The hub tells the admin of its own connection with a buzzer_connected, which US-009 CA-27 keeps for the arrival of a buzzer (DEBTS.md): it is no reference.
+const announcesItself = (role: Role, message: HubMessage): boolean => role === "admin" && message.type === "buzzer_connected" && message.username === USERS["admin-token"]?.username;
 
 // The first message of each type and shape that the clients of each role received, the admin's first, in the order they were received.
 function hubReferences(): Reference[] {
     const found = new Map<string, Reference>();
     for (const role of ["admin", "buzzer"] as const) {
-        parties.filter(party => party.role === role).flatMap(party => party.client.inbox).forEach(message => {
+        parties.filter(party => party.role === role).flatMap(party => party.client.inbox).filter(message => !announcesItself(role, message)).forEach(message => {
             const key = `${role} ${message.type} ${shapeOf(message)}`;
             if (!found.has(key)) {
                 found.set(key, { type: message.type, from: "hub", to: role, example: message });

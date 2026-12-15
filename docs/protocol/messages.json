@@ -170,21 +170,21 @@
       }
     },
     {
-      "type": "buzzer_connected",
-      "from": "hub",
-      "to": "admin",
-      "example": {
-        "type": "buzzer_connected",
-        "username": "quiz_admin"
-      }
-    },
-    {
       "type": "game_state_sync",
       "from": "hub",
       "to": "admin",
       "example": {
         "type": "game_state_sync",
         "connected_buzzers": []
+      }
+    },
+    {
+      "type": "buzzer_connected",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "buzzer_connected",
+        "username": "quiz_buzzer_01"
       }
     },
     {
@@ -195,6 +195,37 @@
         "type": "error",
         "code": "INVALID_STATE",
         "message": "This action is not allowed in the current game state."
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "OPEN",
+        "question_index": 0,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_02",
+          "quiz_buzzer_03"
+        ]
       }
     },
     {
@@ -313,6 +344,37 @@
         "question_type": "MCQ",
         "title": "Quelle est la capitale de la France ?",
         "time_limit": 20
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_TITLE",
+        "question_index": 0,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_02",
+          "quiz_buzzer_03"
+        ]
       }
     },
     {
@@ -447,6 +509,37 @@
       }
     },
     {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_CLOSED",
+        "question_index": 0,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 10,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_03",
+          "quiz_buzzer_02"
+        ]
+      }
+    },
+    {
       "type": "question_open",
       "from": "hub",
       "to": "admin",
@@ -457,6 +550,40 @@
         "title": "Quel est le plus grand océan du monde ?",
         "started_at": "2026-12-15T10:00:21.000Z",
         "time_limit": 15
+      }
+    },
+    {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_OPEN",
+        "question_index": 1,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 10,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "started_at": "2026-12-15T10:00:21.000Z",
+        "time_limit": 15,
+        "remaining_seconds": 15,
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_03",
+          "quiz_buzzer_02"
+        ]
       }
     },
     {
@@ -851,6 +978,40 @@
       }
     },
     {
+      "type": "game_state_sync",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_state_sync",
+        "game_id": "019d9a00-0000-7000-8000-000000000001",
+        "status": "QUESTION_BUZZED",
+        "question_index": 1,
+        "quiz_id": "019d9a00-0000-7000-8000-0000000000f1",
+        "participants": [
+          {
+            "order": 1,
+            "name": "Alice",
+            "cumulative_score": 10,
+            "buzzer_username": "quiz_buzzer_01"
+          },
+          {
+            "order": 2,
+            "name": "Bob",
+            "cumulative_score": 0,
+            "buzzer_username": "quiz_buzzer_02"
+          }
+        ],
+        "started_at": "2026-12-15T10:00:21.000Z",
+        "time_limit": 15,
+        "remaining_seconds": 14,
+        "connected_buzzers": [
+          "quiz_buzzer_01",
+          "quiz_buzzer_03",
+          "quiz_buzzer_02"
+        ]
+      }
+    },
+    {
       "type": "buzz_unlocked",
       "from": "hub",
       "to": "buzzer",
@@ -940,6 +1101,17 @@
       }
     },
     {
+      "type": "game_resumed",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_resumed",
+        "question_index": 0,
+        "cumulative_score": 0,
+        "status": "QUESTION_OPEN"
+      }
+    },
+    {
       "type": "question_choices",
       "from": "hub",
       "to": "buzzer",
@@ -963,6 +1135,17 @@
       "to": "buzzer",
       "example": {
         "type": "buzz_invalidated"
+      }
+    },
+    {
+      "type": "game_resumed",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_resumed",
+        "question_index": 1,
+        "cumulative_score": 0,
+        "status": "QUESTION_BUZZED"
       }
     },
     {
