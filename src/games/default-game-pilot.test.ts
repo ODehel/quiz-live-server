@@ -8,6 +8,8 @@ import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
+import { AnswerValue } from "./question-answers";
+import { letter, NO_ANSWER, SPEED_WIN } from "../test-support/recorded-answers";
 
 const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
 const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
@@ -513,7 +515,7 @@ describe("US-012/CA-27 and decisions #119 and #145 - DefaultGamePilot.validateAn
         pilot.validateAnswer();
 
         expect(games.closeQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, [
-            { id: "019d9a00-0000-7000-8000-000000000101", question_id: QUESTION_ID, participant_order: 3, answer: "SPEED_WIN", time_ms: 4100, points_earned: 30, cumulative_score: 65 }
+            { id: "019d9a00-0000-7000-8000-000000000101", question_id: QUESTION_ID, participant_order: 3, answer: SPEED_WIN, time_ms: 4100, points_earned: 30, cumulative_score: 65 }
         ], "2026-11-29T10:00:20.000Z");
         expect(quizQuestions.questionAt).toHaveBeenLastCalledWith(QUIZ_ID, 2);
         expect(games.participantScores).toHaveBeenCalledWith(GAME_ID);
@@ -1150,7 +1152,7 @@ describe("US-011/CA-24 and CA-33 - DefaultGamePilot.correctQuestion() saves the 
 
         expect(correction).toMatchObject({ kind: "corrected", game_id: GAME_ID, question_index: 2, participants_count: 1 });
         expect(games.closeQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, [
-            { id: "019d9a00-0000-7000-8000-000000000101", question_id: QUESTION_ID, participant_order: 1, answer: "B", time_ms: 3100, points_earned: 15, cumulative_score: 20 }
+            { id: "019d9a00-0000-7000-8000-000000000101", question_id: QUESTION_ID, participant_order: 1, answer: letter("B"), time_ms: 3100, points_earned: 15, cumulative_score: 20 }
         ], "2026-11-29T10:00:32.000Z");
         expect(quizQuestions.questionAt).toHaveBeenLastCalledWith(QUIZ_ID, 2);
         expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
@@ -1167,7 +1169,7 @@ describe("US-011/CA-24 and US-005/CA-10 - DefaultGamePilot.correctQuestion() fin
 
         pilot.correctQuestion();
 
-        expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [expect.objectContaining({ answer: "B", points_earned: 15, cumulative_score: 15 })], expect.any(String));
+        expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [expect.objectContaining({ answer: letter("B"), points_earned: 15, cumulative_score: 15 })], expect.any(String));
     });
 });
 
@@ -1219,8 +1221,8 @@ describe("US-011/CA-24 - DefaultGamePilot.correctQuestion() credits no point for
         pilot.correctQuestion();
 
         expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
-            expect.objectContaining({ participant_order: 1, answer: "A", points_earned: 10, cumulative_score: 35 }),
-            expect.objectContaining({ participant_order: 2, answer: "C", time_ms: 5200, points_earned: 0, cumulative_score: 30 })
+            expect.objectContaining({ participant_order: 1, answer: letter("A"), points_earned: 10, cumulative_score: 35 }),
+            expect.objectContaining({ participant_order: 2, answer: letter("C"), time_ms: 5200, points_earned: 0, cumulative_score: 30 })
         ], expect.any(String));
     });
     it("should credit no point to any answer, and none to a participant who gave no answer, when no proposition is the correct answer", () => {
@@ -1234,8 +1236,8 @@ describe("US-011/CA-24 - DefaultGamePilot.correctQuestion() credits no point for
         pilot.correctQuestion();
 
         expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
-            expect.objectContaining({ participant_order: 1, answer: "A", points_earned: 0, cumulative_score: 0 }),
-            expect.objectContaining({ participant_order: 2, answer: null, points_earned: 0, cumulative_score: 0 })
+            expect.objectContaining({ participant_order: 1, answer: letter("A"), points_earned: 0, cumulative_score: 0 }),
+            expect.objectContaining({ participant_order: 2, answer: NO_ANSWER, points_earned: 0, cumulative_score: 0 })
         ], expect.any(String));
     });
 });
@@ -1254,10 +1256,10 @@ describe("US-011/CA-34 and decision #135 - DefaultGamePilot.correctQuestion() sa
 
         expect(correction).toMatchObject({ kind: "corrected", participants_count: 4 });
         expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
-            expect.objectContaining({ participant_order: 1, answer: null, time_ms: 45000, points_earned: 0, cumulative_score: 5 }),
-            expect.objectContaining({ participant_order: 2, answer: "A", time_ms: 5200, points_earned: 10, cumulative_score: 22 }),
-            expect.objectContaining({ participant_order: 3, answer: null, time_ms: 45000, points_earned: 0, cumulative_score: 7 }),
-            expect.objectContaining({ participant_order: 4, answer: null, time_ms: 45000, points_earned: 0, cumulative_score: 0 })
+            expect.objectContaining({ participant_order: 1, answer: NO_ANSWER, time_ms: 45000, points_earned: 0, cumulative_score: 5 }),
+            expect.objectContaining({ participant_order: 2, answer: letter("A"), time_ms: 5200, points_earned: 10, cumulative_score: 22 }),
+            expect.objectContaining({ participant_order: 3, answer: NO_ANSWER, time_ms: 45000, points_earned: 0, cumulative_score: 7 }),
+            expect.objectContaining({ participant_order: 4, answer: NO_ANSWER, time_ms: 45000, points_earned: 0, cumulative_score: 0 })
         ], expect.any(String));
     });
     it("should close the question before the end of the timer with no required player, saving every participant as having given no answer", () => {
@@ -1268,8 +1270,8 @@ describe("US-011/CA-34 and decision #135 - DefaultGamePilot.correctQuestion() sa
 
         expect(correction).toMatchObject({ kind: "corrected", game_id: GAME_ID, question_index: 2, participants_count: 2 });
         expect(games.closeQuestion).toHaveBeenCalledWith(GAME_ID, [
-            expect.objectContaining({ participant_order: 1, answer: null, time_ms: 30000, points_earned: 0, cumulative_score: 3 }),
-            expect.objectContaining({ participant_order: 2, answer: null, time_ms: 30000, points_earned: 0, cumulative_score: 4 })
+            expect.objectContaining({ participant_order: 1, answer: NO_ANSWER, time_ms: 30000, points_earned: 0, cumulative_score: 3 }),
+            expect.objectContaining({ participant_order: 2, answer: NO_ANSWER, time_ms: 30000, points_earned: 0, cumulative_score: 4 })
         ], expect.any(String));
     });
 });
@@ -1705,9 +1707,9 @@ function aClosedQuestionCreditingAliceWith(saved: SavedResult): void {
 
 describe("US-019/CA-34 and CA-35 - DefaultGamePilot.replayOf(sub) replays the question_result of an MCQ to a buzzer with a seat once the game is QUESTION_CLOSED", () => {
     it.each<[string, SavedResult, object]>([
-        ["the right answer", { answer: "A", points_earned: 10 }, { player_answer: "A", correct: true, points_earned: 10 }],
-        ["a wrong answer", { answer: "C", points_earned: 0 }, { player_answer: "C", correct: false, points_earned: 0 }],
-        ["no answer", { answer: null, points_earned: 0 }, { player_answer: null, correct: false, points_earned: 0 }]
+        ["the right answer", { answer: letter("A"), points_earned: 10 }, { player_answer: "A", correct: true, points_earned: 10 }],
+        ["a wrong answer", { answer: letter("C"), points_earned: 0 }, { player_answer: "C", correct: false, points_earned: 0 }],
+        ["no answer", { answer: NO_ANSWER, points_earned: 0 }, { player_answer: null, correct: false, points_earned: 0 }]
     ])("should be the question_result alone for %s saved, with the letter of the right proposition and the cumulative score, not even the title announced before", (_case, saved, result) => {
         pilot.announceTitle();
         aClosedQuestionCreditingAliceWith(saved);
@@ -1720,8 +1722,8 @@ describe("US-019/CA-34 and CA-35 - DefaultGamePilot.replayOf(sub) replays the qu
 
 describe("US-019/CA-34 and CA-35 - DefaultGamePilot.replayOf(sub) replays the question_result of a SPEED question to a buzzer with a seat once the game is QUESTION_CLOSED", () => {
     it.each<[string, SavedResult, object]>([
-        ["the winner, which keeps its points", { answer: "SPEED_WIN", points_earned: 20 }, { correct: true, points_earned: 20 }],
-        ["a participant that did not win, buzzed or not, invalidated or not", { answer: null, points_earned: 0 }, { correct: false, points_earned: 0 }]
+        ["the winner, which keeps its points", { answer: SPEED_WIN, points_earned: 20 }, { correct: true, points_earned: 20 }],
+        ["a participant that did not win, buzzed or not, invalidated or not", { answer: NO_ANSWER, points_earned: 0 }, { correct: false, points_earned: 0 }]
     ])("should be the question_result alone of %s, with the correct answer as the question stores it, no answer of the player and the cumulative score", (_case, saved, result) => {
         aSpeedQuestionAtTheCurrentIndex();
         aClosedQuestionCreditingAliceWith(saved);
@@ -1732,20 +1734,20 @@ describe("US-019/CA-34 and CA-35 - DefaultGamePilot.replayOf(sub) replays the qu
 });
 
 describe("US-011/CA-25 and US-019/CA-35 - DefaultGamePilot.replayOf(sub) replays the question_result of an MCQ that has no right proposition", () => {
-    it.each<[string, SavedResult]>([
-        ["an answer", { answer: "A", points_earned: 0 }],
-        ["no answer", { answer: null, points_earned: 0 }]
-    ])("should carry no correct answer and be wrong for %s saved", (_case, saved) => {
+    it.each<[string, SavedResult, AnswerValue | null]>([
+        ["an answer", { answer: letter("A"), points_earned: 0 }, "A"],
+        ["no answer", { answer: NO_ANSWER, points_earned: 0 }, null]
+    ])("should carry no correct answer and be wrong for %s saved", (_case, saved, playerAnswer) => {
         vi.mocked(quizQuestions.questionAt).mockReturnValue({ id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale du Canada ?", time_limit: 30, choices: CHOICES, correct_answer: "Ottawa", points: 10, image_path: null, audio_path: null });
         aClosedQuestionCreditingAliceWith(saved);
 
-        expect(pilot.replayOf("sub-A")).toEqual([{ type: "question_result", correct_answer: null, player_answer: saved.answer, correct: false, points_earned: 0, cumulative_score: 25 }]);
+        expect(pilot.replayOf("sub-A")).toEqual([{ type: "question_result", correct_answer: null, player_answer: playerAnswer, correct: false, points_earned: 0, cumulative_score: 25 }]);
     });
 });
 
 describe("US-019/CA-37 - DefaultGamePilot.replayOf(sub) replays no question_result to a buzzer without a seat", () => {
     it("should be nothing once the game is QUESTION_CLOSED, and read nothing saved", () => {
-        aClosedQuestionCreditingAliceWith({ answer: "A", points_earned: 10 });
+        aClosedQuestionCreditingAliceWith({ answer: letter("A"), points_earned: 10 });
 
         expect(pilot.replayOf("sub-Z")).toEqual([]);
         expect(games.savedResultOf).not.toHaveBeenCalled();
