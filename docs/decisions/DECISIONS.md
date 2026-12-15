@@ -4465,3 +4465,13 @@ Preuve : red `recorded-answer.test.ts` (module absent), green ; refactor du port
 **Conséquences.**
 - `DEBTS.md` : dette du cast (#222) supprimée ; la dette `AnswerValue` importé d'un module concret (#140) nomme désormais `recorded-answer.ts`. Aucune dette nouvelle.
 - À challenger : (a) les noms `letter` / `speed_win` / `none` et `recordedAnswerOf` / `letterOf` ; (b) « le gagnant est correct » s'écrit deux fois, `correct: savedTimeMs !== undefined` à la clôture et `kind === "speed_win"` au rejeu (le pilote enregistre `speed_win` pour le seul gagnant), au lieu du détour de #232 ; (c) le constat (b) ci-dessus, qui change la valeur rejouée d'un cas inatteignable ; (d) une `Error` nue plutôt qu'une classe d'erreur dédiée (aucun appelant ne la distingue).
+
+## #237 — fix(websocket): close a first message that is JSON null with 4001
+
+US-009 CA-11 : un premier message sans `type: "auth"` ni `token` ferme la connexion en `4001` « Invalid token. ». `readAuthToken` lisait `type` sur le JSON `null`, d'où une `TypeError` et `1011`.
+
+**Décision.** `readAuthToken` ne retient l'analyse du JSON que si c'est un objet (`typeof ... === "object"`, sinon `null`) et lit `type` par chaînage optionnel : `null` est refusé comme tout premier message qui n'est pas une authentification. Pas de cast `as` sur l'entrée ; pas de validation de forme complète (la dette « Message d'authentification lu par `JSON.parse(...) as {...}` » reste, avec le `token` non chaîne).
+
+**Preuve.** Sonde sur socket réelle : `null` donnait `1011` (le `red:` échoue sur `expected 1011 to be 4001`) ; `42`, `"x"` et `[]` donnaient déjà `4001` et ne tuent aucun mutant distinct de celui de `null` : pas de test pour eux. Test de `ws-route.test.ts` : `4001`, « Invalid token. » et `invalidToken` signalé. `npm run mutation:changed -- --base origin/main` : 186 mutants de `connection-session.ts`, aucun survivant ni NoCoverage (le chaînage optionnel retiré fait revenir le `1011` : tué par le test de `null`).
+
+**Conséquences.** Aucun comportement du CDC n'a changé : le code rejoint US-009 CA-11. `DEBTS.md` : dette « Premier message `null` » supprimée ; la dette du `JSON.parse(...) as` ajuste son constat. Aucune dette nouvelle.
