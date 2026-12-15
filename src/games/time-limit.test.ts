@@ -9,4 +9,8 @@ describe("TimeLimit - the time limit of a question, given in seconds and read in
     ])("should read %i seconds as %i milliseconds", (seconds, milliseconds) => {
         expect(TimeLimit.ofSeconds(seconds).milliseconds).toBe(milliseconds);
     });
+
+    it.each([5, 30, 60])("should read %i seconds as the same seconds", (seconds) => {
+        expect(TimeLimit.ofSeconds(seconds).seconds).toBe(seconds);
+    });
 });
