@@ -68,11 +68,12 @@ Remède : extraire des fonctions nommées, sous tests verts. Pas de commentaire 
 ## Mutants survivants
 `npm run mutation:changed -- --base <réf>` (étape de CI avant les tests, décision #104) échoue quand un mutant survit, ou qu'aucun test ne couvre, dans un fichier de production
 modifié depuis `<réf>` : `src/**/*.ts` hors `*.test.ts`, `*.interface.ts`, `src/test-support`, `index.ts` et `seed.ts` (liste dans `stryker.config.json`). Un `Timeout` vaut tué.
+Un `CompileError` n'est tué que si `tsc` refuse aussi le mutant : la garde le rejoue en mémoire (`scripts/tsc-replay.mjs`, décision #239) et compte `TscAccepted` un mutant que tsc accepte.
 La sortie dit `fichier:ligne Statut Mutateur => remplacement`. Pour rejouer un fichier : `npx stryker run --mutate src/<dossier>/<fichier>.ts`.
 - Remède : un test du comportement du CDC qui tue le mutant (le commit `spec:` cite le mutant tué). Un mutant équivalent, que nul test ne peut distinguer, se règle en changeant
   le code (`refactor`, comportement observable inchangé, suite verte). Un comportement que le CDC ne décrit pas ne se fige pas par un test pour tuer un mutant : le remonter.
 - Interdit : `// Stryker disable` ou `restore` (la garde refuse le commentaire, même dans un fichier dont tous les mutants sont tués), `thresholds.break` abaissé, `ignorers`,
-  fichier retiré de `mutate`. `src/mutation-guard.test.ts` prouve ces refus ; une option de `stryker.config.json` ajoutée, retirée ou changée s'y accompagne d'un cas.
+  fichier retiré de `mutate`. `src/mutation-guard.test.ts` prouve ces refus, dont celui d'un `CompileError` que tsc accepte ; une option de `stryker.config.json` ajoutée, retirée ou changée s'y accompagne d'un cas.
 
 ## Code de production que seuls ses tests utilisent
 `npm run knip:production` (étape de CI juste après `npm run knip`, décision #111) échoue sur un export ou un fichier de production qu'aucun code de production n'atteint : un test qui l'importe ne le garde plus en vie. La sortie nomme l'export ou le fichier.
