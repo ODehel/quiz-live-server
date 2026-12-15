@@ -427,7 +427,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 }
 
-// The seconds left on a timer, rounded up (decision #152), for the MCQ and the SPEED question alike; buzz_unlocked rounds them in ws-route.ts (DEBTS.md).
+// The seconds left on a timer, rounded up (decision #152), for the MCQ and the SPEED question alike, buzz_unlocked included.
 function secondsLeftOf(remainingMs: number): number {
     return Math.ceil(remainingMs / 1000);
 }
