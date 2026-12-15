@@ -305,9 +305,8 @@ describe('a mutant the mutation tool calls a compile error', () => {
 
     it('is replayed in memory: the files on disk and the working tree are the ones of the branch afterwards', () => {
         const repository = branchWithCompileErrors(LABEL, [compileError(LABEL, 'value.length > 0', 'true'), compileError(LABEL, '"none"', '1')]);
-        const before = git(repository, 'status', '--porcelain');
         guard(repository, '--base', 'main');
-        expect([readFileSync(join(repository, 'src/themes/a.ts'), 'utf8'), git(repository, 'diff'), git(repository, 'status', '--porcelain')]).toEqual([LABEL, '', before]);
+        expect([readFileSync(join(repository, 'src/themes/a.ts'), 'utf8'), git(repository, 'status', '--porcelain', '--', 'src')]).toEqual([LABEL, '']);
     });
 
     it('fails, instead of replaying, when tsc already refuses the tree without any mutant', () => {

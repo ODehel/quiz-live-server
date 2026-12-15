@@ -2,8 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
 import { SWITCH_OFF } from './switch-off-comment.mjs';
+import { createTscReplay, withReplacement } from './tsc-replay.mjs';
 
 // Fails when a production file changed since a base leaves a mutant alive (contract: decision #104 of docs/decisions/DECISIONS.md).
+// A mutant the tool calls CompileError counts as killed only when tsc refuses it too (decision #239).
 
 const STRYKER = 'node_modules/@stryker-mutator/core/bin/stryker.js';
 const CONFIGURATION = JSON.parse(readFileSync('stryker.config.json', 'utf8'));
@@ -38,11 +40,34 @@ function runMutationTool(files) {
     return JSON.parse(readFileSync(REPORT, 'utf8')).files;
 }
 
+function describeMutant(file, status, { mutatorName, replacement, location }) {
+    return `${file}:${location.start.line} ${status} ${mutatorName} => ${replacement}`;
+}
+
 function notKilled(reportFiles) {
     const isAccepted = ({ status, statusReason }) => ACCEPTED.has(status) || (status === 'Ignored' && statusReason === STATIC_REASON);
     return Object.entries(reportFiles).flatMap(([file, { mutants }]) => mutants
         .filter((mutant) => !isAccepted(mutant))
-        .map(({ status, mutatorName, replacement, location }) => `${file}:${location.start.line} ${status} ${mutatorName} => ${replacement}`));
+        .map((mutant) => describeMutant(file, mutant.status, mutant)));
+}
+
+function compileErrors(reportFiles) {
+    return Object.entries(reportFiles).flatMap(([file, { mutants }]) => mutants
+        .filter(({ status }) => status === 'CompileError')
+        .map((mutant) => ({ file, mutant })));
+}
+
+function tscAccepted(reportFiles) {
+    const mutants = compileErrors(reportFiles);
+    if (mutants.length === 0) return [];
+    const replay = createTscReplay();
+    const before = replay.errors();
+    if (before.length > 0) fail(`tsc reports an error before any mutant is applied, so no compile error can be replayed:\n${before.join('\n')}`);
+    const sources = new Map();
+    const sourceOf = (file) => sources.get(file) ?? sources.set(file, readFileSync(file, 'utf8')).get(file);
+    return mutants
+        .filter(({ file, mutant }) => replay.errorsWith(file, withReplacement(sourceOf(file), mutant.location, mutant.replacement)).length === 0)
+        .map(({ file, mutant }) => describeMutant(file, 'TscAccepted', mutant));
 }
 
 const base = process.argv[2] === '--base' ? process.argv[3] : undefined;
@@ -57,6 +82,7 @@ if (files.length === 0) {
 const comments = switchedOff(files);
 if (comments.length > 0) fail(comments.join('\n'));
 
-const refused = notKilled(runMutationTool(files));
+const report = runMutationTool(files);
+const refused = [...notKilled(report), ...tscAccepted(report)];
 if (refused.length > 0) fail(`${refused.length} mutant(s) not killed in the changed files:\n${refused.join('\n')}`);
 console.log('No surviving mutant in the changed files.');
