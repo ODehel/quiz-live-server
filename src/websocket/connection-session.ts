@@ -221,7 +221,9 @@ export class ConnectionSession {
         const admin = registry.admin();
         const buzzersConnected = registry.players().length;
         const adminConnected = admin !== undefined;
-        admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: participant.username }));
+        if (participant.role !== UserRole.ADMIN) {
+            admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: participant.username }));
+        }
         wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
     }
 

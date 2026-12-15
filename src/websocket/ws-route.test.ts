@@ -1792,7 +1792,7 @@ describe("WebSocket", () => {
         admin.client.send(JSON.stringify({ type: "request_game_state" }));
         await vi.waitFor(() => expect(admin.messages.some(message => message.type === "game_state_sync")).toBe(true));
 
-        expect(admin.messages.filter(message => message.type === "buzzer_connected").map(message => message.username)).toEqual(["user of token-A", "user of token-B"]);
+        expect(admin.messages.filter(message => message.type === "buzzer_connected").map(message => message.username)).toEqual(["user of token-B"]);
         expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2);
         closeAll(admin.client, first.client);
     });
@@ -1871,7 +1871,11 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2));
         const barrier = await connectAuthenticated(port, "token-B");
 
-        expect(second.messages.filter(message => message.type === "buzzer_connected").map(message => message.username)).toEqual(["user of token-C"]);
+        const announcedMessages = () => [...first.messages, ...second.messages].filter(message => message.type === "buzzer_connected");
+        await vi.waitFor(() => expect(announcedMessages()).toHaveLength(1));
+
+        const announced = announcedMessages().map(message => message.username);
+        expect(announced).toEqual(["user of token-B"]);
         closeAll(first.client, second.client, barrier.client);
     });
     it("US-009/CA-6 reports no authentication and registers nobody when the admin closes its socket while its game state is being read", async () => {
@@ -1895,7 +1899,7 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role"));
         reading.resolve(undefined);
         await vi.waitFor(() => expect(mockWsEventReporter.authenticated).toHaveBeenCalledOnce());
-        expect(admin.messages.map(message => message.type)).toEqual(["auth_success", "buzzer_connected"]);
+        expect(admin.messages.map(message => message.type)).toEqual(["auth_success"]);
         expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
         admin.client.close();
     });
@@ -2758,16 +2762,16 @@ describe("WebSocket", () => {
         acceptRenewableTokens({ "token-A": UserRole.ADMIN });
         vi.mocked(gamePilot.adminGameState).mockResolvedValue({ game_id: "g1", status: "OPEN", question_index: 0, quiz_id: "q1", participants: [] });
         const { client, messages } = authenticateLogging(port, "token-A");
-        await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync", "buzzer_connected"]));
+        await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync"]));
 
         client.send(JSON.stringify({ type: "auth_refresh", token: "token-A+renewed" }));
-        await vi.waitFor(() => expect(messages).toHaveLength(4));
+        await vi.waitFor(() => expect(messages).toHaveLength(3));
         expect(gamePilot.adminGameState).toHaveBeenCalledOnce();
         // The hub reads the frames of a socket in order: the answer to this request tells that nothing more was sent to the admin before it.
         await requestGameState(client);
 
-        expect(messages[3]).toEqual({ type: "auth_success", username: "user of token-A", role: "admin", expires_in: RENEWED_LIFETIME_SECONDS });
-        expect(messages.slice(4).map(message => message.type)).toEqual(["game_state_sync"]);
+        expect(messages[2]).toEqual({ type: "auth_success", username: "user of token-A", role: "admin", expires_in: RENEWED_LIFETIME_SECONDS });
+        expect(messages.slice(3).map(message => message.type)).toEqual(["game_state_sync"]);
         client.close();
     });
     it("US-021/CA-19 neither cancels nor restarts the heartbeat of a connection that renews its token", async () => {
