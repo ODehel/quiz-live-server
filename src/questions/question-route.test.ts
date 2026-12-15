@@ -357,6 +357,43 @@ describe('error-codes/INVALID_BODY - Reject a question whose body is not a JSON 
     });
 });
 
+describe('error-codes/INVALID_BODY - Reject an update whose body is not a JSON object (decision #102)', () => {
+    it.each([
+        ['null', 'null'],
+        ['an array', '[]'],
+        ['a number', '42'],
+        ['a string', '"x"'],
+        ['a boolean', 'true']
+    ])('should reject %s with a 400 INVALID_BODY response without calling the service', async (_label, rawBody) => {
+        const response = await app.inject({
+            method: 'PUT',
+            url: '/api/v1/questions/019d92d2-e1f6-7d05-9803-3948dbc4c416',
+            headers: { 'Content-Type': 'application/json' },
+            body: rawBody
+        });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({
+            status: 400,
+            error: 'INVALID_BODY',
+            message: 'Request body must be a JSON object.'
+        });
+        expect(mockQuestionService.updateQuestion).not.toHaveBeenCalled();
+    });
+
+    it('should judge the id of the path before the body', async () => {
+        const response = await app.inject({
+            method: 'PUT',
+            url: '/api/v1/questions/not-a-uuid',
+            headers: { 'Content-Type': 'application/json' },
+            body: 'null'
+        });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toMatchObject({ error: 'INVALID_UUID' });
+    });
+});
+
 describe('US-005/CA-9 - Reject an MCQ question whose choices is not an array', () => {
     it.each([
         ['null', null],

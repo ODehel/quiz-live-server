@@ -4504,3 +4504,13 @@ Audit unique (rapports réels de `npx stryker run --mutate <fichier>`, rejeu du 
 - `DEBTS.md` : dette « faux `CompileError` … » soldée et supprimée ; le contournement `@ts-expect-error` n'est plus connu (le rejeu l'attrape) ; dettes nouvelles : positions de Stryker non recoupées avec `statusReason`, temps du rejeu.
 - `CLAUDE.md` (« Mutants survivants ») : `CompileError` n'est tué que si tsc refuse le mutant.
 - À challenger : (a) une sonde sur l'arbre propre qui fait échouer la garde si tsc a une erreur, au lieu de rejouer ; (b) `typescript` (devDependency) chargé par un script que la CI lance après `npm ci`.
+
+## #240 — fix(questions): reject a non-object body on update
+
+US-005 (tableau « Ordre des contrôles » du `PUT`, rang 5), #102 : un corps JSON qui n'est pas un objet répond `400 INVALID_BODY`, après le `:id` du chemin et avant l'`id` du corps. Le code lisait `id` sur le corps avant tout contrôle : `null` levait une `TypeError` (`500`), et `[]`, un nombre, une chaîne ou un booléen passaient au service.
+
+**Décision.** La route du `PUT` contrôle la forme du corps (`isJsonObject` : objet non `null` et non tableau) juste après le `:id` du chemin et répond `400 INVALID_BODY` sans appeler le service ; le contrôle de l'`id` du corps, déjà écrit à l'identique par les thèmes, devient `rejectInvalidBodyId` (`common/reject-invalid-body-id.ts`), partagé par les deux routes (comportement inchangé ; la copie était aussi détectée par jscpd).
+
+**Preuve.** Sonde par test rouge sur la route (service simulé) : `null` donnait `500`, les quatre autres `200` ; un test fixe le rang (`:id` mal formé avec corps `null` → `INVALID_UUID`). Hub réel non sondé.
+
+**Conséquences.** `DEBTS.md` : la ligne de code non conforme retirée, le reste de la dette (rangs non sondés, ordre sur le serveur assemblé) conservé. Aucune dette nouvelle.

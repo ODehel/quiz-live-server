@@ -1,9 +1,10 @@
 import { FastifyInstance, FastifyReply } from "fastify";
 import { ValidationError } from "./validation-error";
 import { ConflictError } from "./conflict-error";
-import { ID_MISMATCH, INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, THEME_ALREADY_EXISTS, THEME_HAS_QUESTIONS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
+import { INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, THEME_ALREADY_EXISTS, THEME_HAS_QUESTIONS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
 import { ThemeHasQuestionsError } from "./theme-has-questions-error";
+import { rejectInvalidBodyId } from "../common/reject-invalid-body-id";
 import { sendPage } from "../common/send-page";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { ThemeRouteConfiguration } from "./theme-route-configuration.interface";
@@ -71,7 +72,7 @@ export default async function themeRoute(app: FastifyInstance, options: ThemeRou
                 return;
             }
 
-            if (rejectInvalidBodyId(body, idFromParams, reply)) {
+            if (rejectInvalidBodyId(body, idFromParams, uuidValidator, reply)) {
                 return;
             }
 
@@ -159,22 +160,6 @@ export default async function themeRoute(app: FastifyInstance, options: ThemeRou
             return undefined;
         }
         return name;
-    }
-
-    function rejectInvalidBodyId(body: object, idFromParams: string, reply: FastifyReply): boolean {
-        if (!('id' in body)) {
-            return false;
-        }
-        const idFromBody: unknown = body.id;
-        if (typeof idFromBody !== 'string' || !uuidValidator.validate(idFromBody)) {
-            reply.status(400).send({ status: 400, error: INVALID_UUID, message: 'The provided ID is not a valid UUID.' });
-            return true;
-        }
-        if (idFromBody !== idFromParams) {
-            reply.status(400).send({ status: 400, error: ID_MISMATCH, message: 'The ID in the request body does not match the URL parameter.' });
-            return true;
-        }
-        return false;
     }
 
     function rejectUnknownFields(body: object, allowedFields: string[], reply: FastifyReply): boolean {
