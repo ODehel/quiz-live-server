@@ -15,6 +15,7 @@ import { JinglePlayer } from "./jingle-player";
 import { readSoundFields } from "./sound-request";
 import { WS_CLOSE_INTERNAL_ERROR } from "./ws-close-codes";
 import { questionMediaOf } from "./question-media";
+import { TimeLimit } from "../games/time-limit";
 
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
 
@@ -103,7 +104,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 sendToBuzzersAnd(socket, { type: "question_title", ...announcement.question });
             } else if (announcement.kind === "opened") {
                 sendToBuzzersAnd(socket, { type: "question_open", ...announcement.question });
-                questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(announcement.open), announcement.question.time_limit * 1000);
+                questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(announcement.open), TimeLimit.ofSeconds(announcement.question.time_limit).milliseconds);
             } else if (announcement.kind === "no_more_questions") {
                 socket.send(JSON.stringify(WS_ERROR_NO_MORE_QUESTIONS));
             } else {
@@ -115,7 +116,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const revelation = config.gamePilot.revealChoices();
             if (revelation.kind === "revealed") {
                 sendToBuzzersAnd(socket, { type: "question_choices", ...revelation.question });
-                questionTimer = config.scheduler.schedule(() => announceTimerEnd(revelation.open), revelation.question.time_limit * 1000);
+                questionTimer = config.scheduler.schedule(() => announceTimerEnd(revelation.open), TimeLimit.ofSeconds(revelation.question.time_limit).milliseconds);
             } else {
                 refuseControl();
             }
