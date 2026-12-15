@@ -24,7 +24,7 @@ const AUTH_TIMEOUT_WS = 60_000;
 
 // The token of an authentication message; undefined when the message is not JSON, is not of type "auth" or carries no token.
 function readAuthToken(data: RawData): string | undefined {
-    let message: { type?: string, token?: string } | null;
+    let message: { type?: unknown, token?: unknown } | null;
     try {
         const parsed: unknown = JSON.parse(rawDataToString(data));
         message = typeof parsed === "object" ? parsed : null;
@@ -34,7 +34,7 @@ function readAuthToken(data: RawData): string | undefined {
     if (message?.type !== "auth") {
         return undefined;
     }
-    return message.token;
+    return typeof message.token === "string" ? message.token : undefined;
 }
 
 // What one connection is: its authentication, which must begin within a delay, and, once registered, who it is.
