@@ -354,14 +354,11 @@ function shapeOf(message: HubMessage): string {
     return typeof message.status === "string" ? `${fields} ${message.status}` : fields;
 }
 
-// The hub tells the admin of its own connection with a buzzer_connected, which US-009 CA-27 keeps for the arrival of a buzzer (DEBTS.md): it is no reference.
-const announcesItself = (role: Role, message: HubMessage): boolean => role === "admin" && message.type === "buzzer_connected" && message.username === USERS["admin-token"]?.username;
-
 // The first message of each type and shape that the clients of each role received, the admin's first, in the order they were received.
 function hubReferences(): Reference[] {
     const found = new Map<string, Reference>();
     for (const role of ["admin", "buzzer"] as const) {
-        parties.filter(party => party.role === role).flatMap(party => party.client.inbox).filter(message => !announcesItself(role, message)).forEach(message => {
+        parties.filter(party => party.role === role).flatMap(party => party.client.inbox).forEach(message => {
             const key = `${role} ${message.type} ${shapeOf(message)}`;
             if (!found.has(key)) {
                 found.set(key, { type: message.type, from: "hub", to: role, example: message });

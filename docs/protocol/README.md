@@ -43,8 +43,7 @@ Un objet JSON à une clé, `messages` : un tableau d'entrées, toutes de la mêm
   dans `DEBTS.md` (« formes des chemins non joués »).
 - Les messages que le CDC décrit mais que le hub n'émet pas encore (par exemple `timer_tick`, US-011 CA-11 et US-012 CA-9, hors cible depuis la décision #132)
   sont absents du fichier : il ne tient que ce que le hub envoie réellement.
-- `buzzer_connected` a pour référence l'arrivée d'un buzzer (US-009 CA-27). Le hub envoie aussi ce message à l'admin pour sa propre connexion, hors CDC :
-  c'est un défaut connu (`DEBTS.md`, zone websocket), écarté des références par le test et corrigé par un futur `fix(websocket)`. Un client ne s'y fie pas.
+- `buzzer_connected` a pour référence l'arrivée d'un buzzer (US-009 CA-27) : le hub ne l'envoie pas à l'admin pour sa propre connexion.
 - Les jetons des exemples (`admin-token`, `buzzer-01-token`) sont ceux de la partie scriptée ; un vrai client envoie son JWT. L'URL de base des médias
   est `http://192.168.1.10:3000`.
 
@@ -56,8 +55,7 @@ Un objet JSON à une clé, `messages` : un tableau d'entrées, toutes de la mêm
    ce qui prouve qu'il les accepte. Le test n'écrit aucun message de client : chacun est un exemple du fichier, envoyé tel quel, ou avec un seul champ changé
    pour un autre cas (le `token` de `auth` et d'`auth_refresh` pour les autres buzzers et les refus de renouvellement, le champ que le hub refuse, la réponse
    `"B"` du second joueur). Un message de client du fichier que la partie n'envoie pas fait échouer le test ;
-2. enregistre chaque trame reçue par l'admin et par les buzzers et en garde la première de chaque type et de chaque forme (sauf le `buzzer_connected` que
-   l'admin reçoit pour lui-même) ;
+2. enregistre chaque trame reçue par l'admin et par les buzzers et en garde la première de chaque type et de chaque forme ;
 3. compare le fichier ainsi produit à `messages.json` : **une différence fait échouer le test** ;
 4. relève dans le code de production (`src`, hors tests et `test-support`) chaque `type: "…"` de message, chaque code d'`error` envoyé et chaque type de message
    de client lu : un type ou un code absent du fichier fait échouer le test. Cette garde est textuelle : elle ne voit ni le destinataire, ni le texte
