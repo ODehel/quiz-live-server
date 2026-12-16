@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "../common/not-found-error";
+import { quizIdOf } from "./quiz-id";
 import { QuizQuestionOrderLookup } from "./quiz-question-order-lookup.interface";
 import { RepositoryQuizQuestions } from "./repository-quiz-questions";
 import { StoredQuestionLookup } from "./stored-question-lookup.interface";
 
-const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
 const QUESTION_IDS = ["019d6cdd-0000-7000-8000-000000000001", "019d6cdd-0000-7000-8000-000000000002", "019d6cdd-0000-7000-8000-000000000003"];
 
 type StoredQuestion = NonNullable<ReturnType<StoredQuestionLookup["getById"]>>;

@@ -7,6 +7,7 @@ import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
 import { QuestionId } from "./question-id";
+import { quizIdOf } from "./quiz-id";
 import { isAnswerValue } from "./question-answers";
 import { RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
 import { pageOffset } from "../common/page-offset";
@@ -134,7 +135,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     // The first game that the clause leaves, as the pilot reads it.
     private readPilotedGame(clause: string): PilotedGame | undefined {
         const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM ${clause}`).get() as PilotedGameRow | undefined;
-        return row === undefined ? undefined : { id: gameIdOf(row.GAM_ID), quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
+        return row === undefined ? undefined : { id: gameIdOf(row.GAM_ID), quiz_id: quizIdOf(row.GAM_QUIZ_ID), status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
     transition(id: string, status: GameStatus, updatedAt: string): void {

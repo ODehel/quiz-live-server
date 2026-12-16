@@ -4590,3 +4590,22 @@ Preuve : red `question-id.test.ts` (module absent ; tsc : module absent et `@ts-
 **Conséquences.**
 - `DEBTS.md` : une dette nouvelle (identifiant de question typé dans le pilote seulement) ; la dette « autres identifiants du pilote » est réduite à `quiz_id` et `QuestionResult.id`.
 - À challenger : (a) `StoredQuestion` redéclare `id: string` pour rester satisfait par `QuestionRepository` ; (b) la conversion unique dans `RepositoryQuizQuestions`.
+
+## #245 — refactor(games): type the identifier of a quiz
+
+*Identifiant d'un quiz lu par le pilote (`PilotedGame.quiz_id`, `GameState.quiz_id`, `QuizQuestions`) ; prolonge #242, #243 et #244.*
+
+**Contexte.** Après #244, `questionAt(quizId, …)` acceptait encore un id de partie ou de question à la place du `quizId`.
+
+**Décision.** Comportement observable inchangé (HTTP, WebSocket, SQLite, journaux) ; même modèle que #242 à #244, choisi par Olivier (« pilote seul », type marqué sans contrôle).
+1. **Type marqué** (`src/games/quiz-id.ts`) : `type QuizId = string & { readonly __brand: "QuizId" }`, fait par `quizIdOf(value: string): QuizId`, **sans contrôle** (l'id vient de la base). Effacé à l'exécution.
+2. **Périmètre : le pilote seulement.** `PilotedGame.quiz_id`, `GameState.quiz_id`, `QuizQuestions.hasQuestionAt` et `questionAt`, leur implémentation `RepositoryQuizQuestions` et `DefaultGamePilot`. Restent en `string` : `Game.quiz_id`, `CreateGameInput`, `PatchGameInput`, `UpdateGameInput`, `StartedGame`, `GameRepository` (`deleteFinishedOf`, `hasActiveGameOf`), `QuizExistenceChecker`, `QuizSummaries`, `QuizQuestionOrderLookup`, les routes, les services du CRUD, `quizzes/` et les journaux.
+3. **Frontière.** Un seul point de conversion de production : `quizIdOf(row.GAM_QUIZ_ID)` dans `readPilotedGame` (`sqlite-game-repository.ts`). `RepositoryQuizQuestions` passe le `QuizId` à `QuizQuestionOrderLookup.getById(string)` sans conversion (un `QuizId` est une `string`).
+
+- **Écartées** : une classe Value Object ; une validation UUID dans `quizIdOf` ; typer `Game.quiz_id`, ses entrées et `GameRepository` (élargit le diff au CRUD des parties et aux quiz).
+
+Preuve : red `quiz-id.test.ts` (module absent), green. Le test « une chaîne n'est pas un `QuizId` » n'est prouvé que par `npx tsc --noEmit` (étape de CI). Refactor sous suite verte : aucune assertion changée, les constantes et simulacres de test sont faits par `quizIdOf`. Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : une dette nouvelle (identifiant de quiz typé dans le pilote seulement) ; la dette « autres identifiants du pilote » est réduite à `QuestionResult.id` et renommée en conséquence.
+- À challenger : (a) un seul point de conversion, à la lecture SQLite de la partie pilotée ; (b) `QuizQuestionOrderLookup.getById(string)` reçoit un `QuizId` sans conversion, ce qui cache la frontière côté `quizzes/`.

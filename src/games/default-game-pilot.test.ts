@@ -5,6 +5,7 @@ import { PilotedGame, GamePilotRepository, SavedResult } from "./game-pilot-repo
 import { DefaultGamePilot } from "./default-game-pilot";
 import { BuzzingBuzzer, buzzerSubOf } from "./buzzer-sub";
 import { gameIdOf } from "./game-id";
+import { quizIdOf } from "./quiz-id";
 import { questionIdOf } from "./question-id";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
@@ -18,7 +19,7 @@ const GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000001");
 const OTHER_GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000002");
 // The question that the default active game has open: the one a timer started for.
 const OPEN_QUESTION = { game_id: GAME_ID, question_index: 2 };
-const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
 
 const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
 const QUESTION_ID = questionIdOf("019d6cdd-0000-7000-8000-000000000003");
