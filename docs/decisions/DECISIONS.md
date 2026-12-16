@@ -4770,3 +4770,20 @@ Preuve : red de `question-id.test.ts` (dix `@ts-expect-error` inutilisés pour `
 - `DEBTS.md` : la dette #244 est supprimée ; une dette #253 nomme ce qui reste en `string` et les six points de conversion.
 - `.jscpd.tests.baseline.json` : treize empreintes remplacées par treize, sans changer le compte (231), les blocs de `default-question-service.test.ts` ayant bougé.
 - À challenger : (a) `DefaultQuestionService` et `DefaultMediaService` convertissent l'`id` du client sans garde d'UUID propre (la route le juge) ; (b) `DefaultMediaService` convertit aussi, bien que les médias restent en `string` ; (c) `QuestionId` déplacé de `games/` vers `questions/` ; (d) tests dont la preuve est le compilateur ; (e) `question-id.test.ts` importe des ports de `quizzes/` et de `games/` (toléré par `layers`).
+
+## #254 — refactor(quizzes): type the id parameters of the quiz service
+
+*Frontière du jugement d'UUID des quiz ; solde la dette nommée par #252 (valeur de client jugée UUID par le service).*
+
+**Contexte.** `QuizService` recevait l'`id` du client en `string` et le jugeait UUID (`validQuizId`) avant de le convertir en `QuizId`.
+
+**Décision.** Comportement observable inchangé (statuts, corps, ordre des refus).
+1. **La route juge.** `GET` et `DELETE /api/v1/quizzes/:id` refusent un `:id` mal formé par `400 INVALID_UUID` avant d'appeler le service ; le `PUT` le jugeait déjà (rang 4, #179). La route convertit par `quizIdOf` après son contrôle.
+2. **Le service reçoit un `QuizId`.** `getQuizById`, `updateQuiz` et `deleteQuiz` ; `validQuizId` disparaît. Le contrôle des `question_ids` reste au service (corps de client).
+3. **Tests.** Les refus d'`id` mal formé du service passent à la route (service jamais appelé).
+
+Preuve : red (route, service appelé à tort), green ; mutation à 100 % sur les fichiers de production modifiés.
+
+**Conséquences.**
+- `DEBTS.md` : la dette #245/#249/#251/#252 est réécrite (le service n'y figure plus).
+- À challenger : `QuizService` n'a plus de garde d'UUID propre ; un autre appelant que la route devrait juger lui-même.

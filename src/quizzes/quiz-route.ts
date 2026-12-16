@@ -1,4 +1,4 @@
-import { FastifyInstance, FastifyReply } from "fastify";
+import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ID_MISMATCH, INTERNAL_SERVER_ERROR, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, QUIZ_IN_USE, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal, isJsonObject } from "../common/find-body-refusal";
 import { ignoreRequestBody } from "../common/ignore-request-body";
@@ -11,6 +11,7 @@ import { CreateQuizInput } from "./create-quiz-input.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizId, quizIdOf } from "./quiz-id";
 import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
 import { ValidationError } from "./validation-error";
@@ -23,24 +24,16 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
     app.removeContentTypeParser('text/plain');
 
     app.get('/api/v1/quizzes/:id', async (request, reply) => {
-        const { id } = request.params as { id: string };
-        try {
-            reply.status(200).send(quizService.getQuizById(id));
-        } catch (error) {
-            sendError(error, reply);
-        }
+        answerToQuizId(request, reply, quizId => { reply.status(200).send(quizService.getQuizById(quizId)); });
     });
 
     app.register((instance) => {
         ignoreRequestBody(instance);
         instance.delete('/api/v1/quizzes/:id', async (request, reply) => {
-            const { id } = request.params as { id: string };
-            try {
-                quizService.deleteQuiz(id);
+            answerToQuizId(request, reply, quizId => {
+                quizService.deleteQuiz(quizId);
                 reply.status(204).send();
-            } catch (error) {
-                sendError(error, reply);
-            }
+            });
         });
     });
 
@@ -74,11 +67,25 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
 
         const { name, question_ids } = request.body as CreateQuizInput;
         try {
-            reply.status(200).send(quizService.updateQuiz(id, { name, question_ids }));
+            reply.status(200).send(quizService.updateQuiz(quizIdOf(id), { name, question_ids }));
         } catch (error) {
             sendError(error, reply);
         }
     });
+
+    // Runs the answer once the id of the path is judged a UUID, as a QuizId; a malformed id is refused here, before the service is called.
+    function answerToQuizId(request: FastifyRequest, reply: FastifyReply, answer: (quizId: QuizId) => void) {
+        const { id } = request.params as { id: string };
+        if (!options.uuidValidator.validate(id)) {
+            sendErrorBody(reply, INVALID_UUID_REFUSAL);
+            return;
+        }
+        try {
+            answer(quizIdOf(id));
+        } catch (error) {
+            sendError(error, reply);
+        }
+    }
 
     function sendError(error: unknown, reply: FastifyReply) {
         if (error instanceof ValidationError) {
@@ -116,10 +123,12 @@ function refusalOf(status: number, error: string, message: string): ErrorBody {
     return { status, error, message };
 }
 
+const INVALID_UUID_REFUSAL = refusalOf(400, INVALID_UUID, INVALID_UUID_MESSAGE);
+
 // The refusals of the PUT that the route judges, in the order of decision #179: the id of the path (rank 4), a body that is not an object (5), the id of the body (6), then the fields (7 to 9).
 function findUpdateRefusal(body: unknown, id: string, uuidValidator: UuidValidator): ErrorBody | undefined {
     if (!uuidValidator.validate(id)) {
-        return refusalOf(400, INVALID_UUID, INVALID_UUID_MESSAGE);
+        return INVALID_UUID_REFUSAL;
     }
     return findBodyIdRefusal(body, id, uuidValidator) ?? findBodyRefusal(withoutId(body), 'Quiz', BODY_FIELDS);
 }
@@ -130,7 +139,7 @@ function findBodyIdRefusal(body: unknown, id: string, uuidValidator: UuidValidat
         return undefined;
     }
     if (typeof body.id !== 'string' || !uuidValidator.validate(body.id)) {
-        return refusalOf(400, INVALID_UUID, INVALID_UUID_MESSAGE);
+        return INVALID_UUID_REFUSAL;
     }
     return body.id === id ? undefined : refusalOf(400, ID_MISMATCH, 'The ID in the request body does not match the URL parameter.');
 }
