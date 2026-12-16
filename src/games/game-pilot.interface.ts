@@ -1,4 +1,5 @@
 import { ConnectedBuzzer } from "./connected-buzzers.interface";
+import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
 import { McqQuestionResult, SpeedQuestionResult } from "./question-result";
@@ -42,7 +43,7 @@ export type AnswerIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "INV
 export interface IgnoredMessage<Reason> {
     kind: "ignored";
     reason: Reason;
-    game_id: string | null;
+    game_id: GameId | null;
     participant_order: number | null;
 }
 
@@ -54,7 +55,7 @@ export type BuzzIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "ALREA
 
 // time_ms is the time of the timer that had run when the buzzer buzzed.
 export type BuzzOutcome =
-    | { kind: "locked", game_id: string, question_index: number, participant_order: number, participant_name: string, time_ms: number }
+    | { kind: "locked", game_id: GameId, question_index: number, participant_order: number, participant_name: string, time_ms: number }
     | IgnoredMessage<BuzzIgnoredReason>;
 
 // What a buzzer that buzzed on a SPEED question got: its time is the one of its timer for the winner, the time limit for an invalidated buzzer (decision #149).
@@ -78,7 +79,7 @@ interface SpeedParticipantResult {
 // A SPEED question that was closed: correct_answer is the text the question stores, winner is null when nobody won, buzzers has every buzzer that buzzed in the order
 // of the buzzes, results every participant by order and ranking every participant by place.
 export interface ClosedSpeedQuestion {
-    game_id: string;
+    game_id: GameId;
     question_index: number;
     correct_answer: string;
     winner: SpeedBuzzer | null;
@@ -117,7 +118,7 @@ export interface ParticipantOutcome {
 // correct_answer is the letter of the correct proposition, null when no proposition is the correct answer; results has every participant by order, ranking every participant by place.
 export interface CorrectedQuestion {
     kind: "corrected";
-    game_id: string;
+    game_id: GameId;
     question_index: number;
     participants_count: number;
     correct_answer: AnswerValue | null;
@@ -137,7 +138,7 @@ export type NextQuestionMove =
 
 // The question a timer is started for: its game and its index. The end of that timer concerns this question only, whatever is open when it ends.
 export interface OpenQuestion {
-    game_id: string;
+    game_id: GameId;
     question_index: number;
 }
 
@@ -151,7 +152,7 @@ interface GameStateParticipant {
 
 // The game in progress now, as a client that lost track of it is told: undefined when there is none, and for a game that is PENDING (it has not started).
 export interface GameState {
-    game_id: string;
+    game_id: GameId;
     status: GameStatus;
     question_index: number;
     quiz_id: string;
@@ -192,7 +193,7 @@ interface IntermediateRankingRow extends RankedParticipant {
 
 // The ranking of every participant from the scores saved, with the game it is of and its status; refused unless the game is between two questions (OPEN, QUESTION_CLOSED).
 export type IntermediateRankingOutcome =
-    | { kind: "ranked", game_id: string, game_status: GameStatus, ranking: IntermediateRankingRow[] }
+    | { kind: "ranked", game_id: GameId, game_status: GameStatus, ranking: IntermediateRankingRow[] }
     | { kind: "invalid_state" };
 
 // The media of a question that the master announces to the buzzers (US-016/CA-41 and CA-42): the image, or the sound, which the upload calls audio.

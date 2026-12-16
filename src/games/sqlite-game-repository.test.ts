@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { SqliteGameRepository } from "./sqlite-game-repository";
+import { gameIdOf } from "./game-id";
 import { Game } from "./game.interface";
 import { QuestionResult } from "./game-pilot-repository.interface";
 import { letter, NO_ANSWER, SPEED_WIN } from "../test-support/recorded-answers";
@@ -10,8 +11,8 @@ import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 const OTHER_QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695333";
-const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
-const OTHER_GAME_ID = "019d9a00-0000-7000-8000-000000000002";
+const GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000001");
+const OTHER_GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000002");
 const THEME_ID = "019d6cdd-0000-7000-8000-0000000000a1";
 const QUESTION_ID = "019d6cdd-0000-7000-8000-000000000001";
 const OTHER_QUESTION_ID = "019d6cdd-0000-7000-8000-000000000002";

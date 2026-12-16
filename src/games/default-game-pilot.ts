@@ -3,6 +3,7 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
 import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer } from "./correct-answer";
+import { GameId } from "./game-id";
 import { GameMemory } from "./game-memory.interface";
 import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionChoices, QuestionOpen, QuestionTitle, QuestionMediaFile, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
@@ -29,7 +30,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // The memory is the one of the active game, read from the database: the caller deletes the game after this.
-    forgetGame(gameId: string): void {
+    forgetGame(gameId: GameId): void {
         if (this.games.getActive()?.id === gameId) {
             this.question = undefined;
             this.speed = undefined;
@@ -398,7 +399,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // The participants whose buzzer is connected now: the players the question waits for.
-    private requiredParticipants(gameId: string): number[] {
+    private requiredParticipants(gameId: GameId): number[] {
         return this.connectedBuzzers.inConnectionOrder().flatMap(({ sub }) => this.games.participantOfBuzzer(gameId, sub)?.order ?? []);
     }
 

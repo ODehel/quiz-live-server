@@ -1,5 +1,6 @@
 import { Database } from 'better-sqlite3'
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
+import { GameId, gameIdOf } from "./game-id";
 import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, QuestionResult, SavedResult } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
@@ -128,36 +129,36 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     // The first game that the clause leaves, as the pilot reads it.
     private readPilotedGame(clause: string): PilotedGame | undefined {
         const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM ${clause}`).get() as PilotedGameRow | undefined;
-        return row === undefined ? undefined : { id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
+        return row === undefined ? undefined : { id: gameIdOf(row.GAM_ID), quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
     transition(id: string, status: GameStatus, updatedAt: string): void {
         this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?, GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(status, updatedAt, id);
     }
 
-    moveToQuestion(id: string, index: number, updatedAt: string): void {
+    moveToQuestion(id: GameId, index: number, updatedAt: string): void {
         this.db.prepare("UPDATE T_GAME_GAM SET GAM_CURRENT_QUESTION_INDEX = ?, GAM_STATUS = 'OPEN', GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(index, updatedAt, id);
     }
 
-    participantOfBuzzer(gameId: string, sub: string): BuzzerParticipant | undefined {
+    participantOfBuzzer(gameId: GameId, sub: string): BuzzerParticipant | undefined {
         const row = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? AND GPA_BUZZER_SUB = ?").get(gameId, sub) as ParticipantRow | undefined;
         return row === undefined ? undefined : { order: row.GPA_ORDER, name: row.GPA_NAME };
     }
 
-    participantScores(gameId: string): ParticipantScore[] {
+    participantScores(gameId: GameId): ParticipantScore[] {
         return this.db.prepare(`SELECT GPA_ORDER AS "order", GPA_NAME AS name, GPA_BUZZER_SUB AS buzzer_sub, COALESCE(SUM(GAA_POINTS_EARNED), 0) AS score,
             COALESCE(SUM(GAA_TIME_MS), 0) AS total_time_ms FROM T_GAME_PARTICIPANT_GPA
             LEFT JOIN T_GAME_ANSWER_GAA ON GAA_GAME_ID = GPA_GAME_ID AND GAA_PARTICIPANT_ORDER = GPA_ORDER
             WHERE GPA_GAME_ID = ? GROUP BY GPA_ORDER ORDER BY GPA_ORDER`).all(gameId) as ParticipantScore[];
     }
 
-    savedResultOf(gameId: string, questionId: string, participantOrder: number): SavedResult {
+    savedResultOf(gameId: GameId, questionId: string, participantOrder: number): SavedResult {
         const row = this.db.prepare(`SELECT GAA_ANSWER, GAA_POINTS_EARNED FROM T_GAME_ANSWER_GAA
             WHERE GAA_GAME_ID = ? AND GAA_QUESTION_ID = ? AND GAA_PARTICIPANT_ORDER = ?`).get(gameId, questionId, participantOrder) as SavedResultRow | undefined;
         return row === undefined ? { answer: { kind: "none" }, points_earned: 0 } : { answer: recordedAnswerOfColumn(row.GAA_ANSWER), points_earned: row.GAA_POINTS_EARNED };
     }
 
-    closeQuestion(gameId: string, results: QuestionResult[], closedAt: string): void {
+    closeQuestion(gameId: GameId, results: QuestionResult[], closedAt: string): void {
         this.db.transaction(() => {
             const insert = this.db.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS,
                 GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);

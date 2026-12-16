@@ -4533,3 +4533,22 @@ Contexte. Le protocole WebSocket est écrit trois fois : par le hub, par l'admin
 - Une référence changée est un changement du protocole : la PR le dit et annonce une session dans quiz-live-angular et dans quiz-live-buzzer.
 - Hors périmètre : codes de fermeture (`4001` à `4006`, `1011`) et consommation par les clients.
 - `DEBTS.md` (zone websocket) : quatre dettes nouvelles (codes de fermeture absents, garde textuelle aveugle au destinataire, au texte des erreurs et aux formes non jouées, formes des chemins non joués, références pas encore lues par les clients) ; la dette du `buzzer_connected` de l'admin renvoie à #241.
+
+## #242 — refactor(games): type the identifier of a game
+
+*Identifiant d'une partie lu par le pilote (`PilotedGame.id`, `OpenQuestion.game_id`) ; prolonge les Value Objects de #235 et #236.*
+
+**Contexte.** L'identifiant d'une partie circulait en `string` dans le pilote, au même titre que le `sub` d'un buzzer, l'id d'une question ou celui d'un quiz : le compilateur ne refusait pas l'un à la place de l'autre (`savedResultOf(gameId, questionId, …)`, `participantOfBuzzer(gameId, sub)`).
+
+**Décision.** Comportement observable inchangé (HTTP, WebSocket, SQLite, journaux) ; choix d'Olivier (2026-12-15) : 1, 2, 3 ci-dessous.
+1. **Type marqué** (`src/games/game-id.ts`), équivalent d'un « strongly typed id » .NET : `type GameId = string & { readonly __brand: "GameId" }`, fait par `gameIdOf(value: string): GameId`, **sans contrôle** (la forme UUID est déjà jugée par la route et le service). Effacé à l'exécution : un `GameId` est une chaîne en lecture, aucune conversion vers JSON, SQL ou journaux.
+2. **Périmètre : le pilote seulement.** `PilotedGame.id` ; le port `GamePilotRepository` (`transition`, `moveToQuestion`, `participantOfBuzzer`, `participantScores`, `savedResultOf`, `closeQuestion`) ; `GameMemory.forgetGame` ; les messages du pilote (`IgnoredMessage`, `BuzzOutcome`, `ClosedSpeedQuestion`, `CorrectedQuestion`, `OpenQuestion`, `GameState`, `IntermediateRankingOutcome`) ; `speedResultOf` ; `DefaultGamePilot`. Le `GameId` naît dans `sqlite-game-repository.ts` à la lecture d'une partie pilotée (`readPilotedGame`). Le CRUD (`Game`, `GameRepository`, `game-route.ts`, `default-game-service.ts`) et les journaux du WebSocket (`ws-event-reporter.interface.ts`, un `GameId` s'y affecte) gardent `string`.
+3. **Frontières.** `DefaultGameService.deleteGame` convertit par `gameIdOf(id)` avant `forgetGame`, après le contrôle d'UUID. `transition`, déclarée par les deux ports, prend un `GameId` dans celui du pilote (son seul appelant y passe `game.id`) et une `string` dans celui du CRUD ; l'adaptateur la déclare `string` et satisfait les deux (tranché en session, au plus simple). Les méthodes propres au pilote sont déclarées `GameId` dans l'adaptateur.
+
+- **Écartées** : une classe Value Object à la manière de `TimeLimit` (il faudrait la convertir à chaque sortie : JSON, SQL, journaux) ; une validation UUID dans `gameIdOf` (comportement nouveau, déjà fait à l'entrée) ; une marque par `unique symbol` (`declare const`) plutôt qu'une propriété fantôme (même effet pour le compilateur, une déclaration de plus) ; typer le CRUD dans la même PR (élargit le diff à la route, au service et à leurs tests).
+
+Preuve : red `game-id.test.ts` (module absent ; tsc : module absent et `@ts-expect-error` inutilisé), green. Le test « une chaîne n'est pas un `GameId` » n'est prouvé que par `npx tsc --noEmit` (étape de CI) : mutant à la main `type GameId = string` → TS2578 (directive `@ts-expect-error` inutilisée) ; mutant `gameIdOf` qui rend une autre chaîne → test rouge. Refactor du pilote sous suite verte : les tests du pilote, de l'adaptateur et de la route WebSocket font leurs identifiants de partie par `gameIdOf`, aucune assertion changée. `npm run mutation:changed -- --base origin/main` : score 100 %, aucun survivant ni NoCoverage ni `TscAccepted` (`default-game-pilot.ts` 127 tués, `default-game-service.ts` 106, `sqlite-game-repository.ts` 69, `speed-result.ts` 15 ; le seul mutant de `game-id.ts`, corps vidé, est refusé par tsc). Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` (zone games/) : deux dettes nouvelles, le CRUD et les journaux en `string` (avec `transition` déclarée deux fois), les autres identifiants du pilote (`sub`, `question_id`, `quiz_id`) en `string`. Aucune dette soldée.
+- À challenger : (a) le nom de la marque `__brand` et de la fabrique `gameIdOf` ; (b) `transition` typée différemment dans les deux ports ; (c) un test dont la preuve est le compilateur, pas Vitest.
