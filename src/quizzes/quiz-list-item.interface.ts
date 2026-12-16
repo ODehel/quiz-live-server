@@ -1,3 +1,5 @@
+import { QuizId } from "./quiz-id";
+
 export type QuestionType = "MCQ" | "SPEED";
 
 export interface QuestionCount {
@@ -12,7 +14,7 @@ export interface QuestionSummary {
 }
 
 export interface QuizListItem {
-    id: string;
+    id: QuizId;
     name: string;
     created_at: string;
     last_updated_at: string | null;

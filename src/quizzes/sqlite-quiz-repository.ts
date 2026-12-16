@@ -55,8 +55,8 @@ export class SqliteQuizRepository implements QuizRepository {
     getAll(page: number, limit: number, name: string): QuizListItem[] {
         const rows = this.db.prepare(`SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ
             WHERE ${NAME_CONTAINS_TEXT} ORDER BY QUZ_CREATED_AT DESC, QUZ_ID DESC LIMIT ? OFFSET ?`)
-            .all(name, limit, pageOffset(page, limit)) as Omit<QuizListItem, "question_summary">[];
-        return rows.map(row => ({ ...row, question_summary: this.summariseQuestions(row.id) }));
+            .all(name, limit, pageOffset(page, limit)) as (Omit<QuizListItem, "question_summary" | "id"> & { id: string })[];
+        return rows.map(row => ({ ...row, id: quizIdOf(row.id), question_summary: this.summariseQuestions(row.id) }));
     }
 
     getById(id: QuizId): Quiz | undefined {

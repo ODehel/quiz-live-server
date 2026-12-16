@@ -1,5 +1,7 @@
+import { QuizId } from "./quiz-id";
+
 export interface CreatedQuiz {
-    id: string;
+    id: QuizId;
     name: string;
     question_count: number;
     created_at: string;

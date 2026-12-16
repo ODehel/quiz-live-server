@@ -10,6 +10,8 @@ import { QuizQuestionOrderLookup } from "../games/quiz-question-order-lookup.int
 import { QuizGames } from "./quiz-games.interface";
 import { QuizRepository } from "./quiz-repository.interface";
 import { Quiz } from "./quiz.interface";
+import { CreatedQuiz } from "./created-quiz.interface";
+import { QuizListItem } from "./quiz-list-item.interface";
 
 describe("QuizId - the identifier of a quiz, as the quizzes, the games and the pilot read it", () => {
     it("should be the very string it is made of, for the JSON, the SQL and the logs", () => {
@@ -69,5 +71,13 @@ describe("QuizId - the identifier of a quiz, as the quizzes, the games and the p
             orders.getById("0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c");
         };
         expect(asks).toBeTypeOf("function");
+    });
+
+    it("should keep the answers of the quizzes from taking a plain string (checked by tsc --noEmit)", () => {
+        // @ts-expect-error a plain string is not a QuizId: the id of a CreatedQuiz is made by quizIdOf.
+        const created: CreatedQuiz = { id: "0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c", name: "Culture", question_count: 10, created_at: "2026-12-16T10:00:00.000Z", last_updated_at: null };
+        // @ts-expect-error a plain string is not a QuizId: the id of a QuizListItem is made by quizIdOf.
+        const item: QuizListItem = { id: "0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c", name: "Culture", created_at: "2026-12-16T10:00:00.000Z", last_updated_at: null, question_summary: { total: 0, by_level: {} } };
+        expect([created.id, item.id]).toEqual(["0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c", "0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c"]);
     });
 });
