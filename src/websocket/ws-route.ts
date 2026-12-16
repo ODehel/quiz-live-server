@@ -73,11 +73,16 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             systemSounds.toBuzzer(sub, correct ? "CORRECT_ANSWER" : "WRONG_ANSWER");
         };
         // The question is closed to the answers before anyone is told, in the same turn of the event loop as the answers it races with. Nobody is told when the
-        // timer is not the one of the question open now.
+        // timer is not the one of the question open now. What the pilot or a send throws is reported, and nothing more is sent: the timer has no message to answer
+        // and no connection to close.
         const announceTimerEnd = (open: OpenQuestion) => {
-            if (config.gamePilot.expireQuestion(open)) {
-                sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
-                systemSounds.toBuzzers("TIMER_END");
+            try {
+                if (config.gamePilot.expireQuestion(open)) {
+                    sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+                    systemSounds.toBuzzers("TIMER_END");
+                }
+            } catch {
+                config.wsEventReporter.internalError(request.ip);
             }
         };
         // The SPEED question nobody buzzed on is closed, then every buzzer and the admin then connected are told that its timer is over. The timer has no message to
