@@ -2,7 +2,7 @@ import { BuzzerSub, BuzzingBuzzer } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
-import { QuizId } from "./quiz-id";
+import { QuizId } from "../quizzes/quiz-id";
 import { McqQuestionResult, SpeedQuestionResult } from "./question-result";
 import { RankedParticipant } from "./ranking";
 

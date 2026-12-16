@@ -21,7 +21,7 @@ import { SqliteGameRepository } from "../games/sqlite-game-repository";
 import { QuestionRepositoryExistenceChecker } from "./question-repository-existence-checker";
 import { DefaultQuizService } from "./default-quiz-service";
 import { gameIdOf } from "../games/game-id";
-import { quizIdOf } from "../games/quiz-id";
+import { quizIdOf } from "./quiz-id";
 
 // The quiz routes on the whole hub (real service, real repositories on an in-memory database), asked as an administrator would.
 const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";

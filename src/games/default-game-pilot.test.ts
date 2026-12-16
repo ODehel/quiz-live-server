@@ -5,7 +5,7 @@ import { PilotedGame, GamePilotRepository, SavedResult } from "./game-pilot-repo
 import { DefaultGamePilot } from "./default-game-pilot";
 import { BuzzingBuzzer, buzzerSubOf } from "./buzzer-sub";
 import { gameIdOf } from "./game-id";
-import { quizIdOf } from "./quiz-id";
+import { quizIdOf } from "../quizzes/quiz-id";
 import { questionIdOf } from "./question-id";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";

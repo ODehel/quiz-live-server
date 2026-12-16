@@ -4709,3 +4709,24 @@ Preuve : red/green du lecteur (`read-max-ws-connections-per-minute.test.ts`), de
 **Conséquences.**
 - Docs : US-009 (CA-26, code `4006`, rate limiting), US-001 et US-003 (ordre des contrôles), `CONVENTIONS-TECHNIQUES.md` (tableau, ordre), `SECURITE-TRANSVERSALE.md`, `.env.example`.
 - À challenger : (a) le seed n'a aucun test sur cette variable (le CA-10 d'US-002 ne la cite pas) ; (b) l'US-009 décrit `socket.destroy()` sans upgrade alors que le code ferme avec `4006` après l'upgrade (écart préexistant, non touché) ; (c) pas de test des guillemets, blancs et ` #` d'un `.env` pour cette variable (comme pour #94).
+
+
+## #251 — refactor(quizzes): type the ports of the quizzes
+
+*Identifiant de quiz dans les ports de `quizzes/` et dans les ports des parties sur un quiz ; prolonge #245 et #249.*
+
+**Contexte.** Après #249, `Game.quiz_id` et le pilote portaient un `QuizId`, mais `QuizRepository`, `QuizGames`, `Quiz.id`, `GameRepository.hasActiveGameOf` et `deleteFinishedOf`, `QuizExistenceChecker`, `QuizSummaries` et `QuizQuestionOrderLookup` restaient en `string` : un identifiant de partie ou de question passait pour un quiz sans que le compilateur le dise.
+
+**Décision.** Comportement observable inchangé (HTTP, WebSocket, SQLite, journaux) ; même modèle que #242 à #249, tranché en session (type marqué, sans contrôle, effacé à l'exécution).
+1. **Déplacement.** `QuizId` et `quizIdOf` passent de `games/quiz-id.ts` à `quizzes/quiz-id.ts` : `games/` importait déjà `quizzes/`, jamais l'inverse ; le type suit son propriétaire.
+2. **Types.** `Quiz.id`, `QuizRepository` (`delete`, `isNameTaken`, `getById`), `QuizGames` et `GameRepository` (`hasActiveGameOf`, `deleteFinishedOf`), `QuizExistenceChecker`, `QuizSummaries`, `QuizQuestionOrderLookup` prennent un `QuizId`.
+3. **Frontières, conversions.** `DefaultQuizService.validQuizId` (après le contrôle d'UUID) et `quizIdOf(generate())` pour un quiz créé ; `SqliteQuizRepository.getById` pour une ligne lue ; `deleteQuiz` réutilise l'id du quiz lu (`quiz.id`) et ne reconvertit pas.
+4. **Ce qui reste en `string`.** `QuizService` et la route (valeur de client), `CreatedQuiz.id`, `QuizListItem.id`, les corps de client et les journaux.
+
+- **Écartées** : garder `QuizId` dans `games/` (`quizzes/` aurait importé `games/`, sens inverse de l'existant) ; typer `CreatedQuiz` et `QuizListItem` (réponses sérialisées, aucune confusion possible côté hub ; dette).
+
+Preuve : red de `quiz-id.test.ts` (onze `@ts-expect-error` inutilisés pour `tsc --noEmit`, Vitest ne voit pas un type), green ; mutation à 100 % sur `default-quiz-service.ts`, `sqlite-quiz-repository.ts` et les deux adaptateurs de `games/`.
+
+**Conséquences.**
+- `DEBTS.md` : la dette #245/#249 est réécrite (corps de client, `QuizService`, réponses, journaux) avec la liste des cinq points de conversion.
+- À challenger : (a) `QuizId` déplacé de `games/` vers `quizzes/` (dix-sept imports touchés) ; (b) `getById` de `SqliteQuizRepository` relit l'`id` en `string` avant de le convertir ; (c) tests dont la preuve est le compilateur ; (d) `quizzes/quiz-id.test.ts` importe sept fichiers de `games/` pour prouver les ports des deux dossiers (toléré par `layers`).

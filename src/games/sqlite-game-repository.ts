@@ -7,7 +7,7 @@ import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
 import { QuestionId } from "./question-id";
-import { QuizId, quizIdOf } from "./quiz-id";
+import { QuizId, quizIdOf } from "../quizzes/quiz-id";
 import { isAnswerValue } from "./question-answers";
 import { RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
 import { pageOffset } from "../common/page-offset";
@@ -114,11 +114,11 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return this.db.prepare("DELETE FROM T_GAME_GAM WHERE GAM_ID = ?").run(id).changes > 0;
     }
 
-    deleteFinishedOf(quizId: string): void {
+    deleteFinishedOf(quizId: QuizId): void {
         this.db.prepare(`DELETE FROM T_GAME_GAM WHERE GAM_QUIZ_ID = ? AND NOT (${IS_ACTIVE})`).run(quizId);
     }
 
-    hasActiveGameOf(quizId: string): boolean {
+    hasActiveGameOf(quizId: QuizId): boolean {
         return this.db.prepare(`SELECT EXISTS (SELECT 1 FROM T_GAME_GAM WHERE GAM_QUIZ_ID = ? AND ${IS_ACTIVE})`).pluck().get(quizId) === 1;
     }
 

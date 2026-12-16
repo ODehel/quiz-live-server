@@ -1,5 +1,5 @@
 import { GameId } from "./game-id";
-import { QuizId } from "./quiz-id";
+import { QuizId } from "../quizzes/quiz-id";
 import { GameStatus } from "./game-status.interface";
 
 interface Participant {

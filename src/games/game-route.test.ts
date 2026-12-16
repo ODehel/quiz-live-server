@@ -20,7 +20,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
 import { gameIdOf } from "./game-id";
-import { quizIdOf } from "./quiz-id";
+import { quizIdOf } from "../quizzes/quiz-id";
 
 const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
 const CREATED: Game = {

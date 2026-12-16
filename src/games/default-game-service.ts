@@ -9,7 +9,7 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameAlreadyStartedError } from "./game-already-started-error";
 import { GameId, gameIdOf } from "./game-id";
-import { QuizId, quizIdOf } from "./quiz-id";
+import { QuizId, quizIdOf } from "../quizzes/quiz-id";
 import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
@@ -213,7 +213,7 @@ export class DefaultGameService implements GameService {
         }
     }
 
-    private rejectUnknownQuiz(quizId: string): void {
+    private rejectUnknownQuiz(quizId: QuizId): void {
         if (!this.quizExistenceChecker.exists(quizId)) {
             throw new QuizNotFoundError();
         }

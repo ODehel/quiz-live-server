@@ -20,7 +20,7 @@ import { GameMemory } from "./game-memory.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
 import { QuizSummaries } from "./quiz-summaries.interface";
 import { gameIdOf } from "./game-id";
-import { quizIdOf } from "./quiz-id";
+import { quizIdOf } from "../quizzes/quiz-id";
 
 const GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000001");
 const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");

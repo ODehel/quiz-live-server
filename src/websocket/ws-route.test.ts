@@ -36,7 +36,7 @@ import { readerAuthenticationMiddleware } from "../authentication/authentication
 import { MediaFileRouteConfiguration } from "../questions/media-file-route-configuration.interface";
 import { buzzerSubOf } from "../games/buzzer-sub";
 import { gameIdOf } from "../games/game-id";
-import { quizIdOf } from "../games/quiz-id";
+import { quizIdOf } from "../quizzes/quiz-id";
 import { AnswerIgnoredReason, GamePilot, GameState, ParticipantOutcome } from "../games/game-pilot.interface";
 
 describe("WebSocket", () => {

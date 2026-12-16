@@ -1,4 +1,5 @@
 import { GameId } from "./game-id";
+import { QuizId } from "../quizzes/quiz-id";
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
 import { GameStatus } from "./game-status.interface";
 import { Game } from "./game.interface";
@@ -19,9 +20,9 @@ export interface GameRepository {
     // The games of the page, the latest created first (the greatest id first among those created at the same instant), whatever their status.
     getAll(page: number, limit: number): Game[];
     // Removes the games of the quiz that are COMPLETED or IN_ERROR, with their participants and their answers; the other games are kept.
-    deleteFinishedOf(quizId: string): void;
+    deleteFinishedOf(quizId: QuizId): void;
     // Whether the game that is neither COMPLETED nor IN_ERROR is a game of the quiz.
-    hasActiveGameOf(quizId: string): boolean;
+    hasActiveGameOf(quizId: QuizId): boolean;
     // Whether at least one answer is recorded for the question, in any game.
     hasAnswerFor(questionId: string): boolean;
     // Every game stored, whatever its status.

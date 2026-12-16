@@ -17,6 +17,7 @@ import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
 import { QuizInUseError } from "./quiz-in-use-error";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
+import { quizIdOf } from "./quiz-id";
 
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
 const CREATED: CreatedQuiz = { id: "019d92d2-e1f6-7d05-9803-3948dbc4c416", name: "Culture générale", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
@@ -315,7 +316,7 @@ describe("US-008/CA-21 and CA-22 - The pagination of the list of quizzes is chec
 });
 
 describe("US-008/CA-24 - Read a quiz", () => {
-    const QUIZ: Quiz = { id: CREATED.id, name: "Culture générale", question_ids: [...QUESTION_IDS].reverse(), created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
+    const QUIZ: Quiz = { id: quizIdOf(CREATED.id), name: "Culture générale", question_ids: [...QUESTION_IDS].reverse(), created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
 
     it("should answer 200 with the quiz the service returns, its questions in order", async () => {
         vi.mocked(quizService.getQuizById).mockReturnValue(QUIZ);

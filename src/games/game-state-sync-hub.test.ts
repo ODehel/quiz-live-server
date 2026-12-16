@@ -16,7 +16,7 @@ import { rawDataToString } from "../websocket/raw-data-to-string";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { UserRepositoryBuzzerUsernames } from "./user-repository-buzzer-usernames";
 import { gameIdOf } from "./game-id";
-import { quizIdOf } from "./quiz-id";
+import { quizIdOf } from "../quizzes/quiz-id";
 
 // US-019/CA-11 to CA-14 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
 // The clock is the only simulated part, and it stands still until a test moves it; no timer ever ends.
@@ -48,7 +48,7 @@ function insertQuiz(id: string, type: "MCQ" | "SPEED", timeLimit: number): void 
         correct_answer: type === "MCQ" ? "Paris" : "Pacifique", level: 1, time_limit: timeLimit, points: 10, image_path: null, audio_path: null,
         created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null
     }));
-    new SqliteQuizRepository(database).insert({ id, name: `Quiz ${id.slice(-3)}`, question_ids: questionIds, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
+    new SqliteQuizRepository(database).insert({ id: quizIdOf(id), name: `Quiz ${id.slice(-3)}`, question_ids: questionIds, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
 }
 
 function buildServer(port: number, maxConnections?: number): QuizServer {

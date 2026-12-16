@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "../common/not-found-error";
-import { quizIdOf } from "./quiz-id";
+import { quizIdOf } from "../quizzes/quiz-id";
 import { QuizQuestionOrderLookup } from "./quiz-question-order-lookup.interface";
 import { RepositoryQuizQuestions } from "./repository-quiz-questions";
 import { StoredQuestionLookup } from "./stored-question-lookup.interface";
