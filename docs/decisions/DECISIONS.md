@@ -4628,3 +4628,19 @@ Preuve : red `question-result-id.test.ts` (module absent), green. Le test « une
 **Conséquences.**
 - `DEBTS.md` : la dette `QuestionResult.id` reste une `string` est supprimée (soldée) ; aucune dette nouvelle.
 - À challenger : (a) un seul point de conversion, à la génération de l'id ; (b) le fichier n'a pas de mutant propre à tuer (comme `quiz-id.ts`).
+
+## #247 — fix(websocket): log an exception thrown when a question timer ends
+
+*Rappel du chrono d'une question QCM (`announceTimerEnd`) ; solde la dette de #132 ; même règle que #150 pour la SPEED.*
+
+**Contexte.** Le rappel du chrono s'exécute dans le `Scheduler`, hors du gestionnaire de message qui ferme la socket en `1011`. Une exception du pilote (`expireQuestion`) ou d'un envoi y sortait non rattrapée, sans journal, alors que la SPEED (`closeSpeedQuestion`) la rattrape depuis #150.
+
+**Décision** (choix d'Olivier, « rattraper et journaliser »). Comportement inchangé quand rien ne lève ; sinon `announceTimerEnd` rattrape l'exception et appelle `wsEventReporter.internalError(request.ip)`, comme `closeSpeedQuestion`. Rien d'autre n'est envoyé, aucune connexion n'est fermée. Si l'exception vient d'un envoi, le drapeau « expiré » est déjà posé : la partie reste `QUESTION_OPEN`, `trigger_correction` reste permis (CA-23).
+
+- **Écartée** : isoler chaque destinataire dans `sendToBuzzersAnd` (un envoi qui lève n'empêcherait plus `timer_end` d'atteindre les autres buzzers) : touche tous les messages, session à part.
+
+Preuve : red (test « pilote qui lève à l'expiration »), green ; mutation des lignes modifiées à 100 %. L'envoi qui lève n'a pas de test propre (même `catch` que le pilote).
+
+**Conséquences.**
+- `DEBTS.md` : la dette « le rappel du chrono n'a pas de garde d'exception » est supprimée (soldée).
+- À challenger : (a) un envoi partiel (certains buzzers ont reçu `timer_end`, d'autres non) reste possible et n'est pas rejoué ; (b) aucun test n'exerce l'exception d'un envoi ; (c) si `expireQuestion` lève avant de poser le drapeau, la partie reste `QUESTION_OPEN`, le chrono est consommé, personne n'est prévenu et les réponses restent acceptées ; (d) pas de fermeture en `1011` (US-009 CA-24) : le chrono n'a pas de socket, comme la SPEED (#150) ; le CDC n'est pas amendé.
