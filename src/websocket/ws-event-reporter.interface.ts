@@ -64,6 +64,13 @@ export interface SentSystemSound extends SystemSoundTrigger {
     targets_reached: number;
 }
 
+// A recipient that a message of a broadcast could not be sent to: the type of the message, the username of the recipient (the admin's own, as the registry knows it) and what the socket threw.
+export interface FailedBroadcast {
+    message_type: string;
+    username: string;
+    error: string;
+}
+
 // A buzzer that a system sound could not be sent to: the sound, the buzzer and what the socket threw.
 export interface FailedSystemSound {
     sound_id: string;
@@ -120,4 +127,5 @@ export interface WsEventReporter {
     soundNoTargets(sound: { sound_id: string }): void;
     soundTargetNotConnected(target: UnreachedSystemSoundTarget): void;
     soundSendFailed(failure: FailedSystemSound): void;
+    broadcastSendFailed(failure: FailedBroadcast): void;
 }
