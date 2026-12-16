@@ -1,4 +1,5 @@
 import { NotFoundError } from "../common/not-found-error";
+import { questionIdOf } from "./question-id";
 import { QuizQuestionOrderLookup } from "./quiz-question-order-lookup.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { StoredQuestionLookup } from "./stored-question-lookup.interface";
@@ -18,7 +19,7 @@ export class RepositoryQuizQuestions implements QuizQuestions {
             throw new NotFoundError();
         }
         return {
-            id: question.id, type: question.type, title: question.title, time_limit: question.time_limit, choices: question.type === "MCQ" ? question.choices : [],
+            id: questionIdOf(question.id), type: question.type, title: question.title, time_limit: question.time_limit, choices: question.type === "MCQ" ? question.choices : [],
             correct_answer: question.correct_answer, points: question.points, image_path: question.image_path, audio_path: question.audio_path
         };
     }

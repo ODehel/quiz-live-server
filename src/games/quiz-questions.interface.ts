@@ -1,5 +1,7 @@
+import { QuestionId } from "./question-id";
+
 export interface QuizQuestion {
-    id: string;
+    id: QuestionId;
     type: "MCQ" | "SPEED";
     title: string;
     time_limit: number;

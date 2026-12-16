@@ -1,6 +1,7 @@
 import { BuzzerSub } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
+import { QuestionId } from "./question-id";
 import { RecordedAnswer } from "./recorded-answer";
 
 // A game as the pilot reads it, whatever its status: the one in progress, or the last one when it is over.
@@ -19,7 +20,7 @@ export interface BuzzerParticipant {
 // What a participant is credited with for a question: the letter it gave to an MCQ, the win of a SPEED question, or no answer.
 export interface QuestionResult {
     id: string;
-    question_id: string;
+    question_id: QuestionId;
     participant_order: number;
     answer: RecordedAnswer;
     time_ms: number;
@@ -51,7 +52,7 @@ export interface GamePilotRepository {
     // Every participant of the game with the points and the time of the questions saved so far, by order.
     participantScores(gameId: GameId): ParticipantScore[];
     // What the participant of the game is credited with for the question saved: no answer and no point when nothing is saved for it (a SPEED question it did not win).
-    savedResultOf(gameId: GameId, questionId: string, participantOrder: number): SavedResult;
+    savedResultOf(gameId: GameId, questionId: QuestionId, participantOrder: number): SavedResult;
     // Saves the results of a question and moves the game to QUESTION_CLOSED, both or neither.
     closeQuestion(gameId: GameId, results: QuestionResult[], closedAt: string): void;
 }

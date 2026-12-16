@@ -5,6 +5,7 @@ import { PilotedGame, GamePilotRepository, SavedResult } from "./game-pilot-repo
 import { DefaultGamePilot } from "./default-game-pilot";
 import { BuzzingBuzzer, buzzerSubOf } from "./buzzer-sub";
 import { gameIdOf } from "./game-id";
+import { questionIdOf } from "./question-id";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
@@ -20,7 +21,7 @@ const OPEN_QUESTION = { game_id: GAME_ID, question_index: 2 };
 const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
 
 const CHOICES = ["Paris", "Lyon", "Marseille", "Toulouse"];
-const QUESTION_ID = "019d6cdd-0000-7000-8000-000000000003";
+const QUESTION_ID = questionIdOf("019d6cdd-0000-7000-8000-000000000003");
 
 let clock: Clock;
 let games: GamePilotRepository;

@@ -11,6 +11,7 @@ import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, 
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
 import { placeParticipants, RankedParticipant, rankParticipants, Standing } from "./ranking";
+import { QuestionId } from "./question-id";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "./question-result";
 import { letterOf, RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
@@ -392,7 +393,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // What is saved for a participant of the game, with the answer recorded for it, under the question and with an id of its own.
-    private resultOf(outcome: Omit<QuestionResult, "id" | "question_id" | "answer">, answer: RecordedAnswer, questionId: string): QuestionResult {
+    private resultOf(outcome: Omit<QuestionResult, "id" | "question_id" | "answer">, answer: RecordedAnswer, questionId: QuestionId): QuestionResult {
         return {
             id: this.uuids.generate(), question_id: questionId, participant_order: outcome.participant_order, answer,
             time_ms: outcome.time_ms, points_earned: outcome.points_earned, cumulative_score: outcome.cumulative_score
