@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { builtinModules } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -173,9 +174,27 @@ describe('the options of knip.production.jsonc', () => {
     });
 });
 
+// The packages that the production `.ts` files of src (not the tests, nor src/test-support) import: relative paths and Node's own modules (`node:fs`, `os`) are left out, a scoped package keeps its scope.
+function packagesImportedByProduction(): string[] {
+    const files = (directory: string): string[] =>
+        readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+            const path = join(directory, entry.name);
+            if (entry.isDirectory()) return entry.name === 'test-support' ? [] : files(path);
+            return path.endsWith('.ts') && !path.endsWith('.test.ts') ? [path] : [];
+        });
+    const specifiers = files(join(ROOT, 'src')).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/^import .*? from ['"]([^'"]+)['"]/gm)].map((match) => match[1] as string));
+    const names = specifiers.filter((specifier) => !specifier.startsWith('.') && !builtinModules.includes(specifier.replace(/^node:/, ''))).map((specifier) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/'));
+    return [...new Set(names)].sort();
+}
+
 describe('this repository', () => {
     it('has no production code that only its tests use: the production pass passes in its root', () => {
         const run = runScript('knip:production', ROOT);
         expect([run.status, run.output]).toEqual([0, '']);
+    });
+
+    it('declares every package its production code imports in `dependencies`, which `npm ci --omit=dev` installs', () => {
+        const declared = Object.keys((JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies);
+        expect(packagesImportedByProduction().filter((name) => !declared.includes(name))).toEqual([]);
     });
 });
