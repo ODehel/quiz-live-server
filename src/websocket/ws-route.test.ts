@@ -2130,6 +2130,16 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]]);
     });
+    it("US-011/CA-12 reports an internal error, sends no timer_end and keeps every connection open when the pilot throws while the timer of the question expires", async () => {
+        vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
+        vi.mocked(gamePilot.expireQuestion).mockImplementation(() => { throw new Error("the game cannot be read"); });
+
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000);
+
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
+        expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]]);
+    });
     it("US-011/CA-14 and CA-17 sends answer_received to the buzzer, and fails nowhere, when the pilot records its answer while no admin is connected, and does not ask the pilot whether every required player has answered", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.recordAnswer).mockReturnValue(RECORDED_ANSWER);
