@@ -1,4 +1,4 @@
-import { ClientIdentity, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, PlayedSound, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentQuestionMedia, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
+import { ClientIdentity, FailedBroadcast, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, PlayedSound, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentQuestionMedia, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
 
 export class PinoWsEventReporter implements WsEventReporter {
@@ -125,6 +125,10 @@ export class PinoWsEventReporter implements WsEventReporter {
 
     soundSendFailed(failure: FailedSystemSound): void {
         this.logger.warn({ event: "SOUND_SEND_FAILED", sound_id: failure.sound_id, username: failure.username, error: failure.error });
+    }
+
+    broadcastSendFailed(failure: FailedBroadcast): void {
+        this.logger.warn({ event: "BROADCAST_SEND_FAILED", message_type: failure.message_type, username: failure.username, error: failure.error });
     }
 
     private reportIgnored(event: string, ignored: IgnoredAnswer | IgnoredBuzz): void {
