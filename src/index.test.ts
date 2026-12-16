@@ -1526,6 +1526,40 @@ describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
         expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
+    it.each([['the lowest ceiling, 1', '1'], ['written with leading zeros', '0015'], ['the highest ceiling, 2147483647', '2147483647']] as const)('US-009/CA-26 starts and listens when MAX_WS_CONNECTIONS_PER_MINUTE is %s', async (_name, valid) => {
+        const { hub } = await startHubOnFreePort({ MAX_WS_CONNECTIONS_PER_MINUTE: valid })
+
+        expect(hub.errors()).not.toContain('MAX_WS_CONNECTIONS_PER_MINUTE')
+    }, TEST_TIMEOUT_MS)
+
+    it.each([
+        ['JWT_SECRET', { JWT_SECRET: 'short' }],
+        ['JWT_EXPIRATION', { JWT_EXPIRATION: 'abc' }],
+        ['MAX_REQUESTS_PER_MINUTE', { MAX_REQUESTS_PER_MINUTE: 'abc' }]
+    ] as const)('US-009/CA-26 reports only the %s error, with exit code 1, when MAX_WS_CONNECTIONS_PER_MINUTE is invalid too', async (variable, overrides) => {
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ ...overrides, MAX_WS_CONNECTIONS_PER_MINUTE: 'abc' }))
+
+        const exit = await exitOf(hub)
+
+        expectRefusedWithoutListening(hub, exit)
+        expect(hub.errors()).toContain(variable)
+        expect(hub.errors()).not.toContain('MAX_WS_CONNECTIONS_PER_MINUTE')
+        expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+        expect(requestedPorts()).toEqual([])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-009/CA-26 reports only the PORT error, with exit code 1, when MAX_WS_CONNECTIONS_PER_MINUTE is invalid too', async () => {
+        const hub = startHub('abc', withRequestedPortsRecorded({ MAX_WS_CONNECTIONS_PER_MINUTE: 'abc' }))
+
+        const exit = await exitOf(hub)
+
+        expectRefusedWithoutListening(hub, exit)
+        expect(hub.errors()).toMatch(/^Server starting failed: PORT /m)
+        expect(hub.errors()).not.toContain('MAX_WS_CONNECTIONS_PER_MINUTE')
+        expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+        expect(requestedPorts()).toEqual([])
+    }, TEST_TIMEOUT_MS)
+
     it.each([
         ['empty', ''],
         ['a directory that does not exist', join('no-such-directory', 'hub.db')]
@@ -1553,6 +1587,16 @@ describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
         expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
 
+    it('US-001/CA-10 still reports SQLITE_DB_PATH when MAX_WS_CONNECTIONS_PER_MINUTE is valid', async () => {
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_WS_CONNECTIONS_PER_MINUTE: '5', SQLITE_DB_PATH: '' }))
+
+        const exit = await exitOf(hub)
+
+        expectRefusedWithoutListening(hub, exit)
+        expect(hub.errors()).toContain(SQLITE_DB_PATH_REFUSAL)
+        expect(hub.errors()).not.toContain('MAX_WS_CONNECTIONS_PER_MINUTE')
+        expect(requestedPorts()).toEqual([])
+    }, TEST_TIMEOUT_MS)
 })
 
 // The connection attempts come from one address (127.0.0.1): the attempts up to the ceiling open, the next one is closed with 4006 (US-009/CA-26).
@@ -1575,6 +1619,25 @@ describe('hub WebSocket connection rate limit (MAX_WS_CONNECTIONS_PER_MINUTE)', 
         expect(await closeCodeOfAttempt(port, 4)).toBe(4006)
     }, TEST_TIMEOUT_MS)
 
+    it('US-009/CA-26 closes the 16th connection of a minute from the same address with 4006 when MAX_WS_CONNECTIONS_PER_MINUTE is absent', async () => {
+        const { port } = await startHubOnFreePort({ MAX_WS_CONNECTIONS_PER_MINUTE: undefined })
+
+        expect(await closeCodeOfAttempt(port, 16)).toBe(4006)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-009/CA-26 does not close the 3rd connection of a minute when MAX_WS_CONNECTIONS_PER_MINUTE is 3', async () => {
+        const { port } = await startHubOnFreePort({ MAX_WS_CONNECTIONS_PER_MINUTE: '3' })
+        const sockets = Array.from({ length: 3 }, () => new WebSocket('ws://127.0.0.1:' + port + '/ws'))
+        const closes: number[] = []
+        sockets.forEach(socket => socket.on('close', code => closes.push(code)))
+        try {
+            await Promise.all(sockets.map(socket => new Promise<void>((open, fail) => { socket.once('open', () => open()); socket.once('error', fail) })))
+            await new Promise(done => setTimeout(done, 300))
+            expect(closes).toEqual([])
+        } finally {
+            sockets.forEach(socket => socket.close())
+        }
+    }, TEST_TIMEOUT_MS)
 })
 
 // US-003/CA-13 on the real process: the real hub lets the limit of requests of a minute through `POST /api/v1/token` from one
