@@ -4787,3 +4787,20 @@ Preuve : red (route, service appelé à tort), green ; mutation à 100 % sur les
 **Conséquences.**
 - `DEBTS.md` : la dette #245/#249/#251/#252 est réécrite (le service n'y figure plus).
 - À challenger : `QuizService` n'a plus de garde d'UUID propre ; un autre appelant que la route devrait juger lui-même.
+
+## #255 — chore(deps): move ws to the production dependencies
+
+*Solde la dette « `ws` et `jscpd` en `devDependencies` » (décision #111, passage production de knip).*
+
+**Contexte.** `ws` est importé par 8 fichiers de production de `src/websocket/` (knip `--production --strict` en signale 8, la dette en citait 3) mais déclaré en `devDependencies`. Sonde du 2026-12-16 (Node 26.15, copie de `package.json` et du lockfile) : `npm ci --omit=dev` installe pourtant `ws` 8.23.0, **tirée par `@fastify/websocket`**. La dette disait « un `npm ci --omit=dev` casserait le hub » : c'est inexact pour `ws` ; le défaut réel est une dépendance directe non déclarée (sa version dépend d'un paquet tiers, un `@fastify/websocket` qui en changerait casserait l'import sans signal). Ce qui casse bien après `--omit=dev` est `tsx` (dette ajoutée).
+
+**Décision.**
+1. `ws` passe en `dependencies` (`^8.23.0`, inchangée) ; le lockfile ne change que l'entrée racine.
+2. `jscpd` reste en `devDependencies` : il n'est importé que par `scripts/duplication-guard.mjs`, outil de CI sans effet sur le hub.
+3. Garde : un test de `src/knip-production.test.ts` exige que tout paquet importé par un `.ts` de production soit en `dependencies`.
+
+Comportement observable inchangé. Preuve : `red:` (échoue sur `ws`), `green:` ; `knip:production` et `knip` verts.
+
+**Conséquences.**
+- `DEBTS.md` : dette retirée ; `--strict` réécrite (ne signale plus que `jscpd`) ; deux dettes ajoutées (`tsx`, portée de la garde).
+- À challenger : le commit est un `chore(deps)` malgré un test ajouté (la garde du manifeste, pas de code de production) ; `jscpd` laissé en dev.
