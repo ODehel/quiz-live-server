@@ -131,7 +131,7 @@ function createServer(): QuizServer {
         expirationExtractor: new JwtExpirationExtractor(),
         clock: clock,
         wsEventReporter,
-        wsConnectionPolicy: new WsConnectionPolicy(),
+        wsConnectionPolicy: new WsConnectionPolicy(15),
         maxConnections: 10,
         mediaBaseUrl,
         jinglePaths: new SoundRepositoryJinglePaths(soundRepository),

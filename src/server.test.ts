@@ -166,7 +166,7 @@ const mockWsRouteConfiguration: WsRouteConfiguration = {
 	expirationExtractor: mockExpirationExtractor,
 	clock: mockClock,
 	wsEventReporter: mockWsEventReporter,
-	wsConnectionPolicy: new WsConnectionPolicy(),
+	wsConnectionPolicy: new WsConnectionPolicy(15),
 	maxConnections: 10,
 	mediaBaseUrl: '',
 	jinglePaths: { pathOf: vi.fn() },
