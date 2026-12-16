@@ -2,12 +2,13 @@ import { BuzzerSub } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { QuestionId } from "./question-id";
+import { QuizId } from "./quiz-id";
 import { RecordedAnswer } from "./recorded-answer";
 
 // A game as the pilot reads it, whatever its status: the one in progress, or the last one when it is over.
 export interface PilotedGame {
     id: GameId;
-    quiz_id: string;
+    quiz_id: QuizId;
     status: GameStatus;
     current_question_index: number;
 }

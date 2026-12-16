@@ -2,6 +2,7 @@ import { BuzzerSub, BuzzingBuzzer } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
+import { QuizId } from "./quiz-id";
 import { McqQuestionResult, SpeedQuestionResult } from "./question-result";
 import { RankedParticipant } from "./ranking";
 
@@ -155,7 +156,7 @@ export interface GameState {
     game_id: GameId;
     status: GameStatus;
     question_index: number;
-    quiz_id: string;
+    quiz_id: QuizId;
     participants: GameStateParticipant[];
     // When the question open was started and how long it lasts, in seconds; absent unless a question is open.
     started_at?: string;
