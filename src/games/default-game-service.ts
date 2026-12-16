@@ -8,7 +8,8 @@ import { ActiveGameExistsError } from "./active-game-exists-error";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameAlreadyStartedError } from "./game-already-started-error";
-import { gameIdOf } from "./game-id";
+import { GameId, gameIdOf } from "./game-id";
+import { QuizId, quizIdOf } from "./quiz-id";
 import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
@@ -51,13 +52,13 @@ export class DefaultGameService implements GameService {
     }
 
     createGame(input: CreateGameInput): Game {
-        const { quiz_id: quizId, participants } = input;
-        this.rejectMalformedId(quizId);
+        const { participants } = input;
+        const quizId = this.validQuizId(input.quiz_id);
         rejectBadParticipants(participants);
         this.rejectUnknownQuiz(quizId);
 
         const game: Game = {
-            id: this.uuidGenerator.generate(),
+            id: gameIdOf(this.uuidGenerator.generate()),
             quiz_id: quizId,
             status: "PENDING",
             created_at: this.clock.now().toISOString(),
@@ -88,7 +89,7 @@ export class DefaultGameService implements GameService {
             return buzzer === undefined ? [] : [{ order: participant.order, sub: buzzer.sub }];
         });
         const quiz = this.quizSummaries.summaryOf(game.quiz_id);
-        this.gameRepository.start(id, startedAt, assignments);
+        this.gameRepository.start(game.id, startedAt, assignments);
         this.gameStartAnnouncer.announce({ quiz_name: quiz.name, question_count: quiz.question_count, player_count: game.participants.length });
         return {
             ...game, status: "OPEN", last_updated_at: startedAt,
@@ -119,7 +120,7 @@ export class DefaultGameService implements GameService {
         const updatedAt = this.clock.now().toISOString();
         if (input.status !== undefined) {
             // The transition passed only on an OPEN game: the participants are not changed there.
-            this.gameRepository.transition(id, "COMPLETED", updatedAt);
+            this.gameRepository.transition(game.id, "COMPLETED", updatedAt);
             return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
         }
         if (change !== undefined) {
@@ -130,9 +131,9 @@ export class DefaultGameService implements GameService {
     }
 
     deleteGame(id: string): void {
-        this.rejectMalformedId(id);
-        this.gameMemory.forgetGame(gameIdOf(id));
-        if (!this.gameRepository.delete(id)) {
+        const gameId = this.validGameId(id);
+        this.gameMemory.forgetGame(gameId);
+        if (!this.gameRepository.delete(gameId)) {
             throw new NotFoundError();
         }
     }
@@ -142,8 +143,7 @@ export class DefaultGameService implements GameService {
     }
 
     private getStoredGame(id: string): Game {
-        this.rejectMalformedId(id);
-        const game = this.gameRepository.getById(id);
+        const game = this.gameRepository.getById(this.validGameId(id));
         if (game === undefined) {
             throw new NotFoundError();
         }
@@ -194,6 +194,17 @@ export class DefaultGameService implements GameService {
         }
         const participants = game.participants.map(participant => changed.find(rename => rename.order === participant.order) ?? participant);
         return { participants, write: updatedAt => this.gameRepository.renameParticipants(game.id, changed, updatedAt) };
+    }
+
+    // The only places where an id given by a client becomes a GameId or a QuizId: once judged a UUID.
+    private validGameId(id: string): GameId {
+        this.rejectMalformedId(id);
+        return gameIdOf(id);
+    }
+
+    private validQuizId(id: string): QuizId {
+        this.rejectMalformedId(id);
+        return quizIdOf(id);
     }
 
     private rejectMalformedId(id: string): void {

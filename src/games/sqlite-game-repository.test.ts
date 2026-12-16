@@ -11,9 +11,10 @@ import { letter, NO_ANSWER, SPEED_WIN } from "../test-support/recorded-answers";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
+import { quizIdOf } from "./quiz-id";
 
-const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
-const OTHER_QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695333";
+const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
+const OTHER_QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695333");
 const GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000001");
 const OTHER_GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000002");
 const THEME_ID = "019d6cdd-0000-7000-8000-0000000000a1";

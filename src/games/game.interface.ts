@@ -1,3 +1,5 @@
+import { GameId } from "./game-id";
+import { QuizId } from "./quiz-id";
 import { GameStatus } from "./game-status.interface";
 
 interface Participant {
@@ -6,8 +8,8 @@ interface Participant {
 }
 
 export interface Game {
-    id: string;
-    quiz_id: string;
+    id: GameId;
+    quiz_id: QuizId;
     status: GameStatus;
     created_at: string;
     last_updated_at: string | null;
