@@ -19,9 +19,9 @@ describe("removeTextPlainParser", () => {
     it("makes a text/plain body answer 415 instead of 400", async () => {
         const refused = Fastify();
         removeTextPlainParser(refused);
-        refused.post("/", async () => ({ ok: true }));
+        refused.post("/", () => ({ ok: true }));
         const kept = Fastify();
-        kept.post("/", async () => ({ ok: true }));
+        kept.post("/", () => ({ ok: true }));
         const request = { method: "POST", url: "/", headers: { "content-type": "text/plain" }, payload: "x" } as const;
         expect((await refused.inject(request)).statusCode).toBe(415);
         expect((await kept.inject(request)).statusCode).toBe(200);

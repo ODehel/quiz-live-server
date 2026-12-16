@@ -7,6 +7,7 @@ import { ThemeHasQuestionsError } from "./theme-has-questions-error";
 import { rejectInvalidBodyId } from "../common/reject-invalid-body-id";
 import { sendPage } from "../common/send-page";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
+import { removeTextPlainParser } from "../common/remove-text-plain-parser";
 import { ThemeRouteConfiguration } from "./theme-route-configuration.interface";
 
 export default async function themeRoute(app: FastifyInstance, options: ThemeRouteConfiguration) {
@@ -36,7 +37,7 @@ export default async function themeRoute(app: FastifyInstance, options: ThemeRou
     });
 
     app.register((instance) => {
-        instance.removeContentTypeParser('text/plain');
+        removeTextPlainParser(instance);
         instance.addHook('onRequest', rejectUnsupportedContentType);
         instance.post('/api/v1/themes', async (request, reply) => {
             const body = readBodyObject(request.body, reply);

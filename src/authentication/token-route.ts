@@ -3,6 +3,7 @@ import { FastifyError, FastifyInstance } from "fastify";
 import { INTERNAL_SERVER_ERROR, INVALID_CREDENTIALS, INVALID_JSON, VALIDATION_ERROR } from "../common/error-codes";
 import { isClientError } from "../common/is-client-error";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
+import { removeTextPlainParser } from "../common/remove-text-plain-parser";
 import { TokenRouteConfiguration } from "./token-route-configuration.interface";
 
 interface SchemaViolation {
@@ -34,7 +35,7 @@ export default function tokenRoute(app: FastifyInstance, options: TokenRouteConf
         }
     };
 
-    app.removeContentTypeParser('text/plain');
+    removeTextPlainParser(app);
 
     const ajv = new Ajv({ allErrors: true });
     app.setValidatorCompiler(({ schema }) => ajv.compile(schema));
