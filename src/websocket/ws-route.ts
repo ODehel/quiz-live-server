@@ -13,6 +13,7 @@ import { ConnectionSession } from "./connection-session";
 import { UserRole } from "../users/user-role";
 import { parseSoundRequest, SystemSounds } from "./system-sounds";
 import { JinglePlayer } from "./jingle-player";
+import { Recipient, sendTo } from "./buzzer-delivery";
 import { readSoundFields } from "./sound-request";
 import { WS_CLOSE_INTERNAL_ERROR } from "./ws-close-codes";
 import { questionMediaOf } from "./question-media";
@@ -52,14 +53,19 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const answerGameStateRequest = async () => {
             sendGameState(await (session.role === UserRole.ADMIN ? config.gamePilot.adminGameState() : config.gamePilot.gameState()));
         };
+        // This connection, as a recipient of a broadcast.
+        const thisConnection = (): Recipient => ({ ws: socket, username: session.username as string });
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
-        // Returns the number of buzzers it was sent to.
-        const sendToBuzzersAnd = (admin: WebSocket | undefined, message: object, exceptSubs?: string[]): number => {
+        // Each recipient is sent the message on its own: one whose socket throws is reported (decision #248) and the others are sent it all the same.
+        // Returns the number of buzzers it was sent to; the admin is not counted.
+        const sendToBuzzersAnd = <Message extends { type: string }>(admin: Recipient | undefined, message: Message, exceptSubs?: string[]): number => {
             const text = JSON.stringify(message);
-            const buzzers = registry.players().filter(player => !exceptSubs?.includes(player.sub));
-            buzzers.forEach(player => player.ws.send(text));
-            admin?.send(text);
-            return buzzers.length;
+            const reports = { sendFailed: (username: string, error: string) => config.wsEventReporter.broadcastSendFailed({ message_type: message.type, username, error }) };
+            const reached = registry.players().filter(player => !exceptSubs?.includes(player.sub)).filter(player => sendTo(player, text, reports));
+            if (admin !== undefined) {
+                sendTo(admin, text, reports);
+            }
+            return reached.length;
         };
         // The buzzer with that subject is sent the message when it is connected; nothing is sent, and nothing is replayed later, when it is not or when no buzzer is assigned.
         const sendToBuzzerOf = (sub: string | null, message: object) => {
@@ -78,7 +84,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const announceTimerEnd = (open: OpenQuestion) => {
             try {
                 if (config.gamePilot.expireQuestion(open)) {
-                    sendToBuzzersAnd(registry.admin()?.ws, { type: "timer_end" });
+                    sendToBuzzersAnd(registry.admin(), { type: "timer_end" });
                     systemSounds.toBuzzers("TIMER_END");
                 }
             } catch {
@@ -91,10 +97,10 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             try {
                 const closing = config.gamePilot.closeExpiredSpeedQuestion(open);
                 if (closing.kind === "closed") {
-                    const admin = registry.admin()?.ws;
+                    const admin = registry.admin();
                     sendToBuzzersAnd(admin, { type: "timer_end" });
                     systemSounds.toBuzzers("TIMER_END");
-                    sendSpeedResults(closing.question, admin);
+                    sendSpeedResults(closing.question, admin?.ws);
                 }
             } catch {
                 config.wsEventReporter.internalError(request.ip);
@@ -107,9 +113,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const announceTitle = () => {
             const announcement = config.gamePilot.announceTitle();
             if (announcement.kind === "announced") {
-                sendToBuzzersAnd(socket, { type: "question_title", ...announcement.question });
+                sendToBuzzersAnd(thisConnection(), { type: "question_title", ...announcement.question });
             } else if (announcement.kind === "opened") {
-                sendToBuzzersAnd(socket, { type: "question_open", ...announcement.question });
+                sendToBuzzersAnd(thisConnection(), { type: "question_open", ...announcement.question });
                 questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(announcement.open), TimeLimit.ofSeconds(announcement.question.time_limit).milliseconds);
             } else if (announcement.kind === "no_more_questions") {
                 socket.send(JSON.stringify(WS_ERROR_NO_MORE_QUESTIONS));
@@ -121,7 +127,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const revealChoices = () => {
             const revelation = config.gamePilot.revealChoices();
             if (revelation.kind === "revealed") {
-                sendToBuzzersAnd(socket, { type: "question_choices", ...revelation.question });
+                sendToBuzzersAnd(thisConnection(), { type: "question_choices", ...revelation.question });
                 questionTimer = config.scheduler.schedule(() => announceTimerEnd(revelation.open), TimeLimit.ofSeconds(revelation.question.time_limit).milliseconds);
             } else {
                 refuseControl();
@@ -149,7 +155,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const moveToNextQuestion = () => {
             const move = config.gamePilot.moveToNextQuestion();
             if (move.kind === "completed") {
-                sendToBuzzersAnd(socket, { type: "game_completed", ranking: move.ranking });
+                sendToBuzzersAnd(thisConnection(), { type: "game_completed", ranking: move.ranking });
                 systemSounds.toBuzzers("GAME_END");
             } else if (move.kind === "invalid_state") {
                 refuseControl();
@@ -194,7 +200,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 return;
             }
             questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(invalidation.open), invalidation.remaining_ms);
-            sendToBuzzersAnd(socket, { type: "buzz_unlocked", remaining_seconds: invalidation.remaining_seconds }, invalidation.invalidated_subs);
+            sendToBuzzersAnd(thisConnection(), { type: "buzz_unlocked", remaining_seconds: invalidation.remaining_seconds }, invalidation.invalidated_subs);
         };
         // The ranking between two questions goes to every buzzer connected, whether or not it has a participant, and to the admin whose message it answers; nothing is
         // replayed to a buzzer that is not connected. The admin is refused when the game is not between two questions.
@@ -202,7 +208,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const outcome = await config.gamePilot.intermediateRanking();
             if (outcome.kind === "ranked") {
                 config.wsEventReporter.intermediateRankingRequested({ game_id: outcome.game_id, game_status: outcome.game_status, ranking_size: outcome.ranking.length });
-                sendToBuzzersAnd(socket, { type: "intermediate_ranking", ranking: outcome.ranking });
+                sendToBuzzersAnd(thisConnection(), { type: "intermediate_ranking", ranking: outcome.ranking });
             } else {
                 refuseControl();
             }
@@ -231,7 +237,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 });
                 socket.send(JSON.stringify({ type: "buzz_accepted" }));
                 systemSounds.toBuzzer(sub, "BUZZ_PRESSED");
-                sendToBuzzersAnd(registry.admin()?.ws, {
+                sendToBuzzersAnd(registry.admin(), {
                     type: "buzz_locked", buzzer_username: session.username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
                 }, [sub]);
                 systemSounds.toBuzzers("BUZZ_LOCKED", [sub]);
@@ -289,7 +295,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
             const lookup = config.gamePilot.announceMedia(media);
             if (lookup.kind === "found") {
-                const targetsReached = sendToBuzzersAnd(socket, questionMediaOf(config.mediaBaseUrl, { question_index: lookup.question_index, media, path: lookup.path }));
+                const targetsReached = sendToBuzzersAnd(thisConnection(), questionMediaOf(config.mediaBaseUrl, { question_index: lookup.question_index, media, path: lookup.path }));
                 config.wsEventReporter.questionMediaSent({ question_index: lookup.question_index, media, targets_reached: targetsReached });
             } else if (lookup.kind === "media_not_found") {
                 socket.send(JSON.stringify(WS_ERROR_MEDIA_NOT_FOUND));

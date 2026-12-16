@@ -27,7 +27,11 @@ export function deliver(buzzers: Buzzer[], message: string, reports: DeliveryRep
     }
 }
 
-function sendTo(buzzer: Buzzer, message: string, reports: DeliveryReports): boolean {
+// What a message can be sent to: a buzzer, or the admin, as the registry knows them.
+export type Recipient = Pick<Buzzer, "ws" | "username">;
+
+// The message goes to one recipient: true when it was sent, else the failure is reported, nothing is thrown, and false.
+export function sendTo(buzzer: Recipient, message: string, reports: Pick<DeliveryReports, "sendFailed">): boolean {
     try {
         buzzer.ws.send(message);
         return true;
