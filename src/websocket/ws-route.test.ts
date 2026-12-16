@@ -2553,6 +2553,25 @@ describe("WebSocket", () => {
         expect(cancels[1]).not.toHaveBeenCalled();
         second.close();
     });
+    it.each(CONNECTION_TIMERS.flatMap(([criteria, timer, delayMs]) => [
+        [criteria, timer, "a second buzzer of the same subject replaces a buzzer", "token-B", UserRole.PLAYER, delayMs] as const,
+        [criteria, timer, "a second admin replaces the admin", "token-A", UserRole.ADMIN, delayMs] as const
+    ]))("%s cancels the %s of the socket that is replaced in 4004 without waiting for its client to answer the closing, when %s", async (_criteria, _timer, _replacement, token, role, delayMs) => {
+        acceptAnyToken({ [token]: role });
+        const cancels = spyOnCancels(delayMs);
+        const { client: dead } = await connectAuthenticated(port, token);
+        dead.pause();
+
+        const { client: second } = await connectAuthenticated(port, token);
+
+        try {
+            await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
+            expect(cancels[1]).not.toHaveBeenCalled();
+        } finally {
+            dead.terminate();
+            second.close();
+        }
+    });
     it("US-015/CA-3 cancels the timer of the tick to come when the heartbeat itself closes the connection, and no timer that already ran", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const cancels = spyOnCancels(HEARTBEAT_INTERVAL_MS);
