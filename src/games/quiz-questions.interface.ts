@@ -1,5 +1,5 @@
 import { QuizId } from "../quizzes/quiz-id";
-import { QuestionId } from "./question-id";
+import { QuestionId } from "../questions/question-id";
 
 export interface QuizQuestion {
     id: QuestionId;

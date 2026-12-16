@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { QuestionId, questionIdOf } from "./question-id";
 
-describe("QuestionId - the identifier of a question, as the pilot reads it", () => {
+describe("QuestionId - the identifier of a question", () => {
     it("should be the very string it is made of, for the JSON, the SQL and the logs", () => {
         expect(questionIdOf("019d6cdd-0000-7000-8000-000000000003")).toBe("019d6cdd-0000-7000-8000-000000000003");
     });

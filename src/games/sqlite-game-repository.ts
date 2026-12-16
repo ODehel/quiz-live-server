@@ -6,7 +6,7 @@ import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, 
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
-import { QuestionId } from "./question-id";
+import { QuestionId } from "../questions/question-id";
 import { QuizId, quizIdOf } from "../quizzes/quiz-id";
 import { isAnswerValue } from "./question-answers";
 import { RecordedAnswer, recordedAnswerOf } from "./recorded-answer";

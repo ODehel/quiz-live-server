@@ -1,5 +1,5 @@
 import { NotFoundError } from "../common/not-found-error";
-import { questionIdOf } from "./question-id";
+import { questionIdOf } from "../questions/question-id";
 import { QuizId } from "../quizzes/quiz-id";
 import { QuizQuestionOrderLookup } from "./quiz-question-order-lookup.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";

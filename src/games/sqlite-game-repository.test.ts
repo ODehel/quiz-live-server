@@ -3,7 +3,7 @@ import Database from "better-sqlite3";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { buzzerSubOf } from "./buzzer-sub";
 import { gameIdOf } from "./game-id";
-import { questionIdOf } from "./question-id";
+import { questionIdOf } from "../questions/question-id";
 import { questionResultIdOf } from "./question-result-id";
 import { Game } from "./game.interface";
 import { QuestionResult } from "./game-pilot-repository.interface";
