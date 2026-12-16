@@ -4688,3 +4688,24 @@ Preuve : red `game-id.test.ts` et `quiz-id.test.ts` (cinq `@ts-expect-error` inu
 **Conséquences.**
 - `DEBTS.md` : la dette « identifiant de partie typé dans le pilote seulement » (#242) est remplacée par une dette courte (`GameService`, route, journaux en `string`) ; celle du quiz (#245) est réduite aux corps de client et à `quizzes/`.
 - À challenger : (a) `GameService` garde des `string` ; (b) `hasActiveGameOf` et `deleteFinishedOf` restent en `string` ; (c) tests dont la preuve est le compilateur.
+
+
+## #250 — feat(websocket): make the WebSocket connection limit per IP configurable
+
+*Plafond de tentatives de connexion WebSocket par minute et par adresse IP, réglable par `MAX_WS_CONNECTIONS_PER_MINUTE` (US-009, CA-26, code `4006`).*
+
+**Contexte.** Le plafond de 15 tentatives par minute et par IP était une constante (`MAX_CONNECTIONS_PER_IP`) de `ws-connection-policy.ts`. Olivier veut le régler par l'environnement, sans changer le comportement quand rien n'est écrit.
+
+**Décision.** Constats reportés d'office, tranchés avant la session (démarrage et configuration).
+1. **Variable.** `MAX_WS_CONNECTIONS_PER_MINUTE` (nom choisi par Olivier), facultative, défaut `15`. Mêmes règles que `MAX_REQUESTS_PER_MINUTE` (#94) : entier de 1 à 2147483647, chiffres ASCII seulement, zéros en tête acceptés, chaîne vide et blancs seuls refusés. Même lecteur (`readBoundedInteger`) ; le message nomme la variable et la règle, sans reprendre la valeur.
+2. **Refus au démarrage.** Code de sortie `1`, `Server starting failed: <cause>` (`exitWithStartupFailure`). Ordre dans `createServer` : `JWT_*`, `PORT`, `MAX_REQUESTS_PER_MINUTE`, `MAX_WS_CONNECTIONS_PER_MINUTE`, puis `SQLITE_DB_PATH` et la base ; une seule erreur rapportée.
+3. **Injection.** `WsConnectionPolicy` reçoit son plafond par son constructeur, depuis `index.ts` ; fenêtre glissante de 60 secondes inchangée.
+4. **Seed.** Il ne lit pas la variable (comme `MAX_REQUESTS_PER_MINUTE`, US-002 CA-10, #95) ; le CA-10 d'US-002 ne nomme que `MAX_REQUESTS_PER_MINUTE`, aucun test ni texte du seed n'est ajouté.
+
+- **Écartées** : un nom préfixé `WS_` seul ou un plafond partagé avec `MAX_REQUESTS_PER_MINUTE` (la route `/ws` fixe sa propre limite, #96) ; un défaut dans le constructeur de `WsConnectionPolicy` (la valeur par défaut vit dans le lecteur, comme pour les requêtes).
+
+Preuve : red/green du lecteur (`read-max-ws-connections-per-minute.test.ts`), de la politique, du démarrage sur processus réel (refus, ordre, 4e connexion fermée en `4006` avec un plafond de 3, 16e avec la variable absente) et de `.env.example`.
+
+**Conséquences.**
+- Docs : US-009 (CA-26, code `4006`, rate limiting), US-001 et US-003 (ordre des contrôles), `CONVENTIONS-TECHNIQUES.md` (tableau, ordre), `SECURITE-TRANSVERSALE.md`, `.env.example`.
+- À challenger : (a) le seed n'a aucun test sur cette variable (le CA-10 d'US-002 ne la cite pas) ; (b) l'US-009 décrit `socket.destroy()` sans upgrade alors que le code ferme avec `4006` après l'upgrade (écart préexistant, non touché) ; (c) pas de test des guillemets, blancs et ` #` d'un `.env` pour cette variable (comme pour #94).
