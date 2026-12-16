@@ -4643,4 +4643,4 @@ Preuve : red (test « pilote qui lève à l'expiration »), green ; mutation des
 
 **Conséquences.**
 - `DEBTS.md` : la dette « le rappel du chrono n'a pas de garde d'exception » est supprimée (soldée).
-- À challenger : (a) un envoi partiel (certains buzzers ont reçu `timer_end`, d'autres non) reste possible et n'est pas rejoué ; (b) aucun test n'exerce l'exception d'un envoi.
+- À challenger : (a) un envoi partiel (certains buzzers ont reçu `timer_end`, d'autres non) reste possible et n'est pas rejoué ; (b) aucun test n'exerce l'exception d'un envoi ; (c) si `expireQuestion` lève avant de poser le drapeau, la partie reste `QUESTION_OPEN`, le chrono est consommé, personne n'est prévenu et les réponses restent acceptées ; (d) pas de fermeture en `1011` (US-009 CA-24) : le chrono n'a pas de socket, comme la SPEED (#150) ; le CDC n'est pas amendé.
