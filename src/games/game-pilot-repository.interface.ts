@@ -2,6 +2,7 @@ import { BuzzerSub } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { QuestionId } from "./question-id";
+import { QuestionResultId } from "./question-result-id";
 import { QuizId } from "./quiz-id";
 import { RecordedAnswer } from "./recorded-answer";
 
@@ -20,7 +21,7 @@ export interface BuzzerParticipant {
 
 // What a participant is credited with for a question: the letter it gave to an MCQ, the win of a SPEED question, or no answer.
 export interface QuestionResult {
-    id: string;
+    id: QuestionResultId;
     question_id: QuestionId;
     participant_order: number;
     answer: RecordedAnswer;
