@@ -20,6 +20,8 @@ import { SqliteQuizRepository } from "./sqlite-quiz-repository";
 import { SqliteGameRepository } from "../games/sqlite-game-repository";
 import { QuestionRepositoryExistenceChecker } from "./question-repository-existence-checker";
 import { DefaultQuizService } from "./default-quiz-service";
+import { gameIdOf } from "../games/game-id";
+import { quizIdOf } from "../games/quiz-id";
 
 // The quiz routes on the whole hub (real service, real repositories on an in-memory database), asked as an administrator would.
 const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
@@ -443,7 +445,7 @@ describe("US-008/decision 179 - An update of a quiz does not touch the games tha
     it("keeps a finished game, its participants and its recorded answers, whatever the quiz becomes", async () => {
         await createQuiz("Culture générale", questionIds);
         new SqliteGameRepository(database).insertIfNoActiveGame({
-            id: "019d6cdd-30db-7437-ac57-5826c0697001", quiz_id: QUIZ_ID, status: "COMPLETED", created_at: "2026-11-28T11:00:00.000Z", last_updated_at: "2026-11-28T12:00:00.000Z",
+            id: gameIdOf("019d6cdd-30db-7437-ac57-5826c0697001"), quiz_id: quizIdOf(QUIZ_ID), status: "COMPLETED", created_at: "2026-11-28T11:00:00.000Z", last_updated_at: "2026-11-28T12:00:00.000Z",
             participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }]
         });
         database.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT)

@@ -19,9 +19,11 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { GameMemory } from "./game-memory.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
 import { QuizSummaries } from "./quiz-summaries.interface";
+import { gameIdOf } from "./game-id";
+import { quizIdOf } from "./quiz-id";
 
-const GAME_ID = "019d9a00-0000-7000-8000-000000000001";
-const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+const GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000001");
+const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
 
 let clock: Clock;
 let uuidGenerator: UuidGenerator;
@@ -45,7 +47,7 @@ beforeEach(() => {
     service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer);
 });
 
-function create(participants: string[], quizId = QUIZ_ID) {
+function create(participants: string[], quizId: string = QUIZ_ID) {
     return () => service.createGame({ quiz_id: quizId, participants });
 }
 

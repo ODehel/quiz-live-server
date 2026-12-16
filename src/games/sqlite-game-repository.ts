@@ -7,7 +7,7 @@ import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
 import { QuestionId } from "./question-id";
-import { quizIdOf } from "./quiz-id";
+import { QuizId, quizIdOf } from "./quiz-id";
 import { isAnswerValue } from "./question-answers";
 import { RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
 import { pageOffset } from "../common/page-offset";
@@ -18,17 +18,23 @@ const IS_ACTIVE = "GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')";
 // What GAA_ANSWER holds for the winner of a SPEED question, which has no letter to give (US-012 CA-27).
 const SPEED_WIN = "SPEED_WIN";
 
-interface GameRow {
+// The identifiers of a game row: the only place where the ids read from the base become a GameId and a QuizId.
+interface GameIdentifiersRow {
     GAM_ID: string;
     GAM_QUIZ_ID: string;
+}
+
+function identifiersOf(row: GameIdentifiersRow): { id: GameId, quiz_id: QuizId } {
+    return { id: gameIdOf(row.GAM_ID), quiz_id: quizIdOf(row.GAM_QUIZ_ID) };
+}
+
+interface GameRow extends GameIdentifiersRow {
     GAM_STATUS: GameStatus;
     GAM_CREATED_AT: string;
     GAM_LAST_UPDATED_AT: string | null;
 }
 
-interface PilotedGameRow {
-    GAM_ID: string;
-    GAM_QUIZ_ID: string;
+interface PilotedGameRow extends GameIdentifiersRow {
     GAM_STATUS: GameStatus;
     GAM_CURRENT_QUESTION_INDEX: number;
 }
@@ -66,7 +72,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         })();
     }
 
-    getById(id: string): Game | undefined {
+    getById(id: GameId): Game | undefined {
         const row = this.db.prepare("SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT, GAM_LAST_UPDATED_AT FROM T_GAME_GAM WHERE GAM_ID = ?").get(id) as GameRow | undefined;
         return row === undefined ? undefined : this.toGame(row);
     }
@@ -77,7 +83,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return rows.map(row => this.toGame(row));
     }
 
-    start(id: string, startedAt: string, assignments: BuzzerAssignment[]): void {
+    start(id: GameId, startedAt: string, assignments: BuzzerAssignment[]): void {
         this.db.transaction(() => {
             this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'OPEN', GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(startedAt, id);
             const assign = this.db.prepare("UPDATE T_GAME_PARTICIPANT_GPA SET GPA_BUZZER_SUB = ? WHERE GPA_GAME_ID = ? AND GPA_ORDER = ?");
@@ -85,7 +91,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         })();
     }
 
-    replaceParticipants(id: string, participants: Game["participants"], updatedAt: string): void {
+    replaceParticipants(id: GameId, participants: Game["participants"], updatedAt: string): void {
         this.db.transaction(() => {
             this.db.prepare("DELETE FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ?").run(id);
             this.insertParticipants(id, participants);
@@ -95,7 +101,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
 
     // The participants renamed are removed, then written again with their new names: SQLite judges the unique name of the game row by row, an exchange
     // of two names would fail one update at a time.
-    renameParticipants(id: string, participants: Game["participants"], updatedAt: string): void {
+    renameParticipants(id: GameId, participants: Game["participants"], updatedAt: string): void {
         this.db.transaction(() => {
             const remove = this.db.prepare("DELETE FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? AND GPA_ORDER = ?");
             participants.forEach(participant => remove.run(id, participant.order));
@@ -104,7 +110,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         })();
     }
 
-    delete(id: string): boolean {
+    delete(id: GameId): boolean {
         return this.db.prepare("DELETE FROM T_GAME_GAM WHERE GAM_ID = ?").run(id).changes > 0;
     }
 
@@ -135,10 +141,10 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     // The first game that the clause leaves, as the pilot reads it.
     private readPilotedGame(clause: string): PilotedGame | undefined {
         const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM ${clause}`).get() as PilotedGameRow | undefined;
-        return row === undefined ? undefined : { id: gameIdOf(row.GAM_ID), quiz_id: quizIdOf(row.GAM_QUIZ_ID), status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
+        return row === undefined ? undefined : { ...identifiersOf(row), status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
-    transition(id: string, status: GameStatus, updatedAt: string): void {
+    transition(id: GameId, status: GameStatus, updatedAt: string): void {
         this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?, GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(status, updatedAt, id);
     }
 
@@ -178,12 +184,12 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     private toGame(row: GameRow): Game {
         const participants = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? ORDER BY GPA_ORDER").all(row.GAM_ID) as ParticipantRow[];
         return {
-            id: row.GAM_ID, quiz_id: row.GAM_QUIZ_ID, status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
+            ...identifiersOf(row), status: row.GAM_STATUS, created_at: row.GAM_CREATED_AT, last_updated_at: row.GAM_LAST_UPDATED_AT,
             participants: participants.map(participant => ({ order: participant.GPA_ORDER, name: participant.GPA_NAME }))
         };
     }
 
-    private insertParticipants(gameId: string, participants: Game["participants"]): void {
+    private insertParticipants(gameId: GameId, participants: Game["participants"]): void {
         const insertParticipant = this.db.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)");
         participants.forEach(participant => insertParticipant.run(gameId, participant.name, participant.order));
     }

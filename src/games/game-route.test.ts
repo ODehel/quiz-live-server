@@ -19,10 +19,12 @@ import { ParticipantNotFoundError } from "./participant-not-found-error";
 import { NotFoundError } from "../common/not-found-error";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
+import { gameIdOf } from "./game-id";
+import { quizIdOf } from "./quiz-id";
 
-const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
 const CREATED: Game = {
-    id: "019d9a00-0000-7000-8000-000000000001", quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null,
+    id: gameIdOf("019d9a00-0000-7000-8000-000000000001"), quiz_id: QUIZ_ID, status: "PENDING", created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null,
     participants: [{ order: 1, name: "Alice" }, { order: 2, name: "Bob" }]
 };
 const STARTED: StartedGame = {
