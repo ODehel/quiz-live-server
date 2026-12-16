@@ -9,6 +9,8 @@ interface Connection {
     role: UserRole;
     username: string;
     connectedAt: string;
+    // Stops the timers of the connection; called when a newer connection replaces it, before the peer has answered the closing.
+    release?: () => void;
 }
 
 // The connections of the authenticated participants, by subject, in the order of their first connection.
@@ -17,9 +19,9 @@ export class ConnectionRegistry {
 
     constructor(private readonly clock: Clock) { }
 
-    register(sub: string, ws: WebSocket, participant: Participant): void {
+    register(sub: string, ws: WebSocket, participant: Participant, release?: () => void): void {
         const connectedAt = this.connections.get(sub)?.connectedAt ?? this.clock.now().toISOString();
-        this.connections.set(sub, { sub, ws, role: participant.role, username: participant.username, connectedAt });
+        this.connections.set(sub, { sub, ws, role: participant.role, username: participant.username, connectedAt, release });
     }
 
     get(sub: string): Connection | undefined {
