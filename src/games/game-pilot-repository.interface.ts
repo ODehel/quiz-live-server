@@ -1,3 +1,4 @@
+import { BuzzerSub } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { RecordedAnswer } from "./recorded-answer";
@@ -32,7 +33,7 @@ export type SavedResult = Pick<QuestionResult, "answer" | "points_earned">;
 export interface ParticipantScore {
     order: number;
     name: string;
-    buzzer_sub: string | null;
+    buzzer_sub: BuzzerSub | null;
     score: number;
     total_time_ms: number;
 }
@@ -46,7 +47,7 @@ export interface GamePilotRepository {
     // Sets the question index and moves the game to OPEN, in one write.
     moveToQuestion(id: GameId, index: number, updatedAt: string): void;
     // The participant of the game the buzzer with that subject was assigned to at the start; undefined when there is none.
-    participantOfBuzzer(gameId: GameId, sub: string): BuzzerParticipant | undefined;
+    participantOfBuzzer(gameId: GameId, sub: BuzzerSub): BuzzerParticipant | undefined;
     // Every participant of the game with the points and the time of the questions saved so far, by order.
     participantScores(gameId: GameId): ParticipantScore[];
     // What the participant of the game is credited with for the question saved: no answer and no point when nothing is saved for it (a SPEED question it did not win).

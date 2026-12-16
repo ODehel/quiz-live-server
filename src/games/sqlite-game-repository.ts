@@ -1,5 +1,6 @@
 import { Database } from 'better-sqlite3'
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
+import { BuzzerSub, buzzerSubOf } from "./buzzer-sub";
 import { GameId, gameIdOf } from "./game-id";
 import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, QuestionResult, SavedResult } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
@@ -34,6 +35,9 @@ interface ParticipantRow {
     GPA_ORDER: number;
     GPA_NAME: string;
 }
+
+// A participant with its score as the database gives it: the subject of its buzzer is read as a string.
+type ParticipantScoreRow = Omit<ParticipantScore, "buzzer_sub"> & { buzzer_sub: string | null };
 
 interface SavedResultRow {
     GAA_ANSWER: string | null;
@@ -140,16 +144,17 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         this.db.prepare("UPDATE T_GAME_GAM SET GAM_CURRENT_QUESTION_INDEX = ?, GAM_STATUS = 'OPEN', GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(index, updatedAt, id);
     }
 
-    participantOfBuzzer(gameId: GameId, sub: string): BuzzerParticipant | undefined {
+    participantOfBuzzer(gameId: GameId, sub: BuzzerSub): BuzzerParticipant | undefined {
         const row = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? AND GPA_BUZZER_SUB = ?").get(gameId, sub) as ParticipantRow | undefined;
         return row === undefined ? undefined : { order: row.GPA_ORDER, name: row.GPA_NAME };
     }
 
     participantScores(gameId: GameId): ParticipantScore[] {
-        return this.db.prepare(`SELECT GPA_ORDER AS "order", GPA_NAME AS name, GPA_BUZZER_SUB AS buzzer_sub, COALESCE(SUM(GAA_POINTS_EARNED), 0) AS score,
+        const rows = this.db.prepare(`SELECT GPA_ORDER AS "order", GPA_NAME AS name, GPA_BUZZER_SUB AS buzzer_sub, COALESCE(SUM(GAA_POINTS_EARNED), 0) AS score,
             COALESCE(SUM(GAA_TIME_MS), 0) AS total_time_ms FROM T_GAME_PARTICIPANT_GPA
             LEFT JOIN T_GAME_ANSWER_GAA ON GAA_GAME_ID = GPA_GAME_ID AND GAA_PARTICIPANT_ORDER = GPA_ORDER
-            WHERE GPA_GAME_ID = ? GROUP BY GPA_ORDER ORDER BY GPA_ORDER`).all(gameId) as ParticipantScore[];
+            WHERE GPA_GAME_ID = ? GROUP BY GPA_ORDER ORDER BY GPA_ORDER`).all(gameId) as ParticipantScoreRow[];
+        return rows.map(row => ({ ...row, buzzer_sub: row.buzzer_sub === null ? null : buzzerSubOf(row.buzzer_sub) }));
     }
 
     savedResultOf(gameId: GameId, questionId: string, participantOrder: number): SavedResult {

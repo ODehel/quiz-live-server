@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { SqliteGameRepository } from "./sqlite-game-repository";
+import { buzzerSubOf } from "./buzzer-sub";
 import { gameIdOf } from "./game-id";
 import { Game } from "./game.interface";
 import { QuestionResult } from "./game-pilot-repository.interface";
@@ -367,7 +368,7 @@ describe("US-011/CA-14 and CA-22 - SqliteGameRepository.participantOfBuzzer(game
         repository.insertIfNoActiveGame(gameOf());
         repository.start(GAME_ID, "2026-11-29T10:00:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 2, sub: "sub-B" }]);
 
-        expect(repository.participantOfBuzzer(GAME_ID, "sub-B")).toEqual({ order: 2, name: "Bob" });
+        expect(repository.participantOfBuzzer(GAME_ID, buzzerSubOf("sub-B"))).toEqual({ order: 2, name: "Bob" });
     });
 });
 
@@ -379,9 +380,9 @@ describe("US-011/CA-22 - SqliteGameRepository.participantOfBuzzer(gameId, sub) a
         repository.insertIfNoActiveGame(gameOf());
         repository.start(GAME_ID, "2026-11-29T10:00:00.000Z", [{ order: 1, sub: "sub-A" }]);
 
-        expect(repository.participantOfBuzzer(GAME_ID, "sub-unknown")).toBeUndefined();
-        expect(repository.participantOfBuzzer(GAME_ID, "sub-other")).toBeUndefined();
-        expect(repository.participantOfBuzzer(OTHER_GAME_ID, "sub-other")).toEqual({ order: 1, name: "Zoé" });
+        expect(repository.participantOfBuzzer(GAME_ID, buzzerSubOf("sub-unknown"))).toBeUndefined();
+        expect(repository.participantOfBuzzer(GAME_ID, buzzerSubOf("sub-other"))).toBeUndefined();
+        expect(repository.participantOfBuzzer(OTHER_GAME_ID, buzzerSubOf("sub-other"))).toEqual({ order: 1, name: "Zoé" });
     });
 });
 

@@ -1,6 +1,7 @@
 import { RawData, WebSocket } from "ws";
 import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
+import { BuzzerSub, buzzerSubOf } from "../games/buzzer-sub";
 import { GameResumption, GameState, ReplayedMessage } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
@@ -102,7 +103,7 @@ export class ConnectionSession {
         // The state of the game is read before the connection is registered: from the registration to the last message of the announcement nothing is awaited, so that no
         // other connection sees this one before it is authenticated. A read that rejects leaves the registry as it was and closes the socket in 1011 (nothing is sent before); a socket that closed meanwhile is not registered.
         const gameState = participant.role === UserRole.ADMIN ? await this.config.gamePilot.adminGameState() : undefined;
-        const buzzerNews = participant.role === UserRole.ADMIN ? [] : this.buzzerNews(this.#subject);
+        const buzzerNews = participant.role === UserRole.ADMIN ? [] : this.buzzerNews(buzzerSubOf(this.#subject));
         if (!this.admit(this.#subject, participant)) {
             return;
         }
@@ -195,7 +196,7 @@ export class ConnectionSession {
     // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed, then the replay of the question in play (US-019 CA-27),
     // then the media of the question to come (CA-41);
     // nothing when no game is in progress. Read in one step, without waiting.
-    private buzzerNews(sub: string): BuzzerNews {
+    private buzzerNews(sub: BuzzerSub): BuzzerNews {
         const { gamePilot, mediaBaseUrl } = this.config;
         const resumption = gamePilot.resumptionOf(sub);
         if (resumption === undefined) {
