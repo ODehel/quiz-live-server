@@ -52,7 +52,7 @@ describe('.env.example', () => {
         }
     })
 
-    it.each(['BCRYPT_COST', 'SQLITE_DB_PATH', 'JWT_EXPIRATION'])('writes %s as a comment only, with its default', name => {
+    it.each(['BCRYPT_COST', 'SQLITE_DB_PATH', 'JWT_EXPIRATION', 'MAX_WS_CONNECTIONS_PER_MINUTE'])('writes %s as a comment only, with its default', name => {
         const written = LINES.filter(line => line.includes(name))
         const commentedDefault = new RegExp(`^# ${name}=\\S+$`)
         expect(written.some(line => commentedDefault.test(line))).toBe(true)
@@ -75,6 +75,13 @@ describe('.env.example', () => {
         expect(rule).toMatch(/^#/)
         expect(rule).toContain('strictement positif')
         expect(rule).toContain('3600')
+    })
+
+    it('writes MAX_WS_CONNECTIONS_PER_MINUTE with its default 15 and its rule on the line above: integer from 1 to 2147483647, digits only (US-009 CA-26)', () => {
+        const rule = LINES[LINES.indexOf('# MAX_WS_CONNECTIONS_PER_MINUTE=15') - 1] ?? ''
+        expect(rule).toMatch(/^#/)
+        expect(rule).toContain('2147483647')
+        expect(rule).toContain('chiffres')
     })
 
     it('says in its header that it is a model to copy to .env, then to edit', () => {
