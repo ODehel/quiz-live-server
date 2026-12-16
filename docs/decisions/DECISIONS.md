@@ -4609,3 +4609,22 @@ Preuve : red `quiz-id.test.ts` (module absent), green. Le test « une chaîne n'
 **Conséquences.**
 - `DEBTS.md` : une dette nouvelle (identifiant de quiz typé dans le pilote seulement) ; la dette « autres identifiants du pilote » est réduite à `QuestionResult.id` et renommée en conséquence.
 - À challenger : (a) un seul point de conversion, à la lecture SQLite de la partie pilotée ; (b) `QuizQuestionOrderLookup.getById(string)` reçoit un `QuizId` sans conversion, ce qui cache la frontière côté `quizzes/`.
+
+## #246 — refactor(games): type the identifier of a question result
+
+*Identifiant d'un résultat de question enregistré par le pilote (`QuestionResult.id`) ; prolonge #242 à #245 et solde la dette « autres identifiants du pilote ».*
+
+**Contexte.** Après #245, `QuestionResult.id` était le dernier identifiant du pilote resté en `string` : il pouvait recevoir un id de partie, de question ou de quiz sans que le compilateur le voie.
+
+**Décision.** Comportement observable inchangé (HTTP, WebSocket, SQLite, journaux) ; même modèle que #242 à #245, choisi par Olivier (« pilote seul », type marqué sans contrôle).
+1. **Type marqué** (`src/games/question-result-id.ts`) : `type QuestionResultId = string & { readonly __brand: "QuestionResultId" }`, fait par `questionResultIdOf(value: string): QuestionResultId`, **sans contrôle** (l'id vient du générateur d'UUID du hub). Effacé à l'exécution.
+2. **Périmètre.** `QuestionResult.id` (`game-pilot-repository.interface.ts`). Aucun CRUD ni journal ne porte cet id : rien d'autre ne reste en `string`.
+3. **Frontière.** Un seul point de conversion de production : `DefaultGamePilot.resultOf` fait `questionResultIdOf(this.uuids.generate())`. L'adaptateur SQLite insère l'id sans conversion.
+
+- **Écartées** : une classe Value Object ; une validation UUID dans `questionResultIdOf` ; typer `UuidGenerator.generate()` (partagé avec tout le hub).
+
+Preuve : red `question-result-id.test.ts` (module absent), green. Le test « une chaîne n'est pas un `QuestionResultId` » n'est prouvé que par `npx tsc --noEmit` (étape de CI). Les fixtures de `sqlite-game-repository.test.ts` sont faites par `questionResultIdOf`, aucune assertion changée. Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : la dette `QuestionResult.id` reste une `string` est supprimée (soldée) ; aucune dette nouvelle.
+- À challenger : (a) un seul point de conversion, à la génération de l'id ; (b) le fichier n'a pas de mutant propre à tuer (comme `quiz-id.ts`).
