@@ -1,4 +1,4 @@
-import { FastifyInstance, FastifyReply } from "fastify";
+import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ID_MISMATCH, INTERNAL_SERVER_ERROR, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, QUIZ_IN_USE, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal, isJsonObject } from "../common/find-body-refusal";
 import { ignoreRequestBody } from "../common/ignore-request-body";
@@ -11,7 +11,7 @@ import { CreateQuizInput } from "./create-quiz-input.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
-import { quizIdOf } from "./quiz-id";
+import { QuizId, quizIdOf } from "./quiz-id";
 import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
 import { ValidationError } from "./validation-error";
@@ -24,32 +24,16 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
     app.removeContentTypeParser('text/plain');
 
     app.get('/api/v1/quizzes/:id', async (request, reply) => {
-        const { id } = request.params as { id: string };
-        if (!options.uuidValidator.validate(id)) {
-            sendErrorBody(reply, INVALID_UUID_REFUSAL);
-            return;
-        }
-        try {
-            reply.status(200).send(quizService.getQuizById(quizIdOf(id)));
-        } catch (error) {
-            sendError(error, reply);
-        }
+        answerToQuizId(request, reply, quizId => { reply.status(200).send(quizService.getQuizById(quizId)); });
     });
 
     app.register((instance) => {
         ignoreRequestBody(instance);
         instance.delete('/api/v1/quizzes/:id', async (request, reply) => {
-            const { id } = request.params as { id: string };
-            if (!options.uuidValidator.validate(id)) {
-                sendErrorBody(reply, INVALID_UUID_REFUSAL);
-                return;
-            }
-            try {
-                quizService.deleteQuiz(quizIdOf(id));
+            answerToQuizId(request, reply, quizId => {
+                quizService.deleteQuiz(quizId);
                 reply.status(204).send();
-            } catch (error) {
-                sendError(error, reply);
-            }
+            });
         });
     });
 
@@ -88,6 +72,20 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             sendError(error, reply);
         }
     });
+
+    // Runs the answer once the id of the path is judged a UUID, as a QuizId; a malformed id is refused here, before the service is called.
+    function answerToQuizId(request: FastifyRequest, reply: FastifyReply, answer: (quizId: QuizId) => void) {
+        const { id } = request.params as { id: string };
+        if (!options.uuidValidator.validate(id)) {
+            sendErrorBody(reply, INVALID_UUID_REFUSAL);
+            return;
+        }
+        try {
+            answer(quizIdOf(id));
+        } catch (error) {
+            sendError(error, reply);
+        }
+    }
 
     function sendError(error: unknown, reply: FastifyReply) {
         if (error instanceof ValidationError) {
