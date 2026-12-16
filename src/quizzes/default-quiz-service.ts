@@ -123,14 +123,10 @@ export class DefaultQuizService implements QuizService {
 
     // The only place where an id given by a client becomes a QuizId: once judged a UUID.
     private validQuizId(id: string): QuizId {
-        this.rejectMalformedId(id);
-        return quizIdOf(id);
-    }
-
-    private rejectMalformedId(id: string): void {
         if (!this.uuidValidator.validate(id)) {
             throw new InvalidUuidError();
         }
+        return quizIdOf(id);
     }
 
     // The ids come from a request body: the type of the array says string[], not what its entries are.
