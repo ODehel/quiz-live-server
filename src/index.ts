@@ -64,6 +64,7 @@ import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readPort } from './common/read-port';
 import { readMaxRequestsPerMinute } from './common/read-max-requests-per-minute';
+import { readMaxWsConnectionsPerMinute } from './common/read-max-ws-connections-per-minute';
 import { readServerBaseUrl } from './common/read-server-base-url';
 
 function exitWithStartupFailure(error: unknown): never {
@@ -71,13 +72,14 @@ function exitWithStartupFailure(error: unknown): never {
     process.exit(1);
 }
 
-// Every check and every use of the database happens here, in the order of US-003/CA-21 (JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, SQLITE_DB_PATH, then the database),
+// Every check and every use of the database happens here, in the order of US-003/CA-21 (JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, MAX_WS_CONNECTIONS_PER_MINUTE, SQLITE_DB_PATH, then the database),
 // so that a single failure, whichever the step, leaves through exitWithStartupFailure. The first statement addressed to the database
 // is the creation of a table in a repository constructor: an error of a file that is not a SQLite database comes from there.
 function createServer(): QuizServer {
     const jwtSettings: JwtSettings = readJwtSettings(process.env);
     const port: number = readPort(process.env);
     const maxRequestsPerMinute: number = readMaxRequestsPerMinute(process.env);
+    const maxWsConnectionsPerMinute: number = readMaxWsConnectionsPerMinute(process.env);
     const network = new OsNetwork();
     const mediaBaseUrl: string = readServerBaseUrl(process.env, port, network);
     const processEnvironment: ProcessEnvironment = new ProcessEnvironment();
@@ -131,7 +133,7 @@ function createServer(): QuizServer {
         expirationExtractor: new JwtExpirationExtractor(),
         clock: clock,
         wsEventReporter,
-        wsConnectionPolicy: new WsConnectionPolicy(),
+        wsConnectionPolicy: new WsConnectionPolicy(maxWsConnectionsPerMinute),
         maxConnections: 10,
         mediaBaseUrl,
         jinglePaths: new SoundRepositoryJinglePaths(soundRepository),

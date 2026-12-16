@@ -145,7 +145,7 @@ Ex, non normatif : `Server starting failed: MAX_REQUESTS_PER_MINUTE must be an i
 
 **Zéros en tête.** Ils sont acceptés : `0100` vaut 100 ; `00`, qui vaut 0, est refusé (comme `PORT`, décision #46).
 
-**Ordre des contrôles.** Quand plusieurs variables du hub sont invalides ensemble, une seule erreur est rapportée, dans cet ordre : les variables `JWT_*` (CA-19, CA-20), puis `PORT` ([US-001](US-001-server-startup.md), CA-7), puis `MAX_REQUESTS_PER_MINUTE`, puis la base de données (`SQLITE_DB_PATH`, CA-10, puis l'ouverture, CA-9). Le refus vaut dans tous les cas, avec le code de sortie `1` (décision #94).
+**Ordre des contrôles.** Quand plusieurs variables du hub sont invalides ensemble, une seule erreur est rapportée, dans cet ordre : les variables `JWT_*` (CA-19, CA-20), puis `PORT` ([US-001](US-001-server-startup.md), CA-7), puis `MAX_REQUESTS_PER_MINUTE`, puis `MAX_WS_CONNECTIONS_PER_MINUTE` ([US-009](US-009-websocket-connection.md), CA-26, décision #250), puis la base de données (`SQLITE_DB_PATH`, CA-10, puis l'ouverture, CA-9). Le refus vaut dans tous les cas, avec le code de sortie `1` (décisions #94 et #250).
 
 **Portée.** Cette règle est celle du hub (`npm start`). Le seed n'utilise pas cette variable et l'ignore, comme il ignore `JWT_SECRET` et `JWT_EXPIRATION` (CA-19) : quelle que soit sa valeur (absente, valide, vide, blancs seuls, invalide), elle n'a aucun effet sur lui, qui réussit ou échoue comme si elle n'existait pas ([US-002](US-002-seed-users.md) CA-10, décisions #94 et #95).
 

@@ -185,7 +185,7 @@ describe("WebSocket", () => {
             expirationExtractor: mockExpirationExtractor,
             clock: mockClock,
             wsEventReporter: mockWsEventReporter,
-            wsConnectionPolicy: new WsConnectionPolicy(),
+            wsConnectionPolicy: new WsConnectionPolicy(15),
             maxConnections: maxConnections,
             mediaBaseUrl: MEDIA_BASE_URL,
             jinglePaths,

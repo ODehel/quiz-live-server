@@ -72,7 +72,7 @@ Le préfixe est `Bearer` exact (casse stricte : `B` majuscule, le reste en minus
 
 **Le service des fichiers médias (décisions #199 et #201)** : `GET /uploads/questions/:filename` ([US-016](../specs/US-016-media-upload-questions.md) CA-31 à CA-40) et `GET /uploads/sounds/:filename` ([US-017](../specs/US-017-jingles-management.md) CA-43) sont **dans** le compteur commun, bien qu'hors de `/api/v1/` : il y compte, et le `429` passe avant son `401`, son `403` et son `404`.
 
-**Non décidé** (décision #96, `DEBTS.md`) : `/ws` (US-009, qui fixe sa propre limite de 15 tentatives par minute, CA-26) est-il dans ou hors du compteur commun. Tant que ce n'est pas décidé, aucun texte ne dit que cette route y compte ou non. La fenêtre et l'adresse comptée sont décidées (décision #97).
+**Non décidé** (décision #96, `DEBTS.md`) : `/ws` (US-009, qui fixe sa propre limite de 15 tentatives par minute par défaut, réglable par `MAX_WS_CONNECTIONS_PER_MINUTE`, CA-26) est-il dans ou hors du compteur commun. Tant que ce n'est pas décidé, aucun texte ne dit que cette route y compte ou non. La fenêtre et l'adresse comptée sont décidées (décision #97).
 
 Le plafond de 100 est la valeur par défaut de la variable `MAX_REQUESTS_PER_MINUTE` ([tableau des variables d'environnement](CONVENTIONS-TECHNIQUES.md#-variables-denvironnement), décision #39), absente. Définie, elle doit être un entier de 1 à 2147483647 écrit en chiffres seulement ; sinon le hub refuse de démarrer, sans jamais retomber sur 100 ([US-003](../specs/US-003-authentication-token.md), CA-21, décision #94).
 

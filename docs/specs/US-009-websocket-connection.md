@@ -85,7 +85,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-26 | Si une adresse IP dépasse 15 tentatives de connexion WebSocket par minute, la connexion est détruite | La connexion est fermée immédiatement sans upgrade WebSocket, l'événement `WEBSOCKET_RATE_LIMITED` est loggé au niveau `WARN` |
+| CA-26 | Si une adresse IP dépasse 15 tentatives de connexion WebSocket par minute (plafond par défaut, réglable par `MAX_WS_CONNECTIONS_PER_MINUTE`, décision #250), la connexion est détruite | La connexion est fermée immédiatement sans upgrade WebSocket, l'événement `WEBSOCKET_RATE_LIMITED` est loggé au niveau `WARN` |
 
 ### Sécurité et transversalité
 
@@ -189,7 +189,7 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 | `4003` | `WS_CLOSE_AUTH_TIMEOUT` | "Authentication timeout." | Pas de message d'authentification dans les 60 secondes |
 | `4004` | `WS_CLOSE_SESSION_REPLACED` | "Session replaced." | Même utilisateur connecté depuis un autre client |
 | `4005` | `WS_CLOSE_SERVER_FULL` | "Server is full." | 10 buzzers sont déjà connectés (l'admin n'est pas compté, CA-12 ; ne vise jamais un admin) |
-| `4006` | `WS_CLOSE_RATE_LIMITED` | "Rate limit exceeded." | L'IP a dépassé 15 tentatives de connexion par minute |
+| `4006` | `WS_CLOSE_RATE_LIMITED` | "Rate limit exceeded." | L'IP a dépassé son plafond de tentatives de connexion par minute (15 par défaut, réglable par `MAX_WS_CONNECTIONS_PER_MINUTE`) |
 | `1011` | — | "Internal server error." | Erreur serveur inattendue |
 
 ---
@@ -352,7 +352,7 @@ Map<sub (UUIDv7), { ws, role, username, connectedAt }>
 | Timeout d'authentification (60 secondes) | Reconnexion automatique côté client |
 | Logging structuré JSON (4 événements) | Déploiement / CI-CD |
 | Codes de fermeture WebSocket personnalisés (4001–4006) | |
-| Rate limiting des connexions (15 par minute par IP) | Rate limiting au niveau du reverse proxy |
+| Rate limiting des connexions (15 par minute par IP par défaut, réglable par `MAX_WS_CONNECTIONS_PER_MINUTE`) | Rate limiting au niveau du reverse proxy |
 | Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
@@ -392,18 +392,19 @@ Le serveur WebSocket (`ws.WebSocketServer`) doit être créé avec l'option `{ n
 
 ### Rate limiting des connexions WebSocket
 
-**Limitation appliquée:** 15 connexions par minute par adresse IP.
+**Limitation appliquée:** 15 connexions par minute par adresse IP par défaut ; le plafond se règle par la variable d'environnement `MAX_WS_CONNECTIONS_PER_MINUTE`.
 
-Pour prévenir les attaques par déni de service (DoS) où un client malveillant ouvrirait/fermerait des connexions WebSocket en boucle, un rate limiter en mémoire est appliqué au niveau du `upgrade` HTTP. Chaque adresse IP est limitée à **15 tentatives de connexion par minute (60 secondes)**.
+Pour prévenir les attaques par déni de service (DoS) où un client malveillant ouvrirait/fermerait des connexions WebSocket en boucle, un rate limiter en mémoire est appliqué au niveau du `upgrade` HTTP. Chaque adresse IP est limitée à **15 tentatives de connexion par minute (60 secondes)**, plafond par défaut : `MAX_WS_CONNECTIONS_PER_MINUTE` le remplace quand elle est définie.
 
 **Comportement:**
 - Si une adresse IP dépasse la limite, la connexion est détruite immédiatement (`socket.destroy()`) sans upgrade vers WebSocket.
 - L'événement `WEBSOCKET_RATE_LIMITED` est loggé au niveau `WARN`.
 - La fenêtre de temps est glissante (timestamps en mémoire).
 - Après 60 secondes, les tentatives expirées sont supprimées de la limite, autorisant de nouvelles connexions.
+- **`MAX_WS_CONNECTIONS_PER_MINUTE`** (décision #250) : même règle que `MAX_REQUESTS_PER_MINUTE` ([US-003](US-003-authentication-token.md), CA-21) : entier de 1 à 2147483647 écrit en chiffres ASCII seulement (zéros en tête acceptés) ; absente, elle vaut `15`, le comportement d'avant (fenêtre glissante de 60 secondes) restant inchangé ; définie autrement (chaîne vide et blancs seuls compris), le hub refuse de démarrer (code de sortie `1`, `Server starting failed: <cause>` qui nomme la variable sans reprendre sa valeur). Le contrôle vient après celui de `MAX_REQUESTS_PER_MINUTE` et avant celui de la base ([US-001](US-001-server-startup.md), CA-9). Le seed ne la lit pas.
 
 **Limitation de périmètre:**
 - Cette protection s'applique au **niveau réseau local uniquement** (réseau WiFi privé).
 - Pas de persistance en base de données.
 - Le rate limiter est réinitialisé à chaque redémarrage du serveur.
-- Le hub n'est pas prévu derrière un reverse proxy (réseau local uniquement, décision #97) : la limite de 15 tentatives s'applique à l'adresse de la connexion, `X-Forwarded-For` étant ignoré.
+- Le hub n'est pas prévu derrière un reverse proxy (réseau local uniquement, décision #97) : la limite (15 tentatives par défaut) s'applique à l'adresse de la connexion, `X-Forwarded-For` étant ignoré.

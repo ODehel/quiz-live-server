@@ -95,7 +95,7 @@ export function buildHub(parts: HubParts): QuizServer {
         ws: {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
             participantResolver: parts.participantResolver, expirationExtractor: { extract: () => clock.now().getTime() / 1000 + 3600 },
-            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: parts.mediaBaseUrl ?? '',
+            clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(15), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: parts.mediaBaseUrl ?? '',
             jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator()
         },
         question: { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration,
