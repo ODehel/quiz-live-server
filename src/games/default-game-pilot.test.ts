@@ -3,7 +3,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { Clock } from "../common/clock.interface";
 import { PilotedGame, GamePilotRepository, SavedResult } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
-import { BuzzerSub, buzzerSubOf } from "./buzzer-sub";
+import { BuzzingBuzzer, buzzerSubOf } from "./buzzer-sub";
 import { gameIdOf } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
@@ -35,7 +35,7 @@ function activeGame(overrides: Partial<PilotedGame> = {}): PilotedGame {
 }
 
 // The buzzer with that subject, as it is connected.
-function buzzerOf(sub: string): { sub: BuzzerSub, username: string } {
+function buzzerOf(sub: string): BuzzingBuzzer {
     return { sub: buzzerSubOf(sub), username: "user of " + sub };
 }
 

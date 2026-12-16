@@ -1,4 +1,4 @@
-import { BuzzerSub } from "./buzzer-sub";
+import { BuzzerSub, BuzzingBuzzer } from "./buzzer-sub";
 import { TimeLimit } from "./time-limit";
 
 // A buzz on a SPEED question: the buzzer, its username, the participant it is assigned to, and the time the timer had run when it buzzed, the suspensions not counted.
@@ -36,7 +36,7 @@ export class SpeedQuestion {
     }
 
     // The question is locked on the buzzer; its time is what the timer ran before the buzz, and a timer suspended meanwhile runs no more.
-    lock({ sub, username }: { sub: BuzzerSub, username: string }, participant: { order: number, name: string }, now: Date): Buzz {
+    lock({ sub, username }: BuzzingBuzzer, participant: { order: number, name: string }, now: Date): Buzz {
         this.lockedBuzz = { sub, username, participant_order: participant.order, participant_name: participant.name, time_ms: this.ranBeforeMs + now.getTime() - this.runningSince.getTime() };
         return this.lockedBuzz;
     }

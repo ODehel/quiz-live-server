@@ -1,4 +1,4 @@
-import { BuzzerSub } from "./buzzer-sub";
+import { BuzzerSub, BuzzingBuzzer } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
@@ -227,7 +227,7 @@ export interface GamePilot {
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
     recordAnswer(sub: BuzzerSub, value: unknown): AnswerRecording;
     // The buzz of the buzzer to the SPEED question open now: the first one locks the question on its participant.
-    buzz(buzzer: { sub: BuzzerSub, username: string }): BuzzOutcome;
+    buzz(buzzer: BuzzingBuzzer): BuzzOutcome;
     // The admin validates the answer of the buzzer that holds the SPEED question: it wins the points, the only row saved, and the question is closed.
     validateAnswer(): SpeedAnswerValidation;
     // The admin invalidates the answer of the buzzer that holds the SPEED question: it is out of the question, which is open again with the time that was left.

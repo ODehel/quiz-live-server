@@ -1,7 +1,7 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
-import { BuzzerSub, buzzerSubOf } from "./buzzer-sub";
+import { BuzzerSub, BuzzingBuzzer, buzzerSubOf } from "./buzzer-sub";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer } from "./correct-answer";
 import { GameId } from "./game-id";
@@ -217,7 +217,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: timeMs };
     }
 
-    buzz(buzzer: { sub: BuzzerSub, username: string }): BuzzOutcome {
+    buzz(buzzer: BuzzingBuzzer): BuzzOutcome {
         const { sub } = buzzer;
         const seat = this.seatInOpenQuestion(sub, this.speed);
         if (seat.kind === "refused") {

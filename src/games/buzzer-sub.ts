@@ -4,3 +4,9 @@ export type BuzzerSub = string & { readonly __brand: "BuzzerSub" };
 export function buzzerSubOf(value: string): BuzzerSub {
     return value as BuzzerSub;
 }
+
+// A buzzer that buzzes: its subject and its username.
+export interface BuzzingBuzzer {
+    sub: BuzzerSub;
+    username: string;
+}
