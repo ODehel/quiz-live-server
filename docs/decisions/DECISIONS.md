@@ -4668,3 +4668,23 @@ Preuve : red `pino-ws-event-reporter.test.ts` (méthode absente), green ; red `w
 - CDC : aucun CA n'est contredit (US-011 CA-12 « à tous les buzzers », US-016 CA-52 « buzzers à qui le message est envoyé ») ; aucun CA ne décrit un envoi qui lève, l'évènement `BROADCAST_SEND_FAILED` n'est écrit dans aucune table de journal des US (constat reporté, pas de trou observable en partie jouée).
 - `.jscpd.tests.baseline.json` : une empreinte remplacée (le simulacre du reporter de `server.test.ts` et `ws-route.test.ts`, retouché d'une ligne).
 - À challenger : (a) un buzzer qui manque `timer_end` ou `question_media` ne le reçoit jamais (pas de rejeu) ; (b) l'admin d'un `registry.admin()` et celui de la connexion courante sont deux sources du `username` (identiques tant qu'un seul admin est enregistré) ; (c) `sendToBuzzersAnd` prend un `Recipient` alors que `sendSpeedResults` prend encore une `WebSocket` ; (d) pas de refactor séparé : `sendTo` est exporté avec un type plus étroit, sans duplication d'un `try/catch` ; (e) si `expireQuestion` lève avant de poser le drapeau (#247 c), rien n'a changé.
+
+
+## #249 — refactor(games): type the identifiers of the games CRUD
+
+*Identifiants d'une partie et de son quiz dans le CRUD des parties (`Game`, `StartedGame`, `GameRepository`) ; prolonge #242 et #245.*
+
+**Contexte.** Après #242 et #245, le pilote lisait un `GameId` et un `QuizId`, mais `Game.id`, `Game.quiz_id` et le port `GameRepository` restaient en `string` : `transition` était déclarée deux fois (`GameId` côté pilote, `string` côté CRUD), et `deleteGame` convertissait par `gameIdOf` pour passer du CRUD au pilote.
+
+**Décision.** Comportement observable inchangé (HTTP, WebSocket, SQLite, journaux) ; même modèle que #242 à #248, tranché en session (aucun cas nouveau : type marqué sans contrôle, effacé à l'exécution).
+1. **Types.** `Game.id` et `StartedGame.id` sont des `GameId`, `Game.quiz_id` et `StartedGame.quiz_id` des `QuizId`. `GameRepository` lit, démarre, transitionne, renomme, remplace les participants et supprime par `GameId` ; `transition` n'est plus déclarée qu'avec un `GameId`.
+2. **Frontières, trois points de conversion.** `DefaultGameService.validGameId` et `validQuizId` (après le contrôle d'UUID, qui reste dans le service) pour un id donné par un client ; `gameIdOf(uuidGenerator.generate())` pour une partie créée ; `identifiersOf` (`sqlite-game-repository.ts`) pour une ligne lue, commune à `toGame` et `readPilotedGame`. La conversion de `deleteGame` vers `forgetGame` disparaît.
+3. **Ce qui reste en `string`.** L'API de `GameService` et la route HTTP (un id y est une valeur de client, jugée par le service), les corps `CreateGameInput`, `PatchGameInput`, `UpdateGameInput`, les journaux, et les ports de `quizzes/` (`QuizExistenceChecker`, `QuizSummaries`, `hasActiveGameOf`, `deleteFinishedOf`) : un `GameId` ou un `QuizId` s'y affecte.
+
+- **Écartées** : `GameService` en `GameId` (la route devrait convertir, avec un second contrôle d'UUID ou sans lui) ; typer les ports de `quizzes/` dans la même PR (une session `refactor(quizzes)`).
+
+Preuve : red `game-id.test.ts` et `quiz-id.test.ts` (cinq `@ts-expect-error` inutilisés pour `tsc --noEmit`, Vitest ne voit pas un type), green.
+
+**Conséquences.**
+- `DEBTS.md` : la dette « identifiant de partie typé dans le pilote seulement » (#242) est supprimée ; celle du quiz (#245) est réduite aux corps de client et à `quizzes/`.
+- À challenger : (a) `GameService` garde des `string` ; (b) `hasActiveGameOf` et `deleteFinishedOf` restent en `string` ; (c) tests dont la preuve est le compilateur.
