@@ -5,6 +5,7 @@ import { Theme } from "../themes/theme.interface";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { SqliteQuestionRepository } from "./sqlite-question-repository";
 import SqliteDatabase, { Database } from "better-sqlite3";
+import { questionIdOf } from "./question-id";
 
 let repository: SqliteQuestionRepository;
 let speedQuestion: Question;
@@ -17,7 +18,7 @@ beforeEach(() => {
     themeRepository.insert(parentTheme);
     repository = new SqliteQuestionRepository(database);
     speedQuestion = {
-        id: "019d6c17-1c08-7161-9358-fe4a116fa388",
+        id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa388"),
         type: "SPEED",
         theme_id: "019d6c17-1c08-7161-9358-fe4a116fa000",
         title: "Quelle est la capitale de la France",
@@ -49,7 +50,7 @@ describe("US-005 - SqliteQuestionRepository persists and retrieves a SPEED quest
 describe("US-005 - SqliteQuestionRepository persists and retrieves the choices of an MCQ question", () => {
     it("should return the inserted MCQ question with its choices when searched by its title", () => {
         const mcqQuestion: McqQuestion = {
-            id: "019d6c17-1c08-7161-9358-fe4a116fa388",
+            id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa388"),
             type: "MCQ",
             theme_id: "019d6c17-1c08-7161-9358-fe4a116fa000",
             title: "Quelle est la capitale de la France",
@@ -113,7 +114,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository counts the stored questions", 
         for (let index = 0; index < 21; index++) {
             repository.insert({
                 ...speedQuestion,
-                id: `019d6c17-1c08-7161-9358-fe4a116fb${index.toString().padStart(3, "0")}`,
+                id: questionIdOf(`019d6c17-1c08-7161-9358-fe4a116fb${index.toString().padStart(3, "0")}`),
                 title: `Quelle est la question numero ${index}`
             });
         }
@@ -132,7 +133,7 @@ describe("US-005/CA-27 - SqliteQuestionRepository lists the most recent question
         olderQuestion = { ...speedQuestion, created_at: "2026-01-01T10:00:00.000Z" };
         newerQuestion = {
             ...speedQuestion,
-            id: "019d6c17-1c08-7161-9358-fe4a116fa389",
+            id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa389"),
             title: "Quelle est la capitale du Portugal",
             correct_answer: "Lisbonne",
             created_at: "2026-01-02T10:00:00.000Z"
@@ -168,7 +169,7 @@ describe("US-005/CA-27 - SqliteQuestionRepository breaks the ties on the creatio
         lowerIdQuestion = { ...speedQuestion, created_at: "2026-01-01T10:00:00.000Z" };
         higherIdQuestion = {
             ...speedQuestion,
-            id: "019d6c17-1c08-7161-9358-fe4a116fa389",
+            id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa389"),
             title: "Quelle est la capitale du Portugal",
             correct_answer: "Lisbonne",
             created_at: "2026-01-01T10:00:00.000Z"
@@ -206,14 +207,14 @@ describe("US-005/CA-26 - SqliteQuestionRepository paginates the listed questions
         oldestQuestion = { ...speedQuestion, created_at: "2026-01-01T10:00:00.000Z" };
         newestQuestion = {
             ...speedQuestion,
-            id: "019d6c17-1c08-7161-9358-fe4a116fa389",
+            id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa389"),
             title: "Quelle est la capitale du Portugal",
             correct_answer: "Lisbonne",
             created_at: "2026-01-03T10:00:00.000Z"
         };
         middleQuestion = {
             ...speedQuestion,
-            id: "019d6c17-1c08-7161-9358-fe4a116fa38a",
+            id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa38a"),
             title: "Quelle est la capitale de l'Espagne",
             correct_answer: "Madrid",
             created_at: "2026-01-02T10:00:00.000Z"
@@ -304,7 +305,7 @@ describe("US-005/CA-44 - SqliteQuestionRepository deletes a question", () => {
 
     it("should keep the other stored questions", () => {
         // Arrange
-        const otherQuestion: Question = { ...speedQuestion, id: "019d6c17-1c08-7161-9358-fe4a116fa389", title: "Quelle est la capitale de l'Italie" };
+        const otherQuestion: Question = { ...speedQuestion, id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa389"), title: "Quelle est la capitale de l'Italie" };
         repository.insert(speedQuestion);
         repository.insert(otherQuestion);
         // Act

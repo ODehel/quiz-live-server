@@ -21,6 +21,7 @@ import { QuestionUsage } from "./question-usage.interface";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionInGameError } from "./question-in-game-error";
 import { QuestionMediaRemover } from "./question-media-remover.interface";
+import { questionIdOf } from "./question-id";
 
 let clock: Clock;
 let uuidGenerator: UuidGenerator;
@@ -884,7 +885,7 @@ describe("US-005/CA-011 - When the service creates a SPEED question with null ch
 describe("US-005/CA-26 - When the service lists a page of questions", () => {
     let result: Pagination<Question>;
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695223",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695223"),
         type: "SPEED",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Dans quel pays se trouve la Tour Eiffel ?",
@@ -911,7 +912,7 @@ describe("US-005/CA-26 - When the service lists a page of questions", () => {
 describe("US-005/CA-26 - When the service lists the first page and the total is an exact multiple of the limit", () => {
     let result: Pagination<Question>;
     const firstQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695224",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695224"),
         type: "SPEED",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale de l'Italie ?",
@@ -963,7 +964,7 @@ describe("US-005/CA-32 - When the service lists the questions and none is stored
 describe("US-005/CA-33 - When the service updates an MCQ question with valid fields", () => {
     let result: Question;
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695225",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695225"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale de la France ?",
@@ -1011,7 +1012,7 @@ describe("US-005/CA-33 - When the service updates an MCQ question with valid fie
 describe("US-005/CA-34 - When the service updates a SPEED question with valid fields", () => {
     let result: Question;
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695230",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695230"),
         type: "SPEED",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quel est le plus grand océan du monde ?",
@@ -1055,7 +1056,7 @@ describe("US-005/CA-34 - When the service updates a SPEED question with valid fi
 
 describe("US-005/CA-34 - When the service updates a SPEED question with a body containing choices", () => {
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695231",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695231"),
         type: "SPEED",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quel est le plus grand océan du monde ?",
@@ -1092,7 +1093,7 @@ describe("US-005/CA-34 - When the service updates a SPEED question with a body c
 describe("US-005/CA-37 - When the service updates a SPEED question with exactly the stored data", () => {
     let result: Question;
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695240",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695240"),
         type: "SPEED",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quel est le plus grand océan du monde ?",
@@ -1129,7 +1130,7 @@ describe("US-005/CA-37 - When the service updates a SPEED question with exactly 
 describe("US-005/CA-37 - When the service updates an MCQ question whose only change is one of its choices", () => {
     let result: Question;
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695241",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695241"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale de la France ?",
@@ -1169,7 +1170,7 @@ describe("US-005/CA-37 - When the service updates an MCQ question whose only cha
 describe("US-005/CA-37 - When the service updates an MCQ question with exactly the stored data", () => {
     let result: Question;
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695242",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695242"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale de la France ?",
@@ -1207,7 +1208,7 @@ describe("US-005/CA-37 - When the service updates an MCQ question with exactly t
 
 describe("US-005/CA-37 - When the service updates an MCQ question whose only difference is extra spaces", () => {
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695244",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695244"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale de la France ?",
@@ -1251,7 +1252,7 @@ describe("US-005/CA-37 - When the service updates an MCQ question whose only dif
 describe("US-005/CA-37 - When the service updates an MCQ question whose only change is the order of its choices", () => {
     let result: Question;
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695245",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695245"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale de la France ?",
@@ -1290,7 +1291,7 @@ describe("US-005/CA-37 - When the service updates an MCQ question whose only cha
 
 describe("US-005/CA-37 - When the service updates a SPEED question changing exactly one field", () => {
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695243",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695243"),
         type: "SPEED",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quel est le plus grand océan du monde ?",
@@ -1365,7 +1366,7 @@ describe("US-005/CA-40 - When the service is asked to update a question by an un
 
 describe("US-005/CA-36 - When the service updates a SPEED question with an MCQ body", () => {
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695226",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695226"),
         type: "SPEED",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quel est le plus grand océan du monde ?",
@@ -1406,7 +1407,7 @@ describe("US-005/CA-36 - When the service updates a SPEED question with an MCQ b
 
 describe("US-005/CA-36 - When the service updates an MCQ question with a SPEED body", () => {
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695227",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695227"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale de la France ?",
@@ -1442,7 +1443,7 @@ describe("US-005/CA-36 - When the service updates an MCQ question with a SPEED b
 
 describe("US-005/CA-43 - When the service updates a question with a type that is absent or not MCQ or SPEED", () => {
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695229",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695229"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale du Portugal ?",
@@ -1491,7 +1492,7 @@ describe("US-005/CA-43 - When the service updates a question with a type that is
 
 describe("US-005/CA-42 - When the service updates a question with a body carrying fields outside the allowed ones", () => {
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695229",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695229"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale du Portugal ?",
@@ -1556,7 +1557,7 @@ describe("US-005/CA-42 - When the service updates a question with a body carryin
 
 describe("US-005/CA-43 - When the service updates a question with a body missing a business field", () => {
     const storedMcq: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695229",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695229"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale du Portugal ?",
@@ -1571,7 +1572,7 @@ describe("US-005/CA-43 - When the service updates a question with a body missing
         last_updated_at: null,
     };
     const storedSpeed: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695230",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695230"),
         type: "SPEED",
         theme_id: storedMcq.theme_id,
         title: "Quel fleuve traverse Lisbonne ?",
@@ -1661,7 +1662,7 @@ describe("US-005/CA-43 - When the service updates a question with a body missing
 
 describe("US-005/CA-39 - When the service updates a question with the title of another question", () => {
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695228",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695228"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale de l'Espagne ?",
@@ -1677,7 +1678,7 @@ describe("US-005/CA-39 - When the service updates a question with the title of a
     };
     const otherQuestion: Question = {
         ...storedQuestion,
-        id: "019d6cdd-30db-7437-ac57-5826c0695229",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695229"),
         title: "Quelle est la capitale de la France ?",
         choices: ["Paris", "Lyon", "Marseille", "Toulouse"],
         correct_answer: "Paris",
@@ -1706,7 +1707,7 @@ describe("US-005/CA-39 - When the service updates a question with the title of a
 
 describe("US-005/CA-39 - When the service updates a SPEED question with the title of another question", () => {
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695231",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695231"),
         type: "SPEED",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quel est le plus grand océan du monde ?",
@@ -1721,7 +1722,7 @@ describe("US-005/CA-39 - When the service updates a SPEED question with the titl
     };
     const otherQuestion: Question = {
         ...storedQuestion,
-        id: "019d6cdd-30db-7437-ac57-5826c0695232",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695232"),
         title: "Quel est le plus long fleuve du monde ?",
         correct_answer: "Nil",
     };
@@ -1748,7 +1749,7 @@ describe("US-005/CA-39 - When the service updates a SPEED question with the titl
 
 describe("US-005/CA-39 - When the service updates a question and keeps its own title", () => {
     const storedQuestion: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695230",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695230"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale de la France ?",
@@ -1788,7 +1789,7 @@ describe("US-005/CA-39 - When the service updates a question and keeps its own t
 
 describe("US-005/CA-35 - When the service updates a question with a body that breaks a rule of the creation", () => {
     const storedMcq: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695240",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695240"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale du Portugal ?",
@@ -1846,7 +1847,7 @@ describe("US-005/CA-35 - When the service updates a question with a body that br
         });
 
         it("should look for a homonym with the normalized title", () => {
-            const otherQuestion: Question = { ...storedMcq, id: "019d6cdd-30db-7437-ac57-5826c0695241", title: "Quelle est la capitale de l'Espagne ?" };
+            const otherQuestion: Question = { ...storedMcq, id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695241"), title: "Quelle est la capitale de l'Espagne ?" };
             vi.mocked(questionRepository.getByTitle).mockImplementation(title => title === otherQuestion.title ? otherQuestion : undefined);
             const input = { ...validMcqBody, title: "  Quelle   est la capitale   de l'Espagne ?  " };
 
@@ -1887,7 +1888,7 @@ describe("US-005/CA-35 - When the service updates a question with a body that br
 
     describe("SPEED correct_answer", () => {
         const storedSpeed: Question = {
-            id: "019d6cdd-30db-7437-ac57-5826c0695242",
+            id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695242"),
             type: "SPEED",
             theme_id: storedMcq.theme_id,
             title: "Quel fleuve traverse Lisbonne ?",
@@ -1976,7 +1977,7 @@ describe("US-005/CA-35 - When the service updates a question with a body that br
 
         it("should report an unknown question before a title conflict", () => {
             vi.mocked(questionRepository.getById).mockReturnValue(undefined);
-            vi.mocked(questionRepository.getByTitle).mockReturnValue({ ...storedMcq, id: "019d6cdd-30db-7437-ac57-5826c0695243" });
+            vi.mocked(questionRepository.getByTitle).mockReturnValue({ ...storedMcq, id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695243") });
 
             expect(() => defaultQuestionService.updateQuestion(storedMcq.id, validMcqBody)).toThrow(NotFoundError);
         });
@@ -1997,7 +1998,7 @@ describe("US-005/CA-35 - When the service updates a question with a body that br
 
 describe("US-005/CA-35 - When the service updates a question with a field of the wrong type", () => {
     const storedMcq: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695231",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695231"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale du Portugal ?",
@@ -2022,7 +2023,7 @@ describe("US-005/CA-35 - When the service updates a question with a field of the
         points: 20,
     };
     const storedSpeed: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695232",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695232"),
         type: "SPEED",
         theme_id: storedMcq.theme_id,
         title: "Quel fleuve traverse Lisbonne ?",
@@ -2144,7 +2145,7 @@ describe("US-005/CA-35 - When the service updates a question with a field of the
 
 describe("US-005/CA-35 - When the service updates a question with a malformed theme_id", () => {
     const storedMcq: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695241",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695241"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale du Portugal ?",
@@ -2293,7 +2294,7 @@ describe("US-005/CA-8 - When the service creates a question with a malformed the
 describe("US-005/CA-35 - When the service updates a question with a theme_id that references no existing theme", () => {
     const unknownThemeId = "018e4f5a-0000-0000-0000-000000000000";
     const storedMcq: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695241",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695241"),
         type: "MCQ",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quelle est la capitale du Portugal ?",
@@ -2318,7 +2319,7 @@ describe("US-005/CA-35 - When the service updates a question with a theme_id tha
         points: 20,
     };
     const storedSpeed: Question = {
-        id: "019d6cdd-30db-7437-ac57-5826c0695242",
+        id: questionIdOf("019d6cdd-30db-7437-ac57-5826c0695242"),
         type: "SPEED",
         theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
         title: "Quel est le plus grand océan du monde ?",

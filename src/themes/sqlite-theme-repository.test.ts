@@ -4,6 +4,7 @@ import { SpeedQuestion } from "../questions/speed-question.interface";
 import { SqliteThemeRepository } from "./sqlite-theme-repository";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import Database from "better-sqlite3";
+import { questionIdOf } from "../questions/question-id";
 
 let database: Database.Database;
 let repository: SqliteThemeRepository;
@@ -212,7 +213,7 @@ describe("US-005/CA-48 - Tell whether a theme is used in questions", () => {
         // Arrange : une question liée au thème, dans la même base que le repository thème
         repository.insert(theme);
         const question: SpeedQuestion = {
-            id: "019d6c17-1c08-7161-9358-fe4a116fa001",
+            id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa001"),
             type: "SPEED",
             theme_id: theme.id,
             title: "Quelle est la capitale de la France",

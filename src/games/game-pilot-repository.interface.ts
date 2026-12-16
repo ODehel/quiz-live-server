@@ -1,7 +1,7 @@
 import { BuzzerSub } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
-import { QuestionId } from "./question-id";
+import { QuestionId } from "../questions/question-id";
 import { QuestionResultId } from "./question-result-id";
 import { QuizId } from "../quizzes/quiz-id";
 import { RecordedAnswer } from "./recorded-answer";

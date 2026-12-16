@@ -4749,3 +4749,24 @@ Preuve : red de `quiz-id.test.ts` (deux `@ts-expect-error` inutilisés pour `tsc
 **Conséquences.**
 - `DEBTS.md` : la dette #245/#249/#251 est réécrite (paramètres de `QuizService`, corps de client, journaux) ; six points de conversion.
 - À challenger : (a) paramètres de `QuizService` laissés en `string` (la cible disait « typer `QuizService` ») ; (b) `getAll` relit l'`id` en `string` avant de le convertir.
+
+## #253 — refactor(questions): type the identifier of a question
+
+*Identifiant de question dans `questions/`, `quizzes/` et les ports des parties ; prolonge #244 et suit le modèle de #251 et #252.*
+
+**Contexte.** Après #244, seul le pilote lisait un `QuestionId` : `BaseQuestion.id`, `QuestionRepository`, `Quiz.question_ids`, `QuizQuestionOrderLookup`, `QuestionAnswerLookup`, `QuizQuestionLookup`, `QuestionUsage` et `QuestionExistenceChecker` restaient en `string`, et un identifiant de quiz, de partie ou de thème passait pour une question sans que le compilateur le dise. `repository-quiz-questions.ts` convertissait seul, à la frontière du pilote.
+
+**Décision.** Comportement observable inchangé (HTTP, SQLite, journaux) ; même modèle que #251 et #252 (type marqué, sans contrôle, effacé à l'exécution).
+1. **Déplacement.** `QuestionId` et `questionIdOf` passent de `games/question-id.ts` à `questions/question-id.ts` : `games/` importe déjà `questions/`, jamais l'inverse ; le type suit son propriétaire (comme `QuizId`, #251). `npm run layers` reste vert.
+2. **Types.** `BaseQuestion.id`, `QuestionRepository` (`getById`, `delete`), `Quiz.question_ids`, `QuizQuestionOrderLookup`, `StoredQuestionLookup` (`getById` et son `id`), `QuestionAnswerLookup` et `GameRepository.hasAnswerFor`, `QuizQuestionLookup`, `QuestionUsage`, `QuestionExistenceChecker` prennent ou rendent un `QuestionId`.
+3. **Conversions, six points.** `DefaultQuestionService` (`questionIdOf(generate())` à la création, et `getExistingQuestion` pour l'`id` du client, jugé UUID par la route), `DefaultQuizService.validQuestionIds` (les `question_ids` du client, une fois jugés), `DefaultMediaService.getExistingQuestion` (l'`id` du client, qui lit le dépôt typé), `SqliteQuestionRepository.rowToQuestion` et `SqliteQuizRepository.getById` (lignes lues). Le point de `repository-quiz-questions.ts` disparaît : `question.id` est déjà typé. `deleteQuestion` réutilise `question.id` et ne reconvertit pas.
+4. **Ce qui reste en `string`.** Les `id` de `QuestionService` et des routes (valeur de client), `CreateQuizInput.question_ids`, `MediaService`, `MediaReporter` et les journaux.
+
+- **Écartées** : garder `QuestionId` dans `games/` (sens inverse de l'existant) ; ajouter une garde d'UUID dans `QuestionService` pour typer ses paramètres (la route juge déjà ; frontière à réécrire, hors d'un refactor de types) ; typer `MediaService` (hors du périmètre décidé ; son `getExistingQuestion` convertit seul, faute de pouvoir lire le dépôt typé autrement).
+
+Preuve : red de `question-id.test.ts` (dix `@ts-expect-error` inutilisés pour `tsc --noEmit`, Vitest ne voit pas un type), green ; mutation à 100 % sur les fichiers de production modifiés (`mutation:changed`, 1318 mutants, aucun survivant).
+
+**Conséquences.**
+- `DEBTS.md` : la dette #244 est supprimée ; une dette #253 nomme ce qui reste en `string` et les six points de conversion.
+- `.jscpd.tests.baseline.json` : treize empreintes remplacées par treize, sans changer le compte (231), les blocs de `default-question-service.test.ts` ayant bougé.
+- À challenger : (a) `DefaultQuestionService` et `DefaultMediaService` convertissent l'`id` du client sans garde d'UUID propre (la route le juge) ; (b) `DefaultMediaService` convertit aussi, bien que les médias restent en `string` ; (c) `QuestionId` déplacé de `games/` vers `questions/` ; (d) tests dont la preuve est le compilateur ; (e) `question-id.test.ts` importe des ports de `quizzes/` et de `games/` (toléré par `layers`).

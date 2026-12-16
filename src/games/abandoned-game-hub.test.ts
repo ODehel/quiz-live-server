@@ -10,6 +10,7 @@ import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
 import { quizIdOf } from "../quizzes/quiz-id";
+import { questionIdOf } from "../questions/question-id";
 
 // US-010/CA-47 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
 // The clock and the scheduler are the only simulated parts: a timer is a callback that the test lets expire when it chooses.
@@ -61,7 +62,7 @@ function insertQuiz(id: string, questions: { type: "MCQ" | "SPEED", timeLimit: n
     }
     const questionRepository = new SqliteQuestionRepository(database);
     const ids = questions.map(({ type, timeLimit }, position) => {
-        const questionId = `${id.slice(0, -2)}${position + 10}`;
+        const questionId = questionIdOf(`${id.slice(0, -2)}${position + 10}`);
         questionRepository.insert({
             id: questionId, type, theme_id: THEME_ID, title: `Question ${id.slice(-3)} number ${position}`, choices: type === "MCQ" ? ["Paris", "Lyon", "Marseille", "Toulouse"] : [],
             correct_answer: type === "MCQ" ? "Paris" : "Pacifique", level: 1, time_limit: timeLimit, points: 10, image_path: null, audio_path: null,

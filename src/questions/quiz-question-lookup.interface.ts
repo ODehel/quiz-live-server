@@ -1,4 +1,6 @@
+import { QuestionId } from "./question-id";
+
 export interface QuizQuestionLookup {
     // Whether at least one quiz holds the question.
-    containsQuestion(questionId: string): boolean;
+    containsQuestion(questionId: QuestionId): boolean;
 }

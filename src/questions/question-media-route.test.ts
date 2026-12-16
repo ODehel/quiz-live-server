@@ -9,8 +9,9 @@ import { MediaNotFoundError } from "./media-not-found-error";
 import { MediaService } from "./media-service.interface";
 import questionRoute from "./question-route";
 import { Question } from "./question.interface";
+import { questionIdOf } from "./question-id";
 
-const QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
+const QUESTION_ID = questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa388");
 const IMAGE_PATH = `/uploads/questions/${QUESTION_ID}-image.jpg`;
 const UPLOAD_URL = `/api/v1/questions/${QUESTION_ID}/media`;
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);

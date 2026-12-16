@@ -1,4 +1,5 @@
 import { GameId } from "./game-id";
+import { QuestionId } from "../questions/question-id";
 import { QuizId } from "../quizzes/quiz-id";
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
 import { GameStatus } from "./game-status.interface";
@@ -24,7 +25,7 @@ export interface GameRepository {
     // Whether the game that is neither COMPLETED nor IN_ERROR is a game of the quiz.
     hasActiveGameOf(quizId: QuizId): boolean;
     // Whether at least one answer is recorded for the question, in any game.
-    hasAnswerFor(questionId: string): boolean;
+    hasAnswerFor(questionId: QuestionId): boolean;
     // Every game stored, whatever its status.
     count(): number;
 }

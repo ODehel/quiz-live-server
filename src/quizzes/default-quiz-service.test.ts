@@ -16,9 +16,10 @@ import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizListItem } from "./quiz-list-item.interface";
 import { Quiz } from "./quiz.interface";
 import { quizIdOf } from "./quiz-id";
+import { questionIdOf } from "../questions/question-id";
 
 const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
-const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
+const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => questionIdOf(`019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`));
 
 let clock: Clock;
 let uuidGenerator: UuidGenerator;

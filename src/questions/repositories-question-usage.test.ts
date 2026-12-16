@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QuestionAnswerLookup } from "./question-answer-lookup.interface";
 import { QuizQuestionLookup } from "./quiz-question-lookup.interface";
 import { RepositoriesQuestionUsage } from "./repositories-question-usage";
+import { questionIdOf } from "./question-id";
 
-const QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb300";
+const QUESTION_ID = questionIdOf("019d6c17-1c08-7161-9358-fe4a116fb300");
 
 describe("US-008/CA-43 and US-005/CA-44a - Question usage read from the quizzes and the answers of a question", () => {
     let quizLookup: QuizQuestionLookup;
@@ -20,14 +21,14 @@ describe("US-008/CA-43 and US-005/CA-44a - Question usage read from the quizzes 
         vi.mocked(quizLookup.containsQuestion).mockImplementation(id => id === QUESTION_ID);
 
         expect(usage.isInQuiz(QUESTION_ID)).toBe(true);
-        expect(usage.isInQuiz("019d6c17-1c08-7161-9358-fe4a116fb301")).toBe(false);
+        expect(usage.isInQuiz(questionIdOf("019d6c17-1c08-7161-9358-fe4a116fb301"))).toBe(false);
     });
 
     it("should tell that a question with a recorded answer has answers, asking the answers about that question", () => {
         vi.mocked(answerLookup.hasAnswerFor).mockImplementation(id => id === QUESTION_ID);
 
         expect(usage.hasAnswers(QUESTION_ID)).toBe(true);
-        expect(usage.hasAnswers("019d6c17-1c08-7161-9358-fe4a116fb301")).toBe(false);
+        expect(usage.hasAnswers(questionIdOf("019d6c17-1c08-7161-9358-fe4a116fb301"))).toBe(false);
     });
 
     it("should not mix the two answers up", () => {

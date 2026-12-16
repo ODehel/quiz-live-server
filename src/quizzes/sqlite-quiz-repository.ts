@@ -2,6 +2,7 @@ import { Database } from 'better-sqlite3'
 import { pageOffset } from "../common/page-offset";
 import { buildQuestionSummary } from "./question-summary";
 import { QuestionCount, QuestionSummary, QuizListItem } from "./quiz-list-item.interface";
+import { QuestionId, questionIdOf } from "../questions/question-id";
 import { QuizId, quizIdOf } from "./quiz-id";
 import { Quiz } from "./quiz.interface";
 import { QuizRepository } from "./quiz-repository.interface";
@@ -44,7 +45,7 @@ export class SqliteQuizRepository implements QuizRepository {
         return count > 0;
     }
 
-    containsQuestion(questionId: string): boolean {
+    containsQuestion(questionId: QuestionId): boolean {
         return this.db.prepare("SELECT EXISTS (SELECT 1 FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUESTION_ID = ?)").pluck().get(questionId) === 1;
     }
 
@@ -65,7 +66,7 @@ export class SqliteQuizRepository implements QuizRepository {
             return undefined;
         }
         const questionIds = this.db.prepare("SELECT QQN_QUESTION_ID FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ? ORDER BY QQN_ORDER").pluck().all(id) as string[];
-        return { ...row, id: quizIdOf(row.id), question_ids: questionIds };
+        return { ...row, id: quizIdOf(row.id), question_ids: questionIds.map(questionIdOf) };
     }
 
     private insertLinks(quiz: Quiz): void {

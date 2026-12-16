@@ -11,7 +11,7 @@ import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, 
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
 import { placeParticipants, RankedParticipant, rankParticipants, Standing } from "./ranking";
-import { QuestionId } from "./question-id";
+import { QuestionId } from "../questions/question-id";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { questionResultIdOf } from "./question-result-id";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "./question-result";

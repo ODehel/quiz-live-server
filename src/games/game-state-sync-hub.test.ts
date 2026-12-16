@@ -17,6 +17,7 @@ import { SqliteGameRepository } from "./sqlite-game-repository";
 import { UserRepositoryBuzzerUsernames } from "./user-repository-buzzer-usernames";
 import { gameIdOf } from "./game-id";
 import { quizIdOf } from "../quizzes/quiz-id";
+import { questionIdOf } from "../questions/question-id";
 
 // US-019/CA-11 to CA-14 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
 // The clock is the only simulated part, and it stands still until a test moves it; no timer ever ends.
@@ -42,7 +43,7 @@ let port: number;
 let nowMs: number;
 
 function insertQuiz(id: string, type: "MCQ" | "SPEED", timeLimit: number): void {
-    const questionIds = [0, 1].map(position => `${id.slice(0, -2)}${position + 10}`);
+    const questionIds = [0, 1].map(position => questionIdOf(`${id.slice(0, -2)}${position + 10}`));
     questionIds.forEach(questionId => new SqliteQuestionRepository(database).insert({
         id: questionId, type, theme_id: THEME_ID, title: `Question ${questionId.slice(-4)}`, choices: type === "MCQ" ? ["Paris", "Lyon", "Marseille", "Toulouse"] : [],
         correct_answer: type === "MCQ" ? "Paris" : "Pacifique", level: 1, time_limit: timeLimit, points: 10, image_path: null, audio_path: null,

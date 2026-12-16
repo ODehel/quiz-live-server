@@ -18,8 +18,9 @@ import { QuizInUseError } from "./quiz-in-use-error";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
 import { quizIdOf } from "./quiz-id";
+import { questionIdOf } from "../questions/question-id";
 
-const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
+const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => questionIdOf(`019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`));
 const CREATED: CreatedQuiz = { id: quizIdOf("019d92d2-e1f6-7d05-9803-3948dbc4c416"), name: "Culture générale", question_count: 10, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
 
 let app: FastifyInstance;

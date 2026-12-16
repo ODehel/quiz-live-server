@@ -4,9 +4,10 @@ import { quizIdOf } from "../quizzes/quiz-id";
 import { QuizQuestionOrderLookup } from "./quiz-question-order-lookup.interface";
 import { RepositoryQuizQuestions } from "./repository-quiz-questions";
 import { StoredQuestionLookup } from "./stored-question-lookup.interface";
+import { questionIdOf } from "../questions/question-id";
 
 const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
-const QUESTION_IDS = ["019d6cdd-0000-7000-8000-000000000001", "019d6cdd-0000-7000-8000-000000000002", "019d6cdd-0000-7000-8000-000000000003"];
+const QUESTION_IDS = ["019d6cdd-0000-7000-8000-000000000001", "019d6cdd-0000-7000-8000-000000000002", "019d6cdd-0000-7000-8000-000000000003"].map(questionIdOf);
 
 type StoredQuestion = NonNullable<ReturnType<StoredQuestionLookup["getById"]>>;
 

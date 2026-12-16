@@ -6,7 +6,7 @@ import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, 
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
-import { QuestionId } from "./question-id";
+import { QuestionId } from "../questions/question-id";
 import { QuizId, quizIdOf } from "../quizzes/quiz-id";
 import { isAnswerValue } from "./question-answers";
 import { RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
@@ -122,7 +122,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return this.db.prepare(`SELECT EXISTS (SELECT 1 FROM T_GAME_GAM WHERE GAM_QUIZ_ID = ? AND ${IS_ACTIVE})`).pluck().get(quizId) === 1;
     }
 
-    hasAnswerFor(questionId: string): boolean {
+    hasAnswerFor(questionId: QuestionId): boolean {
         return this.db.prepare("SELECT EXISTS (SELECT 1 FROM T_GAME_ANSWER_GAA WHERE GAA_QUESTION_ID = ?)").pluck().get(questionId) === 1;
     }
 
