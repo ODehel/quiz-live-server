@@ -46,6 +46,6 @@ describe("Websocket connection policy", () => {
         const now = new Date(2026, 8, 12, 8, 27, 20, 500);
         const wsConnectionPolicy: WsConnectionPolicy = new WsConnectionPolicy(ceiling);
         const admitted = Array.from({ length: ceiling + 1 }, () => wsConnectionPolicy.admit("192.168.1.100", now));
-        expect(admitted).toEqual([...Array(ceiling).fill(true), false]);
+        expect(admitted).toEqual([...new Array<boolean>(ceiling).fill(true), false]);
     });
 });

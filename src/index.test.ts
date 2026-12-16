@@ -1514,15 +1514,19 @@ async function startHubForAdmin(overrides: Record<string, string | undefined>): 
 const MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL = 'Server starting failed: MAX_WS_CONNECTIONS_PER_MINUTE must be an integer between 1 and 2147483647, written with digits only.'
 
 describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
-    it.each(['', 'abc', '1.5', '0', '-1', '  \t', '2147483648'])('US-009/CA-26 refuses to start when MAX_WS_CONNECTIONS_PER_MINUTE is %j: exit code 1, the message on the error output, nothing listens, no database created', async (invalid) => {
-        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_WS_CONNECTIONS_PER_MINUTE: invalid }))
-
-        const exit = await exitOf(hub)
-
-        expectRefusedWithoutListening(hub, exit)
-        expect(hub.errors()).toContain(MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL)
+    // A hub that leaves with exit code 1 and a single startup error, having listened on nothing; resolves with it for the assertions on the message.
+    async function refusedHub(overrides: Record<string, string | undefined>, port?: string): Promise<Hub> {
+        const hub = startHub(port ?? String(await freePort()), withRequestedPortsRecorded(overrides))
+        expectRefusedWithoutListening(hub, await exitOf(hub))
         expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
         expect(requestedPorts()).toEqual([])
+        return hub
+    }
+
+    it.each(['', 'abc', '1.5', '0', '-1', '  \t', '2147483648'])('US-009/CA-26 refuses to start when MAX_WS_CONNECTIONS_PER_MINUTE is %j: exit code 1, the message on the error output, nothing listens, no database created', async (invalid) => {
+        const hub = await refusedHub({ MAX_WS_CONNECTIONS_PER_MINUTE: invalid })
+
+        expect(hub.errors()).toContain(MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL)
         expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
@@ -1537,65 +1541,42 @@ describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
         ['JWT_EXPIRATION', { JWT_EXPIRATION: 'abc' }],
         ['MAX_REQUESTS_PER_MINUTE', { MAX_REQUESTS_PER_MINUTE: 'abc' }]
     ] as const)('US-009/CA-26 reports only the %s error, with exit code 1, when MAX_WS_CONNECTIONS_PER_MINUTE is invalid too', async (variable, overrides) => {
-        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ ...overrides, MAX_WS_CONNECTIONS_PER_MINUTE: 'abc' }))
+        const hub = await refusedHub({ ...overrides, MAX_WS_CONNECTIONS_PER_MINUTE: 'abc' })
 
-        const exit = await exitOf(hub)
-
-        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(variable)
         expect(hub.errors()).not.toContain('MAX_WS_CONNECTIONS_PER_MINUTE')
-        expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
-        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-009/CA-26 reports only the PORT error, with exit code 1, when MAX_WS_CONNECTIONS_PER_MINUTE is invalid too', async () => {
-        const hub = startHub('abc', withRequestedPortsRecorded({ MAX_WS_CONNECTIONS_PER_MINUTE: 'abc' }))
+        const hub = await refusedHub({ MAX_WS_CONNECTIONS_PER_MINUTE: 'abc' }, 'abc')
 
-        const exit = await exitOf(hub)
-
-        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toMatch(/^Server starting failed: PORT /m)
         expect(hub.errors()).not.toContain('MAX_WS_CONNECTIONS_PER_MINUTE')
-        expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
-        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it.each([
         ['empty', ''],
         ['a directory that does not exist', join('no-such-directory', 'hub.db')]
     ] as const)('US-009/CA-26 reports only the MAX_WS_CONNECTIONS_PER_MINUTE error, with exit code 1, when SQLITE_DB_PATH is %s too', async (_name, databasePath) => {
-        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_WS_CONNECTIONS_PER_MINUTE: 'abc', SQLITE_DB_PATH: databasePath }))
+        const hub = await refusedHub({ MAX_WS_CONNECTIONS_PER_MINUTE: 'abc', SQLITE_DB_PATH: databasePath })
 
-        const exit = await exitOf(hub)
-
-        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL)
         expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
-        expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
-        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-009/CA-26 refuses to start when the .env file has an empty MAX_WS_CONNECTIONS_PER_MINUTE and the environment has none', async () => {
         writeFileSync(join(workDirectory, '.env'), 'MAX_WS_CONNECTIONS_PER_MINUTE=\n')
-        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_WS_CONNECTIONS_PER_MINUTE: undefined }))
+        const hub = await refusedHub({ MAX_WS_CONNECTIONS_PER_MINUTE: undefined })
 
-        const exit = await exitOf(hub)
-
-        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL)
-        expect(requestedPorts()).toEqual([])
         expect(filesOfWorkDirectory()).toEqual(['.env'])
     }, TEST_TIMEOUT_MS)
 
     it('US-001/CA-10 still reports SQLITE_DB_PATH when MAX_WS_CONNECTIONS_PER_MINUTE is valid', async () => {
-        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_WS_CONNECTIONS_PER_MINUTE: '5', SQLITE_DB_PATH: '' }))
+        const hub = await refusedHub({ MAX_WS_CONNECTIONS_PER_MINUTE: '5', SQLITE_DB_PATH: '' })
 
-        const exit = await exitOf(hub)
-
-        expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toContain(SQLITE_DB_PATH_REFUSAL)
         expect(hub.errors()).not.toContain('MAX_WS_CONNECTIONS_PER_MINUTE')
-        expect(requestedPorts()).toEqual([])
     }, TEST_TIMEOUT_MS)
 })
 
