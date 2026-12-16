@@ -49,7 +49,7 @@ export class DefaultQuizService implements QuizService {
         return this.summarise(quiz);
     }
 
-    updateQuiz(id: string, input: CreateQuizInput): CreatedQuiz {
+    updateQuiz(id: QuizId, input: CreateQuizInput): CreatedQuiz {
         const { name, questionIds } = this.validate(input);
         const stored = this.getQuizById(id);
         this.rejectUnknownQuestion(questionIds);
@@ -71,7 +71,7 @@ export class DefaultQuizService implements QuizService {
         return this.summarise(quiz);
     }
 
-    deleteQuiz(id: string): void {
+    deleteQuiz(id: QuizId): void {
         const quiz = this.getQuizById(id);
         this.transaction.run(() => {
             this.rejectQuizOfActiveGame(quiz.id);
@@ -80,8 +80,8 @@ export class DefaultQuizService implements QuizService {
         });
     }
 
-    getQuizById(id: string): Quiz {
-        const quiz = this.quizRepository.getById(this.validQuizId(id));
+    getQuizById(id: QuizId): Quiz {
+        const quiz = this.quizRepository.getById(id);
         if (quiz === undefined) {
             throw new NotFoundError();
         }
@@ -119,14 +119,6 @@ export class DefaultQuizService implements QuizService {
         if (new Set(questionIds).size !== questionIds.length) {
             throw new ValidationError("Quiz question_ids must not contain duplicates.");
         }
-    }
-
-    // The only place where an id given by a client becomes a QuizId: once judged a UUID.
-    private validQuizId(id: string): QuizId {
-        if (!this.uuidValidator.validate(id)) {
-            throw new InvalidUuidError();
-        }
-        return quizIdOf(id);
     }
 
     // The only place where the ids given by a client become QuestionIds: once judged UUIDs. They come from a request body: the type of the array says string[], not what its entries are.

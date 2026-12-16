@@ -214,10 +214,6 @@ describe("US-008/CA-24 to CA-26 - DefaultQuizService.getQuizById(id)", () => {
 
         expect(() => service.getQuizById(QUIZ_ID)).toThrow(NotFoundError);
     });
-    it.each(["pas-un-uuid", "", "019d6cdd-30db-7437-ac57-5826c069522"])("should refuse the id %j, which is not well formed, without looking it up", (id) => {
-        expect(() => service.getQuizById(id)).toThrow(InvalidUuidError);
-        expect(quizRepository.getById).not.toHaveBeenCalled();
-    });
     it("should return the quiz the repository holds under the id, with its questions in order", () => {
         const quiz = { id: QUIZ_ID, name: "Culture générale", question_ids: [...QUESTION_IDS].reverse(), created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null };
         vi.mocked(quizRepository.getById).mockReturnValue(quiz);
@@ -420,11 +416,7 @@ describe("US-008/CA-36, CA-37 and CA-39 - DefaultQuizService.deleteQuiz(id) remo
     });
 });
 
-describe("US-008/CA-40 and CA-41 - DefaultQuizService.deleteQuiz(id) judges the id before it deletes anything", () => {
-    it.each(["not-a-uuid", "", QUIZ_ID.toUpperCase().slice(0, -1)])("should refuse the malformed id %j and touch nothing", (id) => {
-        expect(() => service.deleteQuiz(id)).toThrow(InvalidUuidError);
-        expect(calls).toEqual([]);
-    });
+describe("US-008/CA-41 - DefaultQuizService.deleteQuiz(id) looks the quiz up before it deletes anything", () => {
     it("should refuse a quiz that is not stored and touch nothing", () => {
         vi.mocked(quizRepository.getById).mockReturnValue(undefined);
 
