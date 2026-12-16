@@ -1945,6 +1945,42 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC]]);
     });
+    it("decision #248, US-011/CA-12 sends timer_end to the admin and to the other buzzer, and reports the buzzer it could not be sent to, when the socket of a buzzer throws as the timer of the question expires", async () => {
+        vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
+
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000, ["token-B"]);
+
+        expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "timer_end", username: "user of token-B", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("decision #248, US-011/CA-12 sends timer_end to every buzzer, and reports the admin it could not be sent to, when the socket of the admin throws as the timer of the question expires", async () => {
+        vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
+
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000, ["token-A"]);
+
+        expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "timer_end", username: "user of token-A", error: "socket broken" });
+    });
+    it("decision #248, US-016/CA-52 sends question_media to the admin and to the other buzzer, and reports the media reached by the buzzer alone that it was sent to, when the socket of a buzzer throws", async () => {
+        const { adminMessages, buzzerMessages } = await triggerMediaWithTwoBuzzers("image", { kind: "found", question_index: 4, path: IMAGE_PATH }, ["token-B"]);
+
+        const questionMedia = { type: "question_media", question_index: 4, media: "image", url: MEDIA_BASE_URL + IMAGE_PATH };
+        expect(adminMessages).toEqual([questionMedia, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [questionMedia, GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "question_media", username: "user of token-B", error: "socket broken" });
+        expect(mockWsEventReporter.questionMediaSent).toHaveBeenCalledExactlyOnceWith({ question_index: 4, media: "image", targets_reached: 1 });
+    });
+    it("decision #248, US-016/CA-52 counts the two buzzers reached, not the admin, when the socket of the admin throws as the media is sent", async () => {
+        const { buzzerMessages } = await triggerMediaWithTwoBuzzers("image", { kind: "found", question_index: 4, path: IMAGE_PATH }, ["token-A"]);
+
+        const questionMedia = { type: "question_media", question_index: 4, media: "image", url: MEDIA_BASE_URL + IMAGE_PATH };
+        expect(buzzerMessages).toEqual([[questionMedia, GAME_STATE_SYNC], [questionMedia, GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "question_media", username: "user of token-A", error: "socket broken" });
+        expect(mockWsEventReporter.questionMediaSent).toHaveBeenCalledExactlyOnceWith({ question_index: 4, media: "image", targets_reached: 2 });
+    });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_choices", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         vi.mocked(gamePilot.revealChoices).mockImplementation(() => { throw new Error("the game cannot be read"); });
@@ -2920,7 +2956,8 @@ describe("WebSocket", () => {
     }
     // The admin sends the trigger, which starts a timer of the given delay; the timer expires; then each client asks for the game state.
     // The pilot answers the trigger and the closing as the test set it before.
-    async function expireTimerWithTwoBuzzers(trigger: string, delayMs: number) {
+    // The sockets of the subjects given throw on the next message they are sent: the one of the timer.
+    async function expireTimerWithTwoBuzzers(trigger: string, delayMs: number, failing: string[] = []) {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
         const { client: admin } = await connectAuthenticated(port, "token-A");
@@ -2928,6 +2965,7 @@ describe("WebSocket", () => {
 
         admin.send(JSON.stringify({ type: trigger }));
         await vi.waitFor(() => expect(delaysScheduled()).toContain(delayMs));
+        failNextSend(failing);
         vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
         [admin, ...buzzers].forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
         const [adminMessages, ...buzzerMessages] = await Promise.all(receptions);
@@ -2955,6 +2993,9 @@ describe("WebSocket", () => {
         buzzer.close();
         return received;
     }
+    function failNextSend(subs: string[]) {
+        subs.forEach(sub => vi.spyOn((registry.get(sub) as { ws: WebSocket }).ws, "send").mockImplementationOnce(() => { throw new Error("socket broken"); }));
+    }
     async function triggerChoicesWithTwoBuzzers(revelation: ReturnType<GamePilot["revealChoices"]>) {
         vi.mocked(gamePilot.revealChoices).mockReturnValue(revelation);
         return await sendWithTwoBuzzers("admin", { type: "trigger_choices" });
@@ -2967,9 +3008,9 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.intermediateRanking).mockResolvedValue(outcome);
         return await sendWithTwoBuzzers("admin", { type: "trigger_intermediate_ranking" });
     }
-    async function triggerMediaWithTwoBuzzers(media: unknown, lookup: ReturnType<GamePilot["announceMedia"]>) {
+    async function triggerMediaWithTwoBuzzers(media: unknown, lookup: ReturnType<GamePilot["announceMedia"]>, failing: string[] = []) {
         vi.mocked(gamePilot.announceMedia).mockReturnValue(lookup);
-        return await sendWithTwoBuzzers("admin", { type: "trigger_media", media });
+        return await sendWithTwoBuzzers("admin", { type: "trigger_media", media }, failing);
     }
     async function triggerNextQuestionWithTwoBuzzers(move: ReturnType<GamePilot["moveToNextQuestion"]>) {
         vi.mocked(gamePilot.moveToNextQuestion).mockReturnValue(move);
@@ -3014,7 +3055,8 @@ describe("WebSocket", () => {
     }
     // An admin and two buzzers are connected; the admin or the first buzzer sends the message, then each client asks for the game state:
     // the hub handles the messages of a socket in order, so what a client received up to its game_state_sync is all it was sent before.
-    async function sendWithTwoBuzzers(sender: "admin" | "buzzer", message: object) {
+    // The sockets of the subjects given throw on the next message they are sent: the one that the sender triggers.
+    async function sendWithTwoBuzzers(sender: "admin" | "buzzer", message: object, failing: string[] = []) {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         const first = (await connectAuthenticated(port, "token-B")).client;
         const second = (await connectAuthenticated(port, "token-C")).client;
@@ -3023,6 +3065,7 @@ describe("WebSocket", () => {
         const firstReception = receiveUntil(first, "game_state_sync");
         const secondReception = receiveUntil(second, "game_state_sync");
         const [sending, sendingReception] = sender === "admin" ? [admin, adminReception] : [first, firstReception];
+        failNextSend(failing);
 
         sending.send(JSON.stringify(message));
         sending.send(JSON.stringify({ type: "request_game_state" }));
