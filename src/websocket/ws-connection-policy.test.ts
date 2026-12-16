@@ -42,4 +42,10 @@ describe("Websocket connection policy", () => {
         const isAdmitted = wsConnectionPolicy.admit("192.168.1.100", later);
         expect(isAdmitted).toBe(true);
     });
+    it.each([1, 3, 40])("US-009/CA-26 admits the attempts of a minute up to the ceiling of %i and refuses the next one", (ceiling) => {
+        const now = new Date(2026, 8, 12, 8, 27, 20, 500);
+        const wsConnectionPolicy: WsConnectionPolicy = new WsConnectionPolicy(ceiling);
+        const admitted = Array.from({ length: ceiling + 1 }, () => wsConnectionPolicy.admit("192.168.1.100", now));
+        expect(admitted).toEqual([...Array(ceiling).fill(true), false]);
+    });
 });
