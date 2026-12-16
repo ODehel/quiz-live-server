@@ -16,6 +16,7 @@ import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
 import { DefaultSoundService } from "./default-sound-service";
 import { SqliteSoundRepository } from "./sqlite-sound-repository";
+import { quizIdOf } from "../quizzes/quiz-id";
 
 // US-017/CA-22, CA-25, CA-37 and CA-38 on the assembled hub: the jingle uploaded by the admin, played over a real WebSocket, then fetched by the buzzer at the URL it
 // was sent, from the real database and the real disk. The hub of the tests has no base: the URL sent is the path of the file.
@@ -103,7 +104,7 @@ describe("US-017/CA-25 and CA-40 - A jingle is judged in the database only", () 
     });
 });
 
-const QUIZ_ID = "019d9a00-0000-7000-8000-000000000a01";
+const QUIZ_ID = quizIdOf("019d9a00-0000-7000-8000-000000000a01");
 const QUESTION_ID = "019d9a00-0000-7000-8000-000000000a10";
 
 // A quiz of one MCQ question, whose game is created for Alice, on the buzzer connected, then started: its question is open once its choices are revealed.

@@ -14,6 +14,7 @@ import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "./connection-registry";
+import { quizIdOf } from "../quizzes/quiz-id";
 
 // The reference messages of the WebSocket protocol, which the Angular admin and the firmware of the buzzers check their own messages against (docs/protocol/README.md).
 // The messages of the clients are read from the file and sent to the assembled hub by a scripted game, which proves the hub accepts them; the messages of the hub are
@@ -54,8 +55,8 @@ const TOKEN_LIFETIME_MS = 3_600_000;
 const EXPIRED_TOKEN = "expired-token";
 const MEDIA_BASE_URL = "http://192.168.1.10:3000";
 const THEME_ID = "019d9a00-0000-7000-8000-0000000000e1";
-const QUIZ_ID = "019d9a00-0000-7000-8000-0000000000f1";
-const EMPTY_QUIZ_ID = "019d9a00-0000-7000-8000-0000000000f2";
+const QUIZ_ID = quizIdOf("019d9a00-0000-7000-8000-0000000000f1");
+const EMPTY_QUIZ_ID = quizIdOf("019d9a00-0000-7000-8000-0000000000f2");
 const MCQ_ID = "019d9a00-0000-7000-8000-0000000000b1";
 const SPEED_ID = "019d9a00-0000-7000-8000-0000000000b2";
 // The jingle that the play_sound of the file names.

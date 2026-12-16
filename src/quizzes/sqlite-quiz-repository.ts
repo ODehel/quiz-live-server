@@ -2,6 +2,7 @@ import { Database } from 'better-sqlite3'
 import { pageOffset } from "../common/page-offset";
 import { buildQuestionSummary } from "./question-summary";
 import { QuestionCount, QuestionSummary, QuizListItem } from "./quiz-list-item.interface";
+import { QuizId, quizIdOf } from "./quiz-id";
 import { Quiz } from "./quiz.interface";
 import { QuizRepository } from "./quiz-repository.interface";
 
@@ -31,14 +32,14 @@ export class SqliteQuizRepository implements QuizRepository {
         })();
     }
 
-    delete(id: string): void {
+    delete(id: QuizId): void {
         this.db.transaction(() => {
             this.db.prepare("DELETE FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ?").run(id);
             this.db.prepare("DELETE FROM T_QUIZ_QUZ WHERE QUZ_ID = ?").run(id);
         })();
     }
 
-    isNameTaken(name: string, exceptQuizId: string): boolean {
+    isNameTaken(name: string, exceptQuizId: QuizId): boolean {
         const count = this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE QUZ_NAME = ? COLLATE NOCASE AND QUZ_ID != ?").pluck().get(name, exceptQuizId) as number;
         return count > 0;
     }
@@ -58,13 +59,13 @@ export class SqliteQuizRepository implements QuizRepository {
         return rows.map(row => ({ ...row, question_summary: this.summariseQuestions(row.id) }));
     }
 
-    getById(id: string): Quiz | undefined {
-        const row = this.db.prepare("SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ WHERE QUZ_ID = ?").get(id) as Omit<Quiz, "question_ids"> | undefined;
+    getById(id: QuizId): Quiz | undefined {
+        const row = this.db.prepare("SELECT QUZ_ID as id, QUZ_NAME as name, QUZ_CREATED_AT as created_at, QUZ_LAST_UPDATED_AT as last_updated_at FROM T_QUIZ_QUZ WHERE QUZ_ID = ?").get(id) as (Omit<Quiz, "question_ids" | "id"> & { id: string }) | undefined;
         if (row === undefined) {
             return undefined;
         }
         const questionIds = this.db.prepare("SELECT QQN_QUESTION_ID FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ? ORDER BY QQN_ORDER").pluck().all(id) as string[];
-        return { ...row, question_ids: questionIds };
+        return { ...row, id: quizIdOf(row.id), question_ids: questionIds };
     }
 
     private insertLinks(quiz: Quiz): void {

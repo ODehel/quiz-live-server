@@ -48,7 +48,7 @@ function insertQuiz(id: string, type: "MCQ" | "SPEED", timeLimit: number): void 
         correct_answer: type === "MCQ" ? "Paris" : "Pacifique", level: 1, time_limit: timeLimit, points: 10, image_path: null, audio_path: null,
         created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null
     }));
-    new SqliteQuizRepository(database).insert({ id, name: `Quiz ${id.slice(-3)}`, question_ids: questionIds, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
+    new SqliteQuizRepository(database).insert({ id: quizIdOf(id), name: `Quiz ${id.slice(-3)}`, question_ids: questionIds, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
 }
 
 function buildServer(port: number, maxConnections?: number): QuizServer {

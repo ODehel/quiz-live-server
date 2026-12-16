@@ -9,6 +9,7 @@ import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
+import { quizIdOf } from "../quizzes/quiz-id";
 
 // US-010/CA-47 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
 // The clock and the scheduler are the only simulated parts: a timer is a callback that the test lets expire when it chooses.
@@ -68,7 +69,7 @@ function insertQuiz(id: string, questions: { type: "MCQ" | "SPEED", timeLimit: n
         });
         return questionId;
     });
-    new SqliteQuizRepository(database).insert({ id, name: `Quiz ${id.slice(-3)}`, question_ids: ids, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
+    new SqliteQuizRepository(database).insert({ id: quizIdOf(id), name: `Quiz ${id.slice(-3)}`, question_ids: ids, created_at: "2026-11-30T08:00:00.000Z", last_updated_at: null });
 }
 
 function buildServer(port: number): QuizServer {

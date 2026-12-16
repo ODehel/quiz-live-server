@@ -11,6 +11,7 @@ import { CreatedQuiz } from "./created-quiz.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
+import { QuizId, quizIdOf } from "./quiz-id";
 import { QuizGames } from "./quiz-games.interface";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
 import { QuizInUseError } from "./quiz-in-use-error";
@@ -31,7 +32,7 @@ export class DefaultQuizService implements QuizService {
     createQuiz(input: CreateQuizInput): CreatedQuiz {
         const name = this.validate(input);
         this.rejectUnknownQuestion(input.question_ids);
-        const id = this.uuidGenerator.generate();
+        const id = quizIdOf(this.uuidGenerator.generate());
         this.rejectTakenName(name, id);
 
         const quiz: Quiz = {
@@ -70,17 +71,16 @@ export class DefaultQuizService implements QuizService {
     }
 
     deleteQuiz(id: string): void {
-        this.getQuizById(id);
+        const quiz = this.getQuizById(id);
         this.transaction.run(() => {
-            this.rejectQuizOfActiveGame(id);
-            this.quizGames.deleteFinishedOf(id);
-            this.quizRepository.delete(id);
+            this.rejectQuizOfActiveGame(quiz.id);
+            this.quizGames.deleteFinishedOf(quiz.id);
+            this.quizRepository.delete(quiz.id);
         });
     }
 
     getQuizById(id: string): Quiz {
-        this.rejectMalformedId(id);
-        const quiz = this.quizRepository.getById(id);
+        const quiz = this.quizRepository.getById(this.validQuizId(id));
         if (quiz === undefined) {
             throw new NotFoundError();
         }
@@ -121,6 +121,12 @@ export class DefaultQuizService implements QuizService {
         }
     }
 
+    // The only place where an id given by a client becomes a QuizId: once judged a UUID.
+    private validQuizId(id: string): QuizId {
+        this.rejectMalformedId(id);
+        return quizIdOf(id);
+    }
+
     private rejectMalformedId(id: string): void {
         if (!this.uuidValidator.validate(id)) {
             throw new InvalidUuidError();
@@ -141,13 +147,13 @@ export class DefaultQuizService implements QuizService {
         }
     }
 
-    private rejectQuizOfActiveGame(quizId: string): void {
+    private rejectQuizOfActiveGame(quizId: QuizId): void {
         if (this.quizGames.hasActiveGameOf(quizId)) {
             throw new QuizInUseError();
         }
     }
 
-    private rejectTakenName(name: string, quizId: string): void {
+    private rejectTakenName(name: string, quizId: QuizId): void {
         if (this.quizRepository.isNameTaken(name, quizId)) {
             throw new QuizAlreadyExistsError();
         }

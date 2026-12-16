@@ -3,8 +3,9 @@ import { NotFoundError } from "../common/not-found-error";
 import { QuizRepository } from "../quizzes/quiz-repository.interface";
 import { Quiz } from "../quizzes/quiz.interface";
 import { QuizRepositoryQuizSummaries } from "./quiz-repository-quiz-summaries";
+import { quizIdOf } from "../quizzes/quiz-id";
 
-const QUIZ_ID = "019d6cdd-30db-7437-ac57-5826c0695222";
+const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
 
 describe("US-010/CA-69 - Quiz summary read from the quiz repository", () => {
     let quizRepository: QuizRepository;

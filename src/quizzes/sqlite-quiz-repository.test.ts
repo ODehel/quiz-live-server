@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { SqliteQuizRepository } from "./sqlite-quiz-repository";
 import { Quiz } from "./quiz.interface";
+import { QuizId, quizIdOf } from "./quiz-id";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 
 const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
-const QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa399";
-const ANOTHER_QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa3cc";
+const QUIZ_ID = quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa399");
+const ANOTHER_QUIZ_ID = quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa3cc");
 const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
 
 const NO_QUESTION = { MCQ: 0, SPEED: 0 };
@@ -105,7 +106,7 @@ describe("US-008/schema - the name of a quiz is unique whatever the case of its 
     it("should refuse a second quiz whose name differs from the first by case only", () => {
         repository.insert(quizOf());
 
-        expect(() => repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3aa", name: "CULTURE générale" }))).toThrow(/UNIQUE/);
+        expect(() => repository.insert(quizOf({ id: quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa3aa"), name: "CULTURE générale" }))).toThrow(/UNIQUE/);
     });
 });
 
@@ -119,10 +120,10 @@ describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
     it("should return nothing for an id that is not the id of a quiz", () => {
         repository.insert(quizOf());
 
-        expect(repository.getById("019d6c17-1c08-7161-9358-fe4a116fa3bb")).toBeUndefined();
+        expect(repository.getById(quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa3bb"))).toBeUndefined();
     });
     it("should return only the questions of the quiz asked for when another quiz exists", () => {
-        const otherQuizId = "019d6c17-1c08-7161-9358-fe4a116fa3cc";
+        const otherQuizId = quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa3cc");
         repository.insert(quizOf());
         repository.insert(quizOf({ id: otherQuizId, name: "Autre quiz", question_ids: [...QUESTION_IDS].reverse() }));
 
@@ -131,7 +132,7 @@ describe("US-008/CA-24 - SqliteQuizRepository.getById(id)", () => {
 });
 
 describe("US-008/CA-27, CA-30 and CA-31 - SqliteQuizRepository.update(quiz)", () => {
-    const OTHER_QUIZ_ID = "019d6c17-1c08-7161-9358-fe4a116fa3cc";
+    const OTHER_QUIZ_ID = quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa3cc");
     const UPDATED_AT = "2026-11-29T08:00:00.000Z";
 
     it("should replace the name and the last update date of the quiz and keep its creation date", () => {
@@ -174,7 +175,7 @@ describe("US-008/atomicity - SqliteQuizRepository.update(quiz) writes in a singl
     });
     it("should leave the questions of the quiz as they were when its new name is taken by another quiz", () => {
         repository.insert(quizOf());
-        repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3cc", name: "Autre quiz" }));
+        repository.insert(quizOf({ id: quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa3cc"), name: "Autre quiz" }));
 
         expect(() => repository.update(quizOf({ name: "AUTRE quiz", question_ids: [...QUESTION_IDS].reverse() }))).toThrow(/UNIQUE/);
 
@@ -249,7 +250,7 @@ describe("US-008/CA-15, CA-16 and CA-18 - SqliteQuizRepository.count(name)", () 
     });
     it("should count every stored quiz", () => {
         repository.insert(quizOf());
-        repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa3dd", name: "Autre quiz" }));
+        repository.insert(quizOf({ id: quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa3dd"), name: "Autre quiz" }));
 
         expect(repository.count("")).toBe(2);
     });
@@ -279,8 +280,8 @@ describe("US-008/CA-15 and CA-19 - SqliteQuizRepository.getAll(page, limit)", ()
     });
 });
 
-function insertQuizNumber(number: number, createdAt: string, name = `Quiz numéro ${number}`): string {
-    const id = `019d6c17-1c08-7161-9358-fe4a116fa4${String(number).padStart(2, "0")}`;
+function insertQuizNumber(number: number, createdAt: string, name = `Quiz numéro ${number}`): QuizId {
+    const id = quizIdOf(`019d6c17-1c08-7161-9358-fe4a116fa4${String(number).padStart(2, "0")}`);
     repository.insert(quizOf({ id, name, created_at: createdAt }));
     return id;
 }
@@ -327,7 +328,7 @@ describe("US-008/CA-19 - SqliteQuizRepository.getAll(page, limit) summarises the
     it("should count the questions of each quiz by level and by type, and only the questions of that quiz", () => {
         const questionIds = [insertQuestion(1, "MCQ", 2), insertQuestion(2, "MCQ", 2), insertQuestion(3, "SPEED", 5), insertQuestion(4, "MCQ", 4)];
         insertQuizNumber(1, "2026-11-28T10:00:00.000Z");
-        repository.insert(quizOf({ id: "019d6c17-1c08-7161-9358-fe4a116fa4ff", name: "Quiz mêlé", created_at: "2026-11-28T11:00:00.000Z", question_ids: questionIds }));
+        repository.insert(quizOf({ id: quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa4ff"), name: "Quiz mêlé", created_at: "2026-11-28T11:00:00.000Z", question_ids: questionIds }));
 
         const [mixed, plain] = repository.getAll(1, 20, "");
 

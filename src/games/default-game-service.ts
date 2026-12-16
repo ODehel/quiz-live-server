@@ -213,7 +213,7 @@ export class DefaultGameService implements GameService {
         }
     }
 
-    private rejectUnknownQuiz(quizId: string): void {
+    private rejectUnknownQuiz(quizId: QuizId): void {
         if (!this.quizExistenceChecker.exists(quizId)) {
             throw new QuizNotFoundError();
         }
