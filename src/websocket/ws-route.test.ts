@@ -34,6 +34,7 @@ import { GameRouteConfiguration } from "../games/game-route-configuration.interf
 import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.interface";
 import { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
 import { MediaFileRouteConfiguration } from "../questions/media-file-route-configuration.interface";
+import { buzzerSubOf } from "../games/buzzer-sub";
 import { gameIdOf } from "../games/game-id";
 import { AnswerIgnoredReason, GamePilot, GameState, ParticipantOutcome } from "../games/game-pilot.interface";
 
@@ -2175,7 +2176,7 @@ describe("WebSocket", () => {
         ]);
     });
     it("US-011/CA-25, US-018/CA-5 sends a connected buzzer whose participant gave no answer a null answer, no right answer, 0 point and the score it had, then WRONG_ANSWER", async () => {
-        const { buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B, { ...CHARLIE_WITHOUT_BUZZER, participant_order: 2, buzzer_sub: "token-C" }] }));
+        const { buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B, { ...CHARLIE_WITHOUT_BUZZER, participant_order: 2, buzzer_sub: buzzerSubOf("token-C") }] }));
 
         expect(buzzerMessages[1]).toEqual([
             { type: "question_result", correct_answer: "A", player_answer: null, correct: false, points_earned: 0, cumulative_score: 15 },
@@ -2862,7 +2863,7 @@ describe("WebSocket", () => {
         expect(buzzerMessages[0]).toContainEqual(TIMER_END_MESSAGE);
     });
     it("US-012/CA-25 sends buzz_invalidated to the last buzzer invalidated, then its result to every buzzer and the summary to the admin, but no buzz_unlocked, when the pilot closes the question", async () => {
-        const outcome = await invalidateWithTwoBuzzers({ kind: "closed", invalidated_sub: "token-C", question: SPEED_WON_BY_CHARLIE });
+        const outcome = await invalidateWithTwoBuzzers({ kind: "closed", invalidated_sub: buzzerSubOf("token-C"), question: SPEED_WON_BY_CHARLIE });
 
         expect(outcome.buzzerMessages).toEqual([
             [{ type: "question_result", correct_answer: "Pacifique", correct: false, points_earned: 0, cumulative_score: 45 }, playSound("WRONG_ANSWER"), GAME_STATE_SYNC],
@@ -2872,14 +2873,14 @@ describe("WebSocket", () => {
         expect(delaysScheduled()).toEqual([AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS, AUTH_TIMEOUT_MS]);
     });
     it("US-012/CA-25 tells no winner as null in the summary, and reports no scores saved, when the pilot closes the question without a winner", async () => {
-        const outcome = await invalidateWithTwoBuzzers({ kind: "closed", invalidated_sub: "token-C", question: SPEED_CLOSED_WITHOUT_WINNER });
+        const outcome = await invalidateWithTwoBuzzers({ kind: "closed", invalidated_sub: buzzerSubOf("token-C"), question: SPEED_CLOSED_WITHOUT_WINNER });
 
         expect(outcome.adminMessages[0]).toEqual({ type: "question_result_summary", winner: null, buzzers: [], ranking: [] });
         expect(mockWsEventReporter.scoresSaved).not.toHaveBeenCalled();
     });
     it.each<[string, ReturnType<GamePilot["invalidateAnswer"]>]>([
-        ["puts the question back in play", { ...REOPENED_WITHOUT_CHARLIE, invalidated_sub: "token-Z", invalidated_subs: ["token-Z"] }],
-        ["closes the question", { kind: "closed", invalidated_sub: "token-Z", question: SPEED_WON_BY_CHARLIE }]
+        ["puts the question back in play", { ...REOPENED_WITHOUT_CHARLIE, invalidated_sub: buzzerSubOf("token-Z"), invalidated_subs: [buzzerSubOf("token-Z")] }],
+        ["closes the question", { kind: "closed", invalidated_sub: buzzerSubOf("token-Z"), question: SPEED_WON_BY_CHARLIE }]
     ])("US-012/CA-23 sends buzz_invalidated to nobody, and keeps every connection open, when the buzzer invalidated is gone and the pilot %s", async (_description, invalidation) => {
         const { buzzerMessages } = await invalidateWithTwoBuzzers(invalidation);
 
@@ -3186,9 +3187,9 @@ const SPEED_WON_BY_CHARLIE = {
         { participant_order: 3, participant_name: "Charlie", status: "winner" as const, time_ms: 4100, points_earned: 20, cumulative_score: 55 }
     ],
     results: [
-        { buzzer_sub: "token-B", correct: false, points_earned: 0, cumulative_score: 45 },
-        { buzzer_sub: "token-C", correct: true, points_earned: 20, cumulative_score: 55 },
-        { buzzer_sub: "token-Z", correct: false, points_earned: 0, cumulative_score: 25 },
+        { buzzer_sub: buzzerSubOf("token-B"), correct: false, points_earned: 0, cumulative_score: 45 },
+        { buzzer_sub: buzzerSubOf("token-C"), correct: true, points_earned: 20, cumulative_score: 55 },
+        { buzzer_sub: buzzerSubOf("token-Z"), correct: false, points_earned: 0, cumulative_score: 25 },
         { buzzer_sub: null, correct: false, points_earned: 0, cumulative_score: 0 }
     ],
     ranking: [
@@ -3196,12 +3197,12 @@ const SPEED_WON_BY_CHARLIE = {
         { rank: 2, participant_name: "Alice", cumulative_score: 45, total_time_ms: 20000 }
     ]
 };
-const REOPENED_WITHOUT_CHARLIE = { kind: "reopened" as const, invalidated_sub: "token-C", invalidated_subs: ["token-C"], remaining_ms: 10_900, remaining_seconds: 11, open: OPEN_QUESTION };
+const REOPENED_WITHOUT_CHARLIE = { kind: "reopened" as const, invalidated_sub: buzzerSubOf("token-C"), invalidated_subs: [buzzerSubOf("token-C")], remaining_ms: 10_900, remaining_seconds: 11, open: OPEN_QUESTION };
 const BUZZ_INVALIDATED_MESSAGE = { type: "buzz_invalidated" };
 const BUZZ_UNLOCKED_MESSAGE = { type: "buzz_unlocked", remaining_seconds: 11 };
 const SPEED_EXPIRED = {
     ...SPEED_CLOSED_WITHOUT_WINNER,
-    results: [{ buzzer_sub: "token-B", correct: false, points_earned: 0, cumulative_score: 45 }, { buzzer_sub: "token-C", correct: false, points_earned: 0, cumulative_score: 25 }],
+    results: [{ buzzer_sub: buzzerSubOf("token-B"), correct: false, points_earned: 0, cumulative_score: 45 }, { buzzer_sub: buzzerSubOf("token-C"), correct: false, points_earned: 0, cumulative_score: 25 }],
     ranking: [{ rank: 1, participant_name: "Alice", cumulative_score: 45, total_time_ms: 21000 }, { rank: 2, participant_name: "Bob", cumulative_score: 25, total_time_ms: 12500 }]
 };
 const SPEED_EXPIRED_SUMMARY_MESSAGE = { type: "question_result_summary", winner: null, buzzers: [], ranking: SPEED_EXPIRED.ranking };
@@ -3214,9 +3215,9 @@ const INVALID_TARGETS_MESSAGE = { type: "error", code: "INVALID_MESSAGE", messag
 const ANSWERS_PENDING_MESSAGE = { type: "error", code: "ANSWERS_PENDING", message: "Some players have not answered yet." };
 const QUESTION_CORRECTED = { kind: "corrected" as const, game_id: GAME_ID, question_index: 2, participants_count: 3, correct_answer: "A" as const, results: [], ranking: [] };
 const ALICE_RIGHT_ON_TOKEN_B = {
-    participant_order: 1, participant_name: "Alice", buzzer_sub: "token-B", answer: "A" as const, time_ms: 3100, correct: true, points_earned: 10, cumulative_score: 45
+    participant_order: 1, participant_name: "Alice", buzzer_sub: buzzerSubOf("token-B"), answer: "A" as const, time_ms: 3100, correct: true, points_earned: 10, cumulative_score: 45
 };
-const BOB_ON_A_BUZZER_GONE = { participant_order: 2, participant_name: "Bob", buzzer_sub: "token-Z", answer: "C" as const, time_ms: 5200, correct: false, points_earned: 0, cumulative_score: 25 };
+const BOB_ON_A_BUZZER_GONE = { participant_order: 2, participant_name: "Bob", buzzer_sub: buzzerSubOf("token-Z"), answer: "C" as const, time_ms: 5200, correct: false, points_earned: 0, cumulative_score: 25 };
 const CHARLIE_WITHOUT_BUZZER = { participant_order: 3, participant_name: "Charlie", buzzer_sub: null, answer: null, time_ms: 30000, correct: false, points_earned: 0, cumulative_score: 15 };
 const RANKING = [
     { rank: 1, participant_name: "Alice", cumulative_score: 45, total_time_ms: 40000 },

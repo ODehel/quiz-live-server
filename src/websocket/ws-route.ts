@@ -5,6 +5,7 @@ import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, SOUND_NOT_FOUND, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
+import { buzzerSubOf } from "../games/buzzer-sub";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "../games/question-result";
 import { CancelHandle } from "../common/scheduler.interface";
@@ -217,7 +218,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
         const recordBuzz = () => {
             const sub = buzzerSubject();
-            const buzz = config.gamePilot.buzz({ sub, username: session.username as string });
+            const buzz = config.gamePilot.buzz({ sub: buzzerSubOf(sub), username: session.username as string });
             if (buzz.kind === "locked") {
                 questionTimer?.cancel();
                 config.wsEventReporter.buzzReceived({
@@ -245,7 +246,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = ({ value }: AcceptedFields) => {
             const sub = buzzerSubject();
-            const recording = config.gamePilot.recordAnswer(sub, value);
+            const recording = config.gamePilot.recordAnswer(buzzerSubOf(sub), value);
             if (recording.kind === "ignored") {
                 config.wsEventReporter.answerIgnored({ reason: recording.reason, game_id: recording.game_id, participant_order: recording.participant_order, sub });
                 return;

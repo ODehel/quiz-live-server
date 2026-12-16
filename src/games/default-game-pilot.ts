@@ -1,7 +1,8 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
-import { ConnectedBuzzer, ConnectedBuzzers } from "./connected-buzzers.interface";
+import { BuzzerSub, BuzzingBuzzer, buzzerSubOf } from "./buzzer-sub";
+import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer } from "./correct-answer";
 import { GameId } from "./game-id";
 import { GameMemory } from "./game-memory.interface";
@@ -59,7 +60,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return game.status === "COMPLETED" ? { ...state, ranking: rankingOf(scores) } : state;
     }
 
-    resumptionOf(sub: string): GameResumption | undefined {
+    resumptionOf(sub: BuzzerSub): GameResumption | undefined {
         const game = this.games.getActive();
         if (game === undefined || game.status === "PENDING") {
             return undefined;
@@ -68,7 +69,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status };
     }
 
-    replayOf(sub: string): ReplayedMessage[] {
+    replayOf(sub: BuzzerSub): ReplayedMessage[] {
         const game = this.games.getActive();
         if (game?.status === "QUESTION_TITLE" && this.titleAnnounced) {
             return [{ type: "question_title", ...titleOf(game, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index)) }];
@@ -80,12 +81,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // The participant of the game that the buzzer was assigned to, with its score; undefined for a buzzer without a seat.
-    private seatOf(game: PilotedGame, sub: string): ParticipantScore | undefined {
+    private seatOf(game: PilotedGame, sub: BuzzerSub): ParticipantScore | undefined {
         return this.games.participantScores(game.id).find(({ buzzer_sub }) => buzzer_sub === sub);
     }
 
     // The result of the question closed, as the participant of the buzzer was sent it, rebuilt from what is saved and from the quiz; nothing for a buzzer without a seat.
-    private replayedResult(game: PilotedGame, sub: string): ReplayedMessage[] {
+    private replayedResult(game: PilotedGame, sub: BuzzerSub): ReplayedMessage[] {
         const seat = this.seatOf(game, sub);
         if (seat === undefined) {
             return [];
@@ -101,7 +102,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // The question open as this hub opened it; nothing when the hub did not open it (it was restarted since).
-    private replayedOpenQuestion(game: PilotedGame, sub: string): ReplayedMessage[] {
+    private replayedOpenQuestion(game: PilotedGame, sub: BuzzerSub): ReplayedMessage[] {
         if (this.question !== undefined) {
             return this.replayedMcq(game, this.question, sub);
         }
@@ -112,7 +113,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // The SPEED question as it was opened, with the seconds left on its timer, then whether the buzzer was invalidated on it.
-    private replayedSpeed(game: PilotedGame, speed: SpeedQuestion, sub: string): ReplayedMessage[] {
+    private replayedSpeed(game: PilotedGame, speed: SpeedQuestion, sub: BuzzerSub): ReplayedMessage[] {
         const { title } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const open: ReplayedMessage = { type: "question_open", ...speedOpenOf(game, title, speed), remaining_seconds: this.remainingSecondsOf(speed) };
         const invalidated: ReplayedMessage[] = speed.hasInvalidated(sub) ? [{ type: "buzz_invalidated" }] : [];
@@ -120,7 +121,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
-    private replayedMcq(game: PilotedGame, question: QuestionAnswers, sub: string): ReplayedMessage[] {
+    private replayedMcq(game: PilotedGame, question: QuestionAnswers, sub: BuzzerSub): ReplayedMessage[] {
         const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const remainingMs = TimeLimit.ofSeconds(quizQuestion.time_limit).milliseconds - question.elapsedAt(this.clock.now());
         const replayed: ReplayedMessage[] = [
@@ -142,7 +143,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // The username of the buzzer assigned to a participant, null when it has none.
-    private async usernameOfBuzzer(sub: string | null): Promise<string | null> {
+    private async usernameOfBuzzer(sub: BuzzerSub | null): Promise<string | null> {
         return sub === null ? null : this.buzzerUsernames.usernameOf(sub);
     }
 
@@ -196,7 +197,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "revealed", question: choicesOf(game, quizQuestion, this.question), open: openQuestionOf(game) };
     }
 
-    recordAnswer(sub: string, value: unknown): AnswerRecording {
+    recordAnswer(sub: BuzzerSub, value: unknown): AnswerRecording {
         const seat = this.seatInOpenQuestion(sub, this.question);
         if (seat.kind === "refused") {
             return seat.ignored;
@@ -216,7 +217,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "recorded", participant_order: participant.order, participant_name: participant.name, answer: value, time_ms: timeMs };
     }
 
-    buzz(buzzer: ConnectedBuzzer): BuzzOutcome {
+    buzz(buzzer: BuzzingBuzzer): BuzzOutcome {
         const { sub } = buzzer;
         const seat = this.seatInOpenQuestion(sub, this.speed);
         if (seat.kind === "refused") {
@@ -400,12 +401,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     // The participants whose buzzer is connected now: the players the question waits for.
     private requiredParticipants(gameId: GameId): number[] {
-        return this.connectedBuzzers.inConnectionOrder().flatMap(({ sub }) => this.games.participantOfBuzzer(gameId, sub)?.order ?? []);
+        return this.connectedBuzzers.inConnectionOrder().flatMap(({ sub }) => this.games.participantOfBuzzer(gameId, buzzerSubOf(sub))?.order ?? []);
     }
 
     // The participant of the buzzer in the active game whose question is open, with what the hub remembers of that question; refused when the game is not
     // QUESTION_OPEN, when the hub remembers no such question (it did not open it), or when the buzzer is no participant of the game.
-    private seatInOpenQuestion<Memory>(sub: string, memory: Memory | undefined): Seat<Memory> {
+    private seatInOpenQuestion<Memory>(sub: BuzzerSub, memory: Memory | undefined): Seat<Memory> {
         const game = this.games.getActive();
         if (game?.status !== "QUESTION_OPEN" || memory === undefined) {
             return { kind: "refused", ignored: ignored("INVALID_STATE", game, null) };
@@ -454,7 +455,7 @@ function speedOpenOf(game: PilotedGame, title: string, speed: SpeedQuestion): Qu
 }
 
 // Who holds the SPEED question, as the buzzer was told when it was locked: buzz_accepted for the holder, buzz_locked for any other buzzer; nothing while nobody holds it.
-function lockReplayedTo(sub: string, holder: Buzz | undefined): ReplayedMessage[] {
+function lockReplayedTo(sub: BuzzerSub, holder: Buzz | undefined): ReplayedMessage[] {
     if (holder === undefined) {
         return [];
     }

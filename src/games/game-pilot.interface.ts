@@ -1,4 +1,4 @@
-import { ConnectedBuzzer } from "./connected-buzzers.interface";
+import { BuzzerSub, BuzzingBuzzer } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue } from "./question-answers";
@@ -70,7 +70,7 @@ interface SpeedBuzzer {
 
 // What a participant of the game got for a SPEED question; buzzer_sub is the buzzer assigned to it, null when there is none.
 interface SpeedParticipantResult {
-    buzzer_sub: string | null;
+    buzzer_sub: BuzzerSub | null;
     correct: boolean;
     points_earned: number;
     cumulative_score: number;
@@ -95,8 +95,8 @@ export type SpeedAnswerValidation =
 // The question is open again for every buzzer but the invalidated ones (invalidated_subs, the latest being invalidated_sub), with remaining_ms on its timer and remaining_seconds, the same rounded up (decision #152), for the clients;
 // it is closed instead when no player is available or no time is left.
 export type SpeedAnswerInvalidation =
-    | { kind: "reopened", invalidated_sub: string, invalidated_subs: string[], remaining_ms: number, remaining_seconds: number, open: OpenQuestion }
-    | { kind: "closed", invalidated_sub: string, question: ClosedSpeedQuestion }
+    | { kind: "reopened", invalidated_sub: BuzzerSub, invalidated_subs: BuzzerSub[], remaining_ms: number, remaining_seconds: number, open: OpenQuestion }
+    | { kind: "closed", invalidated_sub: BuzzerSub, question: ClosedSpeedQuestion }
     | { kind: "invalid_state" };
 
 export type SpeedQuestionClosing =
@@ -107,7 +107,7 @@ export type SpeedQuestionClosing =
 export interface ParticipantOutcome {
     participant_order: number;
     participant_name: string;
-    buzzer_sub: string | null;
+    buzzer_sub: BuzzerSub | null;
     answer: AnswerValue | null;
     time_ms: number;
     correct: boolean;
@@ -219,15 +219,15 @@ export interface GamePilot {
     // The state that the admin is told: the one of the game in progress, or, when none is active, the one of the last game when it is over.
     adminGameState(): Promise<GameState | undefined>;
     // What the buzzer with that subject is told of the game in progress now; undefined when there is none and when it is PENDING. Read in one step, without waiting.
-    resumptionOf(sub: string): GameResumption | undefined;
+    resumptionOf(sub: BuzzerSub): GameResumption | undefined;
     // What the buzzer with that subject is sent again of the question in play now, in the order it is sent. Read in one step, without waiting.
-    replayOf(sub: string): ReplayedMessage[];
+    replayOf(sub: BuzzerSub): ReplayedMessage[];
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
-    recordAnswer(sub: string, value: unknown): AnswerRecording;
+    recordAnswer(sub: BuzzerSub, value: unknown): AnswerRecording;
     // The buzz of the buzzer to the SPEED question open now: the first one locks the question on its participant.
-    buzz(buzzer: ConnectedBuzzer): BuzzOutcome;
+    buzz(buzzer: BuzzingBuzzer): BuzzOutcome;
     // The admin validates the answer of the buzzer that holds the SPEED question: it wins the points, the only row saved, and the question is closed.
     validateAnswer(): SpeedAnswerValidation;
     // The admin invalidates the answer of the buzzer that holds the SPEED question: it is out of the question, which is open again with the time that was left.
