@@ -4730,3 +4730,22 @@ Preuve : red de `quiz-id.test.ts` (onze `@ts-expect-error` inutilisés pour `tsc
 **Conséquences.**
 - `DEBTS.md` : la dette #245/#249 est réécrite (corps de client, `QuizService`, réponses, journaux) avec la liste des cinq points de conversion.
 - À challenger : (a) `QuizId` déplacé de `games/` vers `quizzes/` (dix-sept imports touchés) ; (b) `getById` de `SqliteQuizRepository` relit l'`id` en `string` avant de le convertir ; (c) tests dont la preuve est le compilateur ; (d) `quizzes/quiz-id.test.ts` importe sept fichiers de `games/` pour prouver les ports des deux dossiers (toléré par `layers`).
+
+## #252 — refactor(quizzes): type the identifiers of the quiz answers
+
+*Identifiant de quiz dans les réponses de `QuizService` ; prolonge #251.*
+
+**Contexte.** Après #251, les ports de `quizzes/` portaient un `QuizId`, mais `CreatedQuiz.id` et `QuizListItem.id`, rendus par `QuizService`, restaient en `string`.
+
+**Décision.** Comportement observable inchangé (HTTP, SQLite, journaux) ; même modèle que #251.
+1. **Types.** `CreatedQuiz.id` et `QuizListItem.id` sont des `QuizId`. `DefaultQuizService.summarise` n'a rien à convertir : il lit `quiz.id`, déjà typé.
+2. **Conversion.** `SqliteQuizRepository.getAll` convertit l'`id` de chaque ligne par `quizIdOf` (sixième point, avec `getById`).
+3. **Ce qui reste en `string`.** Les paramètres `id` de `QuizService` (`updateQuiz`, `deleteQuiz`, `getQuizById`) : valeur de client que le service juge UUID avant de la convertir ; les typer exigerait de déplacer ce jugement dans la route (GET et DELETE ne l'y ont pas), ce qui change la frontière. Corps de client et journaux : inchangés.
+
+- **Écartées** : typer les paramètres de `QuizService` en déplaçant `validQuizId` dans la route (frontière différente, route et service à réécrire, hors d'un refactor de types) ; convertir dans `summarise` (inutile, l'id est déjà un `QuizId`).
+
+Preuve : red de `quiz-id.test.ts` (deux `@ts-expect-error` inutilisés pour `tsc --noEmit`), green ; mutation à 100 % sur `sqlite-quiz-repository.ts` et `default-quiz-service.ts`.
+
+**Conséquences.**
+- `DEBTS.md` : la dette #245/#249/#251 est réécrite (paramètres de `QuizService`, corps de client, journaux) ; six points de conversion.
+- À challenger : (a) paramètres de `QuizService` laissés en `string` (la cible disait « typer `QuizService` ») ; (b) `getAll` relit l'`id` en `string` avant de le convertir.
