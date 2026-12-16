@@ -7,6 +7,7 @@ import { ErrorBody, sendErrorBody } from "../common/send-error-body";
 import { sendPage } from "../common/send-page";
 import { Refusal, sendRefusal } from "../common/send-refusal";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
+import { removeTextPlainParser } from "../common/remove-text-plain-parser";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { GameAlreadyStartedError } from "./game-already-started-error";
 import { ImmutableFieldError } from "./immutable-field-error";
@@ -71,7 +72,7 @@ function presentFieldsOf(body: Record<string, unknown>): Record<string, unknown>
 export default async function gameRoute(app: FastifyInstance, options: GameRouteConfiguration) {
     await options.middleware(app, { tokenValidator: options.tokenValidator, tokenDecoder: options.tokenDecoder });
 
-    app.removeContentTypeParser('text/plain');
+    removeTextPlainParser(app);
 
     app.get('/api/v1/games', async (request, reply) => {
         sendPage(request.query as { page?: string, limit?: string }, reply, options.gameService, (error, failed) => sendRefusal(failed, error, REFUSALS));

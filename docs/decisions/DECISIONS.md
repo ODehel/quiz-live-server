@@ -4804,3 +4804,19 @@ Comportement observable inchangé. Preuve : `red:` (échoue sur `ws`), `green:` 
 **Conséquences.**
 - `DEBTS.md` : dette retirée ; `--strict` réécrite (ne signale plus que `jscpd`) ; deux dettes ajoutées (`tsx`, portée de la garde).
 - À challenger : le commit est un `chore(deps)` malgré un test ajouté (la garde du manifeste, pas de code de production) ; `jscpd` laissé en dev.
+
+## #256 — refactor(common): refuse a text/plain body from one place
+
+*Solde la dette « `removeContentTypeParser('text/plain')` écrit sous trois formes ».*
+
+**Contexte.** Le retrait du parseur `text/plain` (sans lui, Fastify lit le corps en chaîne et la route répond `400` au lieu du `415` du CDC : thèmes CA-8 et CA-26, questions CA-41 décision #18, tokens CA-7) était écrit cinq fois : plugin entier (`quizzes/`, `authentication/`, `games/`, `questions/`) ou instance encapsulée des écritures (`themes/`).
+
+**Décision.** Comportement observable inchangé.
+1. **Une fonction appelée par route.** `removeTextPlainParser(plugin)` dans `src/common/remove-text-plain-parser.ts`, de la même forme que `ignoreRequestBody` ; chaque route l'appelle sur sa portée actuelle (`app` pour quatre, l'`instance` des écritures pour les thèmes). Le choix « instance ou plugin entier » que la dette posait reste à la route, qui connaît ses méthodes sans corps.
+2. **Hors périmètre.** Le mécanisme propre au `DELETE` des thèmes (hook `onRequest` et parseur `*`) et celui des questions ne bougent pas.
+
+Preuve : test propre à la fonction (`red:` sur un stub inerte, `green:`), mutation à 100 % sur le nouveau fichier ; les tests de routes existants sont le filet.
+
+**Conséquences.**
+- `DEBTS.md` : la dette est supprimée.
+- À challenger : une 6ᵉ route d'écriture doit penser à appeler la fonction ; rien ne le garantit (ni plugin commun, ni test d'ensemble).

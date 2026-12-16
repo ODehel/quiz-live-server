@@ -7,6 +7,7 @@ import { ErrorBody, sendErrorBody } from "../common/send-error-body";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { sendPage } from "../common/send-page";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
+import { removeTextPlainParser } from "../common/remove-text-plain-parser";
 import { CreateQuizInput } from "./create-quiz-input.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
@@ -21,7 +22,7 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
 
     await middleware(app, { tokenValidator: tokenValidator, tokenDecoder: tokenDecoder });
 
-    app.removeContentTypeParser('text/plain');
+    removeTextPlainParser(app);
 
     app.get('/api/v1/quizzes/:id', async (request, reply) => {
         answerToQuizId(request, reply, quizId => { reply.status(200).send(quizService.getQuizById(quizId)); });

@@ -17,6 +17,7 @@ import { sendErrorBody } from "../common/send-error-body";
 import { rejectInvalidBodyId } from "../common/reject-invalid-body-id";
 import { isJsonObject } from "../common/find-body-refusal";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
+import { removeTextPlainParser } from "../common/remove-text-plain-parser";
 import questionMediaRoute from "./question-media-route";
 import Ajv from "ajv";
 
@@ -33,7 +34,7 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
 
     await middleware(app, { tokenValidator: tokenValidator, tokenDecoder: tokenDecoder });
 
-    app.removeContentTypeParser('text/plain');
+    removeTextPlainParser(app);
 
     const ajv = new Ajv({ allErrors: true });
     app.setValidatorCompiler(({ schema }) => ajv.compile(schema));
