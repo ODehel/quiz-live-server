@@ -11,7 +11,7 @@ import { QuizGames } from "./quiz-games.interface";
 import { QuizRepository } from "./quiz-repository.interface";
 import { Quiz } from "./quiz.interface";
 
-describe("QuizId - the identifier of a quiz, as the pilot reads it", () => {
+describe("QuizId - the identifier of a quiz, as the quizzes, the games and the pilot read it", () => {
     it("should be the very string it is made of, for the JSON, the SQL and the logs", () => {
         expect(quizIdOf("019d6cdd-0000-7000-8000-000000000003")).toBe("019d6cdd-0000-7000-8000-000000000003");
     });

@@ -4729,4 +4729,4 @@ Preuve : red de `quiz-id.test.ts` (onze `@ts-expect-error` inutilisés pour `tsc
 
 **Conséquences.**
 - `DEBTS.md` : la dette #245/#249 est réécrite (corps de client, `QuizService`, réponses, journaux) avec la liste des cinq points de conversion.
-- À challenger : (a) `QuizId` déplacé de `games/` vers `quizzes/` (dix-sept imports touchés) ; (b) `getById` de `SqliteQuizRepository` relit l'`id` en `string` avant de le convertir ; (c) tests dont la preuve est le compilateur.
+- À challenger : (a) `QuizId` déplacé de `games/` vers `quizzes/` (dix-sept imports touchés) ; (b) `getById` de `SqliteQuizRepository` relit l'`id` en `string` avant de le convertir ; (c) tests dont la preuve est le compilateur ; (d) `quizzes/quiz-id.test.ts` importe sept fichiers de `games/` pour prouver les ports des deux dossiers (toléré par `layers`).
