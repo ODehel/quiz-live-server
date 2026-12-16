@@ -1508,6 +1508,75 @@ async function startHubForAdmin(overrides: Record<string, string | undefined>): 
     return { port, token: signedToken(JWT_SECRET, 'admin') }
 }
 
+// US-009/CA-26 on the real process (decision #250): index.ts reads MAX_WS_CONNECTIONS_PER_MINUTE with the rules of MAX_REQUESTS_PER_MINUTE, in the order
+// JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, MAX_WS_CONNECTIONS_PER_MINUTE, then the database, and gives it to the connection policy of the WebSocket route (15 when it is absent).
+// The rule is proved by read-max-ws-connections-per-minute.test.ts and the window by ws-connection-policy.test.ts. Every refusal leaves the working directory empty.
+const MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL = 'Server starting failed: MAX_WS_CONNECTIONS_PER_MINUTE must be an integer between 1 and 2147483647, written with digits only.'
+
+describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
+    it.each(['', 'abc', '1.5', '0', '-1', '  \t', '2147483648'])('US-009/CA-26 refuses to start when MAX_WS_CONNECTIONS_PER_MINUTE is %j: exit code 1, the message on the error output, nothing listens, no database created', async (invalid) => {
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_WS_CONNECTIONS_PER_MINUTE: invalid }))
+
+        const exit = await exitOf(hub)
+
+        expectRefusedWithoutListening(hub, exit)
+        expect(hub.errors()).toContain(MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL)
+        expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+        expect(requestedPorts()).toEqual([])
+        expect(filesOfWorkDirectory()).toEqual([])
+    }, TEST_TIMEOUT_MS)
+
+    it.each([
+        ['empty', ''],
+        ['a directory that does not exist', join('no-such-directory', 'hub.db')]
+    ] as const)('US-009/CA-26 reports only the MAX_WS_CONNECTIONS_PER_MINUTE error, with exit code 1, when SQLITE_DB_PATH is %s too', async (_name, databasePath) => {
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_WS_CONNECTIONS_PER_MINUTE: 'abc', SQLITE_DB_PATH: databasePath }))
+
+        const exit = await exitOf(hub)
+
+        expectRefusedWithoutListening(hub, exit)
+        expect(hub.errors()).toContain(MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL)
+        expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
+        expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+        expect(requestedPorts()).toEqual([])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-009/CA-26 refuses to start when the .env file has an empty MAX_WS_CONNECTIONS_PER_MINUTE and the environment has none', async () => {
+        writeFileSync(join(workDirectory, '.env'), 'MAX_WS_CONNECTIONS_PER_MINUTE=\n')
+        const hub = startHub(String(await freePort()), withRequestedPortsRecorded({ MAX_WS_CONNECTIONS_PER_MINUTE: undefined }))
+
+        const exit = await exitOf(hub)
+
+        expectRefusedWithoutListening(hub, exit)
+        expect(hub.errors()).toContain(MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL)
+        expect(requestedPorts()).toEqual([])
+        expect(filesOfWorkDirectory()).toEqual(['.env'])
+    }, TEST_TIMEOUT_MS)
+
+})
+
+// The connection attempts come from one address (127.0.0.1): the attempts up to the ceiling open, the next one is closed with 4006 (US-009/CA-26).
+describe('hub WebSocket connection rate limit (MAX_WS_CONNECTIONS_PER_MINUTE)', () => {
+    // `attempts - 1` connections are opened and awaited, then the last one is tried: its closing is the answer.
+    async function closeCodeOfAttempt(port: number, attempts: number): Promise<number> {
+        const opened = Array.from({ length: attempts - 1 }, () => new WebSocket('ws://127.0.0.1:' + port + '/ws'))
+        const last = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+        try {
+            await Promise.all(opened.map(socket => new Promise<void>((open, fail) => { socket.once('open', () => open()); socket.once('error', fail) })))
+            return await new Promise<number>((closed, fail) => { last.once('close', code => closed(code)); last.once('error', fail) })
+        } finally {
+            [...opened, last].forEach(socket => socket.close())
+        }
+    }
+
+    it('US-009/CA-26 closes the 4th connection of a minute from the same address with 4006 when MAX_WS_CONNECTIONS_PER_MINUTE is 3', async () => {
+        const { port } = await startHubOnFreePort({ MAX_WS_CONNECTIONS_PER_MINUTE: '3' })
+
+        expect(await closeCodeOfAttempt(port, 4)).toBe(4006)
+    }, TEST_TIMEOUT_MS)
+
+})
+
 // US-003/CA-13 on the real process: the real hub lets the limit of requests of a minute through `POST /api/v1/token` from one
 // address and refuses the next one with the standard 429. The rule and the standard body are proved by token-route.test.ts and
 // rate-limit-middleware.test.ts with a low limit injected; here we prove that index.ts wires the limit of the environment of
