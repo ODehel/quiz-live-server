@@ -336,13 +336,12 @@ describe("US-008/CA-24 - Read a quiz", () => {
         expect(response.statusCode).toBe(404);
         expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested quiz was not found." });
     });
-    it("should answer 400 INVALID_UUID with the standard body when the service finds the id malformed", async () => {
-        vi.mocked(quizService.getQuizById).mockImplementation(() => { throw new InvalidUuidError(); });
-
-        const response = await app.inject({ method: "GET", url: "/api/v1/quizzes/pas-un-uuid" });
+    it.each(["pas-un-uuid", "019d6cdd-30db-7437-ac57-5826c069522"])("should answer 400 INVALID_UUID with the standard body to the malformed id %j, without calling the service", async (id) => {
+        const response = await app.inject({ method: "GET", url: `/api/v1/quizzes/${id}` });
 
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+        expect(quizService.getQuizById).not.toHaveBeenCalled();
     });
 });
 
@@ -572,7 +571,6 @@ describe("US-008/CA-42 - DELETE /api/v1/quizzes/:id ignores its body and its con
 
 describe("US-008/CA-38, CA-40 and CA-41 - The refusals of the service are answered to a deletion with their code", () => {
     it.each([
-        ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }],
         ["an unknown quiz", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested quiz was not found." }],
         ["a quiz that the active game carries", new QuizInUseError(), 403, { status: 403, error: "QUIZ_IN_USE", message: "Cannot delete this quiz: it is referenced by an active game." }]
     ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
@@ -582,6 +580,16 @@ describe("US-008/CA-38, CA-40 and CA-41 - The refusals of the service are answer
 
         expect(response.statusCode).toBe(status);
         expect(response.json()).toEqual(body);
+    });
+});
+
+describe("US-008/CA-40 - A deletion whose id is malformed is refused with INVALID_UUID before the service is called", () => {
+    it.each(["not-a-uuid", "019d6cdd-30db-7437-ac57-5826c069522"])("should answer 400 INVALID_UUID with the standard body to the malformed id %j, without calling the service", async (id) => {
+        const response = await deleteQuiz(id);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+        expect(quizService.deleteQuiz).not.toHaveBeenCalled();
     });
 });
 
