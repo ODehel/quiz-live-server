@@ -182,7 +182,7 @@ function packagesImportedByProduction(): string[] {
             if (entry.isDirectory()) return entry.name === 'test-support' ? [] : files(path);
             return path.endsWith('.ts') && !path.endsWith('.test.ts') ? [path] : [];
         });
-    const specifiers = files(join(ROOT, 'src')).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/^import .*? from ['"]([^'"]+)['"]/gm)].map((match) => match[1] as string));
+    const specifiers = files(join(ROOT, 'src')).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/^import\s+(?:[^;'"]*?\s+from\s+)?['"]([^'"]+)['"]/gm)].map((match) => match[1] as string));
     const names = specifiers.filter((specifier) => !specifier.startsWith('.') && !builtinModules.includes(specifier.replace(/^node:/, ''))).map((specifier) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/'));
     return [...new Set(names)].sort();
 }
