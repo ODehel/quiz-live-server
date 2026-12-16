@@ -4644,3 +4644,27 @@ Preuve : red (test « pilote qui lève à l'expiration »), green ; mutation des
 **Conséquences.**
 - `DEBTS.md` : la dette « le rappel du chrono n'a pas de garde d'exception » est supprimée (soldée).
 - À challenger : (a) un envoi partiel (certains buzzers ont reçu `timer_end`, d'autres non) reste possible et n'est pas rejoué ; (b) aucun test n'exerce l'exception d'un envoi ; (c) si `expireQuestion` lève avant de poser le drapeau, la partie reste `QUESTION_OPEN`, le chrono est consommé, personne n'est prévenu et les réponses restent acceptées ; (d) pas de fermeture en `1011` (US-009 CA-24) : le chrono n'a pas de socket, comme la SPEED (#150) ; le CDC n'est pas amendé.
+
+
+## #248 — fix(websocket): isolate each recipient of a broadcast
+
+*Diffusion `sendToBuzzersAnd` (`ws-route.ts`) ; reprend l'option écartée de #247 ; réutilise `sendTo` de `buzzer-delivery.ts` (#196, #197).*
+
+**Contexte.** `sendToBuzzersAnd` envoyait le message à chaque buzzer puis à l'admin dans une boucle sans garde : un `send` qui levait empêchait les destinataires suivants de le recevoir (`timer_end`, `question_media`, `buzz_locked`, `game_completed`, `intermediate_ranking`, `question_title`, `question_open`, `question_choices`, `buzz_unlocked`). #247 avait écarté « isoler chaque destinataire » (touche tous les messages, session à part) en notant qu'un troisième `try/catch` justifierait un refactor.
+
+**Décision** (choix d'Olivier, « isoler chaque destinataire »).
+1. **Isolement.** Chaque buzzer visé, puis la copie de l'admin, est envoyé séparément par `sendTo` (`buzzer-delivery.ts`, déjà utilisé par `SystemSounds` et `JinglePlayer`, exporté avec un destinataire `Recipient = { ws, username }` et le seul rapport `sendFailed`) : pas de nouveau `try/catch`. Un buzzer dont l'envoi lève n'empêche ni les autres buzzers ni l'admin ; l'envoi de l'admin n'empêche pas les buzzers (ils sont envoyés avant lui, comme avant). Rien n'est levé ni fermé.
+2. **Journal.** Nouvel évènement `WsEventReporter.broadcastSendFailed({ message_type, username, error })` (`BROADCAST_SEND_FAILED`, `WARN`, sur le modèle de `soundSendFailed`) : `message_type` est le `type` du message, `username` celui du destinataire tel que le registre le connaît (pour l'admin, son propre `username`), `error` le message de l'erreur (texte de la valeur si ce n'est pas une `Error`).
+3. **Compte.** `sendToBuzzersAnd` retourne le nombre de buzzers atteints, échecs exclus ; l'admin n'est pas compté, comme avant. `QUESTION_MEDIA_SENT.targets_reached` suit (US-016 CA-52 : « buzzers à qui le message est envoyé »).
+4. **Destinataire admin.** `sendToBuzzersAnd` reçoit un `Recipient` et non plus une `WebSocket` : `registry.admin()` pour les rappels du chrono et `buzz_locked` ; la connexion courante (`socket` et `session.username`) pour les messages que l'admin a déclenchés. `sendSpeedResults` garde sa `WebSocket`.
+5. **Périmètre.** Seul `sendToBuzzersAnd` change. Les envois à un seul destinataire (`sendToBuzzerOf`, `socket.send`, `registry.admin()?.ws.send` de `player_answered` et `all_answered`, `buzz_invalidated`, les résultats et le résumé) ne sont pas isolés.
+
+- **Écartées** : rejouer le message manqué ; fermer la socket en `1011` ; un message d'erreur ou un évènement par destinataire ET par type ; isoler aussi les envois à un seul destinataire ; ajouter le `username` de l'admin au registre autrement que par `registry.admin()`.
+
+Preuve : red `pino-ws-event-reporter.test.ts` (méthode absente), green ; red `ws-route.test.ts` (quatre tests, sockets dont `send` lève une fois : un buzzer qui lève à `timer_end` et à `question_media`, l'admin qui lève aux deux ; échecs constatés sur l'assertion, la socket d'un buzzer fermée en `1011` pour le média), green. Mutation (Stryker, `src/websocket/ws-route.ts` lignes 56 à 72 et 90 à 108, `buzzer-delivery.ts`, `pino-ws-event-reporter.ts`) : aucun survivant ; les `CompileError` sont refusés aussi par `tsc` (rejoués avec `scripts/tsc-replay.mjs`). `ws-route.ts` entier n'a pas été muté (plus de dix minutes). Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : trois dettes nommées (message manqué non rejoué ; envois à un seul destinataire non isolés ; `expireQuestion` qui lève avant le drapeau) ; l'envoi partiel de #247 (a) est soldé pour les diffusions.
+- CDC : aucun CA n'est contredit (US-011 CA-12 « à tous les buzzers », US-016 CA-52 « buzzers à qui le message est envoyé ») ; aucun CA ne décrit un envoi qui lève, l'évènement `BROADCAST_SEND_FAILED` n'est écrit dans aucune table de journal des US (constat reporté, pas de trou observable en partie jouée).
+- `.jscpd.tests.baseline.json` : une empreinte remplacée (le simulacre du reporter de `server.test.ts` et `ws-route.test.ts`, retouché d'une ligne).
+- À challenger : (a) un buzzer qui manque `timer_end` ou `question_media` ne le reçoit jamais (pas de rejeu) ; (b) l'admin d'un `registry.admin()` et celui de la connexion courante sont deux sources du `username` (identiques tant qu'un seul admin est enregistré) ; (c) `sendToBuzzersAnd` prend un `Recipient` alors que `sendSpeedResults` prend encore une `WebSocket` ; (d) pas de refactor séparé : `sendTo` est exporté avec un type plus étroit, sans duplication d'un `try/catch` ; (e) si `expireQuestion` lève avant de poser le drapeau (#247 c), rien n'a changé.
