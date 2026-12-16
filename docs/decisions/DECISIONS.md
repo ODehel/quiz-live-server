@@ -4678,7 +4678,7 @@ Preuve : red `pino-ws-event-reporter.test.ts` (méthode absente), green ; red `w
 
 **Décision.** Comportement observable inchangé (HTTP, WebSocket, SQLite, journaux) ; même modèle que #242 à #248, tranché en session (aucun cas nouveau : type marqué sans contrôle, effacé à l'exécution).
 1. **Types.** `Game.id` et `StartedGame.id` sont des `GameId`, `Game.quiz_id` et `StartedGame.quiz_id` des `QuizId`. `GameRepository` lit, démarre, transitionne, renomme, remplace les participants et supprime par `GameId` ; `transition` n'est plus déclarée qu'avec un `GameId`.
-2. **Frontières, trois points de conversion.** `DefaultGameService.validGameId` et `validQuizId` (après le contrôle d'UUID, qui reste dans le service) pour un id donné par un client ; `gameIdOf(uuidGenerator.generate())` pour une partie créée ; `identifiersOf` (`sqlite-game-repository.ts`) pour une ligne lue, commune à `toGame` et `readPilotedGame`. La conversion de `deleteGame` vers `forgetGame` disparaît.
+2. **Frontières, quatre sites de conversion.** `DefaultGameService.validGameId` et `validQuizId` (après le contrôle d'UUID, qui reste dans le service) pour un id donné par un client ; `gameIdOf(uuidGenerator.generate())` pour une partie créée ; `identifiersOf` (`sqlite-game-repository.ts`) pour une ligne lue, commune à `toGame` et `readPilotedGame`. La conversion de `deleteGame` vers `forgetGame` disparaît.
 3. **Ce qui reste en `string`.** L'API de `GameService` et la route HTTP (un id y est une valeur de client, jugée par le service), les corps `CreateGameInput`, `PatchGameInput`, `UpdateGameInput`, les journaux, et les ports de `quizzes/` (`QuizExistenceChecker`, `QuizSummaries`, `hasActiveGameOf`, `deleteFinishedOf`) : un `GameId` ou un `QuizId` s'y affecte.
 
 - **Écartées** : `GameService` en `GameId` (la route devrait convertir, avec un second contrôle d'UUID ou sans lui) ; typer les ports de `quizzes/` dans la même PR (une session `refactor(quizzes)`).
@@ -4686,5 +4686,5 @@ Preuve : red `pino-ws-event-reporter.test.ts` (méthode absente), green ; red `w
 Preuve : red `game-id.test.ts` et `quiz-id.test.ts` (cinq `@ts-expect-error` inutilisés pour `tsc --noEmit`, Vitest ne voit pas un type), green.
 
 **Conséquences.**
-- `DEBTS.md` : la dette « identifiant de partie typé dans le pilote seulement » (#242) est supprimée ; celle du quiz (#245) est réduite aux corps de client et à `quizzes/`.
+- `DEBTS.md` : la dette « identifiant de partie typé dans le pilote seulement » (#242) est remplacée par une dette courte (`GameService`, route, journaux en `string`) ; celle du quiz (#245) est réduite aux corps de client et à `quizzes/`.
 - À challenger : (a) `GameService` garde des `string` ; (b) `hasActiveGameOf` et `deleteFinishedOf` restent en `string` ; (c) tests dont la preuve est le compilateur.
