@@ -5,11 +5,12 @@ import { Quiz } from "./quiz.interface";
 import { QuizId, quizIdOf } from "./quiz-id";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
+import { QuestionId, questionIdOf } from "../questions/question-id";
 
 const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
 const QUIZ_ID = quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa399");
 const ANOTHER_QUIZ_ID = quizIdOf("019d6c17-1c08-7161-9358-fe4a116fa3cc");
-const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => `019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`);
+const QUESTION_IDS = Array.from({ length: 10 }, (_, index) => questionIdOf(`019d6c17-1c08-7161-9358-fe4a116fb3${String(index).padStart(2, "0")}`));
 
 const NO_QUESTION = { MCQ: 0, SPEED: 0 };
 
@@ -67,7 +68,7 @@ describe("US-008/CA-9 - SqliteQuizRepository.insert(quiz) keeps the order of the
 
 describe("US-008/CA-1 - SqliteQuizRepository.insert(quiz) writes all or nothing", () => {
     it("should leave neither the quiz nor any link when one question cannot be linked", () => {
-        const unknownQuestionId = "019d6c17-1c08-7161-9358-fe4a116fb999";
+        const unknownQuestionId = questionIdOf("019d6c17-1c08-7161-9358-fe4a116fb999");
 
         expect(() => repository.insert(quizOf({ question_ids: [...QUESTION_IDS.slice(0, 9), unknownQuestionId] }))).toThrow();
 
@@ -163,7 +164,7 @@ describe("US-008/CA-27, CA-30 and CA-31 - SqliteQuizRepository.update(quiz)", ()
 });
 
 describe("US-008/atomicity - SqliteQuizRepository.update(quiz) writes in a single transaction", () => {
-    const UNKNOWN_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb399";
+    const UNKNOWN_QUESTION_ID = questionIdOf("019d6c17-1c08-7161-9358-fe4a116fb399");
 
     it("should leave the name, the last update date and the questions of the quiz as they were when the last link cannot be written", () => {
         repository.insert(quizOf());
@@ -220,7 +221,7 @@ describe("US-008/CA-36, CA-37 and CA-40 - SqliteQuizRepository.delete(id) remove
 });
 
 describe("US-008/CA-43 - SqliteQuizRepository.containsQuestion(questionId) tells whether a quiz holds a question", () => {
-    const OUTSIDE_QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fb398";
+    const OUTSIDE_QUESTION_ID = questionIdOf("019d6c17-1c08-7161-9358-fe4a116fb398");
 
     beforeEach(() => {
         new SqliteQuestionRepository(database).insert({
@@ -318,8 +319,8 @@ describe("US-008/CA-20 and CA-23 - SqliteQuizRepository.getAll(page, limit) retu
 });
 
 describe("US-008/CA-19 - SqliteQuizRepository.getAll(page, limit) summarises the questions of each quiz", () => {
-    function insertQuestion(number: number, type: "MCQ" | "SPEED", level: number): string {
-        const id = `019d6c17-1c08-7161-9358-fe4a116fc3${String(number).padStart(2, "0")}`;
+    function insertQuestion(number: number, type: "MCQ" | "SPEED", level: number): QuestionId {
+        const id = questionIdOf(`019d6c17-1c08-7161-9358-fe4a116fc3${String(number).padStart(2, "0")}`);
         const base = { id, theme_id: THEME_ID, title: `Question de résumé ${number}`, correct_answer: "A", level, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: "2026-11-28T09:30:00.000Z", last_updated_at: null };
         new SqliteQuestionRepository(database).insert(type === "MCQ" ? { ...base, type, choices: ["A", "B", "C", "D"] } : { ...base, type });
         return id;

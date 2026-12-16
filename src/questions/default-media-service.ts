@@ -8,6 +8,7 @@ import { MediaNotFoundError } from "./media-not-found-error";
 import { MediaReporter } from "./media-reporter.interface";
 import { MediaService } from "./media-service.interface";
 import { QuestionMediaRemover } from "./question-media-remover.interface";
+import { questionIdOf } from "./question-id";
 import { QuestionRepository } from "./question-repository.interface";
 import { Question } from "./question.interface";
 
@@ -83,7 +84,7 @@ export class DefaultMediaService implements MediaService, QuestionMediaRemover {
     }
 
     private getExistingQuestion(id: string): Question {
-        const question = this.questionRepository.getById(id);
+        const question = this.questionRepository.getById(questionIdOf(id));
 
         if (question === undefined) {
             throw new NotFoundError();

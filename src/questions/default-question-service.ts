@@ -10,6 +10,7 @@ import { CreateSpeedInput } from "./create-speed-input.interface";
 import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { UuidValidator } from "../common/uuid-validator.interface";
+import { questionIdOf } from "./question-id";
 import { QuestionInGameError } from "./question-in-game-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionMediaRemover } from "./question-media-remover.interface";
@@ -51,7 +52,7 @@ export class DefaultQuestionService implements QuestionService {
         }
 
         const base: BaseQuestion = {
-            id: this.uuidGenerator.generate(),
+            id: questionIdOf(this.uuidGenerator.generate()),
             theme_id: input.theme_id,
             title: title,
             correct_answer: trimmedCorrectAnswer,
@@ -136,21 +137,21 @@ export class DefaultQuestionService implements QuestionService {
     async deleteQuestion(id: string): Promise<void> {
         const question = this.getExistingQuestion(id);
 
-        if (this.questionUsage.isInQuiz(id)) {
+        if (this.questionUsage.isInQuiz(question.id)) {
             throw new QuestionInQuizError();
         }
 
-        if (this.questionUsage.hasAnswers(id)) {
+        if (this.questionUsage.hasAnswers(question.id)) {
             throw new QuestionInGameError();
         }
 
-        this.questionRepository.delete(id);
+        this.questionRepository.delete(question.id);
 
         await this.mediaRemover.removeMediaOf(question);
     }
 
     private getExistingQuestion(id: string): Question {
-        const question = this.questionRepository.getById(id);
+        const question = this.questionRepository.getById(questionIdOf(id));
 
         if (question === undefined) {
             throw new NotFoundError();

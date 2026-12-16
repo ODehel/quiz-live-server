@@ -1,4 +1,5 @@
 import { pageOffset } from "../common/page-offset";
+import { QuestionId, questionIdOf } from "./question-id";
 import { QuestionRepository } from "./question-repository.interface";
 import { Question } from "./question.interface";
 import { Database } from 'better-sqlite3'
@@ -55,11 +56,11 @@ export class SqliteQuestionRepository implements QuestionRepository {
             .run(question.theme_id, question.title, choices, question.correct_answer, question.level, question.time_limit, question.points, question.image_path, question.audio_path, question.last_updated_at, question.id);
     }
 
-    delete(id: string): void {
+    delete(id: QuestionId): void {
         this.db.prepare("DELETE FROM T_QUESTION_QST WHERE QST_ID = ?").run(id);
     }
 
-    getById(id: string): Question | undefined {
+    getById(id: QuestionId): Question | undefined {
         const row = this.db.prepare(`${SqliteQuestionRepository.selectFrom} WHERE QST_ID = ?`).get(id) as QuestionRow | undefined;
 
         if (row === undefined)
@@ -99,7 +100,8 @@ export class SqliteQuestionRepository implements QuestionRepository {
     }
 
     private rowToQuestion(row: QuestionRow): Question {
-        const { type, choices, ...base } = row;
+        const { type, choices, id, ...rest } = row;
+        const base = { ...rest, id: questionIdOf(id) };
         if (type === "MCQ")
             return { ...base, type: "MCQ", choices: JSON.parse(choices!) as string[] };
 

@@ -6,6 +6,7 @@ import { paginate } from "../common/paginate";
 import { Pagination } from "../common/pagination.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
+import { QuestionId, questionIdOf } from "../questions/question-id";
 import { CreateQuizInput } from "./create-quiz-input.interface";
 import { CreatedQuiz } from "./created-quiz.interface";
 import { InvalidUuidError } from "./invalid-uuid-error";
@@ -30,15 +31,15 @@ export class DefaultQuizService implements QuizService {
     }
 
     createQuiz(input: CreateQuizInput): CreatedQuiz {
-        const name = this.validate(input);
-        this.rejectUnknownQuestion(input.question_ids);
+        const { name, questionIds } = this.validate(input);
+        this.rejectUnknownQuestion(questionIds);
         const id = quizIdOf(this.uuidGenerator.generate());
         this.rejectTakenName(name, id);
 
         const quiz: Quiz = {
             id: id,
             name: name,
-            question_ids: input.question_ids,
+            question_ids: questionIds,
             created_at: this.clock.now().toISOString(),
             last_updated_at: null
         };
@@ -49,10 +50,10 @@ export class DefaultQuizService implements QuizService {
     }
 
     updateQuiz(id: string, input: CreateQuizInput): CreatedQuiz {
-        const name = this.validate(input);
+        const { name, questionIds } = this.validate(input);
         const stored = this.getQuizById(id);
-        this.rejectUnknownQuestion(input.question_ids);
-        if (this.isRepeatedBy(stored, name, input.question_ids)) {
+        this.rejectUnknownQuestion(questionIds);
+        if (this.isRepeatedBy(stored, name, questionIds)) {
             return this.summarise(stored);
         }
         this.rejectTakenName(name, stored.id);
@@ -60,7 +61,7 @@ export class DefaultQuizService implements QuizService {
         const quiz: Quiz = {
             id: stored.id,
             name: name,
-            question_ids: input.question_ids,
+            question_ids: questionIds,
             created_at: stored.created_at,
             last_updated_at: this.clock.now().toISOString()
         };
@@ -92,16 +93,15 @@ export class DefaultQuizService implements QuizService {
     }
 
     // The rules of a quiz name and of its questions, in the order of the creation (ranks 8 to 11 of the POST, 10 to 13 of the PUT).
-    private validate(input: CreateQuizInput): string {
+    private validate(input: CreateQuizInput): { name: string, questionIds: QuestionId[] } {
         const name = this.formatName(input.name);
         this.rejectTooFewQuestions(input.question_ids);
         this.rejectDuplicates(input.question_ids);
-        this.rejectMalformedIds(input.question_ids);
-        return name;
+        return { name, questionIds: this.validQuestionIds(input.question_ids) };
     }
 
     // Same name, to the case, and same questions in the same order, as received.
-    private isRepeatedBy(stored: Quiz, name: string, questionIds: string[]): boolean {
+    private isRepeatedBy(stored: Quiz, name: string, questionIds: QuestionId[]): boolean {
         return stored.name === name && stored.question_ids.length === questionIds.length && stored.question_ids.every((id, rank) => id === questionIds[rank]);
     }
 
@@ -129,14 +129,15 @@ export class DefaultQuizService implements QuizService {
         return quizIdOf(id);
     }
 
-    // The ids come from a request body: the type of the array says string[], not what its entries are.
-    private rejectMalformedIds(questionIds: unknown[]): void {
+    // The only place where the ids given by a client become QuestionIds: once judged UUIDs. They come from a request body: the type of the array says string[], not what its entries are.
+    private validQuestionIds(questionIds: unknown[]): QuestionId[] {
         if (questionIds.some(id => typeof id !== "string" || !this.uuidValidator.validate(id))) {
             throw new InvalidUuidError();
         }
+        return (questionIds as string[]).map(id => questionIdOf(id));
     }
 
-    private rejectUnknownQuestion(questionIds: string[]): void {
+    private rejectUnknownQuestion(questionIds: QuestionId[]): void {
         const unknownId = questionIds.find(id => !this.questionExistenceChecker.exists(id));
         if (unknownId !== undefined) {
             throw new QuestionNotFoundError(unknownId);

@@ -1,4 +1,6 @@
+import { QuestionId } from "./question-id";
+
 export interface QuestionUsage {
-    isInQuiz(questionId: string): boolean;
-    hasAnswers(questionId: string): boolean;
+    isInQuiz(questionId: QuestionId): boolean;
+    hasAnswers(questionId: QuestionId): boolean;
 }

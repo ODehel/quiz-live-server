@@ -9,9 +9,10 @@ import { MediaNotFoundError } from "./media-not-found-error";
 import { MediaReporter } from "./media-reporter.interface";
 import { Question } from "./question.interface";
 import { SqliteQuestionRepository } from "./sqlite-question-repository";
+import { questionIdOf } from "./question-id";
 
 const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa000";
-const QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
+const QUESTION_ID = questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa388");
 const NOW = "2026-12-07T10:00:00.000Z";
 const IMAGE_PATH = `/uploads/questions/${QUESTION_ID}-image.jpg`;
 const AUDIO_PATH = `/uploads/questions/${QUESTION_ID}-audio.wav`;

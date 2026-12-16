@@ -42,6 +42,7 @@ import authenticationMiddleware, { readerAuthenticationMiddleware } from './auth
 import { rateLimitedTo, serverConfiguration } from './test-support/server-configuration'
 import { ConnectionRegistry } from './websocket/connection-registry'
 import { startOnFreePort } from './test-support/hub-on-free-port'
+import { questionIdOf } from './questions/question-id'
 
 const mockClock: Clock = {
 	now: () => new Date('2026-04-02T14:32:07')
@@ -449,7 +450,7 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 		new SqliteThemeRepository(database).insert({ id: themeId, name: 'Theme parent', created_at: '2026-01-01T00:00:00.000Z', last_updated_at: null })
 		const questionRepository = new SqliteQuestionRepository(database)
 		const aQuestion = (id: string, title: string, created_at: string): Question => ({
-			id, type: 'SPEED', theme_id: themeId, title, correct_answer: 'Paris',
+			id: questionIdOf(id), type: 'SPEED', theme_id: themeId, title, correct_answer: 'Paris',
 			level: 3, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at, last_updated_at: null
 		})
 		// la plus ancienne est insérée en premier et porte l'id le plus grand : ni l'ordre d'insertion ni l'id seul ne donnent le bon ordre
@@ -489,7 +490,7 @@ describe('US-005/CA-27 - The question list is ordered most recent first on the a
 
 const insertSwissCapitalQuestion = (questionRepository: SqliteQuestionRepository, id: string, themeId: string, lastUpdatedAt: string | null): void => {
 	questionRepository.insert({
-		id, type: 'SPEED', theme_id: themeId, title: 'Quelle est la capitale de la Suisse', correct_answer: 'Berne',
+		id: questionIdOf(id), type: 'SPEED', theme_id: themeId, title: 'Quelle est la capitale de la Suisse', correct_answer: 'Berne',
 		level: 3, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: '2026-01-01T10:00:00.000Z', last_updated_at: lastUpdatedAt
 	})
 }
@@ -607,14 +608,14 @@ describe('US-005/CA-37 - A PUT carrying the stored data leaves the question unto
 		const response = await server.inject({ method: 'PUT', url: `/api/v1/questions/${questionId}`, payload: JSON.stringify(putBody(10)), headers: { 'Content-Type': 'application/json' } })
 		expect(response.statusCode).toBe(200)
 		expect(response.json<Question>().last_updated_at).toBe(storedLastUpdatedAt)
-		expect(questionRepository.getById(questionId)?.last_updated_at).toBe(storedLastUpdatedAt)
+		expect(questionRepository.getById(questionIdOf(questionId))?.last_updated_at).toBe(storedLastUpdatedAt)
 	})
 	it('sets last_updated_at to now when the PUT changes a field', async () => {
 		await server.start()
 		const response = await server.inject({ method: 'PUT', url: `/api/v1/questions/${questionId}`, payload: JSON.stringify(putBody(20)), headers: { 'Content-Type': 'application/json' } })
 		expect(response.statusCode).toBe(200)
 		expect(response.json<Question>().last_updated_at).not.toBe(storedLastUpdatedAt)
-		expect(questionRepository.getById(questionId)?.points).toBe(20)
+		expect(questionRepository.getById(questionIdOf(questionId))?.points).toBe(20)
 	})
 	afterEach(async () => {
 		await server.stop()

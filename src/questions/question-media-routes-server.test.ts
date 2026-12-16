@@ -11,9 +11,10 @@ import { PinoMediaReporter } from "./pino-media-reporter";
 import { SqliteQuestionRepository } from "./sqlite-question-repository";
 import { ThemeRepositoryExistenceChecker } from "./theme-repository-existence-checker";
 import { unusedQuestionUsage } from "../test-support/question-usage-stub";
+import { questionIdOf } from "./question-id";
 
 const THEME_ID = "019d6c17-1c08-7161-9358-fe4a116fa000";
-const QUESTION_ID = "019d6c17-1c08-7161-9358-fe4a116fa388";
+const QUESTION_ID = questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa388");
 const NOW = new Date(Date.UTC(2026, 11, 7, 10, 0, 0));
 const MEDIA_URL = `/api/v1/questions/${QUESTION_ID}/media`;
 const IMAGE_FILE = `${QUESTION_ID}-image.jpg`;
@@ -244,7 +245,7 @@ describe("US-016/CA-15 to CA-18, CA-23 and CA-20 - A media is deleted from a que
     });
 });
 
-const deleteQuestion = (token: string | null = "admin", id = QUESTION_ID) => hub.server.inject({ method: "DELETE", url: `/api/v1/questions/${id}`, headers: as(token) });
+const deleteQuestion = (token: string | null = "admin", id: string = QUESTION_ID) => hub.server.inject({ method: "DELETE", url: `/api/v1/questions/${id}`, headers: as(token) });
 
 // The question has an image and an audio; the two uploads count against the rate limit.
 const startWithImageAndAudio = async (maxRequestsPerMinute?: number) => {

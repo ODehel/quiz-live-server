@@ -1,5 +1,7 @@
+import { QuestionId } from "./question-id";
+
 export interface BaseQuestion {
-    id: string;
+    id: QuestionId;
     theme_id: string;
     title: string;
     correct_answer: string;
