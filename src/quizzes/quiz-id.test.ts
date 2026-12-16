@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { QuizId, quizIdOf } from "./quiz-id";
-import { gameIdOf } from "./game-id";
-import { Game } from "./game.interface";
-import { StartedGame } from "./started-game.interface";
+import { gameIdOf } from "../games/game-id";
+import { Game } from "../games/game.interface";
+import { StartedGame } from "../games/started-game.interface";
 
 describe("QuizId - the identifier of a quiz, as the pilot reads it", () => {
     it("should be the very string it is made of, for the JSON, the SQL and the logs", () => {

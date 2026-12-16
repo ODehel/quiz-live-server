@@ -16,7 +16,7 @@ import { rawDataToString } from "../websocket/raw-data-to-string";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { UserRepositoryBuzzerUsernames } from "./user-repository-buzzer-usernames";
 import { gameIdOf } from "./game-id";
-import { quizIdOf } from "./quiz-id";
+import { quizIdOf } from "../quizzes/quiz-id";
 
 // US-019/CA-11 to CA-14 on the assembled hub: the real routes, the real service, the real pilot and the real repositories on an in-memory database, and real WebSockets.
 // The clock is the only simulated part, and it stands still until a test moves it; no timer ever ends.

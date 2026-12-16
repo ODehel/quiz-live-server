@@ -1,4 +1,4 @@
-import { QuizId } from "./quiz-id";
+import { QuizId } from "../quizzes/quiz-id";
 import { QuestionId } from "./question-id";
 
 export interface QuizQuestion {

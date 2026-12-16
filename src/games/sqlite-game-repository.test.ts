@@ -11,7 +11,7 @@ import { letter, NO_ANSWER, SPEED_WIN } from "../test-support/recorded-answers";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
-import { quizIdOf } from "./quiz-id";
+import { quizIdOf } from "../quizzes/quiz-id";
 
 const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
 const OTHER_QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695333");

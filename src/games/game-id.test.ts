@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GameId, gameIdOf } from "./game-id";
-import { quizIdOf } from "./quiz-id";
+import { quizIdOf } from "../quizzes/quiz-id";
 import { Game } from "./game.interface";
 import { StartedGame } from "./started-game.interface";
 import { GameRepository } from "./game-repository.interface";

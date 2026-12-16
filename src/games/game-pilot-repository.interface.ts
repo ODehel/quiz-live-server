@@ -3,7 +3,7 @@ import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
 import { QuestionId } from "./question-id";
 import { QuestionResultId } from "./question-result-id";
-import { QuizId } from "./quiz-id";
+import { QuizId } from "../quizzes/quiz-id";
 import { RecordedAnswer } from "./recorded-answer";
 
 // A game as the pilot reads it, whatever its status: the one in progress, or the last one when it is over.
