@@ -4571,3 +4571,22 @@ Preuve : red `buzzer-sub.test.ts` (module absent ; tsc : module absent et `@ts-e
 **Conséquences.**
 - `DEBTS.md` (zone games/) : une dette nouvelle (registre, sons, session WebSocket, authentification et journaux en `string`, cinq points de conversion) ; la dette « autres identifiants du pilote » de #242 est réduite à `question_id`, `quiz_id` et `QuestionResult.id`.
 - À challenger : (a) le nom `buzzerSubOf` et la marque `__brand` ; (b) la conversion à la frontière WebSocket, au point d'appel du pilote, et celle du pilote sur `ConnectedBuzzers` ; (c) un test dont la preuve est le compilateur, pas Vitest.
+
+## #244 — refactor(games): type the identifier of a question
+
+*Identifiant d'une question lu par le pilote (`QuizQuestion.id`, `QuestionResult.question_id`, `savedResultOf`) ; prolonge #242 et #243.*
+
+**Contexte.** Après #243, `savedResultOf(gameId, questionId, …)` acceptait encore un id de quiz ou de partie à la place du `questionId`.
+
+**Décision.** Comportement observable inchangé (HTTP, WebSocket, SQLite, journaux) ; même modèle que #242 et #243, choisi par Olivier (« pilote seul », type marqué sans contrôle).
+1. **Type marqué** (`src/games/question-id.ts`) : `type QuestionId = string & { readonly __brand: "QuestionId" }`, fait par `questionIdOf(value: string): QuestionId`, **sans contrôle** (l'id vient de la base). Effacé à l'exécution.
+2. **Périmètre : le pilote seulement.** `QuizQuestion.id`, `QuestionResult.question_id`, `GamePilotRepository.savedResultOf`, `DefaultGamePilot.resultOf`. Restent en `string` : `Question.id`, `StoredQuestionLookup` (son `id` est redéclaré `string`), `QuizQuestionOrderLookup`, `Quiz.question_ids`, `QuestionAnswerLookup`, `QuestionUsage`, les médias et les journaux.
+3. **Frontière.** Un seul point de conversion : `RepositoryQuizQuestions.questionAt` fait `questionIdOf(question.id)`. Le reste du pilote et l'adaptateur SQLite reçoivent un `QuestionId` sans conversion.
+
+- **Écartées** : une classe Value Object ; une validation UUID dans `questionIdOf` ; typer `Question.id` et ses ports (élargit le diff au CRUD des questions, des quiz et des médias).
+
+Preuve : red `question-id.test.ts` (module absent ; tsc : module absent et `@ts-expect-error` inutilisé), green. Le test « une chaîne n'est pas un `QuestionId` » n'est prouvé que par `npx tsc --noEmit` (étape de CI). Refactor sous suite verte : aucune assertion changée, les constantes de test sont faites par `questionIdOf`. Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : une dette nouvelle (identifiant de question typé dans le pilote seulement) ; la dette « autres identifiants du pilote » est réduite à `quiz_id` et `QuestionResult.id`.
+- À challenger : (a) `StoredQuestion` redéclare `id: string` pour rester satisfait par `QuestionRepository` ; (b) la conversion unique dans `RepositoryQuizQuestions`.

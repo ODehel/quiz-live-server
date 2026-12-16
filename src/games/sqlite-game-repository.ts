@@ -6,6 +6,7 @@ import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, 
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
+import { QuestionId } from "./question-id";
 import { isAnswerValue } from "./question-answers";
 import { RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
 import { pageOffset } from "../common/page-offset";
@@ -157,7 +158,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return rows.map(row => ({ ...row, buzzer_sub: row.buzzer_sub === null ? null : buzzerSubOf(row.buzzer_sub) }));
     }
 
-    savedResultOf(gameId: GameId, questionId: string, participantOrder: number): SavedResult {
+    savedResultOf(gameId: GameId, questionId: QuestionId, participantOrder: number): SavedResult {
         const row = this.db.prepare(`SELECT GAA_ANSWER, GAA_POINTS_EARNED FROM T_GAME_ANSWER_GAA
             WHERE GAA_GAME_ID = ? AND GAA_QUESTION_ID = ? AND GAA_PARTICIPANT_ORDER = ?`).get(gameId, questionId, participantOrder) as SavedResultRow | undefined;
         return row === undefined ? { answer: { kind: "none" }, points_earned: 0 } : { answer: recordedAnswerOfColumn(row.GAA_ANSWER), points_earned: row.GAA_POINTS_EARNED };
