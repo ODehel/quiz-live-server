@@ -1728,16 +1728,15 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.gameResumedSent).toHaveBeenCalledExactlyOnceWith({ game_id: gameIdOf("g7"), username: "user of token-B" });
         buzzer.client.close();
     });
-    it("US-019/CA-25 reports no game resumption when the pilot has nothing to say of the game, nor for the admin, nor for a buzzer that renews its token", async () => {
-        acceptRenewableTokens({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        const { client: admin } = await connectAuthenticated(port, "token-A");
+    it("US-019/CA-25 reports no game resumption when the pilot has nothing to say of the game", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
         const { client: buzzer, messages } = authenticateLogging(port, "token-B");
         await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success"]));
-        buzzer.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
-        await vi.waitFor(() => expect(messages).toHaveLength(2));
+        await requestGameState(buzzer);
 
         expect(mockWsEventReporter.gameResumedSent).not.toHaveBeenCalled();
-        closeAll(admin, buzzer);
+        closeAll(buzzer);
     });
     it("US-019/CA-25 reports the game resumption once, for the authentication of the buzzer and not for its renewal, and none for the admin", async () => {
         acceptRenewableTokens({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
