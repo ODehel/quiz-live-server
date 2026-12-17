@@ -988,6 +988,13 @@ describe("US-006 - When the service lists the questions with filters", () => {
         expect(questionRepository.getAll).not.toHaveBeenCalled();
         expect(questionRepository.count).not.toHaveBeenCalled();
     });
+    it("should refuse a malformed theme_id with an InvalidFilterError, before any list is read (reported finding 2)", () => {
+        vi.mocked(uuidValidator.validate).mockReturnValue(false);
+
+        expect(() => defaultQuestionService.getAll(1, 20, { theme_id: "not-a-uuid" })).toThrow(InvalidFilterError);
+        expect(uuidValidator.validate).toHaveBeenCalledWith("not-a-uuid");
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
+    });
 });
 
 describe("US-005/CA-33 - When the service updates an MCQ question with valid fields", () => {
