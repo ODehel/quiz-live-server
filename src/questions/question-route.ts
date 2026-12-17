@@ -112,7 +112,7 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
     });
 
     app.get('/api/v1/questions', async (request, reply) => {
-        sendPage(request.query as { page?: string, limit?: string }, reply, questionService, sendError);
+        sendPage(request.query as { page?: string, limit?: string }, reply, { getAll: (page, limit) => questionService.getAll(page, limit, {}) }, sendError);
     });
 
     app.put('/api/v1/questions/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {

@@ -901,7 +901,7 @@ describe("US-005/CA-26 - When the service lists a page of questions", () => {
     beforeEach(() => {
         vi.mocked(questionRepository.getAll).mockReturnValue([storedQuestion]);
         vi.mocked(questionRepository.count).mockReturnValue(12);
-        result = defaultQuestionService.getAll(2, 5);
+        result = defaultQuestionService.getAll(2, 5, {});
     });
     it("should return the questions of the repository page with the page, the limit, the total and the total of pages", () => {
         expect(questionRepository.getAll).toHaveBeenCalledWith(2, 5, {});
@@ -928,7 +928,7 @@ describe("US-005/CA-26 - When the service lists the first page and the total is 
     beforeEach(() => {
         vi.mocked(questionRepository.getAll).mockReturnValue([firstQuestion]);
         vi.mocked(questionRepository.count).mockReturnValue(20);
-        result = defaultQuestionService.getAll(1, 10);
+        result = defaultQuestionService.getAll(1, 10, {});
     });
     it("should return exactly the pages needed to hold the total, without an extra empty page", () => {
         expect(questionRepository.getAll).toHaveBeenCalledWith(1, 10, {});
@@ -941,7 +941,7 @@ describe("US-005/CA-31 - When the service lists a page beyond the total", () => 
     beforeEach(() => {
         vi.mocked(questionRepository.getAll).mockReturnValue([]);
         vi.mocked(questionRepository.count).mockReturnValue(12);
-        result = defaultQuestionService.getAll(9999, 5);
+        result = defaultQuestionService.getAll(9999, 5, {});
     });
     it("should return an empty page that keeps the requested page and the real total and total of pages", () => {
         expect(questionRepository.getAll).toHaveBeenCalledWith(9999, 5, {});
@@ -954,7 +954,7 @@ describe("US-005/CA-32 - When the service lists the questions and none is stored
     beforeEach(() => {
         vi.mocked(questionRepository.getAll).mockReturnValue([]);
         vi.mocked(questionRepository.count).mockReturnValue(0);
-        result = defaultQuestionService.getAll(1, 20);
+        result = defaultQuestionService.getAll(1, 20, {});
     });
     it("should return an empty page with a total of 0 and no page at all", () => {
         expect(result).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });

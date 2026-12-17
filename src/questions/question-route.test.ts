@@ -1147,7 +1147,7 @@ describe('US-005/CA-26 - List a page of questions', () => {
 
         const response = await app.inject({ method: 'GET', url: '/api/v1/questions?page=2&limit=5' });
 
-        expect(mockQuestionService.getAll).toHaveBeenCalledWith(2, 5);
+        expect(mockQuestionService.getAll).toHaveBeenCalledWith(2, 5, expect.anything());
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(pagination);
     });
@@ -1160,7 +1160,7 @@ describe('US-005/CA-26 - List another page of questions', () => {
 
         const response = await app.inject({ method: 'GET', url: '/api/v1/questions?page=3&limit=10' });
 
-        expect(mockQuestionService.getAll).toHaveBeenCalledWith(3, 10);
+        expect(mockQuestionService.getAll).toHaveBeenCalledWith(3, 10, expect.anything());
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(pagination);
     });
@@ -1173,7 +1173,7 @@ describe('US-005/CA-28 - Default pagination parameters of the list of questions'
 
         const response = await app.inject({ method: 'GET', url: '/api/v1/questions' });
 
-        expect(mockQuestionService.getAll).toHaveBeenCalledWith(1, 20);
+        expect(mockQuestionService.getAll).toHaveBeenCalledWith(1, 20, expect.anything());
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(pagination);
     });
@@ -1202,7 +1202,7 @@ describe('US-005/CA-29 - Accept the maximum limit of the list of questions', () 
 
         const response = await app.inject({ method: 'GET', url: '/api/v1/questions?limit=100' });
 
-        expect(mockQuestionService.getAll).toHaveBeenCalledWith(1, 100);
+        expect(mockQuestionService.getAll).toHaveBeenCalledWith(1, 100, expect.anything());
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(pagination);
     });
@@ -1229,7 +1229,7 @@ describe('US-005/CA-31 - List a page beyond the total of questions', () => {
 
         const response = await app.inject({ method: 'GET', url: '/api/v1/questions?page=9999' });
 
-        expect(mockQuestionService.getAll).toHaveBeenCalledWith(9999, 20);
+        expect(mockQuestionService.getAll).toHaveBeenCalledWith(9999, 20, expect.anything());
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(pagination);
     });
@@ -1242,7 +1242,7 @@ describe('US-005/CA-32 - List the questions when none is stored', () => {
 
         const response = await app.inject({ method: 'GET', url: '/api/v1/questions' });
 
-        expect(mockQuestionService.getAll).toHaveBeenCalledWith(1, 20);
+        expect(mockQuestionService.getAll).toHaveBeenCalledWith(1, 20, expect.anything());
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
     });

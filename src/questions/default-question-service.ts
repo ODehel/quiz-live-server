@@ -15,6 +15,7 @@ import { QuestionInGameError } from "./question-in-game-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionMediaRemover } from "./question-media-remover.interface";
 import { QuestionUsage } from "./question-usage.interface";
+import { QuestionFilter, QuestionFilterQuery } from "./question-filter.interface";
 import { QuestionRepository } from "./question-repository.interface";
 import { QuestionService } from "./question-service.interface";
 import { Question } from "./question.interface";
@@ -130,8 +131,9 @@ export class DefaultQuestionService implements QuestionService {
         return this.getExistingQuestion(id);
     }
 
-    getAll(page: number, limit: number): Pagination<Question> {
-        return paginate({ getAll: (pageAsked, limitAsked) => this.questionRepository.getAll(pageAsked, limitAsked, {}), count: () => this.questionRepository.count({}) }, page, limit);
+    getAll(page: number, limit: number, query: QuestionFilterQuery): Pagination<Question> {
+        const filter: QuestionFilter = { theme_id: query.theme_id as string };
+        return paginate({ getAll: (pageAsked, limitAsked) => this.questionRepository.getAll(pageAsked, limitAsked, filter), count: () => this.questionRepository.count(filter) }, page, limit);
     }
 
     async deleteQuestion(id: string): Promise<void> {
