@@ -20,20 +20,22 @@ export function readQuestionFilter(query: QuestionFilterQuery, uuidValidator: Uu
 function readLevels(query: QuestionFilterQuery): Pick<QuestionFilter, "level" | "level_min" | "level_max"> {
     const level = readInteger(query.level);
     const range = readRange(query.level_min, query.level_max, "level");
-    if (level !== undefined && (range.level_min !== undefined || range.level_max !== undefined)) {
+    if (level !== undefined && (range.level_min ?? range.level_max) !== undefined) {
         throw new InvalidFilterError();
     }
     return { level, ...range };
 }
 
 // The bounds of a range, each one optional and an integer, the minimum never above the maximum.
-function readRange<Name extends string>(minimum: unknown, maximum: unknown, name: Name): { [Key in `${Name}_min` | `${Name}_max`]?: number } {
+type Range<Name extends string> = { [Key in `${Name}_min` | `${Name}_max`]?: number };
+
+function readRange<Name extends string>(minimum: unknown, maximum: unknown, name: Name): Range<Name> {
     const min = readInteger(minimum);
     const max = readInteger(maximum);
     if (min !== undefined && max !== undefined && min > max) {
         throw new InvalidFilterError();
     }
-    return { [`${name}_min`]: min, [`${name}_max`]: max } as { [Key in `${Name}_min` | `${Name}_max`]?: number };
+    return { [`${name}_min`]: min, [`${name}_max`]: max } as Range<Name>;
 }
 
 // Digits only: a sign, a decimal point, an exponent, a space, an empty or a repeated value is not an integer.

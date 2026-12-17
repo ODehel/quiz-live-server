@@ -1691,6 +1691,8 @@ describe('US-006 - The list of questions is filtered on the assembled server', (
 		['an empty type (reported finding 2)', '?type='],
 		['a repeated type (reported finding 2)', '?type=MCQ&type=MCQ'],
 		['a level that is not an integer (CA-10)', '?level=abc'],
+		['an empty level (CA-10)', '?level='],
+		['a level_max that is not an integer (CA-10)', '?level_max=-1'],
 		['a time_limit_min that is not an integer (CA-10)', '?time_limit_min=1.5'],
 		['a points_max that is repeated (CA-10)', '?points_max=1&points_max=2'],
 		['a level_min above the level_max (CA-11)', '?level_min=5&level_max=1'],

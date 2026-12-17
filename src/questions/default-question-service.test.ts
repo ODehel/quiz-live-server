@@ -2491,7 +2491,7 @@ describe("US-005/CA-004, CA-009 and CA-012 - The length bounds of the title, the
         ["CA-4: a range of one level", { level_min: "3", level_max: "3" }, { level_min: 3, level_max: 3 }],
         ["CA-5: a range of time limits", { time_limit_min: "10", time_limit_max: "30" }, { time_limit_min: 10, time_limit_max: 30 }],
         ["CA-6: a range of points", { points_min: "100", points_max: "500" }, { points_min: 100, points_max: 500 }],
-        ["CA-7: a level outside 1 to 5 is a valid filter that keeps nothing", { level: "7", level_min: undefined }, { level: 7 }],
+        ["CA-7: a level outside 1 to 5 is a valid filter that keeps nothing", { level: "7" }, { level: 7 }],
         ["CA-7: every filter at once", { type: "MCQ", level: "3", points_min: "100", points_max: "500" }, { type: "MCQ", level: 3, points_min: 100, points_max: 500 }]
     ])("should ask the repository for the questions and the total of %s", (_case, query, filter) => {
         defaultQuestionService.getAll(1, 20, query);
