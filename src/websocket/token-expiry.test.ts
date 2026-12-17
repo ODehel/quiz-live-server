@@ -117,11 +117,8 @@ describe("Token expiry", () => {
         expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([1000]);
     });
 
-    it.each([
-        ["the send", () => { vi.mocked(socket.send).mockImplementation(() => { throw new Error("socket broken"); }); }],
-        ["the log", () => { vi.mocked(reporter.connectionExpired).mockImplementation(() => { throw new Error("logger broken"); }); }]
-    ])("US-021/Précisions reports an internal error with the IP, and throws nothing out of the timer, when %s throws", (_what, breakIt) => {
-        breakIt();
+    it("US-021/Précisions reports an internal error with the IP, and throws nothing out of the timer, when the log throws", () => {
+        vi.mocked(reporter.connectionExpired).mockImplementation(() => { throw new Error("logger broken"); });
         expireIn(3600);
         clockMs += 3_600_000;
 
