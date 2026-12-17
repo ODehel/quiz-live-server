@@ -415,4 +415,10 @@ describe("US-006 - SqliteQuestionRepository lists and counts only the questions 
 
         expect(questions.map(q => q.id)).toEqual([speedQuestion.id]);
     });
+
+    it("should count only the questions that the filter keeps", () => {
+        const total = repository.count({ theme_id: speedQuestion.theme_id, type: "SPEED" });
+
+        expect(total).toBe(1);
+    });
 });
