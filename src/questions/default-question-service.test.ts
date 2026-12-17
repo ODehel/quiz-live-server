@@ -11,6 +11,7 @@ import { ValidationError } from "./validation-error";
 import { ConflictError } from "./conflict-error";
 import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidFilterError } from "./invalid-filter-error";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { TypeChangeNotAllowedError } from "./type-change-not-allowed-error";
 import { UnknownFieldsError } from "./unknown-fields-error";
@@ -978,6 +979,14 @@ describe("US-006 - When the service lists the questions with filters", () => {
 
         expect(questionRepository.getAll).toHaveBeenCalledWith(1, 20, { type: "SPEED" });
         expect(questionRepository.count).toHaveBeenCalledWith({ type: "SPEED" });
+    });
+    it("CA-8: should refuse a theme_id that references no theme with an InvalidFilterError, before any list is read", () => {
+        vi.mocked(themeExistenceChecker.exists).mockReturnValue(false);
+
+        expect(() => defaultQuestionService.getAll(1, 20, { theme_id: themeId })).toThrow(InvalidFilterError);
+        expect(themeExistenceChecker.exists).toHaveBeenCalledWith(themeId);
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
+        expect(questionRepository.count).not.toHaveBeenCalled();
     });
 });
 
