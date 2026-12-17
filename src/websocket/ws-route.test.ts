@@ -2779,6 +2779,62 @@ describe("WebSocket", () => {
         expect(allDelaysScheduled()).not.toContain(RENEWED_WARNING_DELAY_MS);
         expect(allDelaysScheduled()).not.toContain(RENEWED_LIFETIME_SECONDS * 1000);
     });
+    const REPLACEMENTS = [
+        ["a second buzzer of the same subject replaces a buzzer", "token-B", UserRole.PLAYER],
+        ["a second admin replaces the admin", "token-A", UserRole.ADMIN]
+    ] as const;
+    it.each(REPLACEMENTS)("US-021/CA-23 (race between a replacement in 4004 and auth_refresh) ignores an auth_refresh read on the socket replaced, when %s: no auth_success, no report, no timer started again, the timers of the newcomer kept", async (_replacement, token, role) => {
+        acceptRenewableTokens({ [token]: role });
+        const cancels = spyOnCancels(TOKEN_EXPIRY_DELAY_MS);
+        const { client: replaced } = await connectAuthenticated(port, token);
+        replaced.pause();
+        const { client: newcomer } = await connectAuthenticated(port, token);
+
+        try {
+            // The replaced client never reads the closing: its renewal reaches a socket the hub is closing. The message sent after it, handled in order, proves the renewal was read.
+            replaced.send(JSON.stringify({ type: "auth_refresh", token: `${token}+renewed` }));
+            replaced.send("not json");
+            await vi.waitFor(() => expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledOnce());
+
+            expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
+            expect(allDelaysScheduled()).not.toContain(RENEWED_WARNING_DELAY_MS);
+            expect(allDelaysScheduled()).not.toContain(RENEWED_LIFETIME_SECONDS * 1000);
+            expect(cancels).toHaveLength(2);
+            expect(cancels[0]).toHaveBeenCalledOnce();
+            expect(cancels[1]).not.toHaveBeenCalled();
+        } finally {
+            replaced.terminate();
+            newcomer.close();
+        }
+    });
+    it.each(REPLACEMENTS)("US-021/CA-24 renews the token of a connection until the newcomer is registered, then closes it in 4004 and cancels its renewed timers, when %s", async (_replacement, token, role) => {
+        acceptRenewableTokens({ [token]: role });
+        const renewedCancels = spyOnCancels(RENEWED_WARNING_DELAY_MS);
+        const { client: first, messages: firstMessages } = authenticateLogging(port, token);
+        await vi.waitFor(() => expect(firstMessages).toHaveLength(1));
+        const replaced = closeOf(first);
+        const resolution = deferred<{ username: string, role: UserRole }>();
+        mockParticipantResolver.resolve = vi.fn().mockReturnValue(resolution.promise);
+        const { client: second, messages: secondMessages } = authenticateLogging(port, token);
+        await vi.waitFor(() => expect(mockParticipantResolver.resolve).toHaveBeenCalled());
+
+        try {
+            first.send(JSON.stringify({ type: "auth_refresh", token: `${token}+renewed` }));
+            await vi.waitFor(() => expect(firstMessages).toHaveLength(2));
+            expect(firstMessages[1]).toEqual({ type: "auth_success", username: `user of ${token}`, role: role === UserRole.ADMIN ? "admin" : "buzzer", expires_in: RENEWED_LIFETIME_SECONDS });
+            expect(mockWsEventReporter.tokenRefreshed).toHaveBeenCalledOnce();
+
+            resolution.resolve({ username: `user of ${token}`, role });
+
+            await expect(replaced).resolves.toEqual({ code: 4004, reason: "Session replaced." });
+            await vi.waitFor(() => expect(secondMessages.length).toBeGreaterThanOrEqual(1));
+            expect(secondMessages[0]).toEqual(expect.objectContaining({ type: "auth_success", expires_in: TOKEN_LIFETIME_SECONDS }));
+            expect(renewedCancels).toHaveLength(1);
+            expect(renewedCancels[0]).toHaveBeenCalledOnce();
+        } finally {
+            second.close();
+        }
+    });
     it("US-021/CA-10 and CA-11 answers a buzzer that sends auth_refresh with a token of its subject by auth_success, with its username, its role and the lifetime of the new token", async () => {
         const { client, messages } = await authenticateThenRenew();
 
