@@ -157,7 +157,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 
 ### Lecture — constats reportés (décision #125)
 
-> Constats reportés d'office : le maître du jeu et les buzzers ne lisent jamais un quiz par ces routes (administration). Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté.** Les listes de thèmes et de questions n'ont pas de filtre : pour le tri, la pagination et un paramètre inconnu, le quiz fait comme elles.
+> Constats reportés d'office : le maître du jeu et les buzzers ne lisent jamais un quiz par ces routes (administration). Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté.** La liste des thèmes n'a pas de filtre ; celle des questions a depuis les filtres `theme_id` et `type` d'US-006 (décision #258) : pour le tri, la pagination et un paramètre inconnu, le quiz fait comme elles.
 
 **Liste — `GET /api/v1/quizzes`**
 - **Départage** : à `created_at` égal, le quiz dont l'`id` est le plus grand vient d'abord (`created_at DESC, id DESC`, comme thèmes et questions). Cela ne signifie « le plus récent » que pour un UUIDv7, que le dépôt ne vérifie pas.
