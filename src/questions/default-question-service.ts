@@ -10,6 +10,7 @@ import { CreateSpeedInput } from "./create-speed-input.interface";
 import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { UuidValidator } from "../common/uuid-validator.interface";
+import { ThemeIdRule } from "./theme-id-rule";
 import { questionIdOf } from "./question-id";
 import { readQuestionFilter } from "./read-question-filter";
 import { QuestionInGameError } from "./question-in-game-error";
@@ -35,7 +36,10 @@ const UPDATE_REQUIRED_MCQ_FIELDS = ["theme_id", "title", "choices", "correct_ans
 export type CreateQuestionInput = CreateMcqInput | CreateSpeedInput;
 
 export class DefaultQuestionService implements QuestionService {
-    constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private questionRepository: QuestionRepository, private themeExistenceChecker: ThemeExistenceChecker, private uuidValidator: UuidValidator, private questionUsage: QuestionUsage, private mediaRemover: QuestionMediaRemover) {
+    private themeIdRule: ThemeIdRule;
+
+    constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private questionRepository: QuestionRepository, themeExistenceChecker: ThemeExistenceChecker, uuidValidator: UuidValidator, private questionUsage: QuestionUsage, private mediaRemover: QuestionMediaRemover) {
+        this.themeIdRule = new ThemeIdRule(uuidValidator, themeExistenceChecker);
     }
 
     createQuestion(input: CreateQuestionInput): Question {
@@ -133,7 +137,7 @@ export class DefaultQuestionService implements QuestionService {
     }
 
     getAll(page: number, limit: number, query: QuestionFilterQuery): Pagination<Question> {
-        const filter = readQuestionFilter(query, this.uuidValidator, this.themeExistenceChecker);
+        const filter = readQuestionFilter(query, this.themeIdRule);
         return paginate({ getAll: (pageAsked, limitAsked) => this.questionRepository.getAll(pageAsked, limitAsked, filter), count: () => this.questionRepository.count(filter) }, page, limit);
     }
 
@@ -202,13 +206,13 @@ export class DefaultQuestionService implements QuestionService {
     }
 
     private rejectMalformedThemeId(input: CreateQuestionInput): void {
-        if (!this.uuidValidator.validate(input.theme_id)) {
+        if (!this.themeIdRule.isWellFormed(input.theme_id)) {
             throw new InvalidUuidError();
         }
     }
 
     private rejectUnknownTheme(input: CreateQuestionInput): void {
-        if (!this.themeExistenceChecker.exists(input.theme_id)) {
+        if (!this.themeIdRule.isKnown(input.theme_id)) {
             throw new InvalidThemeError();
         }
     }
