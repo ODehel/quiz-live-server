@@ -973,6 +973,12 @@ describe("US-006 - When the service lists the questions with filters", () => {
         expect(questionRepository.getAll).toHaveBeenCalledWith(1, 20, { theme_id: themeId });
         expect(questionRepository.count).toHaveBeenCalledWith({ theme_id: themeId });
     });
+    it("CA-2: should ask the repository for the questions and the total of the type", () => {
+        defaultQuestionService.getAll(1, 20, { type: "SPEED" });
+
+        expect(questionRepository.getAll).toHaveBeenCalledWith(1, 20, { type: "SPEED" });
+        expect(questionRepository.count).toHaveBeenCalledWith({ type: "SPEED" });
+    });
 });
 
 describe("US-005/CA-33 - When the service updates an MCQ question with valid fields", () => {
