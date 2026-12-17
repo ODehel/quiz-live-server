@@ -1709,7 +1709,7 @@ describe("WebSocket", () => {
     });
     it("US-019/CA-17 and CA-18 sends the buzzer that authenticates what the pilot says of the game for its subject, as game_resumed right after auth_success", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" } });
 
         const buzzer = authenticateLogging(port, "token-B");
         await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(2));
@@ -1718,9 +1718,19 @@ describe("WebSocket", () => {
         expect(gamePilot.resumptionOf).toHaveBeenCalledExactlyOnceWith("token-B");
         buzzer.client.close();
     });
+    it("US-019/CA-25 reports as information each game_resumed sent to a buzzer, with the game that the pilot names and the username of the buzzer", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g7"), resumption: { question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" } });
+
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.map(message => message.type)).toContain("game_resumed"));
+
+        expect(mockWsEventReporter.gameResumedSent).toHaveBeenCalledExactlyOnceWith({ game_id: gameIdOf("g7"), username: "user of token-B" });
+        buzzer.client.close();
+    });
     it("US-019/CA-27 and CA-40 sends the buzzer that authenticates the replay that the pilot gives for its subject, in its order, right after game_resumed, and reports no replay", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" } });
         vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "question_title", ...QUESTION_TITLE }, { type: "answer_received" }]);
 
         const buzzer = authenticateLogging(port, "token-B");
@@ -1733,7 +1743,7 @@ describe("WebSocket", () => {
     });
     it("US-019/CA-41 and CA-47 sends the buzzer that authenticates the question_media of the media that the pilot replays, with the URL of its file, right after game_resumed, and reports no media sent", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 25, status: "OPEN" });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 25, status: "OPEN" } });
         vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
 
         const buzzer = authenticateLogging(port, "token-B");
@@ -1760,7 +1770,7 @@ describe("WebSocket", () => {
     });
     it("US-019/CA-27 and CA-46 replays nothing to the admin and does not read the replay for it, the media included", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 0, status: "QUESTION_OPEN" });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 0, status: "QUESTION_OPEN" } });
         vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "answer_received" }]);
         vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
 
@@ -1787,7 +1797,7 @@ describe("WebSocket", () => {
     });
     it("US-019/CA-17 sends the admin no game_resumed and does not read the resumption of the game for it", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "OPEN" });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 0, cumulative_score: 0, status: "OPEN" } });
         vi.mocked(gamePilot.adminGameState).mockResolvedValue({ game_id: gameIdOf("g1"), status: "OPEN", question_index: 0, quiz_id: quizIdOf("q1"), participants: [] });
         const admin = authenticateLogging(port, "token-A");
         await vi.waitFor(() => expect(admin.messages.some(message => message.type === "game_state_sync")).toBe(true));
@@ -1824,7 +1834,7 @@ describe("WebSocket", () => {
     });
     it("US-019/CA-17 sends game_resumed to no buzzer that is refused because the server is full", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "OPEN" });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 0, cumulative_score: 0, status: "OPEN" } });
         mockWsRouteConfiguration.maxConnections = 1;
         const first = await connectAuthenticated(port, "token-B");
 
@@ -1834,11 +1844,11 @@ describe("WebSocket", () => {
     it.each([
         ["US-019/CA-17", "the game in progress", () => { vi.mocked(gamePilot.resumptionOf).mockImplementation(() => { throw new Error("the game cannot be read"); }); }],
         ["US-019/CA-40", "the replay of the question", () => {
-            vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "QUESTION_TITLE" });
+            vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 0, cumulative_score: 0, status: "QUESTION_TITLE" } });
             vi.mocked(gamePilot.replayOf).mockImplementation(() => { throw new Error("the question cannot be read"); });
         }],
         ["US-019/CA-48", "the media of the question to come", () => {
-            vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 0, cumulative_score: 0, status: "OPEN" });
+            vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 0, cumulative_score: 0, status: "OPEN" } });
             vi.mocked(gamePilot.mediaToReplay).mockImplementation(() => { throw new Error("the media cannot be read"); });
         }]
     ])("%s closes the socket of the buzzer with 1011, sends it nothing and registers nobody when %s cannot be read on its authentication", async (_criteria, _read, failing) => {
@@ -2660,7 +2670,7 @@ describe("WebSocket", () => {
     });
     it("US-021/CA-1 and CA-5 announces to a buzzer whose token is already expired its game_resumed and its replay before token_expiring_soon and token_expired, and closes in 4002 last", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 4, cumulative_score: 0, status: "QUESTION_OPEN" });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 4, cumulative_score: 0, status: "QUESTION_OPEN" } });
         vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "answer_received" }, { type: "question_title", ...QUESTION_TITLE }]);
         mockExpirationExtractor.extract = vi.fn().mockReturnValue(FROZEN_NOW_SECONDS - 1);
         const { client, messages } = authenticateLogging(port, "token-B");
@@ -2917,7 +2927,7 @@ describe("WebSocket", () => {
         expectRefreshRefused("token-C", { type: "error", code: "TOKEN_MISMATCH", message: "Token identity does not match the current session." }, { code: 4001, reason: "Invalid token." }));
     it("US-019/CA-17 and US-021/CA-11 sends a buzzer of a game in progress nothing but auth_success when it renews its token, reads nothing of the game again, and tells the admin nothing", async () => {
         acceptRenewableTokens({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" } });
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const adminTypes = collectTypes(admin);
         const { client: buzzer, messages } = authenticateLogging(port, "token-B");
@@ -2938,7 +2948,7 @@ describe("WebSocket", () => {
     });
     it("US-019/CA-27, CA-46 and US-021/CA-11 replays nothing to a buzzer that renews its token: the replay and the media are read once, for its authentication", async () => {
         acceptRenewableTokens({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 0, status: "QUESTION_TITLE" });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 0, status: "QUESTION_TITLE" } });
         vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "question_title", ...QUESTION_TITLE }]);
         vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
         const { client, messages } = authenticateLogging(port, "token-B");
