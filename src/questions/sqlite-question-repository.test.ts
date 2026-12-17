@@ -383,3 +383,24 @@ describe("US-016/CA-1 to CA-4, CA-15, CA-16, CA-22 and CA-23 - SqliteQuestionRep
         expect(repository.getById(speedQuestion.id)).toMatchObject({ image_path: null, audio_path: null });
     });
 });
+
+describe("US-006 - SqliteQuestionRepository lists and counts only the questions that the filter keeps", () => {
+    const otherThemeId = "019d6c17-1c08-7161-9358-fe4a116fa001";
+    let mcqQuestion: McqQuestion;
+    let otherThemeQuestion: Question;
+
+    beforeEach(() => {
+        new SqliteThemeRepository(database).insert({ id: otherThemeId, name: "Autre theme", created_at: "2026-01-01T00:00:00.000Z", last_updated_at: null });
+        mcqQuestion = { ...speedQuestion, id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa389"), type: "MCQ", title: "Quelle est la capitale du Portugal", choices: ["Madrid", "Paris", "Lisbonne", "Berlin"] };
+        otherThemeQuestion = { ...speedQuestion, id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa38a"), theme_id: otherThemeId, title: "Quelle est la capitale de l'Espagne" };
+        repository.insert(speedQuestion);
+        repository.insert(mcqQuestion);
+        repository.insert(otherThemeQuestion);
+    });
+
+    it("CA-1: should list only the questions of the theme", () => {
+        const questions = repository.getAll(1, 20, { theme_id: otherThemeId });
+
+        expect(questions.map(q => q.id)).toEqual([otherThemeQuestion.id]);
+    });
+});
