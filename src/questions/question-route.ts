@@ -4,6 +4,7 @@ import { CreateMcqInput } from "./create-mcq-input.interface";
 import { CreateSpeedInput } from "./create-speed-input.interface";
 import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidFilterError } from "./invalid-filter-error";
 import { ValidationError } from "./validation-error";
 import { ConflictError } from "./conflict-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
@@ -12,7 +13,7 @@ import { TypeChangeNotAllowedError } from "./type-change-not-allowed-error";
 import { UnknownFieldsError } from "./unknown-fields-error";
 import { QuestionFilterQuery } from "./question-filter.interface";
 import { sendPage } from "../common/send-page";
-import { QUESTION_IN_GAME, QUESTION_IN_QUIZ } from "../common/error-codes";
+import { INVALID_FILTER, QUESTION_IN_GAME, QUESTION_IN_QUIZ } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
 import { sendErrorBody } from "../common/send-error-body";
 import { rejectInvalidBodyId } from "../common/reject-invalid-body-id";
@@ -114,7 +115,7 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
 
     app.get('/api/v1/questions', async (request, reply) => {
         const query = request.query as { page?: string, limit?: string } & QuestionFilterQuery;
-        sendPage(query, reply, { getAll: (page, limit) => questionService.getAll(page, limit, query) }, sendError);
+        sendPage(query, reply, { getAll: (page, limit) => questionService.getAll(page, limit, query) }, sendListError);
     });
 
     app.put('/api/v1/questions/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
@@ -235,6 +236,14 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
             error: 'INVALID_BODY',
             message: 'Request body must be a JSON object.'
         });
+    }
+
+    function sendListError(error: unknown, reply: FastifyReply) {
+        if (error instanceof InvalidFilterError) {
+            sendErrorBody(reply, { status: 400, error: INVALID_FILTER, message: 'Invalid filter parameters.' });
+        } else {
+            sendError(error, reply);
+        }
     }
 
     function sendError(error: unknown, reply: FastifyReply) {
