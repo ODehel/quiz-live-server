@@ -133,7 +133,7 @@ export class DefaultQuestionService implements QuestionService {
     }
 
     getAll(page: number, limit: number, query: QuestionFilterQuery): Pagination<Question> {
-        if (query.theme_id !== undefined && (!this.uuidValidator.validate(query.theme_id as string) || !this.themeExistenceChecker.exists(query.theme_id as string))) {
+        if (query.theme_id !== undefined && (typeof query.theme_id !== "string" || !this.uuidValidator.validate(query.theme_id) || !this.themeExistenceChecker.exists(query.theme_id as string))) {
             throw new InvalidFilterError();
         }
         const filter: QuestionFilter = { theme_id: query.theme_id as string, type: query.type as Question["type"] };
