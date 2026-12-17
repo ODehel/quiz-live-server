@@ -56,7 +56,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected' | 'questionMediaSent' | 'soundPlayed' | 'soundNoTargets' | 'soundTargetNotConnected' | 'soundSendFailed' | 'broadcastSendFailed'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'gameStateSyncSent' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected' | 'questionMediaSent' | 'soundPlayed' | 'soundNoTargets' | 'soundTargetNotConnected' | 'soundSendFailed' | 'broadcastSendFailed'>;
     const mockMiddleware: ProtectionMiddleware = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -129,6 +129,7 @@ describe("WebSocket", () => {
             buzzReceived: vi.fn(),
             scoresSaved: vi.fn(),
             intermediateRankingRequested: vi.fn(),
+            gameStateSyncSent: vi.fn(),
             systemSoundSent: vi.fn(),
             systemSoundNoTargets: vi.fn(),
             systemSoundSendFailed: vi.fn(),
@@ -1648,6 +1649,29 @@ describe("WebSocket", () => {
         buzzer.send(JSON.stringify({ type: "request_game_state" }));
         await expect(gameState).resolves.toEqual({ type: "game_state_sync", ...state, connected_buzzers: ["user of token-B"] });
         buzzer.close();
+    });
+    it("US-019/CA-24 reports as information each game state sync sent to the admin or to a buzzer, with its game and its status", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const state = { game_id: gameIdOf("g1"), status: "OPEN" as const, question_index: 1, quiz_id: quizIdOf("q1"), participants: [{ order: 1, name: "Alice", cumulative_score: 5, buzzer_username: null }] };
+        vi.mocked(gamePilot.adminGameState).mockResolvedValue(state);
+        vi.mocked(gamePilot.gameState).mockResolvedValue(state);
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        vi.mocked(mockWsEventReporter.gameStateSyncSent).mockClear();
+        await requestGameState(admin);
+        await requestGameState(buzzer);
+        expect(mockWsEventReporter.gameStateSyncSent).toHaveBeenCalledTimes(2);
+        expect(mockWsEventReporter.gameStateSyncSent).toHaveBeenNthCalledWith(1, { game_id: gameIdOf("g1"), status: "OPEN" });
+        expect(mockWsEventReporter.gameStateSyncSent).toHaveBeenNthCalledWith(2, { game_id: gameIdOf("g1"), status: "OPEN" });
+        admin.close();
+        buzzer.close();
+    });
+    it("US-019/CA-24 does not report a game state sync when there is no game in progress to name", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        await requestGameState(admin);
+        expect(mockWsEventReporter.gameStateSyncSent).not.toHaveBeenCalled();
+        admin.close();
     });
     it("US-019/CA-15 sends the admin that asks for it the state that adminGameState gives, the ranking of a finished game included, and does not read the game in progress", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });

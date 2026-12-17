@@ -131,6 +131,7 @@ const mockWsEventReporter: WsEventReporter = {
 	buzzReceived: vi.fn(),
 	scoresSaved: vi.fn(),
 	intermediateRankingRequested: vi.fn(),
+	gameStateSyncSent: vi.fn(),
 	systemSoundSent: vi.fn(),
 	systemSoundNoTargets: vi.fn(),
 	systemSoundSendFailed: vi.fn(),
