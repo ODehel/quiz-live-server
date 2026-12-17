@@ -2616,6 +2616,27 @@ describe("WebSocket", () => {
         expect(adminMessages).not.toContain("token_expiring_soon");
         closeAll(admin, buzzer);
     });
+    it("US-021/CA-1 and CA-5 announces to an admin whose token is already expired its game_state_sync before token_expiring_soon and token_expired, and closes in 4002 last", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.adminGameState).mockResolvedValue({ game_id: gameIdOf("g1"), status: "IN_ERROR" as const, question_index: 1, quiz_id: quizIdOf("q1"), participants: [] });
+        mockExpirationExtractor.extract = vi.fn().mockReturnValue(FROZEN_NOW_SECONDS - 1);
+        const { client, messages } = authenticateLogging(port, "token-A");
+        const closing = closeOf(client);
+
+        await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
+        expect(messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync", "token_expiring_soon", "token_expired"]);
+    });
+    it("US-021/CA-1 and CA-5 announces to a buzzer whose token is already expired its game_resumed and its replay before token_expiring_soon and token_expired, and closes in 4002 last", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" });
+        vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "question_title", ...QUESTION_TITLE }, { type: "answer_received" }]);
+        mockExpirationExtractor.extract = vi.fn().mockReturnValue(FROZEN_NOW_SECONDS - 1);
+        const { client, messages } = authenticateLogging(port, "token-B");
+        const closing = closeOf(client);
+
+        await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
+        expect(messages.map(message => message.type)).toEqual(["auth_success", "game_resumed", "question_title", "answer_received", "token_expiring_soon", "token_expired"]);
+    });
     it("US-021/CA-1, CA-2 and CA-5 schedules the warning of a token 300 seconds before it expires and, apart, its expiry at exp - now, and sends token_expiring_soon to the buzzer when the warning expires", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client, messages } = authenticateLogging(port, "token-B");
