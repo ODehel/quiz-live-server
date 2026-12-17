@@ -130,6 +130,18 @@ describe("Token expiry", () => {
         expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith("192.168.1.51");
     });
 
+    it("US-021/CA-7 closes the connection in 4002 \"Token expired.\", reports it, and reports the failure once, when the send of token_expired throws", () => {
+        vi.mocked(socket.send).mockImplementation(() => { throw new Error("socket broken"); });
+        expireIn(3600);
+        clockMs += 3_600_000;
+
+        scheduler.timer(0).callback();
+
+        expect(calls).toEqual(["close 4002 Token expired."]);
+        expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith("192.168.1.51");
+        expect(reporter.connectionExpired).toHaveBeenCalledExactlyOnceWith({ username: "quiz_buzzer_02", role: "buzzer" });
+    });
+
     it("US-021/CA-9 cancels the timer when the expiry is stopped before it expires", () => {
         const expiry = expireIn(3600);
 
