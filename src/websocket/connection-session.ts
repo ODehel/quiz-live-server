@@ -2,7 +2,7 @@ import { RawData, WebSocket } from "ws";
 import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
 import { BuzzerSub, buzzerSubOf } from "../games/buzzer-sub";
-import { GameResumption, GameState, ReplayedMessage } from "../games/game-pilot.interface";
+import { GameState, ReplayedMessage, ResumedGame } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
 import { startHeartbeat } from "./heartbeat";
@@ -16,7 +16,11 @@ import { WS_CLOSE_INVALID_TOKEN, WS_CLOSE_TOKEN_EXPIRED } from "./ws-close-codes
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 
 // What a buzzer is told of the game in progress right after auth_success: game_resumed, then the replay of the question in play, then the media of the question to come.
-type BuzzerNews = Array<({ type: "game_resumed" } & GameResumption) | ReplayedMessage | QuestionMediaMessage>;
+// The game is the one of the journal of the game_resumed sent (US-019 CA-25); it is not sent.
+interface BuzzerNews {
+    resumed: ResumedGame;
+    followUp: Array<ReplayedMessage | QuestionMediaMessage>;
+}
 
 const WS_CLOSE_AUTH_TIMEOUT = { code: 4003, reason: "Authentication timeout." } as const;
 const WS_CLOSE_SESSION_REPLACED = { code: 4004, reason: "Session replaced." } as const;
@@ -103,7 +107,7 @@ export class ConnectionSession {
         // The state of the game is read before the connection is registered: from the registration to the last message of the announcement nothing is awaited, so that no
         // other connection sees this one before it is authenticated. A read that rejects leaves the registry as it was and closes the socket in 1011 (nothing is sent before); a socket that closed meanwhile is not registered.
         const gameState = participant.role === UserRole.ADMIN ? await this.config.gamePilot.adminGameState() : undefined;
-        const buzzerNews = participant.role === UserRole.ADMIN ? [] : this.buzzerNews(buzzerSubOf(this.#subject));
+        const buzzerNews = participant.role === UserRole.ADMIN ? undefined : this.buzzerNews(buzzerSubOf(this.#subject));
         if (!this.admit(this.#subject, participant)) {
             return;
         }
@@ -213,18 +217,18 @@ export class ConnectionSession {
     // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed, then the replay of the question in play (US-019 CA-27),
     // then the media of the question to come (CA-41);
     // nothing when no game is in progress. Read in one step, without waiting.
-    private buzzerNews(sub: BuzzerSub): BuzzerNews {
+    private buzzerNews(sub: BuzzerSub): BuzzerNews | undefined {
         const { gamePilot, mediaBaseUrl } = this.config;
-        const resumption = gamePilot.resumptionOf(sub);
-        if (resumption === undefined) {
-            return [];
+        const resumed = gamePilot.resumptionOf(sub);
+        if (resumed === undefined) {
+            return undefined;
         }
         const media = gamePilot.mediaToReplay();
         const replayedMedia = media === undefined ? [] : [questionMediaOf(mediaBaseUrl, media)];
-        return [{ type: "game_resumed", ...resumption }, ...gamePilot.replayOf(sub), ...replayedMedia];
+        return { resumed, followUp: [...gamePilot.replayOf(sub), ...replayedMedia] };
     }
 
-    private announce(participant: Participant, token: string, gameState: GameState | undefined, buzzerNews: BuzzerNews): void {
+    private announce(participant: Participant, token: string, gameState: GameState | undefined, buzzerNews: BuzzerNews | undefined): void {
         const { registry, expirationExtractor, wsEventReporter, maxConnections } = this.config;
         const expiration = expirationExtractor.extract(token);
         this.sendAuthSuccess(participant, expiration);
@@ -234,7 +238,11 @@ export class ConnectionSession {
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
-        buzzerNews.forEach(message => this.socket.send(JSON.stringify(message)));
+        if (buzzerNews !== undefined) {
+            this.socket.send(JSON.stringify({ type: "game_resumed", ...buzzerNews.resumed.resumption }));
+            wsEventReporter.gameResumedSent({ game_id: buzzerNews.resumed.game_id, username: participant.username });
+            buzzerNews.followUp.forEach(message => this.socket.send(JSON.stringify(message)));
+        }
         const admin = registry.admin();
         const buzzersConnected = registry.players().length;
         const adminConnected = admin !== undefined;

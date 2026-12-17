@@ -174,6 +174,12 @@ export interface GameResumption {
     status: GameStatus;
 }
 
+// The game in progress that a buzzer is told of, next to what it is told: the game is for the journal (US-019 CA-25), it is not sent to the buzzer.
+export interface ResumedGame {
+    game_id: GameId;
+    resumption: GameResumption;
+}
+
 // A message that the buzzer which authenticates while a question is in play is sent again, as it was first sent, after game_resumed.
 export type ReplayedMessage =
     | { type: "question_title" } & QuestionTitle
@@ -220,7 +226,7 @@ export interface GamePilot {
     // The state that the admin is told: the one of the game in progress, or, when none is active, the one of the last game when it is over.
     adminGameState(): Promise<GameState | undefined>;
     // What the buzzer with that subject is told of the game in progress now; undefined when there is none and when it is PENDING. Read in one step, without waiting.
-    resumptionOf(sub: BuzzerSub): GameResumption | undefined;
+    resumptionOf(sub: BuzzerSub): ResumedGame | undefined;
     // What the buzzer with that subject is sent again of the question in play now, in the order it is sent. Read in one step, without waiting.
     replayOf(sub: BuzzerSub): ReplayedMessage[];
     announceTitle(): TitleAnnouncement;

@@ -1728,7 +1728,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.gameResumedSent).toHaveBeenCalledExactlyOnceWith({ game_id: gameIdOf("g7"), username: "user of token-B" });
         buzzer.client.close();
     });
-    it("US-019/CA-27 and CA-40 sends the buzzer that authenticates the replay that the pilot gives for its subject, in its order, right after game_resumed, and reports no replay", async () => {
+    it("US-019/CA-27 and CA-40 sends the buzzer that authenticates the replay that the pilot gives for its subject, in its order, right after game_resumed, and reports the resumption only, no replay", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" } });
         vi.mocked(gamePilot.replayOf).mockReturnValue([{ type: "question_title", ...QUESTION_TITLE }, { type: "answer_received" }]);
@@ -1738,7 +1738,7 @@ describe("WebSocket", () => {
 
         expect(buzzer.messages.slice(1, 4)).toEqual([{ type: "game_resumed", question_index: 2, cumulative_score: 25, status: "QUESTION_OPEN" }, QUESTION_TITLE_MESSAGE, { type: "answer_received" }]);
         expect(gamePilot.replayOf).toHaveBeenCalledExactlyOnceWith("token-B");
-        expect(Object.keys(mockWsEventReporter).filter(event => vi.mocked(mockWsEventReporter[event as keyof typeof mockWsEventReporter]).mock.calls.length > 0)).toEqual(["connected", "authenticated"]);
+        expect(Object.keys(mockWsEventReporter).filter(event => vi.mocked(mockWsEventReporter[event as keyof typeof mockWsEventReporter]).mock.calls.length > 0)).toEqual(["connected", "authenticated", "gameResumedSent"]);
         buzzer.client.close();
     });
     it("US-019/CA-41 and CA-47 sends the buzzer that authenticates the question_media of the media that the pilot replays, with the URL of its file, right after game_resumed, and reports no media sent", async () => {
