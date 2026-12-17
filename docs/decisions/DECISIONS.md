@@ -4876,3 +4876,20 @@ Preuve : cas de `ws-route.test.ts` (admin avec `game_state_sync`, buzzer avec `g
 **Conséquences.**
 - `DEBTS.md` : les deux dettes sont supprimées.
 - `docs/specs/US-021-token-refresh.md` : la règle est livrée, les constats (1) de #171 et #173 y renvoient.
+
+## #260 — docs(specs): settle the auth_refresh of a replaced socket
+
+*Solde la dette « L'`auth_refresh` d'une socket remplacée en `4004`, pas encore fermée, n'est ignoré par aucun test » (#172, #173). Précise US-021 (CA-23, CA-24) ; #1 à #259 ne sont pas modifiées.*
+
+**Contexte.** La garde `OPEN` de `ConnectionSession.refresh` (#173) ignore un `auth_refresh` lu sur une connexion qui se ferme. Elle n'était prouvée que pour l'expiration du jeton. Le CDC ne disait rien du remplacement en `4004`, ni de l'`auth_refresh` lu tant que la nouvelle connexion n'est pas enregistrée.
+
+**Décision** (choix d'Olivier, 2026-12-17, sur les recommandations de l'agent).
+1. **Socket déjà remplacée (CA-23).** Ignoré en silence : ni `auth_success`, ni journal, ni timer ; la nouvelle connexion n'est pas touchée. Même règle que l'expiration. Un `messageIgnored` et une erreur avant fermeture sont écartés (aucun client ne lit cette socket).
+2. **Remplaçant pas encore enregistré (CA-24).** L'ancienne connexion reste la session vivante : son `auth_refresh` est traité normalement ; la `4004` qui suit annule ses timers (#257). Écarté : un état « remplaçant en cours d'authentification » partagé entre sessions, pour une course de quelques millisecondes.
+3. **Test dans la même PR** (choix d'Olivier) : la règle est déjà celle du code.
+
+Preuve : quatre cas de `ws-route.test.ts` (CA-23 et CA-24, un buzzer et un admin), clients lus suspendus par `pause()` pour CA-23 et résolution du participant différée pour CA-24 ; nés verts ; CA-23 rougit (2 cas sur 2) sans la garde `OPEN` de `refresh`.
+
+**Conséquences.**
+- `DEBTS.md` : la dette est supprimée.
+- Code de production inchangé.
