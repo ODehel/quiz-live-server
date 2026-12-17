@@ -71,8 +71,9 @@ export class SqliteQuestionRepository implements QuestionRepository {
     }
 
     getAll(page: number, limit: number, filter: QuestionFilter): Question[] {
-        const where = filter.theme_id === undefined ? "" : "WHERE QST_THEME_ID = ?";
-        const values = filter.theme_id === undefined ? [] : [filter.theme_id];
+        const conditions = [["QST_THEME_ID", filter.theme_id], ["QST_TYPE", filter.type]].filter(([, value]) => value !== undefined);
+        const where = conditions.length === 0 ? "" : `WHERE ${conditions.map(([column]) => `${column} = ?`).join(" AND ")}`;
+        const values = conditions.map(([, value]) => value);
         const rows = this.db.prepare(`${SqliteQuestionRepository.selectFrom} ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`).all(...values, limit, pageOffset(page, limit)) as QuestionRow[];
 
         return rows.map(r => this.rowToQuestion(r));
