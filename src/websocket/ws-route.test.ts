@@ -2626,6 +2626,16 @@ describe("WebSocket", () => {
         await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
         expect(messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync", "token_expiring_soon", "token_expired"]);
     });
+    it("US-021/CA-1 announces to an admin whose token has 300 seconds left its game_state_sync before token_expiring_soon, and keeps the connection open", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.adminGameState).mockResolvedValue({ game_id: gameIdOf("g1"), status: "IN_ERROR" as const, question_index: 1, quiz_id: quizIdOf("q1"), participants: [] });
+        mockExpirationExtractor.extract = vi.fn().mockReturnValue(FROZEN_NOW_SECONDS + 300);
+        const { client, messages } = authenticateLogging(port, "token-A");
+
+        await vi.waitFor(() => expect(messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync", "token_expiring_soon"]));
+        expect(client.readyState).toBe(WebSocket.OPEN);
+        client.close();
+    });
     it("US-021/CA-1 and CA-5 announces to a buzzer whose token is already expired its game_resumed and its replay before token_expiring_soon and token_expired, and closes in 4002 last", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue({ question_index: 4, cumulative_score: 0, status: "QUESTION_OPEN" });
@@ -2636,6 +2646,23 @@ describe("WebSocket", () => {
 
         await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
         expect(messages.map(message => message.type)).toEqual(["auth_success", "game_resumed", "answer_received", "question_title", "token_expiring_soon", "token_expired"]);
+    });
+    it("US-021/CA-1 and CA-5 tells the admin that a buzzer whose token is already expired is connected, and journals its authentication, before the warning and the expiry of its token", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const adminMessages = collectTypes(admin);
+        mockExpirationExtractor.extract = vi.fn().mockReturnValue(FROZEN_NOW_SECONDS - 1);
+        vi.mocked(mockWsEventReporter.authenticated).mockClear();
+        const { client: buzzer } = authenticateLogging(port, "token-B");
+        const closing = closeOf(buzzer);
+
+        await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
+        await vi.waitFor(() => expect(adminMessages).toContain("buzzer_disconnected"));
+        expect(adminMessages.filter(type => type.startsWith("buzzer_"))).toEqual(["buzzer_connected", "buzzer_disconnected"]);
+        const journalled = vi.mocked(mockWsEventReporter.authenticated).mock.invocationCallOrder[0] as number;
+        expect(journalled).toBeLessThan(vi.mocked(mockWsEventReporter.tokenExpiringSoon).mock.invocationCallOrder[0] as number);
+        expect(journalled).toBeLessThan(vi.mocked(mockWsEventReporter.connectionExpired).mock.invocationCallOrder[0] as number);
+        admin.close();
     });
     it("US-021/CA-1, CA-2 and CA-5 schedules the warning of a token 300 seconds before it expires and, apart, its expiry at exp - now, and sends token_expiring_soon to the buzzer when the warning expires", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
