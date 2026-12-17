@@ -93,7 +93,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository lists the stored questions", (
         // Arrange
         repository.insert(speedQuestion);
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([speedQuestion.id]);
     });
@@ -145,7 +145,7 @@ describe("US-005/CA-27 - SqliteQuestionRepository lists the most recent question
         repository.insert(olderQuestion);
         repository.insert(newerQuestion);
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([newerQuestion.id, olderQuestion.id]);
     });
@@ -155,7 +155,7 @@ describe("US-005/CA-27 - SqliteQuestionRepository lists the most recent question
         repository.insert(newerQuestion);
         repository.insert(olderQuestion);
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([newerQuestion.id, olderQuestion.id]);
     });
@@ -181,7 +181,7 @@ describe("US-005/CA-27 - SqliteQuestionRepository breaks the ties on the creatio
         repository.insert(lowerIdQuestion);
         repository.insert(higherIdQuestion);
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([higherIdQuestion.id, lowerIdQuestion.id]);
     });
@@ -192,7 +192,7 @@ describe("US-005/CA-27 - SqliteQuestionRepository breaks the ties on the creatio
         repository.insert(higherIdFirstTitleQuestion);
         repository.insert(lowerIdQuestion);
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([higherIdFirstTitleQuestion.id, lowerIdQuestion.id]);
     });
@@ -227,7 +227,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository paginates the listed questions
         repository.insert(newestQuestion);
         repository.insert(middleQuestion);
         // Act
-        const questions = repository.getAll(1, 2);
+        const questions = repository.getAll(1, 2, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([newestQuestion.id, middleQuestion.id]);
     });
@@ -238,7 +238,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository paginates the listed questions
         repository.insert(newestQuestion);
         repository.insert(middleQuestion);
         // Act
-        const questions = repository.getAll(1, 1);
+        const questions = repository.getAll(1, 1, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([newestQuestion.id]);
     });
@@ -249,7 +249,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository paginates the listed questions
         repository.insert(newestQuestion);
         repository.insert(middleQuestion);
         // Act
-        const questions = repository.getAll(2, 2);
+        const questions = repository.getAll(2, 2, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([oldestQuestion.id]);
     });
@@ -260,7 +260,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository paginates the listed questions
         repository.insert(newestQuestion);
         repository.insert(middleQuestion);
         // Act
-        const questions = repository.getAll(2, 1);
+        const questions = repository.getAll(2, 1, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([middleQuestion.id]);
     });
@@ -271,7 +271,7 @@ describe("US-005/CA-31 - SqliteQuestionRepository lists a page beyond the last p
         // Arrange
         repository.insert(speedQuestion);
         // Act
-        const questions = repository.getAll(9999, 2);
+        const questions = repository.getAll(9999, 2, {});
         // Assert
         expect(questions).toEqual([]);
     });
@@ -280,7 +280,7 @@ describe("US-005/CA-31 - SqliteQuestionRepository lists a page beyond the last p
 describe("US-005/CA-32 - SqliteQuestionRepository lists an empty store", () => {
     it("should return no question when nothing is stored", () => {
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions).toEqual([]);
     });

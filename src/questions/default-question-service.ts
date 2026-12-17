@@ -131,7 +131,7 @@ export class DefaultQuestionService implements QuestionService {
     }
 
     getAll(page: number, limit: number): Pagination<Question> {
-        return paginate(this.questionRepository, page, limit);
+        return paginate({ getAll: (pageAsked, limitAsked) => this.questionRepository.getAll(pageAsked, limitAsked, {}), count: () => this.questionRepository.count() }, page, limit);
     }
 
     async deleteQuestion(id: string): Promise<void> {

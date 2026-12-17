@@ -904,7 +904,7 @@ describe("US-005/CA-26 - When the service lists a page of questions", () => {
         result = defaultQuestionService.getAll(2, 5);
     });
     it("should return the questions of the repository page with the page, the limit, the total and the total of pages", () => {
-        expect(questionRepository.getAll).toHaveBeenCalledWith(2, 5);
+        expect(questionRepository.getAll).toHaveBeenCalledWith(2, 5, {});
         expect(result).toEqual({ data: [storedQuestion], page: 2, limit: 5, total: 12, total_pages: 3 });
     });
 });
@@ -931,7 +931,7 @@ describe("US-005/CA-26 - When the service lists the first page and the total is 
         result = defaultQuestionService.getAll(1, 10);
     });
     it("should return exactly the pages needed to hold the total, without an extra empty page", () => {
-        expect(questionRepository.getAll).toHaveBeenCalledWith(1, 10);
+        expect(questionRepository.getAll).toHaveBeenCalledWith(1, 10, {});
         expect(result).toEqual({ data: [firstQuestion], page: 1, limit: 10, total: 20, total_pages: 2 });
     });
 });
@@ -944,7 +944,7 @@ describe("US-005/CA-31 - When the service lists a page beyond the total", () => 
         result = defaultQuestionService.getAll(9999, 5);
     });
     it("should return an empty page that keeps the requested page and the real total and total of pages", () => {
-        expect(questionRepository.getAll).toHaveBeenCalledWith(9999, 5);
+        expect(questionRepository.getAll).toHaveBeenCalledWith(9999, 5, {});
         expect(result).toEqual({ data: [], page: 9999, limit: 5, total: 12, total_pages: 3 });
     });
 });
