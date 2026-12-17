@@ -149,6 +149,11 @@ describe("Pino websocket event reporter", () => {
         expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "GAME_STATE_SYNC_SENT", game_id: "019d9a00-0000-7000-8000-000000000001", status: "OPEN" });
     });
 
+    it("US-019/CA-25 reports a game resumption sent with its game and the username of the buzzer, as information", () => {
+        reporter.gameResumedSent({ game_id: "019d9a00-0000-7000-8000-000000000001", username: "quiz_buzzer_01" });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "GAME_RESUMED_SENT", game_id: "019d9a00-0000-7000-8000-000000000001", username: "quiz_buzzer_01" });
+    });
+
     it("US-018/CA-9 reports a system sound sent with its identifier, its trigger and the number of buzzers reached, as information", () => {
         reporter.systemSoundSent({ sound_id: "BUZZ_LOCKED", trigger: "auto", targets_reached: 3 });
         expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "SYSTEM_SOUND_SENT", sound_id: "BUZZ_LOCKED", trigger: "auto", targets_reached: 3 });
