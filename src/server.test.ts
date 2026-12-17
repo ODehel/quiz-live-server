@@ -1636,3 +1636,71 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 		await server.stop()
 	})
 });
+
+describe('US-006 - The list of questions is filtered by theme and type on the assembled server', () => {
+	const geographyId = '019d6c17-1c08-7161-9358-fe4a116fa000'
+	const historyId = '019d6c17-1c08-7161-9358-fe4a116fa100'
+	const invalidFilter = { status: 400, error: 'INVALID_FILTER', message: 'Invalid filter parameters.' }
+	let database: Database
+	let server: QuizServer
+	const idsOf = (response: { json: () => { data: Question[] } }) => response.json().data.map(question => question.id)
+	const list = async (query: string) => {
+		await server.start()
+		return server.inject({ method: 'GET', url: `/api/v1/questions${query}` })
+	}
+	beforeEach(() => {
+		database = new SqliteDatabase(':memory:')
+		const themes = new SqliteThemeRepository(database)
+		themes.insert({ id: geographyId, name: 'Geographie', created_at: '2026-01-01T00:00:00.000Z', last_updated_at: null })
+		themes.insert({ id: historyId, name: 'Histoire', created_at: '2026-01-01T00:00:00.000Z', last_updated_at: null })
+		const questions = new SqliteQuestionRepository(database)
+		const insert = (id: string, theme_id: string, created_at: string, choices?: string[]) => questions.insert({
+			id: questionIdOf(id), theme_id, title: `Question numero ${id}`, correct_answer: 'Paris', level: 3, time_limit: 30, points: 10,
+			image_path: null, audio_path: null, created_at, last_updated_at: null, ...(choices === undefined ? { type: 'SPEED' } : { type: 'MCQ', choices })
+		})
+		insert('019d6c17-1c08-7161-9358-fe4a116fa001', geographyId, '2026-01-01T10:00:00.000Z')
+		insert('019d6c17-1c08-7161-9358-fe4a116fa002', geographyId, '2026-01-02T10:00:00.000Z', ['Paris', 'Lyon', 'Nice', 'Brest'])
+		insert('019d6c17-1c08-7161-9358-fe4a116fa003', historyId, '2026-01-03T10:00:00.000Z')
+		server = assembledServerWithRealQuestionService(questions, new ThemeRepositoryExistenceChecker(themes))
+	})
+	it('CA-1: lists only the questions of the theme, and counts only them (reported finding 1)', async () => {
+		const response = await list(`?theme_id=${geographyId}&limit=1`)
+		expect(response.statusCode).toBe(200)
+		expect(response.json()).toMatchObject({ page: 1, limit: 1, total: 2, total_pages: 2 })
+		expect(idsOf(response)).toEqual(['019d6c17-1c08-7161-9358-fe4a116fa002'])
+	})
+	it('CA-2: lists only the questions of the type', async () => {
+		const response = await list('?type=SPEED')
+		expect(idsOf(response)).toEqual(['019d6c17-1c08-7161-9358-fe4a116fa003', '019d6c17-1c08-7161-9358-fe4a116fa001'])
+	})
+	it('CA-7: lists only the questions that both the theme and the type keep', async () => {
+		const response = await list(`?theme_id=${geographyId}&type=SPEED`)
+		expect(response.json()).toMatchObject({ total: 1, total_pages: 1 })
+		expect(idsOf(response)).toEqual(['019d6c17-1c08-7161-9358-fe4a116fa001'])
+	})
+	it('ignores a parameter that is not a filter (reported finding 3)', async () => {
+		const response = await list('?type=MCQ&sort=title')
+		expect(idsOf(response)).toEqual(['019d6c17-1c08-7161-9358-fe4a116fa002'])
+	})
+	it.each([
+		['a theme_id that references no theme (CA-8)', '?theme_id=018e4f5a-0000-0000-0000-000000000000'],
+		['a type neither MCQ nor SPEED (CA-9)', '?type=INVALID'],
+		['a malformed theme_id (reported finding 2)', '?theme_id=not-a-uuid'],
+		['an empty theme_id (reported finding 2)', '?theme_id='],
+		['a repeated theme_id (reported finding 2)', `?theme_id=${geographyId}&theme_id=${geographyId}`],
+		['an empty type (reported finding 2)', '?type='],
+		['a repeated type (reported finding 2)', '?type=MCQ&type=MCQ']
+	])('answers 400 INVALID_FILTER to %s', async (_case, query) => {
+		const response = await list(query)
+		expect(response.statusCode).toBe(400)
+		expect(response.json()).toEqual(invalidFilter)
+	})
+	it('judges the pagination before the filters (reported finding 4)', async () => {
+		const response = await list('?limit=200&type=INVALID')
+		expect(response.json()).toEqual({ status: 400, error: 'INVALID_PAGINATION', message: 'Invalid pagination parameters.' })
+	})
+	afterEach(async () => {
+		await server.stop()
+		database.close()
+	})
+});
