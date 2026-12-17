@@ -231,7 +231,6 @@ export class ConnectionSession {
         this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
             username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
         });
-        this.startTokenTimers(participant, expiration);
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
@@ -243,6 +242,8 @@ export class ConnectionSession {
             admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: participant.username }));
         }
         wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
+        // The deadlines of the token come last: a token already expired closes the connection at once, and the announcement would be lost.
+        this.startTokenTimers(participant, expiration);
     }
 
     // The heartbeat, the token warning and the token expiry stop, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection,
