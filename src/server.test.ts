@@ -1637,7 +1637,7 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 	})
 });
 
-describe('US-006 - The list of questions is filtered by theme and type on the assembled server', () => {
+describe('US-006 - The list of questions is filtered on the assembled server', () => {
 	const geographyId = '019d6c17-1c08-7161-9358-fe4a116fa000'
 	const historyId = '019d6c17-1c08-7161-9358-fe4a116fa100'
 	const invalidFilter = { status: 400, error: 'INVALID_FILTER', message: 'Invalid filter parameters.' }
@@ -1689,11 +1689,34 @@ describe('US-006 - The list of questions is filtered by theme and type on the as
 		['an empty theme_id (reported finding 2)', '?theme_id='],
 		['a repeated theme_id (reported finding 2)', `?theme_id=${geographyId}&theme_id=${geographyId}`],
 		['an empty type (reported finding 2)', '?type='],
-		['a repeated type (reported finding 2)', '?type=MCQ&type=MCQ']
+		['a repeated type (reported finding 2)', '?type=MCQ&type=MCQ'],
+		['a level that is not an integer (CA-10)', '?level=abc'],
+		['an empty level (CA-10)', '?level='],
+		['a level_max that is not an integer (CA-10)', '?level_max=-1'],
+		['a time_limit_min that is not an integer (CA-10)', '?time_limit_min=1.5'],
+		['a points_max that is repeated (CA-10)', '?points_max=1&points_max=2'],
+		['a level_min above the level_max (CA-11)', '?level_min=5&level_max=1'],
+		['a level together with a level_min (CA-12)', '?level=3&level_min=2']
 	])('answers 400 INVALID_FILTER to %s', async (_case, query) => {
 		const response = await list(query)
 		expect(response.statusCode).toBe(400)
 		expect(response.json()).toEqual(invalidFilter)
+	})
+	it('CA-3: lists only the questions of the exact level, and counts only them', async () => {
+		const response = await list('?level=3')
+		expect(response.json()).toMatchObject({ total: 3 })
+	})
+	it('CA-3: lists nothing for a level that no question has', async () => {
+		const response = await list('?level=4')
+		expect(response.json()).toMatchObject({ total: 0, data: [] })
+	})
+	it('CA-4 to CA-7: lists the questions that every range keeps, bounds included', async () => {
+		const response = await list(`?level_min=3&level_max=3&time_limit_min=30&time_limit_max=30&points_min=10&points_max=10&type=MCQ`)
+		expect(idsOf(response)).toEqual(['019d6c17-1c08-7161-9358-fe4a116fa002'])
+	})
+	it('CA-6: keeps the bounds included and drops the questions beyond', async () => {
+		const response = await list('?points_min=11')
+		expect(response.json()).toMatchObject({ total: 0 })
 	})
 	it('judges the pagination before the filters (reported finding 4)', async () => {
 		const response = await list('?limit=200&type=INVALID')

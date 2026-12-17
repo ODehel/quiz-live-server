@@ -61,7 +61,9 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 4. **Ordre pagination / filtres** : la pagination invalide est jugée **avant** les filtres : quand les deux sont invalides, `400 INVALID_PAGINATION` l'emporte sur `400 INVALID_FILTER`.
 5. **Validation avant la liste** : les filtres sont validés avant toute requête de liste ; l'existence du thème se vérifie par le vérificateur d'existence des thèmes déjà employé par la création et la modification d'une question.
 
-**État d'avancement (2026-12-17)** — livrés par `feat(questions): filter the questions by theme and type` : CA-1, CA-2, CA-7 pour la combinaison `theme_id` + `type`, CA-8, CA-9 et les constats ci-dessus ; CA-13 à CA-17 existaient déjà sur la route. Restent CA-3 à CA-6, la partie de CA-7 sur `level`, `time_limit` et `points`, et CA-10 à CA-12 : `feat(questions): filter the questions by level, time limit and points` (`DEBTS.md`).
+**État d'avancement (2026-12-17)** — US-006 est livrée : `feat(questions): filter the questions by theme and type` (CA-1, 2, 8, 9 et les constats ci-dessus), puis `feat(questions): filter the questions by level, time limit and points` (CA-3 à 6, CA-7 en entier, CA-10 à 12) ; CA-13 à CA-17 existaient déjà sur la route.
+
+Choix de la seconde PR (Olivier, 2026-12-17) : une valeur numérique valide s'écrit en chiffres seuls (`/^\d+$/`) ; `3.5`, `-1`, `+3`, ` 3`, `1e1`, une valeur vide ou répétée → `400 INVALID_FILTER` (CA-10). Un entier valide hors 1 à 5 (`level=7`, `level_min=0`) n'est pas refusé : la liste est vide (`200`).
 
 ---
 

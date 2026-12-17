@@ -1,3 +1,4 @@
+import { QuestionFilter } from "./question-filter.interface";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Question } from "./question.interface";
 import { McqQuestion } from "./mcq-question.interface";
@@ -420,5 +421,37 @@ describe("US-006 - SqliteQuestionRepository lists and counts only the questions 
         const total = repository.count({ theme_id: speedQuestion.theme_id, type: "SPEED" });
 
         expect(total).toBe(1);
+    });
+});
+
+describe("US-006 - SqliteQuestionRepository lists and counts only the questions that the numeric filters keep", () => {
+    // level, time_limit, points
+    const questions: Array<[string, number, number, number]> = [
+        ["019d6c17-1c08-7161-9358-fe4a116fa401", 1, 10, 100],
+        ["019d6c17-1c08-7161-9358-fe4a116fa402", 3, 20, 300],
+        ["019d6c17-1c08-7161-9358-fe4a116fa403", 5, 30, 500]
+    ];
+    const idsOf = (filter: QuestionFilter) => repository.getAll(1, 20, filter).map(q => q.id).sort();
+    const ids = (...numbers: number[]) => numbers.map(n => questions.at(n)?.at(0));
+
+    beforeEach(() => {
+        questions.forEach(([id, level, time_limit, points], n) =>
+            repository.insert({ ...speedQuestion, id: questionIdOf(id), title: `Question ${n}`, level, time_limit, points }));
+    });
+
+    it.each([
+        ["CA-3: the exact level", { level: 3 }, [1]],
+        ["CA-4: the minimum level, bound included", { level_min: 3 }, [1, 2]],
+        ["CA-4: the maximum level, bound included", { level_max: 3 }, [0, 1]],
+        ["CA-4: a range of levels", { level_min: 2, level_max: 4 }, [1]],
+        ["CA-5: the minimum time limit, bound included", { time_limit_min: 20 }, [1, 2]],
+        ["CA-5: the maximum time limit, bound included", { time_limit_max: 20 }, [0, 1]],
+        ["CA-6: the minimum points, bound included", { points_min: 300 }, [1, 2]],
+        ["CA-6: the maximum points, bound included", { points_max: 300 }, [0, 1]],
+        ["CA-7: every filter together", { level_min: 3, time_limit_max: 20, points_min: 300 }, [1]],
+        ["a level that no question has", { level: 7 }, []]
+    ] as Array<[string, QuestionFilter, number[]]>)("%s", (_case, filter, expected) => {
+        expect(idsOf(filter)).toEqual(ids(...expected));
+        expect(repository.count(filter)).toBe(expected.length);
     });
 });
