@@ -4893,3 +4893,22 @@ Preuve : quatre cas de `ws-route.test.ts` (CA-23 et CA-24, un buzzer et un admin
 **Conséquences.**
 - `DEBTS.md` : la dette est supprimée.
 - Code de production inchangé.
+
+## #261 — chore(ci): review every pull request against the Buzz'O'Live grid
+
+*Hors US. Essai sur le hub seul ; Angular et firmware suivent si l'essai convainc, une session par dépôt.*
+
+**Contexte.** La revue indépendante était lancée par la session de code elle-même, et sautée sur les petites PR (docs, dettes). Olivier veut une revue au niveau de la PR, systématique, même pour une PR de docs.
+
+**Décision** (choix d'Olivier, 2026-12-17, sur les recommandations de l'agent sauf le modèle).
+1. **Workflow maison** `.github/workflows/review.yml` avec `anthropics/claude-code-action@v1`, sur `opened`, `synchronize`, `reopened`, `ready_for_review` des PR vers `main`, brouillons et Dependabot exclus. Écarté : « Code Review » géré par Anthropic, réservé aux offres Team et Enterprise (<https://code.claude.com/docs/en/code-review>).
+2. **Authentification par l'abonnement Claude d'Olivier** : secret `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`). Écartée : une clé API facturée à l'usage.
+3. **La grille Buzz'O'Live** (`.claude/REVIEW.md`, tirée de la section 6 du standard de rigueur) plutôt que le plugin `code-review` officiel, qui ne cherche que les bugs et saute les PR qu'il juge triviales.
+4. **Informative**, comme Sonar (#112) : le job ne rougit que si la revue n'a pas pu tourner.
+5. **Modèle Sonnet 5.5** (choix d'Olivier ; l'agent recommandait Opus 5.5).
+- **Grille lue sur la base.** L'action restaure `.claude/` et `CLAUDE.md` depuis la branche de base avant de lancer Claude (<https://github.com/anthropics/claude-code-action/blob/main/docs/security.md>) : une PR ne peut pas assouplir sa propre revue.
+- **Outils en liste stricte** (`--permission-mode default`) : lecture du dépôt, `gh pr view`, `gh pr diff`, `gh pr comment`, `git log/show/diff`, commentaire en ligne. Aucun `npm` ni script : la CI fait foi pour les sorties.
+
+**Conséquences.**
+- `CLAUDE.md` : section « Revue automatique des PR ».
+- `docs/method/WORKFLOW.md` (copie identique dans chaque dépôt) n'est pas modifié tant que l'essai n'est pas étendu.
