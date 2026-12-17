@@ -999,6 +999,14 @@ describe("US-006 - When the service lists the questions with filters", () => {
         expect(() => defaultQuestionService.getAll(1, 20, { theme_id: [themeId, themeId] })).toThrow(InvalidFilterError);
         expect(questionRepository.getAll).not.toHaveBeenCalled();
     });
+    it.each([
+        ["neither MCQ nor SPEED (CA-9)", "INVALID"],
+        ["empty (reported finding 2)", ""],
+        ["repeated (reported finding 2)", ["MCQ", "MCQ"]]
+    ])("should refuse a type %s with an InvalidFilterError, before any list is read", (_case, type) => {
+        expect(() => defaultQuestionService.getAll(1, 20, { type })).toThrow(InvalidFilterError);
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
+    });
 });
 
 describe("US-005/CA-33 - When the service updates an MCQ question with valid fields", () => {
