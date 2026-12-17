@@ -93,7 +93,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository lists the stored questions", (
         // Arrange
         repository.insert(speedQuestion);
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([speedQuestion.id]);
     });
@@ -104,7 +104,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository counts the stored questions", 
         // Arrange
         repository.insert(speedQuestion);
         // Act
-        const total = repository.count();
+        const total = repository.count({});
         // Assert
         expect(total).toBe(1);
     });
@@ -119,7 +119,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository counts the stored questions", 
             });
         }
         // Act
-        const total = repository.count();
+        const total = repository.count({});
         // Assert
         expect(total).toBe(21);
     });
@@ -145,7 +145,7 @@ describe("US-005/CA-27 - SqliteQuestionRepository lists the most recent question
         repository.insert(olderQuestion);
         repository.insert(newerQuestion);
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([newerQuestion.id, olderQuestion.id]);
     });
@@ -155,7 +155,7 @@ describe("US-005/CA-27 - SqliteQuestionRepository lists the most recent question
         repository.insert(newerQuestion);
         repository.insert(olderQuestion);
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([newerQuestion.id, olderQuestion.id]);
     });
@@ -181,7 +181,7 @@ describe("US-005/CA-27 - SqliteQuestionRepository breaks the ties on the creatio
         repository.insert(lowerIdQuestion);
         repository.insert(higherIdQuestion);
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([higherIdQuestion.id, lowerIdQuestion.id]);
     });
@@ -192,7 +192,7 @@ describe("US-005/CA-27 - SqliteQuestionRepository breaks the ties on the creatio
         repository.insert(higherIdFirstTitleQuestion);
         repository.insert(lowerIdQuestion);
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([higherIdFirstTitleQuestion.id, lowerIdQuestion.id]);
     });
@@ -227,7 +227,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository paginates the listed questions
         repository.insert(newestQuestion);
         repository.insert(middleQuestion);
         // Act
-        const questions = repository.getAll(1, 2);
+        const questions = repository.getAll(1, 2, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([newestQuestion.id, middleQuestion.id]);
     });
@@ -238,7 +238,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository paginates the listed questions
         repository.insert(newestQuestion);
         repository.insert(middleQuestion);
         // Act
-        const questions = repository.getAll(1, 1);
+        const questions = repository.getAll(1, 1, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([newestQuestion.id]);
     });
@@ -249,7 +249,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository paginates the listed questions
         repository.insert(newestQuestion);
         repository.insert(middleQuestion);
         // Act
-        const questions = repository.getAll(2, 2);
+        const questions = repository.getAll(2, 2, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([oldestQuestion.id]);
     });
@@ -260,7 +260,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository paginates the listed questions
         repository.insert(newestQuestion);
         repository.insert(middleQuestion);
         // Act
-        const questions = repository.getAll(2, 1);
+        const questions = repository.getAll(2, 1, {});
         // Assert
         expect(questions.map(q => q.id)).toEqual([middleQuestion.id]);
     });
@@ -271,7 +271,7 @@ describe("US-005/CA-31 - SqliteQuestionRepository lists a page beyond the last p
         // Arrange
         repository.insert(speedQuestion);
         // Act
-        const questions = repository.getAll(9999, 2);
+        const questions = repository.getAll(9999, 2, {});
         // Assert
         expect(questions).toEqual([]);
     });
@@ -280,14 +280,14 @@ describe("US-005/CA-31 - SqliteQuestionRepository lists a page beyond the last p
 describe("US-005/CA-32 - SqliteQuestionRepository lists an empty store", () => {
     it("should return no question when nothing is stored", () => {
         // Act
-        const questions = repository.getAll(1, 20);
+        const questions = repository.getAll(1, 20, {});
         // Assert
         expect(questions).toEqual([]);
     });
 
     it("should count 0 questions when nothing is stored", () => {
         // Act
-        const total = repository.count();
+        const total = repository.count({});
         // Assert
         expect(total).toBe(0);
     });
@@ -312,7 +312,7 @@ describe("US-005/CA-44 - SqliteQuestionRepository deletes a question", () => {
         repository.delete(speedQuestion.id);
         // Assert
         expect(repository.getById(otherQuestion.id)?.title).toBe(otherQuestion.title);
-        expect(repository.count()).toBe(1);
+        expect(repository.count({})).toBe(1);
     });
 });
 
@@ -381,5 +381,44 @@ describe("US-016/CA-1 to CA-4, CA-15, CA-16, CA-22 and CA-23 - SqliteQuestionRep
         repository.update(speedQuestion);
 
         expect(repository.getById(speedQuestion.id)).toMatchObject({ image_path: null, audio_path: null });
+    });
+});
+
+describe("US-006 - SqliteQuestionRepository lists and counts only the questions that the filter keeps", () => {
+    const otherThemeId = "019d6c17-1c08-7161-9358-fe4a116fa001";
+    let mcqQuestion: McqQuestion;
+    let otherThemeQuestion: Question;
+
+    beforeEach(() => {
+        new SqliteThemeRepository(database).insert({ id: otherThemeId, name: "Autre theme", created_at: "2026-01-01T00:00:00.000Z", last_updated_at: null });
+        mcqQuestion = { ...speedQuestion, id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa389"), type: "MCQ", title: "Quelle est la capitale du Portugal", choices: ["Madrid", "Paris", "Lisbonne", "Berlin"] };
+        otherThemeQuestion = { ...speedQuestion, id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa38a"), theme_id: otherThemeId, title: "Quelle est la capitale de l'Espagne" };
+        repository.insert(speedQuestion);
+        repository.insert(mcqQuestion);
+        repository.insert(otherThemeQuestion);
+    });
+
+    it("CA-1: should list only the questions of the theme", () => {
+        const questions = repository.getAll(1, 20, { theme_id: otherThemeId });
+
+        expect(questions.map(q => q.id)).toEqual([otherThemeQuestion.id]);
+    });
+
+    it("CA-2: should list only the questions of the type", () => {
+        const questions = repository.getAll(1, 20, { type: "MCQ" });
+
+        expect(questions.map(q => q.id)).toEqual([mcqQuestion.id]);
+    });
+
+    it("CA-7: should list only the questions that both the theme and the type keep", () => {
+        const questions = repository.getAll(1, 20, { theme_id: speedQuestion.theme_id, type: "SPEED" });
+
+        expect(questions.map(q => q.id)).toEqual([speedQuestion.id]);
+    });
+
+    it("should count only the questions that the filter keeps", () => {
+        const total = repository.count({ theme_id: speedQuestion.theme_id, type: "SPEED" });
+
+        expect(total).toBe(1);
     });
 });

@@ -1,4 +1,5 @@
 import { pageOffset } from "../common/page-offset";
+import { QuestionFilter } from "./question-filter.interface";
 import { QuestionId, questionIdOf } from "./question-id";
 import { QuestionRepository } from "./question-repository.interface";
 import { Question } from "./question.interface";
@@ -19,6 +20,14 @@ type QuestionRow = {
     created_at: string;
     last_updated_at: string | null;
 };
+
+// The WHERE clause that keeps the questions of every filter given (logical AND), with the values of its parameters.
+function whereClauseOf(filter: QuestionFilter): { where: string, values: string[] } {
+    const conditions = [["QST_THEME_ID = ?", filter.theme_id], ["QST_TYPE = ?", filter.type]]
+        .filter((condition): condition is [string, string] => condition[1] !== undefined);
+    const where = conditions.length === 0 ? "" : `WHERE ${conditions.map(([condition]) => condition).join(" AND ")}`;
+    return { where, values: conditions.map(([, value]) => value) };
+}
 
 export class SqliteQuestionRepository implements QuestionRepository {
     private db: Database;
@@ -69,14 +78,16 @@ export class SqliteQuestionRepository implements QuestionRepository {
         return this.rowToQuestion(row);
     }
 
-    getAll(page: number, limit: number): Question[] {
-        const rows = this.db.prepare(`${SqliteQuestionRepository.selectFrom} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`).all(limit, pageOffset(page, limit)) as QuestionRow[];
+    getAll(page: number, limit: number, filter: QuestionFilter): Question[] {
+        const { where, values } = whereClauseOf(filter);
+        const rows = this.db.prepare(`${SqliteQuestionRepository.selectFrom} ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`).all(...values, limit, pageOffset(page, limit)) as QuestionRow[];
 
         return rows.map(r => this.rowToQuestion(r));
     }
 
-    count(): number {
-        const row = this.db.prepare("SELECT COUNT(QST_ID) as count FROM T_QUESTION_QST").get() as { count: number };
+    count(filter: QuestionFilter): number {
+        const { where, values } = whereClauseOf(filter);
+        const row = this.db.prepare(`SELECT COUNT(QST_ID) as count FROM T_QUESTION_QST ${where}`).get(...values) as { count: number };
         return row.count;
     }
 

@@ -11,6 +11,7 @@ import { ValidationError } from "./validation-error";
 import { ConflictError } from "./conflict-error";
 import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidFilterError } from "./invalid-filter-error";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { TypeChangeNotAllowedError } from "./type-change-not-allowed-error";
 import { UnknownFieldsError } from "./unknown-fields-error";
@@ -901,10 +902,10 @@ describe("US-005/CA-26 - When the service lists a page of questions", () => {
     beforeEach(() => {
         vi.mocked(questionRepository.getAll).mockReturnValue([storedQuestion]);
         vi.mocked(questionRepository.count).mockReturnValue(12);
-        result = defaultQuestionService.getAll(2, 5);
+        result = defaultQuestionService.getAll(2, 5, {});
     });
     it("should return the questions of the repository page with the page, the limit, the total and the total of pages", () => {
-        expect(questionRepository.getAll).toHaveBeenCalledWith(2, 5);
+        expect(questionRepository.getAll).toHaveBeenCalledWith(2, 5, {});
         expect(result).toEqual({ data: [storedQuestion], page: 2, limit: 5, total: 12, total_pages: 3 });
     });
 });
@@ -928,10 +929,10 @@ describe("US-005/CA-26 - When the service lists the first page and the total is 
     beforeEach(() => {
         vi.mocked(questionRepository.getAll).mockReturnValue([firstQuestion]);
         vi.mocked(questionRepository.count).mockReturnValue(20);
-        result = defaultQuestionService.getAll(1, 10);
+        result = defaultQuestionService.getAll(1, 10, {});
     });
     it("should return exactly the pages needed to hold the total, without an extra empty page", () => {
-        expect(questionRepository.getAll).toHaveBeenCalledWith(1, 10);
+        expect(questionRepository.getAll).toHaveBeenCalledWith(1, 10, {});
         expect(result).toEqual({ data: [firstQuestion], page: 1, limit: 10, total: 20, total_pages: 2 });
     });
 });
@@ -941,10 +942,10 @@ describe("US-005/CA-31 - When the service lists a page beyond the total", () => 
     beforeEach(() => {
         vi.mocked(questionRepository.getAll).mockReturnValue([]);
         vi.mocked(questionRepository.count).mockReturnValue(12);
-        result = defaultQuestionService.getAll(9999, 5);
+        result = defaultQuestionService.getAll(9999, 5, {});
     });
     it("should return an empty page that keeps the requested page and the real total and total of pages", () => {
-        expect(questionRepository.getAll).toHaveBeenCalledWith(9999, 5);
+        expect(questionRepository.getAll).toHaveBeenCalledWith(9999, 5, {});
         expect(result).toEqual({ data: [], page: 9999, limit: 5, total: 12, total_pages: 3 });
     });
 });
@@ -954,10 +955,57 @@ describe("US-005/CA-32 - When the service lists the questions and none is stored
     beforeEach(() => {
         vi.mocked(questionRepository.getAll).mockReturnValue([]);
         vi.mocked(questionRepository.count).mockReturnValue(0);
-        result = defaultQuestionService.getAll(1, 20);
+        result = defaultQuestionService.getAll(1, 20, {});
     });
     it("should return an empty page with a total of 0 and no page at all", () => {
         expect(result).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
+    });
+});
+
+describe("US-006 - When the service lists the questions with filters", () => {
+    const themeId = "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a";
+    beforeEach(() => {
+        vi.mocked(questionRepository.getAll).mockReturnValue([]);
+        vi.mocked(questionRepository.count).mockReturnValue(0);
+    });
+    it("CA-1: should ask the repository for the questions and the total of the theme", () => {
+        defaultQuestionService.getAll(1, 20, { theme_id: themeId });
+
+        expect(questionRepository.getAll).toHaveBeenCalledWith(1, 20, { theme_id: themeId });
+        expect(questionRepository.count).toHaveBeenCalledWith({ theme_id: themeId });
+    });
+    it("CA-2: should ask the repository for the questions and the total of the type", () => {
+        defaultQuestionService.getAll(1, 20, { type: "SPEED" });
+
+        expect(questionRepository.getAll).toHaveBeenCalledWith(1, 20, { type: "SPEED" });
+        expect(questionRepository.count).toHaveBeenCalledWith({ type: "SPEED" });
+    });
+    it("CA-8: should refuse a theme_id that references no theme with an InvalidFilterError, before any list is read", () => {
+        vi.mocked(themeExistenceChecker.exists).mockReturnValue(false);
+
+        expect(() => defaultQuestionService.getAll(1, 20, { theme_id: themeId })).toThrow(InvalidFilterError);
+        expect(themeExistenceChecker.exists).toHaveBeenCalledWith(themeId);
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
+        expect(questionRepository.count).not.toHaveBeenCalled();
+    });
+    it("should refuse a malformed theme_id with an InvalidFilterError, before any list is read (reported finding 2)", () => {
+        vi.mocked(uuidValidator.validate).mockReturnValue(false);
+
+        expect(() => defaultQuestionService.getAll(1, 20, { theme_id: "not-a-uuid" })).toThrow(InvalidFilterError);
+        expect(uuidValidator.validate).toHaveBeenCalledWith("not-a-uuid");
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
+    });
+    it("should refuse a repeated theme_id with an InvalidFilterError, whatever the UUID validator says (reported finding 2)", () => {
+        expect(() => defaultQuestionService.getAll(1, 20, { theme_id: [themeId, themeId] })).toThrow(InvalidFilterError);
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["neither MCQ nor SPEED (CA-9)", "INVALID"],
+        ["empty (reported finding 2)", ""],
+        ["repeated (reported finding 2)", ["MCQ", "MCQ"]]
+    ])("should refuse a type %s with an InvalidFilterError, before any list is read", (_case, type) => {
+        expect(() => defaultQuestionService.getAll(1, 20, { type })).toThrow(InvalidFilterError);
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
     });
 });
 

@@ -11,10 +11,12 @@ import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { questionIdOf } from "./question-id";
+import { readQuestionFilter } from "./read-question-filter";
 import { QuestionInGameError } from "./question-in-game-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionMediaRemover } from "./question-media-remover.interface";
 import { QuestionUsage } from "./question-usage.interface";
+import { QuestionFilterQuery } from "./question-filter.interface";
 import { QuestionRepository } from "./question-repository.interface";
 import { QuestionService } from "./question-service.interface";
 import { Question } from "./question.interface";
@@ -130,8 +132,9 @@ export class DefaultQuestionService implements QuestionService {
         return this.getExistingQuestion(id);
     }
 
-    getAll(page: number, limit: number): Pagination<Question> {
-        return paginate(this.questionRepository, page, limit);
+    getAll(page: number, limit: number, query: QuestionFilterQuery): Pagination<Question> {
+        const filter = readQuestionFilter(query, this.uuidValidator, this.themeExistenceChecker);
+        return paginate({ getAll: (pageAsked, limitAsked) => this.questionRepository.getAll(pageAsked, limitAsked, filter), count: () => this.questionRepository.count(filter) }, page, limit);
     }
 
     async deleteQuestion(id: string): Promise<void> {

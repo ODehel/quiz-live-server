@@ -4836,3 +4836,24 @@ Preuve : six cas de `ws-route.test.ts` (trois timers, deux chemins) avec un clie
 **Conséquences.**
 - `DEBTS.md` : la dette est supprimée.
 - Hors périmètre : l'`auth_refresh` d'une socket remplacée, déjà couvert par la garde `OPEN` (dette séparée).
+
+## #258 — feat(questions): filter the questions by theme and type
+
+*US-006 CA-1, CA-2, CA-7 (combinaison `theme_id` + `type`), CA-8 et CA-9, première PR d'un lot de deux. Applique #54 et #125 ; #1 à #257 ne sont pas modifiées.*
+
+**Contexte.** `DEBTS.md` plaçait US-006 après les trous d'US-004 et l'audit d'US-005 (« Réouverture : fin du jalon, avant US-006 »). Le CDC d'US-006 ne dit pas ce que compte `total` d'une liste filtrée, ce que valent un `theme_id` mal formé, vide ou répété, ni un `type` vide ou répété, ni l'ordre entre une pagination et un filtre tous deux invalides. Aucun de ces cas n'est joué : ni le maître du jeu ni un buzzer ne lisent la liste des questions.
+
+**Décision.**
+1. **Ordre et lot (choix d'Olivier, 2026-12-17).** US-006 est lancée avant les trous d'US-004 et d'US-005, qui restent en dette non bloquante. Elle est livrée en deux PR : celle-ci (`theme_id`, `type`), puis `feat(questions): filter the questions by level, time limit and points` (CA-3 à 7, 10 à 12, sans smoke test).
+2. **CA-18 retiré** (critère de couverture, #54), avec le bandeau « Exigence de couverture » ; la numérotation des autres CA est conservée.
+3. **Constats reportés d'office** (choix d'Olivier : hors partie jouée), écrits dans la section « Filtrage — constats reportés » d'US-006 :
+   1. `total` (et les champs de pagination) compte les questions filtrées, pas toutes les questions.
+   2. `theme_id` mal formé (pas un UUID), vide (`?theme_id=`) ou répété (`?theme_id=a&theme_id=b`) → `400 INVALID_FILTER` ; même règle pour `type` vide ou répété.
+   3. Paramètre inconnu ignoré (déjà dit par l'US).
+   4. Pagination invalide jugée avant les filtres : `INVALID_PAGINATION` l'emporte sur `INVALID_FILTER`.
+   5. Validation des filtres avant toute requête de liste ; l'existence du thème se vérifie par le `ThemeExistenceChecker` déjà employé par la création et la modification d'une question.
+4. **Découpage (choix de l'agent, non observable).** La route passe toute la query au service, après `sendPage` (constat 4) ; `readQuestionFilter` (`questions/`) lit les filtres connus et lève `InvalidFilterError` (constat 5, SRP demandé par la spec) ; le dépôt reçoit un `QuestionFilter` validé et écrit une seule clause `WHERE` (conditions en ET) pour `getAll` et `count` (constat 1). La route de liste traduit `InvalidFilterError` en `400 INVALID_FILTER` (`Invalid filter parameters.`, `error-codes.md`) avant le `sendError` partagé. Contrairement au filtre `?name=` des quiz (#125), lu à la route (`readName`, `quiz-route.ts`), le filtre des questions se lit au service : la route n'a pas le `ThemeExistenceChecker`, et lire la forme à la route aurait coupé la règle de `theme_id` en deux (forme à la route, existence au service). La pagination reste celle de `sendPage`, inchangée pour thèmes, quiz, sons et parties.
+
+**Conséquences.**
+- `DEBTS.md` : la ligne US-006 ne garde que CA-3 à 6, 10 à 12 et la partie de CA-7 sur ces champs ; US-006 sort de la ligne des CA de couverture ; la condition de réouverture des trous d'US-004 et d'US-005 est réécrite.
+- Hors périmètre : `level`, `level_min`/`level_max`, `time_limit_min`/`time_limit_max`, `points_min`/`points_max` sont encore ignorés comme des paramètres inconnus (`?level=7` répond toute la liste jusqu'à la seconde PR).

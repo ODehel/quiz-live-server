@@ -18,8 +18,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Filtrage — `GET /api/v1/questions`
 
 | # | Critère | Résultat attendu |
@@ -50,7 +48,20 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | CA-15 | Rate limiting (voir annexe CA-RateLimit) | Dépassement → `429 RATE_LIMIT_EXCEEDED` avec header `Retry-After: 60` |
 | CA-16 | Méthode HTTP (voir annexe CA-MethodNotAllowed) | `405 METHOD_NOT_ALLOWED` avec header `Allow` adapté |
 | CA-17 | Erreur serveur (voir annexe CA-InternalError) | `500 INTERNAL_SERVER_ERROR` sans détails techniques |
-| CA-18 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
+
+> **Note du 2026-12-17 (décisions #54 et #258)** — CA-18 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001, CA-5 d'US-002 et CA-18 d'US-003 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-18.
+
+### Filtrage — constats reportés (décision #258)
+
+> Constats reportés d'office : le maître du jeu et les buzzers ne lisent jamais la liste des questions (administration). Le code fait ce qui est écrit ici. **Aucun CA n'est ajouté, retiré ni renuméroté.**
+
+1. **Pagination de la liste filtrée** : `total` (et les champs de pagination : `total_pages`) compte les questions qui passent les filtres, pas toutes les questions.
+2. **`theme_id` mal formé, vide ou répété** : un `theme_id` qui n'est pas un UUID, vide (`?theme_id=`) ou répété (`?theme_id=a&theme_id=b`) → `400 INVALID_FILTER`. Même règle pour `type` vide ou répété → `400 INVALID_FILTER`.
+3. **Paramètre inconnu** : ignoré (voir « Paramètres inconnus ignorés silencieusement » plus bas).
+4. **Ordre pagination / filtres** : la pagination invalide est jugée **avant** les filtres : quand les deux sont invalides, `400 INVALID_PAGINATION` l'emporte sur `400 INVALID_FILTER`.
+5. **Validation avant la liste** : les filtres sont validés avant toute requête de liste ; l'existence du thème se vérifie par le vérificateur d'existence des thèmes déjà employé par la création et la modification d'une question.
+
+**État d'avancement (2026-12-17)** — livrés par `feat(questions): filter the questions by theme and type` : CA-1, CA-2, CA-7 pour la combinaison `theme_id` + `type`, CA-8, CA-9 et les constats ci-dessus ; CA-13 à CA-17 existaient déjà sur la route. Restent CA-3 à CA-6, la partie de CA-7 sur `level`, `time_limit` et `points`, et CA-10 à CA-12 : `feat(questions): filter the questions by level, time limit and points` (`DEBTS.md`).
 
 ---
 
@@ -225,7 +236,7 @@ src/
   routes/
     questionRoute.js      ← endpoint GET /api/v1/questions (complété par l'US-006)
   routes/__tests__/
-    questionRoute.test.js ← tests d'intégration CA-1 à CA-18
+    questionRoute.test.js ← tests d'intégration CA-1 à CA-17
   utils/
     filterQuestions.js    ← logique de validation et construction des filtres SQL
   utils/__tests__/
@@ -284,7 +295,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 | Bornes incluses pour les plages numériques | Interface Angular |
 | Réutilisation des middlewares `authenticate` et `authorize` | CRUD des questions (US-005) |
 | Rate limiting (100 req/min) | Déploiement / CI-CD |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
+| Tests unitaires et d'intégration | |
 
 ---
 
