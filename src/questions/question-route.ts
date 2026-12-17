@@ -10,6 +10,7 @@ import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionInGameError } from "./question-in-game-error";
 import { TypeChangeNotAllowedError } from "./type-change-not-allowed-error";
 import { UnknownFieldsError } from "./unknown-fields-error";
+import { QuestionFilterQuery } from "./question-filter.interface";
 import { sendPage } from "../common/send-page";
 import { QUESTION_IN_GAME, QUESTION_IN_QUIZ } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
@@ -112,7 +113,8 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
     });
 
     app.get('/api/v1/questions', async (request, reply) => {
-        sendPage(request.query as { page?: string, limit?: string }, reply, { getAll: (page, limit) => questionService.getAll(page, limit, {}) }, sendError);
+        const query = request.query as { page?: string, limit?: string } & QuestionFilterQuery;
+        sendPage(query, reply, { getAll: (page, limit) => questionService.getAll(page, limit, query) }, sendError);
     });
 
     app.put('/api/v1/questions/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
