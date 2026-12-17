@@ -49,6 +49,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const sendGameState = (state: GameState | undefined) => {
             const connectedBuzzers = registry.players().map(player => player.username);
             socket.send(JSON.stringify({ type: "game_state_sync", ...state, connected_buzzers: connectedBuzzers }));
+            if (state !== undefined) {
+                config.wsEventReporter.gameStateSyncSent({ game_id: state.game_id, status: state.status });
+            }
         };
         const answerGameStateRequest = async () => {
             sendGameState(await (session.role === UserRole.ADMIN ? config.gamePilot.adminGameState() : config.gamePilot.gameState()));

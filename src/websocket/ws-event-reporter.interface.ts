@@ -47,6 +47,12 @@ export interface TokenExpiringSoon extends ClientIdentity {
     expiresIn: number;
 }
 
+// A game state sync sent to a client (US-019 CA-24): the game it names and its status.
+export interface SentGameStateSync {
+    game_id: string;
+    status: GameStatus;
+}
+
 // The intermediate ranking that the admin asked for: the game, its status and the number of participants ranked.
 export interface RequestedIntermediateRanking {
     game_id: string;
@@ -118,6 +124,7 @@ export interface WsEventReporter {
     buzzReceived(buzz: ReceivedBuzz): void;
     scoresSaved(scores: SavedScores): void;
     intermediateRankingRequested(ranking: RequestedIntermediateRanking): void;
+    gameStateSyncSent(sync: SentGameStateSync): void;
     systemSoundSent(sound: SentSystemSound): void;
     systemSoundNoTargets(sound: SystemSoundTrigger): void;
     systemSoundSendFailed(failure: FailedSystemSound): void;
