@@ -4864,14 +4864,14 @@ Preuve : six cas de `ws-route.test.ts` (trois timers, deux chemins) avec un clie
 
 **Contexte.** `announce()` démarrait les timers du jeton avant `game_state_sync`, les rejeux et `buzzer_connected`. Un jeton déjà expiré à l'annonce (expiré pendant la résolution du participant, ex. `JWT_EXPIRATION=1`) exécute ses échéances de façon synchrone : `token_expiring_soon`, `token_expired` et la fermeture `4002` partaient avant le reste, perdu sur la socket qui se ferme.
 
-**Décision** (choix d'Olivier : correction directe, constat reporté d'office, ordre écrit dans le CDC).
+**Décision** (Olivier a choisi le cadrage « fix direct, CDC écrit dans la PR » ; l'ordre « annonce complète puis échéances » (option A) est la recommandation de l'agent, non confirmée explicitement par Olivier : à challenger).
 1. **Annonce complète d'abord.** `auth_success`, `game_state_sync` (admin) ou `game_resumed` et rejeux (buzzer), `buzzer_connected` à l'admin, journal `authenticated`, puis les timers du jeton. Ordre observable d'un jeton expiré : `auth_success`, [`game_state_sync` | `game_resumed` + rejeux], `token_expiring_soon`, `token_expired`, `4002`.
 2. **Inchangés.** Le chemin `auth_refresh`, le heartbeat (CA-19), toute connexion dont le jeton n'est pas à l'échéance.
 3. **Écartés.** (A) retenue : annonce puis échéances. (B) supprimer `token_expiring_soon` pour un jeton déjà expiré : écarté. (C) refuser l'authentification sans `auth_success` : écarté, le client ne saurait pas qu'il s'est authentifié.
 
-Preuve : deux cas de `ws-route.test.ts` (admin avec `game_state_sync`, buzzer avec `game_resumed` et rejeux, jeton expiré) ; rouge puis vert ; mutation à 100 % sur `connection-session.ts`.
+Preuve : cas de `ws-route.test.ts` (admin avec `game_state_sync`, buzzer avec `game_resumed` et rejeux, jeton expiré) rouges puis verts ; un cas né vert (`spec:`) fige que le journal `authenticated` précède les échéances, un jeton expiré et un admin connecté ; un cas pour un jeton à 300 s non expiré avec `game_state_sync`. Résultat Stryker sur `connection-session.ts` : voir le corps de la PR.
 
-**À challenger.** Le choix d'ordre (A) n'a pas été confirmé explicitement par Olivier ; un client qui reçoit `token_expiring_soon` et `token_expired` juste après son annonce reconnecte avec un login frais (inchangé).
+**À challenger.** Le choix d'ordre (A), recommandation de l'agent, n'a pas été confirmé explicitement par Olivier ; un client qui reçoit `token_expiring_soon` et `token_expired` juste après son annonce reconnecte avec un login frais (inchangé).
 
 **Conséquences.**
 - `DEBTS.md` : les deux dettes sont supprimées.
