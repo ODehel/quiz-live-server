@@ -1248,6 +1248,16 @@ describe('US-005/CA-32 - List the questions when none is stored', () => {
     });
 });
 
+describe('US-006/CA-1, CA-2 and CA-7 - Hand the filters of the query to the service', () => {
+    it('should ask the service for the page with the theme_id and the type of the query', async () => {
+        mockQuestionService.getAll = vi.fn().mockReturnValue({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
+
+        await app.inject({ method: 'GET', url: '/api/v1/questions?theme_id=018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a&type=MCQ' });
+
+        expect(mockQuestionService.getAll).toHaveBeenCalledWith(1, 20, expect.objectContaining({ theme_id: '018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a', type: 'MCQ' }));
+    });
+});
+
 describe('US-005/CA-30 - Reject invalid pagination parameters of the list of questions', () => {
     it('should reject a limit of 0 with a 400 INVALID_PAGINATION response and not ask the service', async () => {
         mockQuestionService.getAll = vi.fn();
