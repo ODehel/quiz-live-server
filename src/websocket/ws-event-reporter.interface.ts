@@ -131,7 +131,6 @@ export interface WsEventReporter {
     scoresSaved(scores: SavedScores): void;
     intermediateRankingRequested(ranking: RequestedIntermediateRanking): void;
     gameStateSyncSent(sync: SentGameStateSync): void;
-    gameResumedSent(resumption: SentGameResumption): void;
     systemSoundSent(sound: SentSystemSound): void;
     systemSoundNoTargets(sound: SystemSoundTrigger): void;
     systemSoundSendFailed(failure: FailedSystemSound): void;
@@ -142,4 +141,5 @@ export interface WsEventReporter {
     soundTargetNotConnected(target: UnreachedSystemSoundTarget): void;
     soundSendFailed(failure: FailedSystemSound): void;
     broadcastSendFailed(failure: FailedBroadcast): void;
+    gameResumedSent(resumption: SentGameResumption): void;
 }

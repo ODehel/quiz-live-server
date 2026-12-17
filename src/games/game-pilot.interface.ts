@@ -168,7 +168,7 @@ export interface GameState {
 }
 
 // What a buzzer that authenticates while a game is in progress is told of it: the question the game is at, its own score and the status of the game.
-export interface GameResumption {
+interface GameResumption {
     question_index: number;
     cumulative_score: number;
     status: GameStatus;
