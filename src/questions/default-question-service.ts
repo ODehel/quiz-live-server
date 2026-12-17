@@ -132,7 +132,7 @@ export class DefaultQuestionService implements QuestionService {
     }
 
     getAll(page: number, limit: number, query: QuestionFilterQuery): Pagination<Question> {
-        const filter: QuestionFilter = { theme_id: query.theme_id as string };
+        const filter: QuestionFilter = { theme_id: query.theme_id as string, type: query.type as Question["type"] };
         return paginate({ getAll: (pageAsked, limitAsked) => this.questionRepository.getAll(pageAsked, limitAsked, filter), count: () => this.questionRepository.count(filter) }, page, limit);
     }
 

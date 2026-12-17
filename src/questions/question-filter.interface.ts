@@ -9,4 +9,5 @@ export interface QuestionFilter {
 // The filters of the list of questions as the query string gives them: each one may be absent, empty, repeated or malformed.
 export interface QuestionFilterQuery {
     theme_id?: unknown;
+    type?: unknown;
 }
