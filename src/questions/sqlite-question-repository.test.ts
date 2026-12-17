@@ -104,7 +104,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository counts the stored questions", 
         // Arrange
         repository.insert(speedQuestion);
         // Act
-        const total = repository.count();
+        const total = repository.count({});
         // Assert
         expect(total).toBe(1);
     });
@@ -119,7 +119,7 @@ describe("US-005/CA-26 - SqliteQuestionRepository counts the stored questions", 
             });
         }
         // Act
-        const total = repository.count();
+        const total = repository.count({});
         // Assert
         expect(total).toBe(21);
     });
@@ -287,7 +287,7 @@ describe("US-005/CA-32 - SqliteQuestionRepository lists an empty store", () => {
 
     it("should count 0 questions when nothing is stored", () => {
         // Act
-        const total = repository.count();
+        const total = repository.count({});
         // Assert
         expect(total).toBe(0);
     });
@@ -312,7 +312,7 @@ describe("US-005/CA-44 - SqliteQuestionRepository deletes a question", () => {
         repository.delete(speedQuestion.id);
         // Assert
         expect(repository.getById(otherQuestion.id)?.title).toBe(otherQuestion.title);
-        expect(repository.count()).toBe(1);
+        expect(repository.count({})).toBe(1);
     });
 });
 

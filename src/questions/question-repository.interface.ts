@@ -7,7 +7,7 @@ export interface QuestionRepository {
     getByTitle(title: string): Question | undefined;
     getAll(page: number, limit: number, filter: QuestionFilter): Question[];
     getById(id: QuestionId): Question | undefined;
-    count(): number;
+    count(filter: QuestionFilter): number;
     update(question: Question): void;
     delete(id: QuestionId): void;
 }

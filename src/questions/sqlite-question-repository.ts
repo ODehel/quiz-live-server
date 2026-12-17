@@ -79,8 +79,11 @@ export class SqliteQuestionRepository implements QuestionRepository {
         return rows.map(r => this.rowToQuestion(r));
     }
 
-    count(): number {
-        const row = this.db.prepare("SELECT COUNT(QST_ID) as count FROM T_QUESTION_QST").get() as { count: number };
+    count(filter: QuestionFilter): number {
+        const conditions = [["QST_THEME_ID", filter.theme_id], ["QST_TYPE", filter.type]].filter(([, value]) => value !== undefined);
+        const where = conditions.length === 0 ? "" : `WHERE ${conditions.map(([column]) => `${column} = ?`).join(" AND ")}`;
+        const values = conditions.map(([, value]) => value);
+        const row = this.db.prepare(`SELECT COUNT(QST_ID) as count FROM T_QUESTION_QST ${where}`).get(...values) as { count: number };
         return row.count;
     }
 
