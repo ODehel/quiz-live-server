@@ -4930,3 +4930,22 @@ Preuve : un cas de `pino-ws-event-reporter.test.ts` (forme de la ligne) ; deux c
 **Conséquences.**
 - `WsEventReporter` gagne `gameStateSyncSent` ; les doublures de test et `assembled-hub.ts` aussi.
 - `DEBTS.md` : CA-24 n'y figure plus comme repoussé ; CA-25 reste.
+
+## #263 — fix(websocket): log each game resumption sent
+
+*Précise US-019 (CA-25) ; #1 à #262 ne sont pas modifiées. Prolonge #262 (même mécanisme : `WsEventReporter`).*
+
+**Contexte.** CA-25 avait été repoussé avec US-022 (#166) ; #262 a livré CA-24 et laissé CA-25 pour la cible suivante. Demande de la session de coordination du 2026-12-17.
+
+**Décision** (constats reportés d'office : aucun comportement joué n'est touché, un journal n'est lu par aucun client).
+1. **Un journal par `game_resumed` envoyé** : `INFO GAME_RESUMED_SENT` avec `game_id` et `username`, écrit juste après l'envoi de `game_resumed` et avant le rejeu (l'ordre avec l'envoi n'est figé par aucun test : aucun CA ne l'exige).
+2. **`username`** est celui du buzzer qui s'authentifie, tel que le registre le connaît ; un buzzer sans siège est journalisé aussi (CA-17, #163).
+3. **Rien** quand le pilote n'a rien à dire (aucune partie active, ou `PENDING`), pour l'admin, pour un `auth_refresh` (US-021 CA-11) ni pour un buzzer refusé (`4005`) : aucun `game_resumed` n'est envoyé.
+4. **Le `game_id` vient du pilote** : `resumptionOf` rend `{ game_id, resumption }` (choix d'Olivier, carte du 2026-12-17) ; seul `resumption` part sur le fil, le message `game_resumed` est inchangé. Écartés : une méthode `activeGameId()` (deux lectures par connexion) ; un `game_id` dans `GameResumption` (risque de fuite sur le fil).
+5. **Écarté** : un journal du rejeu (`question_title`, `question_media`…), non demandé par CA-25.
+
+Preuve : un cas de `pino-ws-event-reporter.test.ts` (forme de la ligne) ; trois cas de `ws-route.test.ts` (journal avec `game_id` du pilote et `username` ; rien sans partie, pour l'admin, au renouvellement : nés verts) ; `default-game-pilot.test.ts` (le pilote nomme la partie, à part).
+
+**Conséquences.**
+- `WsEventReporter` gagne `gameResumedSent` ; les doublures de test et `assembled-hub.ts` aussi ; `GamePilot.resumptionOf` change de forme de retour.
+- `DEBTS.md` : CA-25 n'y figure plus comme repoussé ; reste l'ordre « journal écrit une fois l'envoi fait », non figé.
