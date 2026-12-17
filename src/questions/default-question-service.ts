@@ -8,15 +8,15 @@ import { ConflictError } from "./conflict-error";
 import { CreateMcqInput } from "./create-mcq-input.interface";
 import { CreateSpeedInput } from "./create-speed-input.interface";
 import { InvalidThemeError } from "./invalid-theme-error";
-import { InvalidFilterError } from "./invalid-filter-error";
 import { InvalidUuidError } from "./invalid-uuid-error";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { questionIdOf } from "./question-id";
+import { readQuestionFilter } from "./read-question-filter";
 import { QuestionInGameError } from "./question-in-game-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionMediaRemover } from "./question-media-remover.interface";
 import { QuestionUsage } from "./question-usage.interface";
-import { QuestionFilter, QuestionFilterQuery } from "./question-filter.interface";
+import { QuestionFilterQuery } from "./question-filter.interface";
 import { QuestionRepository } from "./question-repository.interface";
 import { QuestionService } from "./question-service.interface";
 import { Question } from "./question.interface";
@@ -133,13 +133,7 @@ export class DefaultQuestionService implements QuestionService {
     }
 
     getAll(page: number, limit: number, query: QuestionFilterQuery): Pagination<Question> {
-        if (query.theme_id !== undefined && (typeof query.theme_id !== "string" || !this.uuidValidator.validate(query.theme_id) || !this.themeExistenceChecker.exists(query.theme_id as string))) {
-            throw new InvalidFilterError();
-        }
-        if (query.type !== undefined && query.type !== "MCQ" && query.type !== "SPEED") {
-            throw new InvalidFilterError();
-        }
-        const filter: QuestionFilter = { theme_id: query.theme_id as string, type: query.type as Question["type"] };
+        const filter = readQuestionFilter(query, this.uuidValidator, this.themeExistenceChecker);
         return paginate({ getAll: (pageAsked, limitAsked) => this.questionRepository.getAll(pageAsked, limitAsked, filter), count: () => this.questionRepository.count(filter) }, page, limit);
     }
 
