@@ -1650,21 +1650,18 @@ describe("WebSocket", () => {
         await expect(gameState).resolves.toEqual({ type: "game_state_sync", ...state, connected_buzzers: ["user of token-B"] });
         buzzer.close();
     });
-    it("US-019/CA-24 reports as information each game state sync sent to the admin or to a buzzer, with its game and its status", async () => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        const state = { game_id: gameIdOf("g1"), status: "OPEN" as const, question_index: 1, quiz_id: quizIdOf("q1"), participants: [{ order: 1, name: "Alice", cumulative_score: 5, buzzer_username: null }] };
-        vi.mocked(gamePilot.adminGameState).mockResolvedValue(state);
-        vi.mocked(gamePilot.gameState).mockResolvedValue(state);
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+    it.each([
+        { role: "admin", token: "token-A", userRole: UserRole.ADMIN, reader: "adminGameState" as const, status: "COMPLETED" as const },
+        { role: "buzzer", token: "token-B", userRole: UserRole.PLAYER, reader: "gameState" as const, status: "OPEN" as const }
+    ])("US-019/CA-24 reports as information the game state sync sent to the $role, with the game and the status that its own reader gave", async ({ token, userRole, reader, status }) => {
+        acceptAnyToken({ [token]: userRole });
+        const state = { game_id: gameIdOf(reader), status, question_index: 1, quiz_id: quizIdOf("q1"), participants: [{ order: 1, name: "Alice", cumulative_score: 5, buzzer_username: null }] };
+        vi.mocked(gamePilot[reader]).mockResolvedValue(state);
+        const { client } = await connectAuthenticated(port, token);
         vi.mocked(mockWsEventReporter.gameStateSyncSent).mockClear();
-        await requestGameState(admin);
-        await requestGameState(buzzer);
-        expect(mockWsEventReporter.gameStateSyncSent).toHaveBeenCalledTimes(2);
-        expect(mockWsEventReporter.gameStateSyncSent).toHaveBeenNthCalledWith(1, { game_id: gameIdOf("g1"), status: "OPEN" });
-        expect(mockWsEventReporter.gameStateSyncSent).toHaveBeenNthCalledWith(2, { game_id: gameIdOf("g1"), status: "OPEN" });
-        admin.close();
-        buzzer.close();
+        await requestGameState(client);
+        expect(mockWsEventReporter.gameStateSyncSent).toHaveBeenCalledExactlyOnceWith({ game_id: gameIdOf(reader), status });
+        client.close();
     });
     it("US-019/CA-24 does not report a game state sync when there is no game in progress to name", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
