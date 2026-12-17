@@ -9,8 +9,42 @@ import { ThemeExistenceChecker } from "./theme-existence-checker.interface";
 export function readQuestionFilter(query: QuestionFilterQuery, uuidValidator: UuidValidator, themeExistenceChecker: ThemeExistenceChecker): QuestionFilter {
     return {
         theme_id: readThemeId(query.theme_id, uuidValidator, themeExistenceChecker),
-        type: readType(query.type)
+        type: readType(query.type),
+        ...readLevels(query),
+        ...readRange(query.time_limit_min, query.time_limit_max, "time_limit"),
+        ...readRange(query.points_min, query.points_max, "points")
     };
+}
+
+// The exact level, or a range of levels, never both.
+function readLevels(query: QuestionFilterQuery): Pick<QuestionFilter, "level" | "level_min" | "level_max"> {
+    const level = readInteger(query.level);
+    const range = readRange(query.level_min, query.level_max, "level");
+    if (level !== undefined && (range.level_min !== undefined || range.level_max !== undefined)) {
+        throw new InvalidFilterError();
+    }
+    return { level, ...range };
+}
+
+// The bounds of a range, each one optional and an integer, the minimum never above the maximum.
+function readRange<Name extends string>(minimum: unknown, maximum: unknown, name: Name): { [Key in `${Name}_min` | `${Name}_max`]?: number } {
+    const min = readInteger(minimum);
+    const max = readInteger(maximum);
+    if (min !== undefined && max !== undefined && min > max) {
+        throw new InvalidFilterError();
+    }
+    return { [`${name}_min`]: min, [`${name}_max`]: max } as { [Key in `${Name}_min` | `${Name}_max`]?: number };
+}
+
+// Digits only: a sign, a decimal point, an exponent, a space, an empty or a repeated value is not an integer.
+function readInteger(value: unknown): number | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    if (typeof value !== "string" || !/^\d+$/.test(value)) {
+        throw new InvalidFilterError();
+    }
+    return Number(value);
 }
 
 // A single well-formed UUID that references an existing theme; an empty or repeated one is refused.

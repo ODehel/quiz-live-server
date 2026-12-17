@@ -2483,4 +2483,41 @@ describe("US-005/CA-004, CA-009 and CA-012 - The length bounds of the title, the
     ])("should accept a SPEED correct_answer %s", (_label, correctAnswer) => {
         expect(defaultQuestionService.createQuestion({ ...speedBody, correct_answer: correctAnswer }).correct_answer).toBe(correctAnswer);
     });
+    it.each([
+        ["CA-3: the exact level", { level: "3" }, { level: 3 }],
+        ["CA-4: a range of levels", { level_min: "2", level_max: "4" }, { level_min: 2, level_max: 4 }],
+        ["CA-4: a minimum level alone", { level_min: "2" }, { level_min: 2 }],
+        ["CA-4: a maximum level alone", { level_max: "4" }, { level_max: 4 }],
+        ["CA-4: a range of one level", { level_min: "3", level_max: "3" }, { level_min: 3, level_max: 3 }],
+        ["CA-5: a range of time limits", { time_limit_min: "10", time_limit_max: "30" }, { time_limit_min: 10, time_limit_max: 30 }],
+        ["CA-6: a range of points", { points_min: "100", points_max: "500" }, { points_min: 100, points_max: 500 }],
+        ["CA-7: a level outside 1 to 5 is a valid filter that keeps nothing", { level: "7", level_min: undefined }, { level: 7 }],
+        ["CA-7: every filter at once", { type: "MCQ", level: "3", points_min: "100", points_max: "500" }, { type: "MCQ", level: 3, points_min: 100, points_max: 500 }]
+    ])("should ask the repository for the questions and the total of %s", (_case, query, filter) => {
+        defaultQuestionService.getAll(1, 20, query);
+
+        expect(questionRepository.getAll).toHaveBeenCalledWith(1, 20, filter);
+        expect(questionRepository.count).toHaveBeenCalledWith(filter);
+    });
+    it.each([
+        "level", "level_min", "level_max", "time_limit_min", "time_limit_max", "points_min", "points_max"
+    ])("CA-10: should refuse a %s that is not an integer with an InvalidFilterError, before any list is read", (name) => {
+        for (const value of ["abc", "3.5", "-1", "+3", " 3", "1e1", "", ["3", "3"]]) {
+            expect(() => defaultQuestionService.getAll(1, 20, { [name]: value })).toThrow(InvalidFilterError);
+        }
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
+        expect(questionRepository.count).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["level_min", "level_max"], ["time_limit_min", "time_limit_max"], ["points_min", "points_max"]
+    ])("CA-11: should refuse a %s above the %s with an InvalidFilterError", (min, max) => {
+        expect(() => defaultQuestionService.getAll(1, 20, { [min]: "5", [max]: "1" })).toThrow(InvalidFilterError);
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["level_min"], ["level_max"]
+    ])("CA-12: should refuse the exact level together with %s with an InvalidFilterError", (bound) => {
+        expect(() => defaultQuestionService.getAll(1, 20, { level: "3", [bound]: "2" })).toThrow(InvalidFilterError);
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
+    });
 });

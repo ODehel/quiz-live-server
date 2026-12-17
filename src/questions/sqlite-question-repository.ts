@@ -21,12 +21,19 @@ type QuestionRow = {
     last_updated_at: string | null;
 };
 
+// The SQL condition of each filter, in the order of the WHERE clause.
+const CONDITIONS: ReadonlyArray<[keyof QuestionFilter, string]> = [
+    ["theme_id", "QST_THEME_ID = ?"], ["type", "QST_TYPE = ?"], ["level", "QST_LEVEL = ?"],
+    ["level_min", "QST_LEVEL >= ?"], ["level_max", "QST_LEVEL <= ?"],
+    ["time_limit_min", "QST_TIME_LIMIT >= ?"], ["time_limit_max", "QST_TIME_LIMIT <= ?"],
+    ["points_min", "QST_POINTS >= ?"], ["points_max", "QST_POINTS <= ?"]
+];
+
 // The WHERE clause that keeps the questions of every filter given (logical AND), with the values of its parameters.
-function whereClauseOf(filter: QuestionFilter): { where: string, values: string[] } {
-    const conditions = [["QST_THEME_ID = ?", filter.theme_id], ["QST_TYPE = ?", filter.type]]
-        .filter((condition): condition is [string, string] => condition[1] !== undefined);
-    const where = conditions.length === 0 ? "" : `WHERE ${conditions.map(([condition]) => condition).join(" AND ")}`;
-    return { where, values: conditions.map(([, value]) => value) };
+function whereClauseOf(filter: QuestionFilter): { where: string, values: Array<string | number> } {
+    const given = CONDITIONS.flatMap(([key, condition]) => filter[key] === undefined ? [] : [{ condition, value: filter[key] }]);
+    const where = given.length === 0 ? "" : `WHERE ${given.map(({ condition }) => condition).join(" AND ")}`;
+    return { where, values: given.map(({ value }) => value) };
 }
 
 export class SqliteQuestionRepository implements QuestionRepository {
