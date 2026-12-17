@@ -117,17 +117,26 @@ describe("Token expiry", () => {
         expect(scheduler.timers.map(timer => timer.delayMs)).toEqual([1000]);
     });
 
-    it.each([
-        ["the send", () => { vi.mocked(socket.send).mockImplementation(() => { throw new Error("socket broken"); }); }],
-        ["the log", () => { vi.mocked(reporter.connectionExpired).mockImplementation(() => { throw new Error("logger broken"); }); }]
-    ])("US-021/Précisions reports an internal error with the IP, and throws nothing out of the timer, when %s throws", (_what, breakIt) => {
-        breakIt();
+    it("US-021/Précisions reports an internal error with the IP, and throws nothing out of the timer, when the log throws", () => {
+        vi.mocked(reporter.connectionExpired).mockImplementation(() => { throw new Error("logger broken"); });
         expireIn(3600);
         clockMs += 3_600_000;
 
         expect(() => scheduler.timer(0).callback()).not.toThrow();
 
         expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith("192.168.1.51");
+    });
+
+    it("US-021/CA-7 closes the connection in 4002 \"Token expired.\", reports it, and reports the failure once, when the send of token_expired throws", () => {
+        vi.mocked(socket.send).mockImplementation(() => { throw new Error("socket broken"); });
+        expireIn(3600);
+        clockMs += 3_600_000;
+
+        scheduler.timer(0).callback();
+
+        expect(calls).toEqual(["close 4002 Token expired."]);
+        expect(reporter.internalError).toHaveBeenCalledExactlyOnceWith("192.168.1.51");
+        expect(reporter.connectionExpired).toHaveBeenCalledExactlyOnceWith({ username: "quiz_buzzer_02", role: "buzzer" });
     });
 
     it("US-021/CA-9 cancels the timer when the expiry is stopped before it expires", () => {

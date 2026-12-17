@@ -12,8 +12,17 @@ export function startTokenExpiry(
     socket: ExpiringSocket, scheduler: Scheduler, clock: Clock, reporter: Pick<WsEventReporter, "connectionExpired" | "internalError">, holder: TokenHolder
 ): CancelHandle {
     return runBeforeTokenExpiry(socket, scheduler, clock, reporter, holder, 0, () => {
-        socket.send(JSON.stringify({ type: "token_expired" }));
+        sendTokenExpired(socket, reporter, holder.ip);
         socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
         reporter.connectionExpired({ username: holder.username, role: holder.role });
     });
+}
+
+// The announcement is a courtesy: the close in 4002 follows whatever the send does, and a failed send is reported as an internal error.
+function sendTokenExpired(socket: Pick<ExpiringSocket, "send">, reporter: Pick<WsEventReporter, "internalError">, ip: string): void {
+    try {
+        socket.send(JSON.stringify({ type: "token_expired" }));
+    } catch {
+        reporter.internalError(ip);
+    }
 }
