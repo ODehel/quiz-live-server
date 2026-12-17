@@ -961,6 +961,20 @@ describe("US-005/CA-32 - When the service lists the questions and none is stored
     });
 });
 
+describe("US-006 - When the service lists the questions with filters", () => {
+    const themeId = "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a";
+    beforeEach(() => {
+        vi.mocked(questionRepository.getAll).mockReturnValue([]);
+        vi.mocked(questionRepository.count).mockReturnValue(0);
+    });
+    it("CA-1: should ask the repository for the questions and the total of the theme", () => {
+        defaultQuestionService.getAll(1, 20, { theme_id: themeId });
+
+        expect(questionRepository.getAll).toHaveBeenCalledWith(1, 20, { theme_id: themeId });
+        expect(questionRepository.count).toHaveBeenCalledWith({ theme_id: themeId });
+    });
+});
+
 describe("US-005/CA-33 - When the service updates an MCQ question with valid fields", () => {
     let result: Question;
     const storedQuestion: Question = {
