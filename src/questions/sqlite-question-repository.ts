@@ -21,6 +21,14 @@ type QuestionRow = {
     last_updated_at: string | null;
 };
 
+// The WHERE clause that keeps the questions of every filter given (logical AND), with the values of its parameters.
+function whereClauseOf(filter: QuestionFilter): { where: string, values: string[] } {
+    const conditions = [["QST_THEME_ID = ?", filter.theme_id], ["QST_TYPE = ?", filter.type]]
+        .filter((condition): condition is [string, string] => condition[1] !== undefined);
+    const where = conditions.length === 0 ? "" : `WHERE ${conditions.map(([condition]) => condition).join(" AND ")}`;
+    return { where, values: conditions.map(([, value]) => value) };
+}
+
 export class SqliteQuestionRepository implements QuestionRepository {
     private db: Database;
     private static readonly selectFrom: string = `SELECT QST_ID as id, QST_TYPE as type, QST_THEME_ID as theme_id, QST_TITLE as title, QST_CHOICES as choices, QST_CORRECT_ANSWER as correct_answer, QST_LEVEL as level,
@@ -71,18 +79,14 @@ export class SqliteQuestionRepository implements QuestionRepository {
     }
 
     getAll(page: number, limit: number, filter: QuestionFilter): Question[] {
-        const conditions = [["QST_THEME_ID", filter.theme_id], ["QST_TYPE", filter.type]].filter(([, value]) => value !== undefined);
-        const where = conditions.length === 0 ? "" : `WHERE ${conditions.map(([column]) => `${column} = ?`).join(" AND ")}`;
-        const values = conditions.map(([, value]) => value);
+        const { where, values } = whereClauseOf(filter);
         const rows = this.db.prepare(`${SqliteQuestionRepository.selectFrom} ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`).all(...values, limit, pageOffset(page, limit)) as QuestionRow[];
 
         return rows.map(r => this.rowToQuestion(r));
     }
 
     count(filter: QuestionFilter): number {
-        const conditions = [["QST_THEME_ID", filter.theme_id], ["QST_TYPE", filter.type]].filter(([, value]) => value !== undefined);
-        const where = conditions.length === 0 ? "" : `WHERE ${conditions.map(([column]) => `${column} = ?`).join(" AND ")}`;
-        const values = conditions.map(([, value]) => value);
+        const { where, values } = whereClauseOf(filter);
         const row = this.db.prepare(`SELECT COUNT(QST_ID) as count FROM T_QUESTION_QST ${where}`).get(...values) as { count: number };
         return row.count;
     }
