@@ -5,6 +5,7 @@ import { QuestionService } from './question-service.interface';
 import { Question } from './question.interface';
 import { InvalidThemeError } from './invalid-theme-error';
 import { InvalidUuidError } from './invalid-uuid-error';
+import { InvalidFilterError } from './invalid-filter-error';
 import { ValidationError } from './validation-error';
 import { ConflictError } from './conflict-error';
 import { TypeChangeNotAllowedError } from './type-change-not-allowed-error';
@@ -1255,6 +1256,19 @@ describe('US-006/CA-1, CA-2 and CA-7 - Hand the filters of the query to the serv
         await app.inject({ method: 'GET', url: '/api/v1/questions?theme_id=018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a&type=MCQ' });
 
         expect(mockQuestionService.getAll).toHaveBeenCalledWith(1, 20, expect.objectContaining({ theme_id: '018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a', type: 'MCQ' }));
+    });
+});
+
+describe('US-006/CA-8 and CA-9 - Translate the filter refused by the service', () => {
+    it('should reply 400 INVALID_FILTER with the message of the catalogue', async () => {
+        mockQuestionService.getAll = vi.fn(() => {
+            throw new InvalidFilterError();
+        });
+
+        const response = await app.inject({ method: 'GET', url: '/api/v1/questions?type=INVALID' });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: 'INVALID_FILTER', message: 'Invalid filter parameters.' });
     });
 });
 
