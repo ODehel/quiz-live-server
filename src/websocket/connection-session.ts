@@ -149,10 +149,19 @@ export class ConnectionSession {
         this.#tokenExpiry = startTokenExpiry(this.socket, scheduler, clock, wsEventReporter, holder);
     }
 
+    // The heartbeat and the two timers of the token stop, once: a handle is forgotten as it is cancelled.
+    private stopTimers(): void {
+        this.#heartbeat?.cancel();
+        this.#heartbeat = undefined;
+        this.cancelTokenTimers();
+    }
+
     // The two timers of the token, its warning and its expiry, stop together; the heartbeat is not theirs (US-021 CA-19).
     private cancelTokenTimers(): void {
         this.#tokenExpiryWarning?.cancel();
+        this.#tokenExpiryWarning = undefined;
         this.#tokenExpiry?.cancel();
+        this.#tokenExpiry = undefined;
     }
 
     // Registers the connection; false, with nothing sent, when the socket closed meanwhile, and false once the socket is closed in 4005 when the server is full.
@@ -178,19 +187,27 @@ export class ConnectionSession {
         const { registry } = this.config;
         if (participant.role === UserRole.ADMIN) {
             const oldAdmin = registry.removeAdmin();
-            oldAdmin?.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
+            if (oldAdmin !== undefined) {
+                this.replace(oldAdmin);
+            }
         }
         const existing = registry.get(sub);
         if (existing === undefined && participant.role !== UserRole.ADMIN && registry.players().length >= this.config.maxConnections) {
             return false;
         }
         if (existing !== undefined) {
-            existing.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
+            this.replace(existing);
         }
         this.#username = participant.username;
         this.#role = participant.role;
-        registry.register(sub, this.socket, participant);
+        registry.register(sub, this.socket, participant, () => this.stopTimers());
         return true;
+    }
+
+    // The connection replaced stops its timers at once: its peer may be dead and never answer the closing, and the timers would run until the socket gives up.
+    private replace(connection: { ws: WebSocket, release?: () => void }): void {
+        connection.release?.();
+        connection.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
     }
 
     // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed, then the replay of the question in play (US-019 CA-27),
@@ -231,8 +248,7 @@ export class ConnectionSession {
     // The heartbeat, the token warning and the token expiry stop, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection,
     // unless a newer one replaced it, and the admin left is told that a buzzer left.
     close(): void {
-        this.#heartbeat?.cancel();
-        this.cancelTokenTimers();
+        this.stopTimers();
         if (this.#subject === undefined) {
             return;
         }

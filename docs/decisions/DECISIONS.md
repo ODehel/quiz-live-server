@@ -4820,3 +4820,19 @@ Preuve : test propre à la fonction (`red:` sur un stub inerte, `green:`), mutat
 **Conséquences.**
 - `DEBTS.md` : la dette est supprimée.
 - À challenger : une 6ᵉ route d'écriture doit penser à appeler la fonction ; rien ne le garantit (ni plugin commun, ni test d'ensemble).
+
+## #257 — fix(websocket): cancel the timers of a replaced socket
+
+*Solde la dette « Les timers d'une socket remplacée en `4004` dont le pair est mort tournent jusqu'à l'événement `close` » (#164, #171, #173).*
+
+**Contexte.** Un buzzer ou un admin remplacé est fermé en `4004`, mais ses timers (heartbeat, avertissement et expiration du jeton) ne s'arrêtaient qu'à l'événement `close` de sa socket. Si le pair est mort, cet événement n'arrive qu'à l'abandon de la fermeture : le heartbeat pouvait journaliser un `WEBSOCKET_HEARTBEAT_TIMEOUT` pour un buzzer déjà revenu.
+
+**Décision.** Comportement observable inchangé pour un pair vivant.
+1. **Arrêt au remplacement.** Le registre garde, avec chaque connexion, un `release` optionnel fourni par sa session ; la session qui en remplace une l'appelle avant d'envoyer la fermeture `4004`, pour les deux chemins (second buzzer du même sujet, second admin).
+2. **Arrêt unique.** Les trois poignées sont oubliées dès qu'elles sont annulées : le `close` qui suit n'annule pas une seconde fois.
+
+Preuve : six cas de `ws-route.test.ts` (trois timers, deux chemins) avec un client dont la lecture est suspendue ; rouge (aucune annulation) puis vert ; mutation à 100 % sur les fichiers modifiés.
+
+**Conséquences.**
+- `DEBTS.md` : la dette est supprimée.
+- Hors périmètre : l'`auth_refresh` d'une socket remplacée, déjà couvert par la garde `OPEN` (dette séparée).

@@ -2526,6 +2526,11 @@ describe("WebSocket", () => {
         ["US-021/CA-4 and CA-19", "token warning", TOKEN_WARNING_DELAY_MS],
         ["US-021/CA-9 and CA-19", "token expiry", TOKEN_EXPIRY_DELAY_MS]
     ] as const;
+    // Each timer of a connection, for each way a newer connection replaces it.
+    const TIMERS_OF_A_REPLACED_SOCKET = CONNECTION_TIMERS.flatMap(([criteria, timer, delayMs]) => [
+        [criteria, timer, "a second buzzer of the same subject replaces a buzzer", "token-B", UserRole.PLAYER, delayMs] as const,
+        [criteria, timer, "a second admin replaces the admin", "token-A", UserRole.ADMIN, delayMs] as const
+    ]);
     it.each(CONNECTION_TIMERS)("%s cancels the %s of a connection that its client closes", async (_criteria, _timer, delayMs) => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const cancels = spyOnCancels(delayMs);
@@ -2537,10 +2542,7 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
         expect(cancels).toHaveLength(1);
     });
-    it.each(CONNECTION_TIMERS.flatMap(([criteria, timer, delayMs]) => [
-        [criteria, timer, "a second buzzer of the same subject replaces a buzzer", "token-B", UserRole.PLAYER, delayMs] as const,
-        [criteria, timer, "a second admin replaces the admin", "token-A", UserRole.ADMIN, delayMs] as const
-    ]))("%s cancels the %s of the socket that is replaced in 4004 when %s, and keeps the one of the newcomer", async (_criteria, _timer, _replacement, token, role, delayMs) => {
+    it.each(TIMERS_OF_A_REPLACED_SOCKET)("%s cancels the %s of the socket that is replaced in 4004 when %s, and keeps the one of the newcomer", async (_criteria, _timer, _replacement, token, role, delayMs) => {
         acceptAnyToken({ [token]: role });
         const cancels = spyOnCancels(delayMs);
         const { client: first } = await connectAuthenticated(port, token);
@@ -2552,6 +2554,22 @@ describe("WebSocket", () => {
         await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
         expect(cancels[1]).not.toHaveBeenCalled();
         second.close();
+    });
+    it.each(TIMERS_OF_A_REPLACED_SOCKET)("%s cancels the %s of the socket that is replaced in 4004 without waiting for its client to answer the closing, when %s", async (_criteria, _timer, _replacement, token, role, delayMs) => {
+        acceptAnyToken({ [token]: role });
+        const cancels = spyOnCancels(delayMs);
+        const { client: dead } = await connectAuthenticated(port, token);
+        dead.pause();
+
+        const { client: second } = await connectAuthenticated(port, token);
+
+        try {
+            await vi.waitFor(() => expect(cancels[0]).toHaveBeenCalledOnce());
+            expect(cancels[1]).not.toHaveBeenCalled();
+        } finally {
+            dead.terminate();
+            second.close();
+        }
     });
     it("US-015/CA-3 cancels the timer of the tick to come when the heartbeat itself closes the connection, and no timer that already ran", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
