@@ -136,6 +136,9 @@ export class DefaultQuestionService implements QuestionService {
         if (query.theme_id !== undefined && (typeof query.theme_id !== "string" || !this.uuidValidator.validate(query.theme_id) || !this.themeExistenceChecker.exists(query.theme_id as string))) {
             throw new InvalidFilterError();
         }
+        if (query.type !== undefined && query.type !== "MCQ" && query.type !== "SPEED") {
+            throw new InvalidFilterError();
+        }
         const filter: QuestionFilter = { theme_id: query.theme_id as string, type: query.type as Question["type"] };
         return paginate({ getAll: (pageAsked, limitAsked) => this.questionRepository.getAll(pageAsked, limitAsked, filter), count: () => this.questionRepository.count(filter) }, page, limit);
     }
