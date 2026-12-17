@@ -403,4 +403,10 @@ describe("US-006 - SqliteQuestionRepository lists and counts only the questions 
 
         expect(questions.map(q => q.id)).toEqual([otherThemeQuestion.id]);
     });
+
+    it("CA-2: should list only the questions of the type", () => {
+        const questions = repository.getAll(1, 20, { type: "MCQ" });
+
+        expect(questions.map(q => q.id)).toEqual([mcqQuestion.id]);
+    });
 });
