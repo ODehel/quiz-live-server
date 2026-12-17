@@ -995,6 +995,10 @@ describe("US-006 - When the service lists the questions with filters", () => {
         expect(uuidValidator.validate).toHaveBeenCalledWith("not-a-uuid");
         expect(questionRepository.getAll).not.toHaveBeenCalled();
     });
+    it("should refuse a repeated theme_id with an InvalidFilterError, whatever the UUID validator says (reported finding 2)", () => {
+        expect(() => defaultQuestionService.getAll(1, 20, { theme_id: [themeId, themeId] })).toThrow(InvalidFilterError);
+        expect(questionRepository.getAll).not.toHaveBeenCalled();
+    });
 });
 
 describe("US-005/CA-33 - When the service updates an MCQ question with valid fields", () => {
