@@ -91,6 +91,13 @@ Deux étapes de `ci.yml` après `npm run test:coverage` ; elles se sautent sans 
   Le remède à un constat reste un `refactor`. `src/sonar-guard.test.ts` prouve le refus des clés et de la valeur ; `sonar.qualitygate.wait` n'y est gardé que par un cas sur le fichier réel.
 - Un constat Sonar ne se règle pas par une règle désactivée dans l'interface de Sonar sans décision (`docs/decisions/DECISIONS.md`).
 
+## Revue automatique des PR
+Informative, hub seul pour l'essai (décision #261) : `.github/workflows/review.yml` lance Claude (Sonnet 5.5) sur chaque PR non brouillon vers `main`,
+avec la grille de `.claude/REVIEW.md`. Il publie une synthèse (une ligne par principe) et des commentaires en ligne ; il n'approuve ni ne bloque.
+- Exigence permanente : le secret `CLAUDE_CODE_OAUTH_TOKEN` du dépôt (abonnement Claude d'Olivier, `claude setup-token`) et l'application GitHub Claude installée.
+- La grille est lue sur la branche de base : une PR qui la modifie est relue avec l'ancienne. La changer est une décision (`docs/decisions/DECISIONS.md`).
+- Pour l'essai, elle tient lieu de revue indépendante : la session lit la synthèse publiée sur sa PR et règle chaque constat dans la même PR (correction, dette nommée ou désaccord argumenté), jamais en affaiblissant la grille.
+
 ## Le réel fait foi
 Le handoff (`docs/sessions/`) est une hypothèse. On le confronte à l'état réel à chaque
 ouverture ; en cas d'écart, le réel gagne.
