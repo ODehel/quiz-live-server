@@ -4920,9 +4920,9 @@ Preuve : quatre cas de `ws-route.test.ts` (CA-23 et CA-24, un buzzer et un admin
 **Contexte.** CA-24 avait été repoussé avec US-022 (#166). Le journal pino du hub existe depuis (`PinoWsEventReporter`) ; le smoke d'Angular #240 (A19) a constaté l'absence de la ligne. Demande de la session de coordination du 2026-12-17.
 
 **Décision** (constats reportés d'office : aucun comportement joué n'est touché, un journal n'est lu par aucun client).
-1. **Un journal par `game_state_sync` envoyé qui nomme une partie** : `INFO GAME_STATE_SYNC_SENT` avec `game_id` et `status`, écrit après l'envoi. Un seul point d'envoi (`sendGameState` de `ws-route.ts`) couvre l'authentification de l'admin et `request_game_state`.
+1. **Un journal par `game_state_sync` envoyé qui nomme une partie** : `INFO GAME_STATE_SYNC_SENT` avec `game_id` et `status`, écrit une fois l'envoi fait (l'ordre n'est figé par aucun test : aucun CA ne l'exige). Un seul point d'envoi (`sendGameState` de `ws-route.ts`) couvre l'authentification de l'admin et `request_game_state`.
 2. **Admin et buzzer** : la même ligne, sans champ de plus (CA-24 ne demande que `game_id` et `status`) ; le destinataire n'est pas journalisé.
-3. **Sans partie** (aucune partie en cours, ou `PENDING`, CA-15) : aucun journal, faute de `game_id` et de `status` à y mettre.
+3. **Sans partie** (aucune partie en cours, ou `PENDING`, CA-15 : le pilote rend alors `undefined`, seul cas que la route voit) : aucun journal, faute de `game_id` et de `status` à y mettre.
 4. **Écarté** : un journal de la réponse sans partie avec des champs nuls (CA-24 les exige) ; l'identité du destinataire (non demandée, YAGNI).
 
 Preuve : un cas de `pino-ws-event-reporter.test.ts` (forme de la ligne) ; deux cas de `ws-route.test.ts` (admin et buzzer journalisés, sans partie rien) ; le second est né vert et garde l'absence de journal sans partie.

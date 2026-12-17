@@ -47,12 +47,13 @@ export interface TokenExpiringSoon extends ClientIdentity {
     expiresIn: number;
 }
 
-// The intermediate ranking that the admin asked for: the game, its status and the number of participants ranked.
+// A game state sync sent to a client (US-019 CA-24): the game it names and its status.
 export interface SentGameStateSync {
     game_id: string;
     status: GameStatus;
 }
 
+// The intermediate ranking that the admin asked for: the game, its status and the number of participants ranked.
 export interface RequestedIntermediateRanking {
     game_id: string;
     game_status: GameStatus;
