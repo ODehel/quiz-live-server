@@ -1,4 +1,4 @@
-import { ClientIdentity, FailedBroadcast, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, PlayedSound, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentQuestionMedia, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
+import { ClientIdentity, FailedBroadcast, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, PlayedSound, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentGameStateSync, SentQuestionMedia, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
 
 export class PinoWsEventReporter implements WsEventReporter {
@@ -89,6 +89,10 @@ export class PinoWsEventReporter implements WsEventReporter {
 
     intermediateRankingRequested(ranking: RequestedIntermediateRanking): void {
         this.logger.info({ event: "GAME_INTERMEDIATE_RANKING_REQUESTED", game_id: ranking.game_id, game_status: ranking.game_status, ranking_size: ranking.ranking_size });
+    }
+
+    gameStateSyncSent(sync: SentGameStateSync): void {
+        this.logger.info({ event: "GAME_STATE_SYNC_SENT", game_id: sync.game_id, status: sync.status });
     }
 
     systemSoundSent(sound: SentSystemSound): void {
