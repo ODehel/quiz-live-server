@@ -4857,3 +4857,22 @@ Preuve : six cas de `ws-route.test.ts` (trois timers, deux chemins) avec un clie
 **Conséquences.**
 - `DEBTS.md` : la ligne US-006 ne garde que CA-3 à 6, 10 à 12 et la partie de CA-7 sur ces champs ; US-006 sort de la ligne des CA de couverture ; la condition de réouverture des trous d'US-004 et d'US-005 est réécrite.
 - Hors périmètre : `level`, `level_min`/`level_max`, `time_limit_min`/`time_limit_max`, `points_min`/`points_max` sont encore ignorés comme des paramètres inconnus (`?level=7` répond toute la liste jusqu'à la seconde PR).
+
+## #259 — fix(websocket): announce a connection fully before its token deadlines
+
+*Solde les dettes « Deux échéances du jeton au même instant : ordre non dit par le CDC » (#173) et « L'ordre de `token_expiring_soon` avec `game_state_sync` et `game_resumed` n'est pas dit par le CDC » (#171). Applique #173 point 6 ; #1 à #258 ne sont pas modifiées.*
+
+**Contexte.** `announce()` démarrait les timers du jeton avant `game_state_sync`, les rejeux et `buzzer_connected`. Un jeton déjà expiré à l'annonce (expiré pendant la résolution du participant, ex. `JWT_EXPIRATION=1`) exécute ses échéances de façon synchrone : `token_expiring_soon`, `token_expired` et la fermeture `4002` partaient avant le reste, perdu sur la socket qui se ferme.
+
+**Décision** (choix d'Olivier : correction directe, constat reporté d'office, ordre écrit dans le CDC).
+1. **Annonce complète d'abord.** `auth_success`, `game_state_sync` (admin) ou `game_resumed` et rejeux (buzzer), `buzzer_connected` à l'admin, journal `authenticated`, puis les timers du jeton. Ordre observable d'un jeton expiré : `auth_success`, [`game_state_sync` | `game_resumed` + rejeux], `token_expiring_soon`, `token_expired`, `4002`.
+2. **Inchangés.** Le chemin `auth_refresh`, le heartbeat (CA-19), toute connexion dont le jeton n'est pas à l'échéance.
+3. **Écartés.** (A) retenue : annonce puis échéances. (B) supprimer `token_expiring_soon` pour un jeton déjà expiré : écarté. (C) refuser l'authentification sans `auth_success` : écarté, le client ne saurait pas qu'il s'est authentifié.
+
+Preuve : deux cas de `ws-route.test.ts` (admin avec `game_state_sync`, buzzer avec `game_resumed` et rejeux, jeton expiré) ; rouge puis vert ; mutation à 100 % sur `connection-session.ts`.
+
+**À challenger.** Le choix d'ordre (A) n'a pas été confirmé explicitement par Olivier ; un client qui reçoit `token_expiring_soon` et `token_expired` juste après son annonce reconnecte avec un login frais (inchangé).
+
+**Conséquences.**
+- `DEBTS.md` : les deux dettes sont supprimées.
+- `docs/specs/US-021-token-refresh.md` : la règle est livrée, les constats (1) de #171 et #173 y renvoient.
