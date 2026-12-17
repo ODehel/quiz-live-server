@@ -409,4 +409,10 @@ describe("US-006 - SqliteQuestionRepository lists and counts only the questions 
 
         expect(questions.map(q => q.id)).toEqual([mcqQuestion.id]);
     });
+
+    it("CA-7: should list only the questions that both the theme and the type keep", () => {
+        const questions = repository.getAll(1, 20, { theme_id: speedQuestion.theme_id, type: "SPEED" });
+
+        expect(questions.map(q => q.id)).toEqual([speedQuestion.id]);
+    });
 });
