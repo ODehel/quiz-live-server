@@ -4944,7 +4944,7 @@ Preuve : un cas de `pino-ws-event-reporter.test.ts` (forme de la ligne) ; deux c
 4. **Le `game_id` vient du pilote** : `resumptionOf` rend `{ game_id, resumption }` (choix d'Olivier, carte du 2026-12-17) ; seul `resumption` part sur le fil, le message `game_resumed` est inchangé. Écartés : une méthode `activeGameId()` (deux lectures par connexion) ; un `game_id` dans `GameResumption` (risque de fuite sur le fil).
 5. **Écarté** : un journal du rejeu (`question_title`, `question_media`…), non demandé par CA-25.
 
-Preuve : un cas de `pino-ws-event-reporter.test.ts` (forme de la ligne) ; trois cas de `ws-route.test.ts` (journal avec `game_id` du pilote et `username` ; rien sans partie, pour l'admin, au renouvellement : nés verts) ; `default-game-pilot.test.ts` (le pilote nomme la partie, à part).
+Preuve : un cas de `pino-ws-event-reporter.test.ts` (forme de la ligne) ; quatre cas de `ws-route.test.ts` (journal avec `game_id` du pilote et `username` ; rien sans partie, pour l'admin et au renouvellement, pour un buzzer refusé par un serveur plein : nés verts) ; `default-game-pilot.test.ts` (le pilote nomme la partie, à part).
 
 **Conséquences.**
 - `WsEventReporter` gagne `gameResumedSent` ; les doublures de test et `assembled-hub.ts` aussi ; `GamePilot.resumptionOf` change de forme de retour.
