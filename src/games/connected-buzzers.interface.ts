@@ -1,5 +1,7 @@
+import { BuzzerSub } from "./buzzer-sub";
+
 export interface ConnectedBuzzer {
-    sub: string;
+    sub: BuzzerSub;
     username: string;
 }
 

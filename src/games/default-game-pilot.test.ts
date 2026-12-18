@@ -168,7 +168,7 @@ describe("US-012 and decision #150 - DefaultGamePilot ignores what only an MCQ t
     });
     it("should not tell that every player has answered, once a SPEED question is open after an MCQ that every required player had answered", () => {
         vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 1, name: "Alice" });
-        vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue([{ sub: "sub-A", username: "quiz_buzzer_01" }]);
+        vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue([{ sub: buzzerSubOf("sub-A"), username: "quiz_buzzer_01" }]);
         openASpeedQuestionAfterAnMcq(() => pilot.recordAnswer(buzzerSubOf("sub-A"), "A"));
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
 
@@ -967,7 +967,7 @@ describe("US-011/CA-19 and CA-21 - DefaultGamePilot.revealChoices() starts the a
 
 // The buzzers of these subjects are connected, assigned to the participant of the same position in the game: sub-A is the participant 1, sub-B the 2, and so on.
 function connectBuzzers(...subs: string[]): void {
-    vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue(subs.map(sub => ({ sub, username: "user of " + sub })));
+    vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue(subs.map(sub => ({ sub: buzzerSubOf(sub), username: "user of " + sub })));
     vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => {
         const order = ["sub-A", "sub-B", "sub-C"].indexOf(sub) + 1;
         return order === 0 ? undefined : { order, name: "participant " + order };
