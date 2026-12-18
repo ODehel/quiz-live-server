@@ -4970,9 +4970,24 @@ Preuve : red `buzzer-sub.test.ts` (deux `@ts-expect-error` inutilisés, TS2578 ;
 - `DEBTS.md` (zone games/) : la dette #243 ne nomme plus que la suite `refactor(websocket)` ; le pilote n'y est plus un point de conversion, l'adaptateur du registre l'est.
 - À challenger : (a) la conversion dans l'adaptateur plutôt qu'au registre ; (b) le test de type ajouté à `buzzer-sub.test.ts`.
 
-## #265 — refactor(websocket): keep the subject of a buzzer apart from the admin's
+## #265 — fix(pagination): refuse a page beyond the largest safe integer
 
-*Prolonge #243 et #264 (suite nommée dans `DEBTS.md`) ; #1 à #264 ne sont pas modifiées.*
+**Contexte.** `?page=9223372036854775808` ou plus passait la regex de `isWrittenPaginationNumber` (chiffres seulement, décision #13) et faisait lever `SQLITE_MISMATCH` au dépôt : un `500` au corps natif au lieu d'un refus propre (dettes « `page` géante » des thèmes et des quiz). `sendPage` borne `limit` (CA-16) mais pas `page`.
+
+**Décision (Olivier, 2026-12-18).** `400 INVALID_PAGINATION`, corps standard, service non appelé, pour toute `page` supérieure à `Number.MAX_SAFE_INTEGER` (9007199254740991). La borne est écrite une fois dans `common/send-page.ts` (`HIGHEST_PAGE`) : elle vaut pour thèmes, quiz, questions, sons et parties. `page=9007199254740991` reste accepté.
+
+- **Écartés** : `200` avec liste vide (la borne se cacherait au dépôt) ; contrôler `(page - 1) * limit` (borne plus fine, non demandée).
+
+Preuve : red `theme-route.test.ts` (trois pages refusées, la dernière valide acceptée), green `send-page.ts` ; mutants de `send-page.ts` : score 100 %.
+
+**Conséquences.**
+- `DEBTS.md` : les dettes « `page` géante des thèmes » et « de la liste des quiz » sont supprimées ; celle du `getAll` du dépôt (sans contrôle de `page` ni `limit`) reste, la route étant seule à garder.
+- `DEBTS.md` : nouvelle dette « borne de `page` prouvée sur les thèmes seuls » (revue automatique).
+- À challenger : (a) la borne 2^53-1 plutôt que 2^63-1 (au-delà de 2^53 `Number` perd la précision) ; (b) la preuve n'est écrite que sur les thèmes, la borne étant commune aux cinq routes.
+
+## #266 — refactor(websocket): keep the subject of a buzzer apart from the admin's
+
+*Prolonge #243 et #264 (suite nommée dans `DEBTS.md`) ; #1 à #265 ne sont pas modifiées.*
 
 **Contexte.** Après #264, `ConnectionRegistry` rangeait l'admin et les buzzers dans la même `Map<string, Connection>` : un `BuzzerSub` y aurait été faux pour l'admin (#243). Le registre, les sons et les diffusions de la route gardaient donc des `string`, `ConnectionRegistryConnectedBuzzers` convertissait chaque sujet, et `admin()` comme `removeAdmin()` parcouraient la `Map` à la recherche du rôle.
 
