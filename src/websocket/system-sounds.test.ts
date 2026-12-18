@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { buzzerSubOf } from "../games/buzzer-sub";
 import { connectTo, newRegistry, newSystemSoundReporter, SystemSoundReporter } from "../test-support/system-sound-buzzers";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "./connection-registry";
@@ -37,7 +38,7 @@ describe("US-018/CA-2 - SystemSounds.toBuzzers(soundId, exceptSubs) leaves out t
         const buzzing = connect("A", UserRole.PLAYER);
         const other = connect("B", UserRole.PLAYER);
 
-        sounds.toBuzzers("TIMER_END", ["A"]);
+        sounds.toBuzzers("TIMER_END", [buzzerSubOf("A")]);
 
         expect(buzzing).not.toHaveBeenCalled();
         expect(other).toHaveBeenCalledExactlyOnceWith(soundMessage("TIMER_END"));
@@ -49,7 +50,7 @@ describe("US-018/CA-1, CA-3, CA-4 and CA-5 - SystemSounds.toBuzzer(sub, soundId)
         const target = connect("A", UserRole.PLAYER);
         const other = connect("B", UserRole.PLAYER);
 
-        sounds.toBuzzer("A", "BUZZ_PRESSED");
+        sounds.toBuzzer(buzzerSubOf("A"), "BUZZ_PRESSED");
 
         expect(target).toHaveBeenCalledExactlyOnceWith(soundMessage("BUZZ_PRESSED"));
         expect(other).not.toHaveBeenCalled();
@@ -63,7 +64,7 @@ describe("US-018/CA-9 - A system sound sent is reported with the number of buzze
         connect("B", UserRole.PLAYER);
         connect("C", UserRole.PLAYER);
 
-        sounds.toBuzzers("GAME_START", ["C"]);
+        sounds.toBuzzers("GAME_START", [buzzerSubOf("C")]);
 
         expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "GAME_START", trigger: "auto", targets_reached: 2 });
         expect(reporter.systemSoundNoTargets).not.toHaveBeenCalled();
@@ -72,7 +73,7 @@ describe("US-018/CA-9 - A system sound sent is reported with the number of buzze
     it("should report the sound as sent to one buzzer, when it is for one buzzer", () => {
         connect("A", UserRole.PLAYER);
 
-        sounds.toBuzzer("A", "CORRECT_ANSWER");
+        sounds.toBuzzer(buzzerSubOf("A"), "CORRECT_ANSWER");
 
         expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "CORRECT_ANSWER", trigger: "auto", targets_reached: 1 });
     });
@@ -82,7 +83,7 @@ describe("US-018/CA-9 - A system sound without any buzzer connected to receive i
     it.each([
         ["no buzzer is connected", () => sounds.toBuzzers("GAME_END")],
         ["only the admin is connected", () => { connect("admin", UserRole.ADMIN); sounds.toBuzzers("GAME_END"); }],
-        ["every buzzer is left out", () => { connect("A", UserRole.PLAYER); sounds.toBuzzers("GAME_END", ["A"]); }]
+        ["every buzzer is left out", () => { connect("A", UserRole.PLAYER); sounds.toBuzzers("GAME_END", [buzzerSubOf("A")]); }]
     ])("should only report that there is no target, without throwing, for every buzzer when %s", (_situation, play) => {
         expect(play).not.toThrow();
 
@@ -91,9 +92,9 @@ describe("US-018/CA-9 - A system sound without any buzzer connected to receive i
     });
 
     it.each([
-        ["the buzzer is not connected", "B"],
+        ["the buzzer is not connected", buzzerSubOf("B")],
         ["no buzzer is assigned", null],
-        ["the subject is the admin's", "admin"]
+        ["the subject is the admin's", buzzerSubOf("admin")]
     ])("should only report that there is no target, without throwing, for one buzzer when %s", (_situation, sub) => {
         connect("A", UserRole.PLAYER);
         const admin = connect("admin", UserRole.ADMIN);
@@ -123,7 +124,7 @@ describe("US-018/CA-9 - A buzzer that cannot be sent a system sound neither fail
     it("should not throw and report the failure, without counting the buzzer as reached, for one buzzer", () => {
         connect("A", UserRole.PLAYER, broken());
 
-        expect(() => sounds.toBuzzer("A", "BUZZ_INVALIDATED")).not.toThrow();
+        expect(() => sounds.toBuzzer(buzzerSubOf("A"), "BUZZ_INVALIDATED")).not.toThrow();
 
         expect(reporter.systemSoundSendFailed).toHaveBeenCalledExactlyOnceWith({ sound_id: "BUZZ_INVALIDATED", username: "user-A", error: "socket broken" });
         expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "BUZZ_INVALIDATED", trigger: "auto", targets_reached: 0 });

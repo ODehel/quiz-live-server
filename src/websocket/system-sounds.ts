@@ -1,3 +1,4 @@
+import { BuzzerSub } from "../games/buzzer-sub";
 import { Buzzer, deliver, requestedBuzzers } from "./buzzer-delivery";
 import { ConnectionRegistry } from "./connection-registry";
 import { readSoundFields } from "./sound-request";
@@ -30,12 +31,12 @@ export class SystemSounds {
     constructor(private readonly registry: ConnectionRegistry, private readonly reporter: Pick<WsEventReporter, "systemSoundSent" | "systemSoundNoTargets" | "systemSoundSendFailed" | "systemSoundTargetNotConnected">) { }
 
     // The buzzer with that subject is sent the sound when it is connected; nothing is sent, and nothing is replayed later, when it is not or when no buzzer is assigned.
-    toBuzzer(sub: string | null, soundId: SystemSoundId): void {
+    toBuzzer(sub: BuzzerSub | null, soundId: SystemSoundId): void {
         this.play(soundId, this.registry.players().filter(player => player.sub === sub));
     }
 
     // Every buzzer connected is sent the sound, but the ones whose subjects are given.
-    toBuzzers(soundId: SystemSoundId, exceptSubs?: string[]): void {
+    toBuzzers(soundId: SystemSoundId, exceptSubs?: BuzzerSub[]): void {
         this.play(soundId, this.registry.players().filter(player => !exceptSubs?.includes(player.sub)));
     }
 

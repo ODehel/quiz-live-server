@@ -14,6 +14,7 @@ import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-chec
 import { QuizRepositoryQuizSummaries } from "./quiz-repository-quiz-summaries";
 import { ConnectionRegistryGameStartAnnouncer } from "./connection-registry-game-start-announcer";
 import { DefaultGameService } from "./default-game-service";
+import { buzzerSubOf } from "./buzzer-sub";
 import { ConnectionRegistry } from "../websocket/connection-registry";
 import { SystemSounds } from "../websocket/system-sounds";
 import { ConnectionRegistryConnectedBuzzers } from "./connection-registry-connected-buzzers";
@@ -75,7 +76,7 @@ function createGame(participants: unknown, quizId: unknown = QUIZ_ID) {
 }
 
 function connectBuzzer(sub: string, username: string): void {
-    registry.register(sub, {} as WebSocket, { id: `id-of-${sub}`, username, role: UserRole.PLAYER });
+    registry.registerBuzzer(buzzerSubOf(sub), {} as WebSocket, username);
 }
 
 function startGame(id: string, headers: Record<string, string> = { authorization: "Bearer admin" }) {
@@ -428,7 +429,7 @@ describe("US-010/CA-59, CA-65, CA-66 and CA-68 - A game is started and the buzze
     it("answers 200 with the game OPEN and the username of the buzzer of each participant, writes the subjects, and leaves the buzzer out of the other routes", async () => {
         await createGame(["Alice", "Bob", "Charlie"]);
         connectBuzzer("sub-03", "quiz_buzzer_03");
-        registry.register("sub-admin", {} as WebSocket, { id: "id-admin", username: "admin", role: UserRole.ADMIN });
+        registry.registerAdmin({} as WebSocket, "admin");
         connectBuzzer("sub-01", "quiz_buzzer_01");
         now = "2026-11-28T10:05:00Z";
 
@@ -459,7 +460,7 @@ describe("US-010/CA-59, CA-65, CA-66 and CA-68 - A game is started and the buzze
         connectBuzzer("sub-C", "quiz_buzzer_03");
         now = "2026-11-28T10:04:00Z";
         connectBuzzer("sub-A", "quiz_buzzer_01");
-        registry.delete("sub-B");
+        registry.deleteBuzzer(buzzerSubOf("sub-B"));
         connectBuzzer("sub-B", "quiz_buzzer_02");
 
         const response = await startGame(GAME_ID);
