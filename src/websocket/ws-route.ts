@@ -5,7 +5,7 @@ import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, SOUND_NOT_FOUND, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
-import { BuzzerSub, buzzerSubOf } from "../games/buzzer-sub";
+import { BuzzerSub } from "../games/buzzer-sub";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "../games/question-result";
 import { CancelHandle } from "../common/scheduler.interface";
@@ -227,8 +227,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 ranking: correction.ranking
             }));
         };
-        // A buzzer is registered, so its subject is known, before any message of its role is accepted; it is the subject of a buzzer for the pilot, the sounds and the broadcasts.
-        const buzzerSubject = () => buzzerSubOf(session.subject as string);
+        // A buzzer is registered, so the session holds its subject, before any message of its role is accepted; the pilot, the sounds and the broadcasts read that one.
+        const buzzerSubject = () => session.buzzerSub as BuzzerSub;
         // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
         const recordBuzz = () => {
             const sub = buzzerSubject();

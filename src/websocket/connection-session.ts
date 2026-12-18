@@ -44,7 +44,7 @@ export class ConnectionSession {
     #subject: string | undefined;
     #username: string | undefined;
     #role: UserRole | undefined;
-    // The subject of the buzzer once registered, as the registry keeps it; none for the admin.
+    // The subject of the buzzer once registered, as the registry keeps it and the route reads it; none for the admin.
     #buzzerSub: BuzzerSub | undefined;
     private readonly authenticationDelay: CancelHandle;
     #heartbeat: CancelHandle | undefined;
@@ -69,8 +69,9 @@ export class ConnectionSession {
         return this.#authenticated;
     }
 
-    get subject(): string | undefined {
-        return this.#subject;
+    // The subject of the buzzer, made once at the registration; undefined before it and for the admin.
+    get buzzerSub(): BuzzerSub | undefined {
+        return this.#buzzerSub;
     }
 
     get username(): string | undefined {
@@ -108,7 +109,7 @@ export class ConnectionSession {
         }
         // The state of the game is read before the connection is registered: from the registration to the last message of the announcement nothing is awaited, so that no
         // other connection sees this one before it is authenticated. A read that rejects leaves the registry as it was and closes the socket in 1011 (nothing is sent before); a socket that closed meanwhile is not registered.
-        // The subject of a buzzer is made a BuzzerSub once, for the replay and for the registry.
+        // The subject of a buzzer is made a BuzzerSub once, here: the replay, the registry and the route read this one.
         const buzzerSub = participant.role === UserRole.ADMIN ? undefined : buzzerSubOf(this.#subject);
         const gameState = buzzerSub === undefined ? await this.config.gamePilot.adminGameState() : undefined;
         const buzzerNews = this.buzzerNews(buzzerSub);
