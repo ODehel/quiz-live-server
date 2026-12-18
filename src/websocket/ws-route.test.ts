@@ -40,7 +40,7 @@ import { quizIdOf } from "../quizzes/quiz-id";
 import { AnswerIgnoredReason, GamePilot, GameState, ParticipantOutcome } from "../games/game-pilot.interface";
 
 /** Runs `scenario` while recording every message that a ws socket sends, then says whether the first message of `type` went out before the first call of `report`. */
-async function sentBeforeReported(type: string, report: Mock, scenario: () => Promise<void>): Promise<boolean> {
+async function sentBeforeReported(type: string, report: Mock, scenario: () => Promise<unknown>): Promise<boolean> {
     const send = vi.spyOn(WebSocket.prototype, "send");
     try {
         await scenario();
