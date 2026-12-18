@@ -284,9 +284,10 @@ export class ConnectionSession {
     // unless a newer one replaced it, and the admin left is told that a buzzer left.
     close(): void {
         this.stopTimers();
-        if (!this.leaveRegistry()) {
+        if (!this.holdsItsPlace()) {
             return;
         }
+        this.leavePlace();
         const { registry, wsEventReporter, maxConnections } = this.config;
         // The admin left in the registry is told that a buzzer left; when the admin itself leaves, there is no other one (a second admin replaces the first).
         const admin = registry.admin();
@@ -301,21 +302,20 @@ export class ConnectionSession {
         }
     }
 
-    // The registry forgets this connection: false when it was never registered, or when a newer connection took its place.
-    private leaveRegistry(): boolean {
+    // True while this connection holds its place in the registry: false when it was never registered, or when a newer connection took its place.
+    private holdsItsPlace(): boolean {
         const { registry } = this.config;
-        const sub = this.#buzzerSub;
-        if (sub === undefined) {
-            if (registry.admin()?.ws !== this.socket) {
-                return false;
-            }
+        const place = this.#buzzerSub === undefined ? registry.admin() : registry.buzzer(this.#buzzerSub);
+        return place?.ws === this.socket;
+    }
+
+    // The registry forgets this connection: the place of its buzzer, or the place of the admin.
+    private leavePlace(): void {
+        const { registry } = this.config;
+        if (this.#buzzerSub === undefined) {
             registry.removeAdmin();
-            return true;
+        } else {
+            registry.deleteBuzzer(this.#buzzerSub);
         }
-        if (registry.buzzer(sub)?.ws !== this.socket) {
-            return false;
-        }
-        registry.deleteBuzzer(sub);
-        return true;
     }
 }
