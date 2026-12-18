@@ -655,6 +655,28 @@ describe("US-004/CA-17 - When a pagination parameter is not written as digits wi
     });
 });
 
+describe("US-004/CA-18 - A page beyond the largest safe integer is refused", () => {
+    it.each(['9007199254740992', '9223372036854775808', '99999999999999999999'])("should send a 400 error and not ask the service - page=%s", async (page) => {
+        const response = await app.inject({
+            method: 'GET',
+            url: `/api/v1/themes?page=${page}`,
+            headers: { 'content-type': 'application/json' }
+        });
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual(invalidPaginationBody);
+        expect(mockThemeService.getAll).not.toHaveBeenCalled();
+    });
+    it("should still accept the largest safe integer as a page", async () => {
+        const response = await app.inject({
+            method: 'GET',
+            url: '/api/v1/themes?page=9007199254740991',
+            headers: { 'content-type': 'application/json' }
+        });
+        expect(response.statusCode).toBe(200);
+        expect(mockThemeService.getAll).toHaveBeenCalledWith(9007199254740991, 20);
+    });
+});
+
 describe("US-004/CA-19a - Wrong content-type", () => {
     it("should return a 200 HTML code", async () => {
         const response = await app.inject({
