@@ -1861,6 +1861,7 @@ describe("WebSocket", () => {
         const first = await connectAuthenticated(port, "token-B");
 
         await expect(connectRefused(port, "token-D")).resolves.toEqual({ code: 4005, reason: "Server is full." });
+        expect(mockWsEventReporter.gameResumedSent).toHaveBeenCalledExactlyOnceWith({ game_id: gameIdOf("g1"), username: "user of token-B" });
         closeAll(first.client);
     });
     it.each([
