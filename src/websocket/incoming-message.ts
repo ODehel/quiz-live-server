@@ -1,6 +1,7 @@
 import { UserRole } from "../users/user-role";
+import { SessionIdentity } from "./session-identity";
 import { IgnoredMessageReason } from "./ws-event-reporter.interface";
-import { parseClientMessage } from "./client-message";
+import { ClientMessageFields, parseClientMessage } from "./client-message";
 
 // What a well-formed message of the right role carries for its treatment, whatever its type: each treatment reads its own fields.
 export interface AcceptedFields {
@@ -10,10 +11,11 @@ export interface AcceptedFields {
     media: unknown;
 }
 
+// The identity of the sender comes with a message that only a registered connection may send: its role was checked, so the treatment reads who it is without a cast.
 export type IncomingMessageVerdict =
     | { kind: "request_game_state" }
-    | { kind: "auth_refresh", token: string }
-    | ({ kind: "accepted", type: string } & AcceptedFields)
+    | { kind: "auth_refresh", token: string, identity: SessionIdentity }
+    | ({ kind: "accepted", type: string, identity: SessionIdentity } & AcceptedFields)
     | { kind: "ignored", reason: IgnoredMessageReason };
 
 // The role that may send each message of an authenticated client; request_game_state is open to both and answered apart.
@@ -32,15 +34,22 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
     ["buzz", UserRole.PLAYER]
 ]);
 
-// An auth_refresh is open to both roles, but only to a connection that is registered: its role is known.
-function classifyAuthRefresh(token: unknown, role: UserRole | undefined): IncomingMessageVerdict {
+// An auth_refresh is open to both roles, but only to a connection that is registered: its identity is known.
+function classifyAuthRefresh(token: unknown, identity: SessionIdentity | undefined): IncomingMessageVerdict {
     if (typeof token !== "string") {
         return { kind: "ignored", reason: "invalid_message" };
     }
-    return role === undefined ? { kind: "ignored", reason: "not_permitted_for_role" } : { kind: "auth_refresh", token };
+    return identity === undefined ? { kind: "ignored", reason: "not_permitted_for_role" } : { kind: "auth_refresh", token, identity };
 }
 
-export function classifyIncomingMessage(raw: string, role: UserRole | undefined): IncomingMessageVerdict {
+// A message of a known type is accepted from the connection whose role may send it, with its identity; from any other, it is ignored.
+function classifyKnownType(type: string, sender: UserRole, message: ClientMessageFields, identity: SessionIdentity | undefined): IncomingMessageVerdict {
+    return sender === identity?.role
+        ? { kind: "accepted", type, identity, value: message.value, sound_id: message.sound_id, targets: message.targets, media: message.media }
+        : { kind: "ignored", reason: "not_permitted_for_role" };
+}
+
+export function classifyIncomingMessage(raw: string, identity: SessionIdentity | undefined): IncomingMessageVerdict {
     const message = parseClientMessage(raw);
     if (message === null) {
         return { kind: "ignored", reason: "invalid_message" };
@@ -49,12 +58,12 @@ export function classifyIncomingMessage(raw: string, role: UserRole | undefined)
         return { kind: "request_game_state" };
     }
     if (message.type === "auth_refresh") {
-        return classifyAuthRefresh(message.token, role);
+        return classifyAuthRefresh(message.token, identity);
     }
     const type = message.type;
     const sender = typeof type === "string" ? SENDER_BY_TYPE.get(type) : undefined;
     if (typeof type !== "string" || sender === undefined) {
         return { kind: "ignored", reason: "unknown_type" };
     }
-    return sender === role ? { kind: "accepted", type, value: message.value, sound_id: message.sound_id, targets: message.targets, media: message.media } : { kind: "ignored", reason: "not_permitted_for_role" };
+    return classifyKnownType(type, sender, message, identity);
 }
