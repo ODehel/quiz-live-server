@@ -1890,6 +1890,27 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2);
         closeAll(admin.client, first.client);
     });
+    it("US-009/CA-13 and CA-28 tells the admin nothing when the replaced connection of a buzzer closes: the buzzer is still connected", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const admin = await authenticatedLogging(port, "token-A");
+        const replaced = await connectAuthenticated(port, "token-B");
+        const replacedClosed = closeOf(replaced.client);
+        const replacing = await connectAuthenticated(port, "token-B");
+        await expect(replacedClosed).resolves.toEqual({ code: 4004, reason: "Session replaced." });
+
+        await expect(disconnectionsToldOnceClosed(admin, replacing.client)).resolves.toEqual([{ type: "buzzer_disconnected", username: "user of token-B" }]);
+        closeAll(admin.client);
+    });
+    it("US-009/CA-12 and CA-28 keeps the admin in its place, told of nothing, when a buzzer refused because the server is full closes", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
+        mockWsRouteConfiguration.maxConnections = 1;
+        const admin = await authenticatedLogging(port, "token-A");
+        const first = await connectAuthenticated(port, "token-B");
+        await connectRefused(port, "token-D");
+
+        await expect(disconnectionsToldOnceClosed(admin, first.client)).resolves.toEqual([{ type: "buzzer_disconnected", username: "user of token-B" }]);
+        closeAll(admin.client);
+    });
     it("US-019/CA-17 sends game_resumed to no buzzer that is refused because the server is full", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 0, cumulative_score: 0, status: "OPEN" } });
@@ -3547,6 +3568,22 @@ function authenticateLogging(port: number, token: string): { client: WebSocket, 
     client.on('message', data => messages.push(parseJson<{ type: string, username?: string }>(rawDataToString(data))));
     client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
     return { client, messages };
+}
+
+// Resolves with the client of authenticateLogging once its auth_success is received.
+async function authenticatedLogging(port: number, token: string): Promise<ReturnType<typeof authenticateLogging>> {
+    const logging = authenticateLogging(port, token);
+    await vi.waitFor(() => expect(logging.messages.some(message => message.type === "auth_success")).toBe(true));
+    return logging;
+}
+
+// Closes the client, then resolves with every buzzer_disconnected the logging admin received up to the game_state_sync that follows the first one:
+// the admin reads what the hub sends in order, so one sent for an earlier closing is already in the list.
+async function disconnectionsToldOnceClosed(admin: ReturnType<typeof authenticateLogging>, client: WebSocket): Promise<{ type: string, username?: string }[]> {
+    client.close();
+    await vi.waitFor(() => expect(admin.messages.some(message => message.type === "buzzer_disconnected")).toBe(true));
+    await requestGameState(admin.client);
+    return admin.messages.filter(message => message.type === "buzzer_disconnected");
 }
 
 // Resolves with the close code and reason the hub gives to the authentication of the token, rejects if the hub answers it.
