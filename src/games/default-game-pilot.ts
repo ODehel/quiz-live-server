@@ -1,7 +1,7 @@
 import { Clock } from "../common/clock.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BuzzerUsernames } from "./buzzer-usernames.interface";
-import { BuzzerSub, BuzzingBuzzer, buzzerSubOf } from "./buzzer-sub";
+import { BuzzerSub, BuzzingBuzzer } from "./buzzer-sub";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer } from "./correct-answer";
 import { GameId } from "./game-id";
@@ -403,7 +403,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     // The participants whose buzzer is connected now: the players the question waits for.
     private requiredParticipants(gameId: GameId): number[] {
-        return this.connectedBuzzers.inConnectionOrder().flatMap(({ sub }) => this.games.participantOfBuzzer(gameId, buzzerSubOf(sub))?.order ?? []);
+        return this.connectedBuzzers.inConnectionOrder().flatMap(({ sub }) => this.games.participantOfBuzzer(gameId, sub)?.order ?? []);
     }
 
     // The participant of the buzzer in the active game whose question is open, with what the hub remembers of that question; refused when the game is not

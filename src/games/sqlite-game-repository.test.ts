@@ -209,7 +209,7 @@ describe("US-010/CA-65 to CA-67 - SqliteGameRepository.start(id, startedAt, assi
     it("should store the subject of the buzzer assigned to each participant of the game, and leave the others without buzzer", () => {
         repository.insertIfNoActiveGame(gameOf());
 
-        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 2, sub: "sub-B" }]);
+        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: buzzerSubOf("sub-A") }, { order: 2, sub: buzzerSubOf("sub-B") }]);
 
         expect(buzzerSubsByOrder(GAME_ID)).toEqual([
             { GPA_ORDER: 1, GPA_BUZZER_SUB: "sub-A" }, { GPA_ORDER: 2, GPA_BUZZER_SUB: "sub-B" }, { GPA_ORDER: 3, GPA_BUZZER_SUB: null }
@@ -220,7 +220,7 @@ describe("US-010/CA-65 to CA-67 - SqliteGameRepository.start(id, startedAt, assi
         database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
         repository.insertIfNoActiveGame(gameOf());
 
-        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }]);
+        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: buzzerSubOf("sub-A") }]);
 
         expect(buzzerSubsByOrder(OTHER_GAME_ID)).toEqual([{ GPA_ORDER: 1, GPA_BUZZER_SUB: null }]);
         expect(repository.getById(OTHER_GAME_ID)?.status).toBe("COMPLETED");
@@ -232,7 +232,7 @@ describe("US-010/CA-59 and CA-65 - SqliteGameRepository.start(id, startedAt, ass
     it("should leave the game PENDING and every participant without buzzer when a buzzer cannot be stored", () => {
         repository.insertIfNoActiveGame(gameOf());
 
-        expect(() => repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 2, sub: "sub-A" }])).toThrow();
+        expect(() => repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: buzzerSubOf("sub-A") }, { order: 2, sub: buzzerSubOf("sub-A") }])).toThrow();
 
         expect(repository.getById(GAME_ID)).toEqual(gameOf());
         expect(buzzerSubsByOrder(GAME_ID)).toEqual([
@@ -369,7 +369,7 @@ describe("US-011/CA-2 - SqliteGameRepository.transition(id, status, updatedAt) w
 describe("US-011/CA-14 and CA-22 - SqliteGameRepository.participantOfBuzzer(gameId, sub) resolves the buzzer assigned to a participant of the game", () => {
     it("should return the order and the name of the participant the buzzer was assigned to at the start", () => {
         repository.insertIfNoActiveGame(gameOf());
-        repository.start(GAME_ID, "2026-11-29T10:00:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 2, sub: "sub-B" }]);
+        repository.start(GAME_ID, "2026-11-29T10:00:00.000Z", [{ order: 1, sub: buzzerSubOf("sub-A") }, { order: 2, sub: buzzerSubOf("sub-B") }]);
 
         expect(repository.participantOfBuzzer(GAME_ID, buzzerSubOf("sub-B"))).toEqual({ order: 2, name: "Bob" });
     });
@@ -378,10 +378,10 @@ describe("US-011/CA-14 and CA-22 - SqliteGameRepository.participantOfBuzzer(game
 describe("US-011/CA-22 - SqliteGameRepository.participantOfBuzzer(gameId, sub) answers undefined for a buzzer that has no participant in the game", () => {
     it("should return undefined for a subject that was assigned to no participant, and for one assigned in another game only", () => {
         repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
-        repository.start(OTHER_GAME_ID, "2026-11-29T09:00:00.000Z", [{ order: 1, sub: "sub-other" }]);
+        repository.start(OTHER_GAME_ID, "2026-11-29T09:00:00.000Z", [{ order: 1, sub: buzzerSubOf("sub-other") }]);
         database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
         repository.insertIfNoActiveGame(gameOf());
-        repository.start(GAME_ID, "2026-11-29T10:00:00.000Z", [{ order: 1, sub: "sub-A" }]);
+        repository.start(GAME_ID, "2026-11-29T10:00:00.000Z", [{ order: 1, sub: buzzerSubOf("sub-A") }]);
 
         expect(repository.participantOfBuzzer(GAME_ID, buzzerSubOf("sub-unknown"))).toBeUndefined();
         expect(repository.participantOfBuzzer(GAME_ID, buzzerSubOf("sub-other"))).toBeUndefined();
@@ -519,7 +519,7 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
     });
     it("should add up the time of the answers saved for each participant, the time of a participant who gave no answer included, and give the buzzer assigned at the start", () => {
         repository.insertIfNoActiveGame(gameOf());
-        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: "sub-A" }, { order: 3, sub: "sub-C" }]);
+        repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: buzzerSubOf("sub-A") }, { order: 3, sub: buzzerSubOf("sub-C") }]);
         repository.closeQuestion(GAME_ID, [
             resultOf({ id: questionResultIdOf("id-1"), time_ms: 3100 }), resultOf({ id: questionResultIdOf("id-2"), participant_order: 2, time_ms: 5200 }),
             resultOf({ id: questionResultIdOf("id-3"), participant_order: 3, answer: NO_ANSWER, time_ms: 30000, points_earned: 0 })

@@ -4949,3 +4949,23 @@ Preuve : un cas de `pino-ws-event-reporter.test.ts` (forme de la ligne) ; trois 
 **Conséquences.**
 - `WsEventReporter` gagne `gameResumedSent` ; les doublures de test et `assembled-hub.ts` aussi ; `GamePilot.resumptionOf` change de forme de retour.
 - `DEBTS.md` : CA-25 n'y figure plus comme repoussé ; reste l'ordre « journal écrit une fois l'envoi fait », non figé.
+
+## #264 — refactor(games): type the subject of a connected buzzer
+
+*Prolonge #243 (suite nommée dans `DEBTS.md`) ; #1 à #263 ne sont pas modifiées.*
+
+**Contexte.** Après #243, le port `ConnectedBuzzers` et l'affectation `BuzzerAssignment` gardaient un `sub` en `string` : le pilote convertissait le sujet de chaque buzzer connecté (`requiredParticipants`), et le service passait au dépôt une affectation que le compilateur ne distinguait pas d'un autre identifiant.
+
+**Décision.** Comportement observable inchangé (HTTP, WebSocket, SQLite, journaux) ; périmètre choisi par Olivier.
+1. **Typés en `BuzzerSub`** : `ConnectedBuzzer.sub` (`connected-buzzers.interface.ts`) et `BuzzerAssignment.sub` (`buzzer-assignment.interface.ts`).
+2. **Conversion à la frontière du registre** : `ConnectionRegistryConnectedBuzzers` fait le `BuzzerSub` par `buzzerSubOf` ; le pilote ne convertit plus. Le compte des points de conversion reste cinq (le pilote sort, l'adaptateur entre).
+3. **Sans cast ailleurs** : `DefaultGameService.start` passe `buzzer.sub` du buzzer connecté à l'affectation, et `SqliteGameRepository.start` écrit `assignment.sub` en SQL, sans changement de code.
+4. **Restent en `string`** : le registre WebSocket, la session WebSocket (dont son sujet, dette #138), l'authentification, les sons et les journaux.
+
+- **Écartés** : convertir dans le registre (il range aussi l'admin, #243) ; un type de retour propre à l'adaptateur (le port suffit) ; un test de type dans un fichier à part (le test de `BuzzerSub` porte déjà ceux du type, sur le modèle de `quiz-id.test.ts`).
+
+Preuve : red `buzzer-sub.test.ts` (deux `@ts-expect-error` inutilisés, TS2578 ; Vitest vert : la preuve est `npx tsc --noEmit`), green (interfaces, adaptateur, doublures de `default-game-pilot.test.ts`, `default-game-service.test.ts` et `sqlite-game-repository.test.ts` faites par `buzzerSubOf`, aucune assertion changée), refactor (conversion retirée du pilote). `npm run mutation:changed -- --base main` : « No surviving mutant in the changed files » (`default-game-pilot.ts` 127 tués, 417 refusés par tsc ; `connection-registry-connected-buzzers.ts` 1 tué, 4 refusés par tsc ; aucun `TscAccepted`). Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` (zone games/) : la dette #243 ne nomme plus que la suite `refactor(websocket)` ; le pilote n'y est plus un point de conversion, l'adaptateur du registre l'est.
+- À challenger : (a) la conversion dans l'adaptateur plutôt qu'au registre ; (b) le test de type ajouté à `buzzer-sub.test.ts`.

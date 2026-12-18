@@ -16,6 +16,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
 import { ConnectedBuzzers } from "./connected-buzzers.interface";
+import { buzzerSubOf } from "./buzzer-sub";
 import { GameMemory } from "./game-memory.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
 import { QuizSummaries } from "./quiz-summaries.interface";
@@ -220,7 +221,7 @@ describe("US-010/CA-59 - DefaultGameService.startGame(id) opens a PENDING game",
 });
 
 function connect(...usernames: string[]): void {
-    vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue(usernames.map(username => ({ sub: `sub-of-${username}`, username })));
+    vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue(usernames.map(username => ({ sub: buzzerSubOf(`sub-of-${username}`), username })));
 }
 
 describe("US-010/CA-65 and CA-68 - DefaultGameService.startGame(id) assigns the buzzers connected to the participants in order", () => {
