@@ -39,6 +39,19 @@ import { gameIdOf } from "../games/game-id";
 import { quizIdOf } from "../quizzes/quiz-id";
 import { AnswerIgnoredReason, GamePilot, GameState, ParticipantOutcome } from "../games/game-pilot.interface";
 
+/** Runs `scenario` while recording every message that a ws socket sends, then says whether the first message of `type` went out before the first call of `report`. */
+async function sentBeforeReported(type: string, report: Mock, scenario: () => Promise<void>): Promise<boolean> {
+    const send = vi.spyOn(WebSocket.prototype, "send");
+    try {
+        await scenario();
+        const sentAt = send.mock.calls.findIndex(([data]) => typeof data === "string" && (JSON.parse(data) as { type?: string }).type === type);
+        expect(sentAt).toBeGreaterThanOrEqual(0);
+        return (send.mock.invocationCallOrder[sentAt] as number) < (report.mock.invocationCallOrder[0] as number);
+    } finally {
+        send.mockRestore();
+    }
+}
+
 describe("WebSocket", () => {
     let mockClock: Clock;
     let capturedCallback: () => void;
@@ -1664,6 +1677,17 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.gameStateSyncSent).toHaveBeenCalledExactlyOnceWith({ game_id: gameIdOf(reader), status });
         client.close();
     });
+    it("US-019/CA-24 reports the game state sync once it is sent, not before", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.adminGameState).mockResolvedValue({ game_id: gameIdOf("g1"), status: "OPEN", question_index: 1, quiz_id: quizIdOf("q1"), participants: [] });
+        const { client } = await connectAuthenticated(port, "token-A");
+        vi.mocked(mockWsEventReporter.gameStateSyncSent).mockClear();
+
+        const sentFirst = await sentBeforeReported("game_state_sync", mockWsEventReporter.gameStateSyncSent as Mock, () => requestGameState(client));
+
+        expect(sentFirst).toBe(true);
+        client.close();
+    });
     it("US-019/CA-24 does not report a game state sync when there is no game in progress to name", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         const { client: admin } = await connectAuthenticated(port, "token-A");
@@ -1727,6 +1751,18 @@ describe("WebSocket", () => {
 
         expect(mockWsEventReporter.gameResumedSent).toHaveBeenCalledExactlyOnceWith({ game_id: gameIdOf("g7"), username: "user of token-B" });
         buzzer.client.close();
+    });
+    it("US-019/CA-25 reports the game resumption once game_resumed is sent, not before", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g7"), resumption: { question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN" } });
+
+        const sentFirst = await sentBeforeReported("game_resumed", mockWsEventReporter.gameResumedSent as Mock, async () => {
+            const buzzer = authenticateLogging(port, "token-B");
+            await vi.waitFor(() => expect(buzzer.messages.map(message => message.type)).toContain("game_resumed"));
+            buzzer.client.close();
+        });
+
+        expect(sentFirst).toBe(true);
     });
     it("US-019/CA-25 reports no game resumption when the pilot has nothing to say of the game", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
