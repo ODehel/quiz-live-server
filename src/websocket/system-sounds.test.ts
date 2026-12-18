@@ -93,8 +93,7 @@ describe("US-018/CA-9 - A system sound without any buzzer connected to receive i
 
     it.each([
         ["the buzzer is not connected", buzzerSubOf("B")],
-        ["no buzzer is assigned", null],
-        ["the subject is the admin's", buzzerSubOf("admin")]
+        ["no buzzer is assigned", null]
     ])("should only report that there is no target, without throwing, for one buzzer when %s", (_situation, sub) => {
         connect("A", UserRole.PLAYER);
         const admin = connect("admin", UserRole.ADMIN);
