@@ -4982,4 +4982,5 @@ Preuve : red `theme-route.test.ts` (trois pages refusées, la dernière valide a
 
 **Conséquences.**
 - `DEBTS.md` : les dettes « `page` géante des thèmes » et « de la liste des quiz » sont supprimées ; celle du `getAll` du dépôt (sans contrôle de `page` ni `limit`) reste, la route étant seule à garder.
+- `DEBTS.md` : nouvelle dette « borne de `page` prouvée sur les thèmes seuls » (revue automatique).
 - À challenger : (a) la borne 2^53-1 plutôt que 2^63-1 (au-delà de 2^53 `Number` perd la précision) ; (b) la preuve n'est écrite que sur les thèmes, la borne étant commune aux cinq routes.
