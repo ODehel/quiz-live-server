@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { Clock } from "../common/clock.interface";
-import { UserRole } from "../users/user-role";
+import { BuzzerSub, buzzerSubOf } from "../games/buzzer-sub";
 import { ConnectionRegistry } from "./connection-registry";
+
+const subA = buzzerSubOf("sub-A");
+const subB = buzzerSubOf("sub-B");
 
 describe("ConnectionRegistry", () => {
     let now: Date;
@@ -14,77 +17,88 @@ describe("ConnectionRegistry", () => {
         registry = new ConnectionRegistry(clock);
     });
 
-    it("records the connection time of a participant as an ISO 8601 UTC string", () => {
+    it("records the connection time of a buzzer as an ISO 8601 UTC string", () => {
         const ws = fakeSocket();
 
-        registry.register("sub-A", ws, { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        registry.registerBuzzer(subA, ws, "quiz_buzzer_01");
 
-        expect(registry.get("sub-A")).toEqual({ sub: "sub-A", ws, role: UserRole.PLAYER, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
+        expect(registry.buzzer(subA)).toEqual({ ws, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
     });
 
-    it("keeps the first connection time and replaces the socket when a participant registers again", () => {
+    it("keeps the first connection time and replaces the socket when a buzzer registers again", () => {
         const firstSocket = fakeSocket();
         const secondSocket = fakeSocket();
-        registry.register("sub-A", firstSocket, { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        registry.registerBuzzer(subA, firstSocket, "quiz_buzzer_01");
         now = new Date("2026-11-29T10:05:00Z");
 
-        registry.register("sub-A", secondSocket, { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        registry.registerBuzzer(subA, secondSocket, "quiz_buzzer_01");
 
-        expect(registry.get("sub-A")).toEqual({ sub: "sub-A", ws: secondSocket, role: UserRole.PLAYER, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
+        expect(registry.buzzer(subA)).toEqual({ ws: secondSocket, username: "quiz_buzzer_01", connectedAt: "2026-11-29T10:00:00.000Z" });
     });
 
-    it("lists the players only, in the order of their first connection", () => {
-        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        registry.register("sub-admin", fakeSocket(), { id: "id-admin", username: "admin", role: UserRole.ADMIN });
-        registry.register("sub-B", fakeSocket(), { id: "id-B", username: "quiz_buzzer_02", role: UserRole.PLAYER });
-        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+    it("lists the buzzers only, with their subjects, in the order of their first connection", () => {
+        registry.registerBuzzer(subA, fakeSocket(), "quiz_buzzer_01");
+        registry.registerAdmin(fakeSocket(), "admin");
+        registry.registerBuzzer(subB, fakeSocket(), "quiz_buzzer_02");
+        registry.registerBuzzer(subA, fakeSocket(), "quiz_buzzer_01");
 
+        const subs: BuzzerSub[] = registry.players().map(player => player.sub);
+
+        expect(subs).toEqual(["sub-A", "sub-B"]);
         expect(registry.players().map(player => player.username)).toEqual(["quiz_buzzer_01", "quiz_buzzer_02"]);
+    });
+
+    it("keeps a plain string from being the subject of a buzzer (checked by tsc --noEmit)", () => {
+        // @ts-expect-error a plain string is not a BuzzerSub: the subject of a buzzer is made by buzzerSubOf when it registers.
+        registry.registerBuzzer("sub-A", fakeSocket(), "quiz_buzzer_01");
+
+        expect(registry.players()).toHaveLength(1);
     });
 
     it("gives the admin connection, and nothing when no admin is connected", () => {
         const adminSocket = fakeSocket();
-        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        registry.registerBuzzer(subA, fakeSocket(), "quiz_buzzer_01");
         expect(registry.admin()).toBeUndefined();
 
-        registry.register("sub-admin", adminSocket, { id: "id-admin", username: "admin", role: UserRole.ADMIN });
+        registry.registerAdmin(adminSocket, "admin");
 
         expect(registry.admin()?.ws).toBe(adminSocket);
     });
 
-    it("lists a participant that registers again once", () => {
-        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        registry.register("sub-admin", fakeSocket(), { id: "id-admin", username: "admin", role: UserRole.ADMIN });
-        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+    it("keeps one admin connection: the one registered last", () => {
+        const secondAdminSocket = fakeSocket();
+        registry.registerAdmin(fakeSocket(), "admin");
 
-        expect(registry.players().map(connection => connection.sub)).toEqual(["sub-A"]);
-        expect(registry.admin()?.sub).toBe("sub-admin");
+        registry.registerAdmin(secondAdminSocket, "admin");
+
+        expect(registry.admin()?.ws).toBe(secondAdminSocket);
+        expect(registry.players()).toEqual([]);
     });
 
-    it("forgets a connection that is deleted", () => {
-        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        registry.register("sub-B", fakeSocket(), { id: "id-B", username: "quiz_buzzer_02", role: UserRole.PLAYER });
+    it("forgets a buzzer that is deleted", () => {
+        registry.registerBuzzer(subA, fakeSocket(), "quiz_buzzer_01");
+        registry.registerBuzzer(subB, fakeSocket(), "quiz_buzzer_02");
 
-        registry.delete("sub-A");
+        registry.deleteBuzzer(subA);
 
-        expect(registry.get("sub-A")).toBeUndefined();
-        expect(registry.get("sub-B")?.username).toBe("quiz_buzzer_02");
+        expect(registry.buzzer(subA)).toBeUndefined();
+        expect(registry.buzzer(subB)?.username).toBe("quiz_buzzer_02");
     });
 
     it("takes the admin connection out of the registry and gives it back", () => {
         const adminSocket = fakeSocket();
-        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        registry.register("sub-admin", adminSocket, { id: "id-admin", username: "admin", role: UserRole.ADMIN });
+        registry.registerBuzzer(subA, fakeSocket(), "quiz_buzzer_01");
+        registry.registerAdmin(adminSocket, "admin");
 
         const taken = registry.removeAdmin();
 
         expect(taken?.ws).toBe(adminSocket);
-        expect(registry.get("sub-admin")).toBeUndefined();
+        expect(registry.admin()).toBeUndefined();
         expect(registry.players()).toHaveLength(1);
     });
 
     it("takes nothing out of the registry when no admin is connected", () => {
-        registry.register("sub-A", fakeSocket(), { id: "id-A", username: "quiz_buzzer_01", role: UserRole.PLAYER });
+        registry.registerBuzzer(subA, fakeSocket(), "quiz_buzzer_01");
 
         expect(registry.removeAdmin()).toBeUndefined();
         expect(registry.players()).toHaveLength(1);
