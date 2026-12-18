@@ -10,6 +10,7 @@ import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from 
 import { mcqQuestionResultOf, speedQuestionResultOf } from "../games/question-result";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
+import { BuzzerIdentity, SessionIdentity } from "./session-identity";
 import { UserRole } from "../users/user-role";
 import { parseSoundRequest, SystemSounds } from "./system-sounds";
 import { JinglePlayer } from "./jingle-player";
@@ -31,6 +32,9 @@ const WS_ERROR_MEDIA_NOT_FOUND = { type: "error", code: MEDIA_NOT_FOUND, message
 const WS_ERROR_INVALID_MEDIA = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: media." } as const;
 const WS_ERROR_SOUND_NOT_FOUND = { type: "error", code: SOUND_NOT_FOUND, message: "The requested sound was not found." } as const;
 const WS_ERROR_UNKNOWN_SYSTEM_SOUND = { type: "error", code: UNKNOWN_SYSTEM_SOUND, message: "Unknown system sound identifier." } as const;
+
+// A treatment of a message of the admin: the fields of the message, and the admin that sent it, as a recipient of a broadcast.
+type AdminTreatment = (message: AcceptedFields, admin: Recipient) => void | Promise<void>;
 
 export default function wsRoute(app: FastifyInstance, config: WsRouteConfiguration) {
     const { registry } = config;
@@ -54,10 +58,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
         };
         const answerGameStateRequest = async () => {
-            sendGameState(await (session.role === UserRole.ADMIN ? config.gamePilot.adminGameState() : config.gamePilot.gameState()));
+            sendGameState(await (session.identity?.role === UserRole.ADMIN ? config.gamePilot.adminGameState() : config.gamePilot.gameState()));
         };
-        // This connection, as a recipient of a broadcast.
-        const thisConnection = (): Recipient => ({ ws: socket, username: session.username as string });
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
         // Each recipient is sent the message on its own: one whose socket throws is reported (decision #248) and the others are sent it all the same.
         // Returns the number of buzzers it was sent to; the admin is not counted.
@@ -113,12 +115,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
         };
         // The title goes to every buzzer and to the admin, whose message it answers.
-        const announceTitle = () => {
+        const announceTitle: AdminTreatment = (_message, admin) => {
             const announcement = config.gamePilot.announceTitle();
             if (announcement.kind === "announced") {
-                sendToBuzzersAnd(thisConnection(), { type: "question_title", ...announcement.question });
+                sendToBuzzersAnd(admin, { type: "question_title", ...announcement.question });
             } else if (announcement.kind === "opened") {
-                sendToBuzzersAnd(thisConnection(), { type: "question_open", ...announcement.question });
+                sendToBuzzersAnd(admin, { type: "question_open", ...announcement.question });
                 questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(announcement.open), TimeLimit.ofSeconds(announcement.question.time_limit).milliseconds);
             } else if (announcement.kind === "no_more_questions") {
                 socket.send(JSON.stringify(WS_ERROR_NO_MORE_QUESTIONS));
@@ -127,10 +129,10 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
         };
         // The choices go to every buzzer and to the admin, whose message they answer; the timer of the question starts, and its end goes to every buzzer and to the admin then connected.
-        const revealChoices = () => {
+        const revealChoices: AdminTreatment = (_message, admin) => {
             const revelation = config.gamePilot.revealChoices();
             if (revelation.kind === "revealed") {
-                sendToBuzzersAnd(thisConnection(), { type: "question_choices", ...revelation.question });
+                sendToBuzzersAnd(admin, { type: "question_choices", ...revelation.question });
                 questionTimer = config.scheduler.schedule(() => announceTimerEnd(revelation.open), TimeLimit.ofSeconds(revelation.question.time_limit).milliseconds);
             } else {
                 refuseControl();
@@ -150,17 +152,6 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             } else if (correction.kind === "answers_pending") {
                 socket.send(JSON.stringify(WS_ERROR_ANSWERS_PENDING));
             } else {
-                refuseControl();
-            }
-        };
-        // The next question opens without any message. After the last question the game is completed, and every buzzer connected, whether or not it has a participant,
-        // and the admin whose message it answers are sent the final ranking; the admin is refused when the question is not closed.
-        const moveToNextQuestion = () => {
-            const move = config.gamePilot.moveToNextQuestion();
-            if (move.kind === "completed") {
-                sendToBuzzersAnd(thisConnection(), { type: "game_completed", ranking: move.ranking });
-                systemSounds.toBuzzers("GAME_END");
-            } else if (move.kind === "invalid_state") {
                 refuseControl();
             }
         };
@@ -190,7 +181,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         // The answer of the buzzer that holds the question is invalidated: that buzzer is told, then either the question closes and the results go out, with no
         // buzz_unlocked, or it is put back in play: its timer runs again with the time left and every buzzer not invalidated, and the admin, are told they may buzz.
-        const invalidateAnswer = () => {
+        const invalidateAnswer: AdminTreatment = (_message, admin) => {
             const invalidation = config.gamePilot.invalidateAnswer();
             if (invalidation.kind === "invalid_state") {
                 refuseControl();
@@ -203,15 +194,26 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 return;
             }
             questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(invalidation.open), invalidation.remaining_ms);
-            sendToBuzzersAnd(thisConnection(), { type: "buzz_unlocked", remaining_seconds: invalidation.remaining_seconds }, invalidation.invalidated_subs);
+            sendToBuzzersAnd(admin, { type: "buzz_unlocked", remaining_seconds: invalidation.remaining_seconds }, invalidation.invalidated_subs);
+        };
+        // The next question opens without any message. After the last question the game is completed, and every buzzer connected, whether or not it has a participant,
+        // and the admin whose message it answers are sent the final ranking; the admin is refused when the question is not closed.
+        const moveToNextQuestion: AdminTreatment = (_message, admin) => {
+            const move = config.gamePilot.moveToNextQuestion();
+            if (move.kind === "completed") {
+                sendToBuzzersAnd(admin, { type: "game_completed", ranking: move.ranking });
+                systemSounds.toBuzzers("GAME_END");
+            } else if (move.kind === "invalid_state") {
+                refuseControl();
+            }
         };
         // The ranking between two questions goes to every buzzer connected, whether or not it has a participant, and to the admin whose message it answers; nothing is
         // replayed to a buzzer that is not connected. The admin is refused when the game is not between two questions.
-        const sendIntermediateRanking = async () => {
+        const sendIntermediateRanking: AdminTreatment = async (_message, admin) => {
             const outcome = await config.gamePilot.intermediateRanking();
             if (outcome.kind === "ranked") {
                 config.wsEventReporter.intermediateRankingRequested({ game_id: outcome.game_id, game_status: outcome.game_status, ranking_size: outcome.ranking.length });
-                sendToBuzzersAnd(thisConnection(), { type: "intermediate_ranking", ranking: outcome.ranking });
+                sendToBuzzersAnd(admin, { type: "intermediate_ranking", ranking: outcome.ranking });
             } else {
                 refuseControl();
             }
@@ -227,12 +229,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 ranking: correction.ranking
             }));
         };
-        // A buzzer is registered, so the session holds its subject, before any message of its role is accepted; the pilot, the sounds and the broadcasts read that one.
-        const buzzerSubject = () => session.buzzerSub as BuzzerSub;
         // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
-        const recordBuzz = () => {
-            const sub = buzzerSubject();
-            const buzz = config.gamePilot.buzz({ sub, username: session.username as string });
+        const recordBuzz = (_message: AcceptedFields, { sub, username }: BuzzerIdentity) => {
+            const buzz = config.gamePilot.buzz({ sub, username });
             if (buzz.kind === "locked") {
                 questionTimer?.cancel();
                 config.wsEventReporter.buzzReceived({
@@ -241,7 +240,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify({ type: "buzz_accepted" }));
                 systemSounds.toBuzzer(sub, "BUZZ_PRESSED");
                 sendToBuzzersAnd(registry.admin(), {
-                    type: "buzz_locked", buzzer_username: session.username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
+                    type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
                 }, [sub]);
                 systemSounds.toBuzzers("BUZZ_LOCKED", [sub]);
             } else {
@@ -258,8 +257,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, sendGameState);
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
-        const recordAnswer = ({ value }: AcceptedFields) => {
-            const sub = buzzerSubject();
+        const recordAnswer = ({ value }: AcceptedFields, { sub }: BuzzerIdentity) => {
             const recording = config.gamePilot.recordAnswer(sub, value);
             if (recording.kind === "ignored") {
                 config.wsEventReporter.answerIgnored({ reason: recording.reason, game_id: recording.game_id, participant_order: recording.participant_order, sub });
@@ -291,14 +289,14 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
         };
         // The media of the question to come goes to every buzzer and to the admin, whose message it answers, with the absolute URL of its file.
-        const announceMedia = ({ media }: AcceptedFields) => {
+        const announceMedia: AdminTreatment = ({ media }, admin) => {
             if (media !== "image" && media !== "sound") {
                 socket.send(JSON.stringify(WS_ERROR_INVALID_MEDIA));
                 return;
             }
             const lookup = config.gamePilot.announceMedia(media);
             if (lookup.kind === "found") {
-                const targetsReached = sendToBuzzersAnd(thisConnection(), questionMediaOf(config.mediaBaseUrl, { question_index: lookup.question_index, media, path: lookup.path }));
+                const targetsReached = sendToBuzzersAnd(admin, questionMediaOf(config.mediaBaseUrl, { question_index: lookup.question_index, media, path: lookup.path }));
                 config.wsEventReporter.questionMediaSent({ question_index: lookup.question_index, media, targets_reached: targetsReached });
             } else if (lookup.kind === "media_not_found") {
                 socket.send(JSON.stringify(WS_ERROR_MEDIA_NOT_FOUND));
@@ -329,7 +327,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             jinglePlayer.play(soundId, config.mediaBaseUrl + path, usernames);
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
-        const treatments = new Map<string, (message: AcceptedFields) => void | Promise<void>>([
+        // A treatment is given who sent the message: the admin for the messages of the admin, the buzzer, with its subject, for the messages of a buzzer.
+        const adminTreatments = new Map<string, AdminTreatment>([
             ["trigger_title", announceTitle],
             ["trigger_choices", revealChoices],
             ["trigger_correction", correctQuestion],
@@ -339,20 +338,26 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             ["trigger_intermediate_ranking", sendIntermediateRanking],
             ["trigger_system_sound", playRequestedSound],
             ["trigger_media", announceMedia],
-            ["play_sound", playJingle],
+            ["play_sound", playJingle]
+        ]);
+        const buzzerTreatments = new Map<string, (message: AcceptedFields, buzzer: BuzzerIdentity) => void>([
             ["answer", recordAnswer],
             ["buzz", recordBuzz]
         ]);
+        const treat = async (message: AcceptedFields & { type: string, identity: SessionIdentity }) => {
+            const { identity } = message;
+            await (identity.role === UserRole.ADMIN ? adminTreatments.get(message.type)?.(message, { ws: socket, username: identity.username }) : buzzerTreatments.get(message.type)?.(message, identity));
+        };
         const routeMessage = async (data: RawData) => {
-            const verdict = classifyIncomingMessage(rawDataToString(data), session.role);
+            const verdict = classifyIncomingMessage(rawDataToString(data), session.identity);
             if (verdict.kind === "ignored") {
                 config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
             } else if (verdict.kind === "request_game_state") {
                 await answerGameStateRequest();
             } else if (verdict.kind === "auth_refresh") {
-                session.refresh(verdict.token);
+                session.refresh(verdict.token, verdict.identity);
             } else {
-                await treatments.get(verdict.type)?.(verdict);
+                await treat(verdict);
             }
         };
         const handleMessage = async (data: RawData) => {

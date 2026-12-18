@@ -1,10 +1,9 @@
 import { RawData, WebSocket } from "ws";
-import { Participant } from "../authentication/participant.interface";
 import { CancelHandle } from "../common/scheduler.interface";
-import { BuzzerSub, buzzerSubOf } from "../games/buzzer-sub";
 import { GameState, ReplayedMessage, ResumedGame } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
 import { UserRole } from "../users/user-role";
+import { AdminIdentity, BuzzerIdentity, identityOf, SessionIdentity } from "./session-identity";
 import { startHeartbeat } from "./heartbeat";
 import { parseClientMessage } from "./client-message";
 import { questionMediaOf, QuestionMediaMessage } from "./question-media";
@@ -42,10 +41,8 @@ function readAuthToken(data: RawData): string | undefined {
 export class ConnectionSession {
     #authenticated = false;
     #subject: string | undefined;
-    #username: string | undefined;
-    #role: UserRole | undefined;
-    // The subject of the buzzer once registered, as the registry keeps it and the route reads it; none for the admin.
-    #buzzerSub: BuzzerSub | undefined;
+    // Who the connection is, set once it is registered and never changed after: the route reads it, and so does the connection to find its place again.
+    #identity: SessionIdentity | undefined;
     private readonly authenticationDelay: CancelHandle;
     #heartbeat: CancelHandle | undefined;
     #tokenExpiryWarning: CancelHandle | undefined;
@@ -69,17 +66,9 @@ export class ConnectionSession {
         return this.#authenticated;
     }
 
-    // The subject of the buzzer, made once at the registration; undefined before it and for the admin.
-    get buzzerSub(): BuzzerSub | undefined {
-        return this.#buzzerSub;
-    }
-
-    get username(): string | undefined {
-        return this.#username;
-    }
-
-    get role(): UserRole | undefined {
-        return this.#role;
+    // Who the connection is, made once at the registration; undefined before it, and for a connection that was refused.
+    get identity(): SessionIdentity | undefined {
+        return this.#identity;
     }
 
     // The first message of the connection is the one that authenticates it: the delay is over, whatever the message holds.
@@ -109,20 +98,20 @@ export class ConnectionSession {
         }
         // The state of the game is read before the connection is registered: from the registration to the last message of the announcement nothing is awaited, so that no
         // other connection sees this one before it is authenticated. A read that rejects leaves the registry as it was and closes the socket in 1011 (nothing is sent before); a socket that closed meanwhile is not registered.
-        // The subject of a buzzer is made a BuzzerSub once, here: the replay, the registry and the route read this one.
-        const buzzerSub = participant.role === UserRole.ADMIN ? undefined : buzzerSubOf(this.#subject);
-        const gameState = buzzerSub === undefined ? await this.config.gamePilot.adminGameState() : undefined;
-        const buzzerNews = this.buzzerNews(buzzerSub);
-        if (!this.admit(participant, buzzerSub)) {
+        // The identity is made once, here, with the subject of a buzzer made a BuzzerSub: the replay, the registry and the route read this one.
+        const identity = identityOf(participant, this.#subject);
+        const gameState = identity.role === UserRole.ADMIN ? await this.config.gamePilot.adminGameState() : undefined;
+        const buzzerNews = this.buzzerNews(identity);
+        if (!this.admit(identity)) {
             return;
         }
-        this.announce(participant, token, gameState, buzzerNews);
+        this.announce(identity, token, gameState, buzzerNews);
         this.announceAllAnswered();
     }
 
-    // The client renews the token of its connection: the token is refused, with an error and the closing of the connection, or the connection goes on.
+    // The client renews the token of its connection, whose identity is the one given: the token is refused, with an error and the closing of the connection, or the connection goes on.
     // A renewal read on a connection already closing, such as one whose token just expired, is ignored (US-021, race between token_expired and auth_refresh).
-    refresh(token: string): void {
+    refresh(token: string, identity: SessionIdentity): void {
         if (this.socket.readyState !== WebSocket.OPEN) {
             return;
         }
@@ -132,16 +121,15 @@ export class ConnectionSession {
             this.socket.close(refusal.close.code, refusal.close.reason);
             return;
         }
-        const participant = { username: this.#username as string, role: this.#role as UserRole };
         const expiration = this.config.expirationExtractor.extract(token);
         this.cancelTokenTimers();
-        this.sendAuthSuccess(participant, expiration);
-        this.startTokenTimers(participant, expiration);
-        this.config.wsEventReporter.tokenRefreshed({ username: participant.username, role: toRoleLabel(participant.role) });
+        this.sendAuthSuccess(identity, expiration);
+        this.startTokenTimers(identity, expiration);
+        this.config.wsEventReporter.tokenRefreshed({ username: identity.username, role: toRoleLabel(identity.role) });
     }
 
     // The same message tells a client that it is authenticated and that its token is renewed: who it is, and the seconds its token still lasts.
-    private sendAuthSuccess(participant: Pick<Participant, "username" | "role">, expiration: number): void {
+    private sendAuthSuccess(participant: SessionIdentity, expiration: number): void {
         this.socket.send(JSON.stringify({
             type: "auth_success",
             username: participant.username,
@@ -151,7 +139,7 @@ export class ConnectionSession {
     }
 
     // The two timers of the token, its warning and its expiry, start together on the same expiration (US-021 CA-5, CA-11).
-    private startTokenTimers(participant: Pick<Participant, "username" | "role">, expiration: number): void {
+    private startTokenTimers(participant: SessionIdentity, expiration: number): void {
         const { scheduler, clock, wsEventReporter } = this.config;
         const holder = { username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration };
         this.#tokenExpiryWarning = startTokenExpiryWarning(this.socket, scheduler, clock, wsEventReporter, holder);
@@ -174,11 +162,11 @@ export class ConnectionSession {
     }
 
     // Registers the connection; false, with nothing sent, when the socket closed meanwhile, and false once the socket is closed in 4005 when the server is full.
-    private admit(participant: Participant, buzzerSub: BuzzerSub | undefined): boolean {
+    private admit(identity: SessionIdentity): boolean {
         if (this.socket.readyState !== WebSocket.OPEN) {
             return false;
         }
-        if (!this.register(participant, buzzerSub)) {
+        if (!this.register(identity)) {
             this.config.wsEventReporter.serverFull(this.ip);
             this.socket.close(WS_CLOSE_SERVER_FULL.code, WS_CLOSE_SERVER_FULL.reason);
             return false;
@@ -192,44 +180,38 @@ export class ConnectionSession {
     }
 
     // Returns false, registry untouched by the newcomer, when the server is full; the admin, which has no subject of a buzzer, is always registered.
-    private register(participant: Participant, buzzerSub: BuzzerSub | undefined): boolean {
-        if (buzzerSub === undefined) {
-            this.registerAdmin(participant);
+    private register(identity: SessionIdentity): boolean {
+        if (identity.role === UserRole.ADMIN) {
+            this.registerAdmin(identity);
             return true;
         }
-        return this.registerBuzzer(participant, buzzerSub);
+        return this.registerBuzzer(identity);
     }
 
     // The admin takes the place of the admin connected, whatever its subject: a single admin is connected.
-    private registerAdmin(participant: Participant): void {
+    private registerAdmin(admin: AdminIdentity): void {
         const { registry } = this.config;
         const oldAdmin = registry.removeAdmin();
         if (oldAdmin !== undefined) {
             this.replace(oldAdmin);
         }
-        this.remember(participant);
-        registry.registerAdmin(this.socket, participant.username, () => this.stopTimers());
+        this.#identity = admin;
+        registry.registerAdmin(this.socket, admin.username, () => this.stopTimers());
     }
 
     // A buzzer takes the place of the connection of the same subject; a new buzzer is refused, registry untouched, when the server is full.
-    private registerBuzzer(participant: Participant, sub: BuzzerSub): boolean {
+    private registerBuzzer(buzzer: BuzzerIdentity): boolean {
         const { registry } = this.config;
-        const existing = registry.buzzer(sub);
+        const existing = registry.buzzer(buzzer.sub);
         if (existing === undefined && registry.players().length >= this.config.maxConnections) {
             return false;
         }
         if (existing !== undefined) {
             this.replace(existing);
         }
-        this.remember(participant);
-        this.#buzzerSub = sub;
-        registry.registerBuzzer(sub, this.socket, participant.username, () => this.stopTimers());
+        this.#identity = buzzer;
+        registry.registerBuzzer(buzzer.sub, this.socket, buzzer.username, () => this.stopTimers());
         return true;
-    }
-
-    private remember(participant: Participant): void {
-        this.#username = participant.username;
-        this.#role = participant.role;
     }
 
     // The connection replaced stops its timers at once: its peer may be dead and never answer the closing, and the timers would run until the socket gives up.
@@ -241,10 +223,11 @@ export class ConnectionSession {
     // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed, then the replay of the question in play (US-019 CA-27),
     // then the media of the question to come (CA-41);
     // nothing for the admin, which has no subject of a buzzer, or when no game is in progress. Read in one step, without waiting.
-    private buzzerNews(sub: BuzzerSub | undefined): BuzzerNews | undefined {
-        if (sub === undefined) {
+    private buzzerNews(identity: SessionIdentity): BuzzerNews | undefined {
+        if (identity.role === UserRole.ADMIN) {
             return undefined;
         }
+        const { sub } = identity;
         const { gamePilot, mediaBaseUrl } = this.config;
         const resumed = gamePilot.resumptionOf(sub);
         if (resumed === undefined) {
@@ -255,44 +238,45 @@ export class ConnectionSession {
         return { resumed, followUp: [...gamePilot.replayOf(sub), ...replayedMedia] };
     }
 
-    private announce(participant: Participant, token: string, gameState: GameState | undefined, buzzerNews: BuzzerNews | undefined): void {
+    private announce(identity: SessionIdentity, token: string, gameState: GameState | undefined, buzzerNews: BuzzerNews | undefined): void {
         const { registry, expirationExtractor, wsEventReporter, maxConnections } = this.config;
         const expiration = expirationExtractor.extract(token);
-        this.sendAuthSuccess(participant, expiration);
+        this.sendAuthSuccess(identity, expiration);
         this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
-            username: participant.username, role: toRoleLabel(participant.role), ip: this.ip
+            username: identity.username, role: toRoleLabel(identity.role), ip: this.ip
         });
         if (gameState !== undefined) {
             this.sendGameState(gameState);
         }
         if (buzzerNews !== undefined) {
             this.socket.send(JSON.stringify({ type: "game_resumed", ...buzzerNews.resumed.resumption }));
-            wsEventReporter.gameResumedSent({ game_id: buzzerNews.resumed.game_id, username: participant.username });
+            wsEventReporter.gameResumedSent({ game_id: buzzerNews.resumed.game_id, username: identity.username });
             buzzerNews.followUp.forEach(message => this.socket.send(JSON.stringify(message)));
         }
         const admin = registry.admin();
         const buzzersConnected = registry.players().length;
         const adminConnected = admin !== undefined;
-        if (participant.role !== UserRole.ADMIN) {
-            admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: participant.username }));
+        if (identity.role !== UserRole.ADMIN) {
+            admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: identity.username }));
         }
         wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
         // The deadlines of the token come last: a token already expired closes the connection at once, and the announcement would be lost.
-        this.startTokenTimers(participant, expiration);
+        this.startTokenTimers(identity, expiration);
     }
 
     // The heartbeat, the token warning and the token expiry stop, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection,
     // unless a newer one replaced it, and the admin left is told that a buzzer left.
     close(): void {
         this.stopTimers();
-        if (!this.holdsItsPlace()) {
+        const identity = this.#identity;
+        if (identity === undefined || !this.holdsItsPlace(identity)) {
             return;
         }
-        this.leavePlace();
+        this.leavePlace(identity);
         const { registry, wsEventReporter, maxConnections } = this.config;
         // The admin left in the registry is told that a buzzer left; when the admin itself leaves, there is no other one (a second admin replaces the first).
         const admin = registry.admin();
-        admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username: this.#username }));
+        admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username: identity.username }));
         const buzzersConnected = registry.players().length;
         wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: maxConnections });
         // The handler of an event has no caller to catch what the pilot throws: the failure is reported, the connections stay up.
@@ -304,19 +288,19 @@ export class ConnectionSession {
     }
 
     // True while this connection holds its place in the registry: false when it was never registered, or when a newer connection took its place.
-    private holdsItsPlace(): boolean {
+    private holdsItsPlace(identity: SessionIdentity): boolean {
         const { registry } = this.config;
-        const place = this.#buzzerSub === undefined ? registry.admin() : registry.buzzer(this.#buzzerSub);
+        const place = identity.role === UserRole.ADMIN ? registry.admin() : registry.buzzer(identity.sub);
         return place?.ws === this.socket;
     }
 
     // The registry forgets this connection: the place of its buzzer, or the place of the admin.
-    private leavePlace(): void {
+    private leavePlace(identity: SessionIdentity): void {
         const { registry } = this.config;
-        if (this.#buzzerSub === undefined) {
+        if (identity.role === UserRole.ADMIN) {
             registry.removeAdmin();
         } else {
-            registry.deleteBuzzer(this.#buzzerSub);
+            registry.deleteBuzzer(identity.sub);
         }
     }
 }
