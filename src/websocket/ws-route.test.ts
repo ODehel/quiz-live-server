@@ -1890,6 +1890,27 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.authenticated).toHaveBeenCalledTimes(2);
         closeAll(admin.client, first.client);
     });
+    it("US-009/CA-13 and CA-28 tells the admin nothing when the replaced connection of a buzzer closes: the buzzer is still connected", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const admin = await authenticatedLogging(port, "token-A");
+        const replaced = await connectAuthenticated(port, "token-B");
+        const replacedClosed = closeOf(replaced.client);
+        const replacing = await connectAuthenticated(port, "token-B");
+        await expect(replacedClosed).resolves.toEqual({ code: 4004, reason: "Session replaced." });
+
+        await expect(disconnectionsToldOnceClosed(admin, replacing.client)).resolves.toEqual([{ type: "buzzer_disconnected", username: "user of token-B" }]);
+        closeAll(admin.client);
+    });
+    it("US-009/CA-12 and CA-28 keeps the admin in its place, told of nothing, when a buzzer refused because the server is full closes", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
+        mockWsRouteConfiguration.maxConnections = 1;
+        const admin = await authenticatedLogging(port, "token-A");
+        const first = await connectAuthenticated(port, "token-B");
+        await connectRefused(port, "token-D");
+
+        await expect(disconnectionsToldOnceClosed(admin, first.client)).resolves.toEqual([{ type: "buzzer_disconnected", username: "user of token-B" }]);
+        closeAll(admin.client);
+    });
     it("US-019/CA-17 sends game_resumed to no buzzer that is refused because the server is full", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER, "token-D": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 0, cumulative_score: 0, status: "OPEN" } });
@@ -2573,13 +2594,13 @@ describe("WebSocket", () => {
 
         [1, 2, 3].forEach(() => tickLastHeartbeat());
         await vi.waitFor(() => expect(pings).toBe(3));
-        expect(registry.get("token-B")).toBeDefined();
+        expect(registry.buzzer(buzzerSubOf("token-B"))).toBeDefined();
         expect(mockWsEventReporter.heartbeatTimeout).not.toHaveBeenCalled();
         tickLastHeartbeat();
         await closing;
 
         expect(mockWsEventReporter.heartbeatTimeout).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer", ip: "127.0.0.1", missedPings: 3 });
-        expect(registry.get("token-B")).toBeUndefined();
+        expect(registry.buzzer(buzzerSubOf("token-B"))).toBeUndefined();
         await vi.waitFor(() => expect(adminMessages).toContain("buzzer_disconnected"));
         expect(mockWsEventReporter.disconnected).toHaveBeenCalledExactlyOnceWith({ buzzersConnected: 0, adminConnected: true, buzzersMax: maxConnections });
         expect(vi.mocked(gamePilot.announceAllAnswered).mock.calls.length).toBe(answeredBefore + 1);
@@ -2669,7 +2690,7 @@ describe("WebSocket", () => {
 
         await closeByHeartbeat(client);
 
-        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        await vi.waitFor(() => expect(registry.buzzer(buzzerSubOf("token-B"))).toBeUndefined());
         expect(cancels).toHaveLength(4);
         expect(cancels[3]).toHaveBeenCalledOnce();
         expect(cancels.slice(0, 3).some(cancel => cancel.mock.calls.length > 0)).toBe(false);
@@ -2686,7 +2707,7 @@ describe("WebSocket", () => {
 
         await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
-        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        await vi.waitFor(() => expect(registry.buzzer(buzzerSubOf("token-B"))).toBeUndefined());
         expect(cancels).toHaveLength(5);
         expect(cancels[4]).toHaveBeenCalledOnce();
         expect(cancels.filter(cancel => cancel.mock.calls.length > 0)).toHaveLength(1);
@@ -2822,7 +2843,7 @@ describe("WebSocket", () => {
         await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
         expect(messages.map(message => message.type)).toEqual(["auth_success", "token_expired"]);
         expect(messages[1]).toEqual({ type: "token_expired" });
-        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        await vi.waitFor(() => expect(registry.buzzer(buzzerSubOf("token-B"))).toBeUndefined());
         await vi.waitFor(() => expect(adminMessages).toContain("buzzer_disconnected"));
         expect(mockWsEventReporter.connectionExpired).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer" });
         expect(registry.admin()).toBeDefined();
@@ -2837,7 +2858,7 @@ describe("WebSocket", () => {
         mockClock.now = () => new Date((FROZEN_NOW_SECONDS + TOKEN_LIFETIME_SECONDS) * 1000);
         tokenExpiryCallbacks()[0]?.();
         await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
-        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        await vi.waitFor(() => expect(registry.buzzer(buzzerSubOf("token-B"))).toBeUndefined());
 
         const { client: newcomer, answer } = await connectAuthenticated(port, "token-C");
 
@@ -2976,7 +2997,7 @@ describe("WebSocket", () => {
 
         await expect(closing).resolves.toEqual(close);
         expect(messages).toEqual([expect.objectContaining({ type: "auth_success" }), error]);
-        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        await vi.waitFor(() => expect(registry.buzzer(buzzerSubOf("token-B"))).toBeUndefined());
     }
     it("US-021/CA-14 answers an auth_refresh whose token already expired by an error TOKEN_EXPIRED, then closes the connection in 4002 and frees its slot", () =>
         expectRefreshRefused("token-B+stale", { type: "error", code: "TOKEN_EXPIRED", message: "The provided token has already expired." }, { code: 4002, reason: "Token expired." }));
@@ -3065,7 +3086,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
         expect(messages.map(message => message.type)).toEqual(["auth_success"]);
         expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
-        await vi.waitFor(() => expect(registry.get("token-B")).toBeUndefined());
+        await vi.waitFor(() => expect(registry.buzzer(buzzerSubOf("token-B"))).toBeUndefined());
     });
     it("US-021/CA-1 and the précisions du jalon sends token_expiring_soon right after the auth_success of a refresh whose new token has 300 seconds left, and not before it", async () => {
         const { client, messages } = await authenticateThenRenew("token-B+short", 3);
@@ -3206,8 +3227,10 @@ describe("WebSocket", () => {
         buzzer.close();
         return received;
     }
+    // The subject token-A is the admin's in every test of two buzzers: the registry keeps the admin apart from the buzzers.
     function failNextSend(subs: string[]) {
-        subs.forEach(sub => vi.spyOn((registry.get(sub) as { ws: WebSocket }).ws, "send").mockImplementationOnce(() => { throw new Error("socket broken"); }));
+        const connectionOf = (sub: string) => (sub === "token-A" ? registry.admin() : registry.buzzer(buzzerSubOf(sub))) as { ws: WebSocket };
+        subs.forEach(sub => vi.spyOn(connectionOf(sub).ws, "send").mockImplementationOnce(() => { throw new Error("socket broken"); }));
     }
     async function triggerChoicesWithTwoBuzzers(revelation: ReturnType<GamePilot["revealChoices"]>) {
         vi.mocked(gamePilot.revealChoices).mockReturnValue(revelation);
@@ -3545,6 +3568,22 @@ function authenticateLogging(port: number, token: string): { client: WebSocket, 
     client.on('message', data => messages.push(parseJson<{ type: string, username?: string }>(rawDataToString(data))));
     client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
     return { client, messages };
+}
+
+// Resolves with the client of authenticateLogging once its auth_success is received.
+async function authenticatedLogging(port: number, token: string): Promise<ReturnType<typeof authenticateLogging>> {
+    const logging = authenticateLogging(port, token);
+    await vi.waitFor(() => expect(logging.messages.some(message => message.type === "auth_success")).toBe(true));
+    return logging;
+}
+
+// Closes the client, then resolves with every buzzer_disconnected the logging admin received up to the game_state_sync that follows the first one:
+// the admin reads what the hub sends in order, so one sent for an earlier closing is already in the list.
+async function disconnectionsToldOnceClosed(admin: ReturnType<typeof authenticateLogging>, client: WebSocket): Promise<{ type: string, username?: string }[]> {
+    client.close();
+    await vi.waitFor(() => expect(admin.messages.some(message => message.type === "buzzer_disconnected")).toBe(true));
+    await requestGameState(admin.client);
+    return admin.messages.filter(message => message.type === "buzzer_disconnected");
 }
 
 // Resolves with the close code and reason the hub gives to the authentication of the token, rejects if the hub answers it.

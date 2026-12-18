@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
+import { buzzerSubOf } from "./buzzer-sub";
 import { ConnectionRegistryConnectedBuzzers } from "./connection-registry-connected-buzzers";
 
 let now: Date;
@@ -16,7 +17,11 @@ beforeEach(() => {
 
 function connect(sub: string, username: string, role: UserRole, at: string): void {
     now = new Date(at);
-    registry.register(sub, {} as WebSocket, { id: `id-${sub}`, username, role });
+    if (role === UserRole.ADMIN) {
+        registry.registerAdmin({} as WebSocket, username);
+    } else {
+        registry.registerBuzzer(buzzerSubOf(sub), {} as WebSocket, username);
+    }
 }
 
 describe("US-010/CA-65 - ConnectionRegistryConnectedBuzzers.inConnectionOrder() lists the buzzers connected", () => {
@@ -47,7 +52,7 @@ describe("US-010/CA-65 - ConnectionRegistryConnectedBuzzers.inConnectionOrder() 
     it("should give a new place to a buzzer that left and came back", () => {
         connect("sub-A", "quiz_buzzer_01", UserRole.PLAYER, "2026-11-29T10:00:00Z");
         connect("sub-B", "quiz_buzzer_02", UserRole.PLAYER, "2026-11-29T10:05:00Z");
-        registry.delete("sub-A");
+        registry.deleteBuzzer(buzzerSubOf("sub-A"));
         connect("sub-A", "quiz_buzzer_01", UserRole.PLAYER, "2026-11-29T10:10:00Z");
 
         expect(connectedBuzzers.inConnectionOrder().map(buzzer => buzzer.sub)).toEqual(["sub-B", "sub-A"]);

@@ -5,7 +5,7 @@ import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, SOUND_NOT_FOUND, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
-import { buzzerSubOf } from "../games/buzzer-sub";
+import { BuzzerSub } from "../games/buzzer-sub";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "../games/question-result";
 import { CancelHandle } from "../common/scheduler.interface";
@@ -61,7 +61,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
         // Each recipient is sent the message on its own: one whose socket throws is reported (decision #248) and the others are sent it all the same.
         // Returns the number of buzzers it was sent to; the admin is not counted.
-        const sendToBuzzersAnd = <Message extends { type: string }>(admin: Recipient | undefined, message: Message, exceptSubs?: string[]): number => {
+        const sendToBuzzersAnd = <Message extends { type: string }>(admin: Recipient | undefined, message: Message, exceptSubs?: BuzzerSub[]): number => {
             const text = JSON.stringify(message);
             const reports = { sendFailed: (username: string, error: string) => config.wsEventReporter.broadcastSendFailed({ message_type: message.type, username, error }) };
             const reached = registry.players().filter(player => !exceptSubs?.includes(player.sub)).filter(player => sendTo(player, text, reports));
@@ -71,13 +71,13 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             return reached.length;
         };
         // The buzzer with that subject is sent the message when it is connected; nothing is sent, and nothing is replayed later, when it is not or when no buzzer is assigned.
-        const sendToBuzzerOf = (sub: string | null, message: object) => {
+        const sendToBuzzerOf = (sub: BuzzerSub | null, message: object) => {
             if (sub !== null) {
-                registry.get(sub)?.ws.send(JSON.stringify(message));
+                registry.buzzer(sub)?.ws.send(JSON.stringify(message));
             }
         };
         // The buzzer of a participant is sent the result of that participant, then the sound of the result: the right answer or the wrong one.
-        const sendResultTo = (sub: string | null, correct: boolean, result: object) => {
+        const sendResultTo = (sub: BuzzerSub | null, correct: boolean, result: object) => {
             sendToBuzzerOf(sub, result);
             systemSounds.toBuzzer(sub, correct ? "CORRECT_ANSWER" : "WRONG_ANSWER");
         };
@@ -196,7 +196,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
                 return;
             }
-            registry.get(invalidation.invalidated_sub)?.ws.send(JSON.stringify({ type: "buzz_invalidated" }));
+            registry.buzzer(invalidation.invalidated_sub)?.ws.send(JSON.stringify({ type: "buzz_invalidated" }));
             systemSounds.toBuzzer(invalidation.invalidated_sub, "BUZZ_INVALIDATED");
             if (invalidation.kind === "closed") {
                 sendSpeedResults(invalidation.question, socket);
@@ -227,12 +227,12 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 ranking: correction.ranking
             }));
         };
-        // A buzzer is registered, so its subject is known, before any message of its role is accepted.
-        const buzzerSubject = () => session.subject as string;
+        // A buzzer is registered, so the session holds its subject, before any message of its role is accepted; the pilot, the sounds and the broadcasts read that one.
+        const buzzerSubject = () => session.buzzerSub as BuzzerSub;
         // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
         const recordBuzz = () => {
             const sub = buzzerSubject();
-            const buzz = config.gamePilot.buzz({ sub: buzzerSubOf(sub), username: session.username as string });
+            const buzz = config.gamePilot.buzz({ sub, username: session.username as string });
             if (buzz.kind === "locked") {
                 questionTimer?.cancel();
                 config.wsEventReporter.buzzReceived({
@@ -260,7 +260,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = ({ value }: AcceptedFields) => {
             const sub = buzzerSubject();
-            const recording = config.gamePilot.recordAnswer(buzzerSubOf(sub), value);
+            const recording = config.gamePilot.recordAnswer(sub, value);
             if (recording.kind === "ignored") {
                 config.wsEventReporter.answerIgnored({ reason: recording.reason, game_id: recording.game_id, participant_order: recording.participant_order, sub });
                 return;

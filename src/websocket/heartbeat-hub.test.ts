@@ -6,6 +6,7 @@ import { Scheduler } from "../common/scheduler.interface";
 import { QuizServer } from "../quiz-server";
 import { buildHub, connectClient, HubClient, stopHub } from "../test-support/assembled-hub";
 import { startOnFreePort } from "../test-support/hub-on-free-port";
+import { buzzerSubOf } from "../games/buzzer-sub";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "./connection-registry";
 import { rawDataToString } from "./raw-data-to-string";
@@ -70,12 +71,12 @@ describe("Heartbeat on the assembled hub", () => {
 
         [1, 2, 3].forEach(() => tick());
         await vi.waitFor(() => expect(pings.count()).toBe(3));
-        expect(registry.get("buzzer")).toBeDefined();
+        expect(registry.buzzer(buzzerSubOf("buzzer"))).toBeDefined();
         tick();
         await closing;
 
         await vi.waitFor(() => expect(admin.inbox.map(message => message.type)).toContain("buzzer_disconnected"));
-        expect(registry.get("buzzer")).toBeUndefined();
+        expect(registry.buzzer(buzzerSubOf("buzzer"))).toBeUndefined();
         expect(pings.count()).toBe(3);
     });
 
@@ -94,6 +95,6 @@ describe("Heartbeat on the assembled hub", () => {
         tick();
 
         await vi.waitFor(() => expect(pings.count()).toBe(4));
-        expect(registry.get("buzzer")).toBeDefined();
+        expect(registry.buzzer(buzzerSubOf("buzzer"))).toBeDefined();
     });
 });

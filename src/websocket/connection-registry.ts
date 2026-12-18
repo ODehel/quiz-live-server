@@ -1,55 +1,61 @@
 import { WebSocket } from "ws";
 import { Clock } from "../common/clock.interface";
-import { Participant } from "../authentication/participant.interface";
-import { UserRole } from "../users/user-role";
+import { BuzzerSub } from "../games/buzzer-sub";
 
 interface Connection {
-    sub: string;
     ws: WebSocket;
-    role: UserRole;
     username: string;
-    connectedAt: string;
     // Stops the timers of the connection; called when a newer connection replaces it, before the peer has answered the closing.
     release?: () => void;
 }
 
-// The connections of the authenticated participants, by subject, in the order of their first connection.
+// A buzzer is known by the time of its first connection too, which orders the participants of a game.
+interface BuzzerConnection extends Connection {
+    connectedAt: string;
+}
+
+// A buzzer as the registry lists it: its connection and its subject.
+interface BuzzerEntry extends BuzzerConnection {
+    sub: BuzzerSub;
+}
+
+// The connections of the authenticated participants: the buzzers by subject, in the order of their first connection, and the single admin apart.
 export class ConnectionRegistry {
-    private readonly connections = new Map<string, Connection>();
+    private readonly buzzers = new Map<BuzzerSub, BuzzerConnection>();
+    private adminConnection: Connection | undefined;
 
     constructor(private readonly clock: Clock) { }
 
-    register(sub: string, ws: WebSocket, participant: Participant, release?: () => void): void {
-        const connectedAt = this.connections.get(sub)?.connectedAt ?? this.clock.now().toISOString();
-        this.connections.set(sub, { sub, ws, role: participant.role, username: participant.username, connectedAt, release });
+    // A buzzer that registers again keeps its first connection time, and its place in the order.
+    registerBuzzer(sub: BuzzerSub, ws: WebSocket, username: string, release?: () => void): void {
+        const connectedAt = this.buzzers.get(sub)?.connectedAt ?? this.clock.now().toISOString();
+        this.buzzers.set(sub, { ws, username, connectedAt, release });
     }
 
-    get(sub: string): Connection | undefined {
-        return this.connections.get(sub);
+    // The admin takes the place of the admin registered before, if any.
+    registerAdmin(ws: WebSocket, username: string, release?: () => void): void {
+        this.adminConnection = { ws, username, release };
     }
 
-    players(): Connection[] {
-        return [...this.connections.values()].filter(connection => connection.role === UserRole.PLAYER);
+    buzzer(sub: BuzzerSub): BuzzerConnection | undefined {
+        return this.buzzers.get(sub);
+    }
+
+    players(): BuzzerEntry[] {
+        return [...this.buzzers].map(([sub, connection]) => ({ sub, ...connection }));
     }
 
     admin(): Connection | undefined {
-        return this.adminEntry()?.[1];
+        return this.adminConnection;
     }
 
-    delete(sub: string): void {
-        this.connections.delete(sub);
+    deleteBuzzer(sub: BuzzerSub): void {
+        this.buzzers.delete(sub);
     }
 
     removeAdmin(): Connection | undefined {
-        const entry = this.adminEntry();
-        if (entry === undefined) {
-            return undefined;
-        }
-        this.connections.delete(entry[0]);
-        return entry[1];
-    }
-
-    private adminEntry(): [string, Connection] | undefined {
-        return [...this.connections.entries()].find(([, connection]) => connection.role === UserRole.ADMIN);
+        const admin = this.adminConnection;
+        this.adminConnection = undefined;
+        return admin;
     }
 }
