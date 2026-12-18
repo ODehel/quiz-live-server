@@ -639,9 +639,10 @@ describe("US-004/CA-17 - When pagination parameters are invalid", () => {
     });
 });
 
-describe("US-004/CA-17 - When a pagination parameter is not written as digits without a leading zero", () => {
+describe("US-004/CA-17 - When a pagination parameter is not written as digits without a leading zero, or a page is beyond the largest safe integer (CA-18)", () => {
     it.each([
         ['page', '007'], ['page', '1.5'], ['page', '1e1'], ['page', '0x10'], ['page', ''],
+        ['page', '9007199254740992'], ['page', '9223372036854775808'], ['page', '99999999999999999999'],
         ['limit', '007'], ['limit', '1.5'], ['limit', '1e1'], ['limit', '0x10'], ['limit', '']
     ])("should send a 400 error and not ask the service - %s=%s", async (name, value) => {
         const response = await app.inject({
@@ -655,17 +656,7 @@ describe("US-004/CA-17 - When a pagination parameter is not written as digits wi
     });
 });
 
-describe("US-004/CA-18 - A page beyond the largest safe integer is refused", () => {
-    it.each(['9007199254740992', '9223372036854775808', '99999999999999999999'])("should send a 400 error and not ask the service - page=%s", async (page) => {
-        const response = await app.inject({
-            method: 'GET',
-            url: `/api/v1/themes?page=${page}`,
-            headers: { 'content-type': 'application/json' }
-        });
-        expect(response.statusCode).toBe(400);
-        expect(response.json()).toEqual(invalidPaginationBody);
-        expect(mockThemeService.getAll).not.toHaveBeenCalled();
-    });
+describe("US-004/CA-18 - The largest safe integer is accepted as a page", () => {
     it("should still accept the largest safe integer as a page", async () => {
         const response = await app.inject({
             method: 'GET',
