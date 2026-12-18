@@ -53,6 +53,12 @@ export interface SentGameStateSync {
     status: GameStatus;
 }
 
+// A game resumption (game_resumed) sent to a buzzer (US-019 CA-25): the game it names and the username of the buzzer.
+export interface SentGameResumption {
+    game_id: string;
+    username: string;
+}
+
 // The intermediate ranking that the admin asked for: the game, its status and the number of participants ranked.
 export interface RequestedIntermediateRanking {
     game_id: string;
@@ -135,4 +141,5 @@ export interface WsEventReporter {
     soundTargetNotConnected(target: UnreachedSystemSoundTarget): void;
     soundSendFailed(failure: FailedSystemSound): void;
     broadcastSendFailed(failure: FailedBroadcast): void;
+    gameResumedSent(resumption: SentGameResumption): void;
 }

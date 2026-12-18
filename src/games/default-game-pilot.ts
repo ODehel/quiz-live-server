@@ -6,7 +6,7 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer } from "./correct-answer";
 import { GameId } from "./game-id";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameResumption, GameState, QuestionChoices, QuestionOpen, QuestionTitle, QuestionMediaFile, ReplayedMessage, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, QuestionChoices, QuestionOpen, QuestionTitle, QuestionMediaFile, ReplayedMessage, ResumedGame, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -62,13 +62,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return game.status === "COMPLETED" ? { ...state, ranking: rankingOf(scores) } : state;
     }
 
-    resumptionOf(sub: BuzzerSub): GameResumption | undefined {
+    resumptionOf(sub: BuzzerSub): ResumedGame | undefined {
         const game = this.games.getActive();
         if (game === undefined || game.status === "PENDING") {
             return undefined;
         }
         const seat = this.seatOf(game, sub);
-        return { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status };
+        return { game_id: game.id, resumption: { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status } };
     }
 
     replayOf(sub: BuzzerSub): ReplayedMessage[] {
