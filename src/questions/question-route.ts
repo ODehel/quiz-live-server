@@ -1,4 +1,4 @@
-import { FastifyInstance, FastifyReply } from "fastify";
+import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { QuestionRouteConfiguration } from "./question-route-configuration.interface";
 import { CreateMcqInput } from "./create-mcq-input.interface";
 import { CreateSpeedInput } from "./create-speed-input.interface";
@@ -12,6 +12,7 @@ import { QuestionInGameError } from "./question-in-game-error";
 import { TypeChangeNotAllowedError } from "./type-change-not-allowed-error";
 import { UnknownFieldsError } from "./unknown-fields-error";
 import { QuestionFilterQuery } from "./question-filter.interface";
+import { Question } from "./question.interface";
 import { sendPage } from "../common/send-page";
 import { INVALID_FILTER, QUESTION_IN_GAME, QUESTION_IN_QUIZ } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
@@ -118,54 +119,48 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
         sendPage(query, reply, { getAll: (page, limit) => questionService.getAll(page, limit, query) }, sendListError);
     });
 
-    app.put('/api/v1/questions/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
+    // An update judges the form of the id of the path, then the body being an object, before anything else (decision #102).
+    function readUpdate(request: FastifyRequest, reply: FastifyReply): { id: string, body: Record<string, unknown> } | undefined {
         const { id } = request.params as { id: string };
 
         if (!uuidValidator.validate(id)) {
             sendInvalidUuid(reply);
-            return;
+            return undefined;
         }
 
         const body: unknown = request.body;
 
         if (!isJsonObject(body)) {
             sendInvalidBody(reply);
-            return;
+            return undefined;
         }
 
-        if (rejectInvalidBodyId(body, id, uuidValidator, reply)) {
-            return;
-        }
+        return { id, body };
+    }
 
-        const input = request.body as CreateMcqInput | CreateSpeedInput;
-
+    function answerUpdate(reply: FastifyReply, update: () => Question) {
         try {
-            const updated = questionService.updateQuestion(id, input);
-            reply.status(200).send(updated);
+            reply.status(200).send(update());
         } catch (error) {
             sendError(error, reply);
         }
+    }
+
+    app.put('/api/v1/questions/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
+        const update = readUpdate(request, reply);
+
+        if (update === undefined || rejectInvalidBodyId(update.body, update.id, uuidValidator, reply)) {
+            return;
+        }
+
+        answerUpdate(reply, () => questionService.updateQuestion(update.id, update.body as unknown as CreateMcqInput | CreateSpeedInput));
     });
 
     app.patch('/api/v1/questions/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
-        const { id } = request.params as { id: string };
+        const update = readUpdate(request, reply);
 
-        if (!uuidValidator.validate(id)) {
-            sendInvalidUuid(reply);
-            return;
-        }
-
-        const body: unknown = request.body;
-
-        if (!isJsonObject(body)) {
-            sendInvalidBody(reply);
-            return;
-        }
-
-        try {
-            reply.status(200).send(questionService.patchQuestion(id, body));
-        } catch (error) {
-            sendError(error, reply);
+        if (update !== undefined) {
+            answerUpdate(reply, () => questionService.patchQuestion(update.id, update.body));
         }
     });
 
