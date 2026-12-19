@@ -171,12 +171,13 @@ describe("US-007/CA-22 - A PATCH counts against the rate limit on the assembled 
     beforeEach(() => startServer(3));
 
     it("answers the fourth request of a minute with 429 RATE_LIMIT_EXCEEDED and Retry-After 60", async () => {
-        const answered = [];
-        for (let attempt = 0; attempt < 4; attempt++) answered.push(await patch(SPEED_ID, {}));
+        const accepted = [await patch(SPEED_ID, {}), await patch(SPEED_ID, {}), await patch(SPEED_ID, {})];
+        const refused = await patch(SPEED_ID, {});
 
-        expect(answered.map(response => response.statusCode)).toEqual([200, 200, 200, 429]);
-        expect(answered[3]?.headers["retry-after"]).toBe("60");
-        expect(answered[3]?.json()).toEqual(RATE_LIMITED);
+        expect(accepted.map(response => response.statusCode)).toEqual([200, 200, 200]);
+        expect(refused.statusCode).toBe(429);
+        expect(refused.headers["retry-after"]).toBe("60");
+        expect(refused.json()).toEqual(RATE_LIMITED);
     });
 });
 
