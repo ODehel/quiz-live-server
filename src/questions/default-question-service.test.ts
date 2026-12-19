@@ -2521,3 +2521,72 @@ describe("US-005/CA-004, CA-009 and CA-012 - The length bounds of the title, the
         expect(questionRepository.getAll).not.toHaveBeenCalled();
     });
 });
+
+describe("US-007 - When the service patches a question", () => {
+    const id = "019d6c17-1c08-7161-9358-fe4a116fa388";
+    const storedMcq: Question = {
+        id: questionIdOf(id), type: "MCQ", theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a", title: "Quelle est la capitale de la France ?",
+        choices: ["Paris", "Lyon", "Marseille", "Toulouse"], correct_answer: "Paris", level: 3, time_limit: 30, points: 10,
+        image_path: "/uploads/questions/image.jpg", audio_path: null, created_at: "2026-04-01T10:00:00.000Z", last_updated_at: null
+    };
+    const storedSpeed: Question = {
+        id: questionIdOf(id), type: "SPEED", theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a", title: "Quel est le plus grand océan du monde ?",
+        correct_answer: "Pacifique", level: 2, time_limit: 15, points: 20,
+        image_path: null, audio_path: "/uploads/questions/audio.wav", created_at: "2026-04-01T10:00:00.000Z", last_updated_at: "2026-04-02T10:00:00.000Z"
+    };
+    const NOW = "2026-04-08T13:32:00.000Z";
+
+    beforeEach(() => {
+        questionRepository.getById = vi.fn().mockReturnValue(storedMcq);
+    });
+
+    it("CA-1 and CA-2: should answer the question with the fields present replaced, the others kept, and last_updated_at set by the clock", () => {
+        const patched = defaultQuestionService.patchQuestion(id, { level: 4, points: 25 });
+
+        expect(patched).toEqual({ ...storedMcq, level: 4, points: 25, last_updated_at: NOW });
+    });
+
+    it("CA-1: should ask the repository to update the question answered", () => {
+        const patched = defaultQuestionService.patchQuestion(id, { level: 4 });
+
+        expect(questionRepository.update).toHaveBeenCalledOnce();
+        expect(questionRepository.update).toHaveBeenCalledWith(patched);
+    });
+
+    it("CA-2: should keep the media paths and the creation date of the question", () => {
+        const patched = defaultQuestionService.patchQuestion(id, { level: 4 });
+
+        expect(patched).toMatchObject({ image_path: "/uploads/questions/image.jpg", audio_path: null, created_at: "2026-04-01T10:00:00.000Z" });
+    });
+
+    it("CA-2: should patch a SPEED question the same way", () => {
+        questionRepository.getById = vi.fn().mockReturnValue(storedSpeed);
+
+        expect(defaultQuestionService.patchQuestion(id, { time_limit: 45 })).toEqual({ ...storedSpeed, time_limit: 45, last_updated_at: NOW });
+    });
+
+    it.each([
+        ["CA-19: an empty body", {}],
+        ["CA-16: a level equal to the stored one", { level: 3 }],
+        ["CA-16: every field equal to the stored ones", { theme_id: storedMcq.theme_id, title: "Quelle est la capitale de la France ?", correct_answer: "Paris", choices: ["Paris", "Lyon", "Marseille", "Toulouse"], level: 3, time_limit: 30, points: 10 }],
+        ["CA-16: values that only differ by their spaces once normalized", { title: "  Quelle est   la capitale de la France ?  ", correct_answer: " Paris ", choices: [" Paris", "Lyon ", " Marseille ", "Toulouse"] }]
+    ])("should answer the stored question and write nothing for %s", (_case, fields) => {
+        expect(defaultQuestionService.patchQuestion(id, fields)).toBe(storedMcq);
+
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("CA-16: should write when the choices only differ by their order", () => {
+        const patched = defaultQuestionService.patchQuestion(id, { choices: ["Lyon", "Paris", "Marseille", "Toulouse"] });
+
+        expect(patched).toMatchObject({ choices: ["Lyon", "Paris", "Marseille", "Toulouse"], last_updated_at: NOW });
+        expect(questionRepository.update).toHaveBeenCalledWith(patched);
+    });
+
+    it("CA-17: should refuse an unknown id with a NotFoundError and write nothing", () => {
+        questionRepository.getById = vi.fn().mockReturnValue(undefined);
+
+        expect(() => defaultQuestionService.patchQuestion(id, { level: 4 })).toThrow(NotFoundError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+});
