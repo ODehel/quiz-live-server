@@ -98,6 +98,7 @@ const mockQuestionService: QuestionService = {
 	getQuestionById: vi.fn(),
 	getAll: vi.fn(),
 	updateQuestion: vi.fn(),
+	patchQuestion: vi.fn(),
 	deleteQuestion: vi.fn()
 };
 const mockMediaService: MediaService = {
@@ -405,6 +406,7 @@ describe('US-005/CA-1 - Question creation reachable on the assembled server', ()
 			getQuestionById: vi.fn(),
 			getAll: vi.fn(),
 			updateQuestion: vi.fn(),
+			patchQuestion: vi.fn(),
 			deleteQuestion: vi.fn()
 		};
 		const creationRouteConfiguration: QuestionRouteConfiguration = {

@@ -32,7 +32,7 @@ let mediaService: MediaService;
 function build(options: FastifyServerOptions = {}): FastifyInstance {
     const instance = Fastify(options);
     instance.register(questionRoute, {
-        questionService: { createQuestion: vi.fn(), updateQuestion: vi.fn(), getQuestionById: vi.fn(), getAll: vi.fn(), deleteQuestion: vi.fn() },
+        questionService: { createQuestion: vi.fn(), updateQuestion: vi.fn(), patchQuestion: vi.fn(), getQuestionById: vi.fn(), getAll: vi.fn(), deleteQuestion: vi.fn() },
         mediaService,
         uuidValidator: new UuidFormatValidator(),
         tokenValidator: { validateToken: vi.fn(), inspectToken: vi.fn() },
