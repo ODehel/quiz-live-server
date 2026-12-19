@@ -1085,7 +1085,7 @@ Voir [Conventions techniques — Versioning API](../shared/CONVENTIONS-TECHNIQUE
 | `/api/v1/questions` | `GET, POST` |
 | `/api/v1/questions/:id` | `GET, PUT, PATCH, DELETE` |
 
-> **Note :** Le header `Allow` pour `/api/v1/questions/:id` inclut `PATCH`, mais la méthode `PATCH` est implémentée dans **[US-007](US-007-questions-patch.md)**. Si cette US est livrée seule, seules les méthodes `GET`, `PUT`, `DELETE` sont disponibles.
+> **Note :** Le header `Allow` pour `/api/v1/questions/:id` inclut `PATCH`, et la méthode `PATCH` est implémentée par **[US-007](US-007-questions-patch.md)** (décision #268).
 
 ### Paramètres de pagination — `GET /api/v1/questions`
 
@@ -1136,7 +1136,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 | Pagination de la liste (page, limit) | Recherche full-text dans les questions |
 | Garde de suppression des thèmes (implémentation TODO CA-30 US-004) | Déploiement / CI-CD |
 | Création de la table `T_QUESTION_QST` dans le schéma de la base | |
-| Champs `image_path` et `audio_path` (null par défaut, modifiables via US-007) | |
+| Champs `image_path` et `audio_path` (null par défaut ; ni le `PUT` ni le `PATCH` ne les modifient, décision #268) | |
 | Gestion complète des erreurs | |
 | Réutilisation des middlewares `authenticate` et `authorize` | |
 | Rate limiting (100 req/min) | |
