@@ -44,7 +44,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ### Ordre des contrôles du `PATCH` et constats reportés (décision #268)
 
-> Constats reportés d'office : aucun n'est une partie jouée (joueur, maître du jeu, buzzer, écran, score). **Aucun CA n'est ajouté, retiré ni renuméroté** (hors la note ci-dessus). Le code fait ce qui est écrit ici.
+> Constats reportés d'office. Un seul touche des données de partie : une question déjà jouée ou dans un quiz reste modifiable (comme le `PUT`, voir plus bas), reporté d'office et à challenger ; les autres ne touchent ni joueur, ni maître du jeu, ni buzzer, ni écran, ni score. **Aucun CA n'est ajouté, retiré ni renuméroté** (hors la note ci-dessus). Le code fait ce qui est écrit ici.
 
 L'ordre est celui du `PUT` (US-005, décisions #102, #30, #96) là où le CDC ne tranche pas ; une requête peut cumuler plusieurs erreurs, une réponse ne porte qu'un code.
 

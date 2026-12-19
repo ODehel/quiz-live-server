@@ -5033,7 +5033,7 @@ Preuve : refactor sous tests verts (aucune assertion changée) ; `tsc`, lint (co
 
 **Contexte.** Le `PUT` complet existe et Angular l'emploie (#174) ; le CDC d'US-007 attendait un besoin de modifier un seul champ, que rien n'établit côté Angular : la livraison est demandée par Olivier. Le CDC d'US-007 laissait ouverts l'ordre des contrôles, le sort des médias (CA-14 et CA-15 contredisent US-005 CA-42 et CA-43, où ils ne sont pas gérés par le `PUT`), le `409` sur le titre, et ce qu'un `PATCH` fait d'une question jouée.
 
-**Décision.** Choix d'Olivier : 1, 2 et 3 ; le reste est reporté d'office (aucun constat ne touche la partie jouée).
+**Décision.** Choix d'Olivier : 1, 2 et 3 ; le reste est reporté d'office. Le constat 6 touche des données de partie (une question déjà jouée ou dans un quiz reste modifiable, comme le `PUT`) : c'est un comportement du `PUT` repris tel quel, reporté d'office et à challenger, pas un constat hors partie jouée ; les autres ne la touchent pas.
 1. **`image_path` et `audio_path` sont écartés du `PATCH` comme du `PUT`** : présents, quelle que soit la valeur (`null` compris), `400 UNKNOWN_FIELDS`. Les médias ne se gèrent que par les routes d'envoi d'US-016. CA-14 et CA-15 sont retirés d'US-007 (note datée, numérotation conservée).
 2. **CA-25 (couverture) retiré** d'US-007 avec son bandeau, comme CA-18 d'US-006 (#54, #258).
 3. **Une seule PR** pour les champs simples et les `choices`.
