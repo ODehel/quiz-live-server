@@ -30,6 +30,7 @@ const CHOICES_COUNT = 4;
 const SHORT_TEXT_MIN_LENGTH = 1;
 const SHORT_TEXT_MAX_LENGTH = 40;
 const UPDATE_ALLOWED_FIELDS = ["id", "type", "theme_id", "title", "correct_answer", "choices", "level", "time_limit", "points"];
+const PATCH_FIELDS = ["theme_id", "title", "correct_answer", "choices", "level", "time_limit", "points"];
 const UPDATE_REQUIRED_SPEED_FIELDS = ["theme_id", "title", "correct_answer", "level", "time_limit", "points"];
 const UPDATE_REQUIRED_MCQ_FIELDS = ["theme_id", "title", "choices", "correct_answer", "level", "time_limit", "points"];
 
@@ -130,6 +131,13 @@ export class DefaultQuestionService implements QuestionService {
         this.questionRepository.update(updated);
 
         return updated;
+    }
+
+    patchQuestion(id: string, fields: Record<string, unknown>): Question {
+        const existing = this.getExistingQuestion(id);
+        const stored = Object.fromEntries(["type", ...PATCH_FIELDS].filter(field => field in existing).map(field => [field, existing[field as keyof Question]]));
+
+        return this.updateQuestion(id, { ...stored, ...fields } as unknown as CreateQuestionInput);
     }
 
     getQuestionById(id: string): Question {
