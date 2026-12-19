@@ -915,7 +915,7 @@ describe('US-004/CA-8 and CA-26 - A theme write with a charset other than utf-8 
 		['POST', '/api/v1/themes'],
 		['PUT', `/api/v1/themes/${unknownThemeId}`]
 	] as const
-	const write = (method: 'POST' | 'PUT', url: string, authorization?: string) => server.inject({
+	const write = (method: 'POST' | 'PUT' | 'PATCH', url: string, authorization?: string) => server.inject({
 		method,
 		url,
 		headers: authorization ? { authorization, 'content-type': latin1 } : { 'content-type': latin1 },
@@ -957,9 +957,10 @@ describe('US-005/CA-20 and CA-41 - A question write without content-type is refu
 	})
 	const writes = [
 		['POST', '/api/v1/questions'],
-		['PUT', `/api/v1/questions/${writtenQuestionId}`]
+		['PUT', `/api/v1/questions/${writtenQuestionId}`],
+		['PATCH', `/api/v1/questions/${writtenQuestionId}`]
 	] as const
-	const write = (method: 'POST' | 'PUT', url: string, authorization?: string) => server.inject({ method, url, headers: authorization ? { authorization } : {} })
+	const write = (method: 'POST' | 'PUT' | 'PATCH', url: string, authorization?: string) => server.inject({ method, url, headers: authorization ? { authorization } : {} })
 	it.each(writes)('answers the native 415 to an admin %s %s without content-type and without body', async (method, url) => {
 		await server.start()
 		const response = await write(method, url, 'Bearer admin')
@@ -999,9 +1000,10 @@ describe('US-005/CA-20 and CA-41 - A question write with a charset other than ut
 	})
 	const writes = [
 		['POST', '/api/v1/questions'],
-		['PUT', `/api/v1/questions/${writtenQuestionId}`]
+		['PUT', `/api/v1/questions/${writtenQuestionId}`],
+		['PATCH', `/api/v1/questions/${writtenQuestionId}`]
 	] as const
-	const write = (method: 'POST' | 'PUT', url: string, authorization?: string) => server.inject({
+	const write = (method: 'POST' | 'PUT' | 'PATCH', url: string, authorization?: string) => server.inject({
 		method,
 		url,
 		headers: authorization ? { authorization, 'content-type': latin1 } : { 'content-type': latin1 },
@@ -1313,7 +1315,7 @@ describe('US-005/CA-53 - US-004/CA-35 - US-003/CA-16 (decisions #31 to #33) - An
 		await server.start()
 		const response = await server.inject({ method: 'POST', url: '/api/v1/questions/018e4f5a-0000-0000-0000-000000000000', headers: { authorization: 'Bearer admin' } })
 		expect(response.statusCode).toBe(405)
-		expect(response.headers['allow']).toBe('GET, PUT, DELETE')
+		expect(response.headers['allow']).toBe('GET, PUT, PATCH, DELETE')
 	})
 	it('keeps answering 404 NOT_FOUND to an unsupported method on /ws, which is outside the API resources', async () => {
 		await server.start()
@@ -1517,10 +1519,10 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 	})
 	const themeId = '018e4f5a-0000-0000-0000-000000000000'
 	const resources = [
-		['/api/v1/themes', 'GET, POST'],
-		[`/api/v1/themes/${themeId}`, 'GET, PUT, DELETE'],
-		['/api/v1/questions', 'GET, POST'],
-		[`/api/v1/questions/${themeId}`, 'GET, PUT, DELETE']
+		['/api/v1/themes', 'GET, POST', 'PATCH'],
+		[`/api/v1/themes/${themeId}`, 'GET, PUT, DELETE', 'PATCH'],
+		['/api/v1/questions', 'GET, POST', 'PATCH'],
+		[`/api/v1/questions/${themeId}`, 'GET, PUT, PATCH, DELETE', 'POST'] // the PATCH of a question is supported (US-007)
 	] as const
 	const bodies = [
 		['an invalid JSON body', 'application/json', '{bad'],
@@ -1530,9 +1532,9 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 	const unauthorizedBody = { status: 401, error: 'UNAUTHORIZED', message: 'Authentication token is missing or invalid.' }
 	const forbiddenBody = { status: 403, error: 'FORBIDDEN', message: 'You do not have permission to perform this action.' }
 	const notAllowedBody = (method: string) => ({ status: 405, error: 'METHOD_NOT_ALLOWED', message: `HTTP method ${method} is not allowed on this resource.` })
-	describe.each(resources)('%s', (url, allow) => {
+	describe.each(resources)('%s', (url, allow, writeMethod) => {
 		describe.each(bodies)('with %s', (_label, contentType, payload) => {
-			describe.each(['PATCH', 'OPTIONS'] as const)('%s', (method) => {
+			describe.each([writeMethod, 'OPTIONS'] as const)('%s', (method) => {
 				const send = (authorization?: string) => server.inject({ method, url, headers: { 'content-type': contentType, ...(authorization ? { authorization } : {}) }, payload })
 				it('answers 401 UNAUTHORIZED, without an Allow header, when the token is missing', async () => {
 					await server.start()
@@ -1548,10 +1550,10 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 					expect(response.headers['allow']).toBeUndefined()
 					expect(response.json()).toEqual(unauthorizedBody)
 				})
-				it(method === 'PATCH' ? 'answers 403 FORBIDDEN to a buzzer token, a write method' : 'answers 405 to a buzzer token, a method that is not a write method', async () => {
+				it(method === writeMethod ? 'answers 403 FORBIDDEN to a buzzer token, a write method' : 'answers 405 to a buzzer token, a method that is not a write method', async () => {
 					await server.start()
 					const response = await send('Bearer buzzer')
-					if (method === 'PATCH') {
+					if (method === writeMethod) {
 						expect(response.statusCode).toBe(403)
 						expect(response.headers['allow']).toBeUndefined()
 						expect(response.json()).toEqual(forbiddenBody)
