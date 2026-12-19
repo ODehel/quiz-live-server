@@ -134,6 +134,8 @@ export class DefaultQuestionService implements QuestionService {
     }
 
     patchQuestion(id: string, fields: Record<string, unknown>): Question {
+        this.rejectUnpatchableFields(fields);
+
         const existing = this.getExistingQuestion(id);
         const stored = Object.fromEntries(["type", ...PATCH_FIELDS].filter(field => field in existing).map(field => [field, existing[field as keyof Question]]));
 
@@ -201,6 +203,23 @@ export class DefaultQuestionService implements QuestionService {
         const unknownFields = Object.keys(input).filter(field => !UPDATE_ALLOWED_FIELDS.includes(field));
         if (unknownFields.length > 0) {
             throw new UnknownFieldsError(unknownFields);
+        }
+    }
+
+    // What a patch cannot carry, judged before the question is read: a field outside the patchable ones, a type (even the stored one), a null field.
+    private rejectUnpatchableFields(fields: Record<string, unknown>): void {
+        const unknownFields = Object.keys(fields).filter(field => field !== "type" && !PATCH_FIELDS.includes(field));
+        if (unknownFields.length > 0) {
+            throw new UnknownFieldsError(unknownFields);
+        }
+
+        if ("type" in fields) {
+            throw new TypeChangeNotAllowedError();
+        }
+
+        const nullField = PATCH_FIELDS.find(field => fields[field] === null);
+        if (nullField !== undefined) {
+            throw new ValidationError(`Question ${nullField} must not be null.`);
         }
     }
 
