@@ -5049,7 +5049,7 @@ Preuve : refactor sous tests verts (aucune assertion changée) ; `tsc`, lint (co
 6. **Découpage (choix de l'agent, non observable).** `patchQuestion(id, fields)` dans le service (l'ordre du CDC « utilitaire `mergeQuestion` » n'a pas été suivi : une méthode de deux lignes qui délègue, sans consommateur autre) ; la route partage avec le `PUT` la lecture du `:id` et du corps (`readUpdate`).
 - **Écartés** : un utilitaire `mergeQuestion` et un second validateur (la règle serait à deux endroits) ; un `PATCH` qui refuse une question jouée (hors CDC, partie jouée) ; `ID_MISMATCH` sur l'`id` du body (contredit CA-6).
 
-Preuve : red/green par groupes de refus (service, puis route) ; trois `spec:` nés verts (règles de la question résultante, hub assemblé) ; `mutation:changed` sur `question-route.ts` et `default-question-service.ts` : 676 mutants, score 100, aucun survivant ; `tsc`, lint, `layers`, `knip`, `knip:production`, `duplication:guard`, `duplication:tests` (état régénéré, voir plus bas) et tests verts.
+Preuve : red/green par groupes de refus (service, puis route) ; deux `spec:` nés verts (règles de la question résultante, hub assemblé) ; `mutation:changed` sur `question-route.ts` et `default-question-service.ts` : 676 mutants, score 100, aucun survivant ; `tsc`, lint, `layers`, `knip`, `knip:production`, `duplication:guard`, `duplication:tests` (état régénéré, voir plus bas) et tests verts.
 
 **Conséquences.**
 - `DEBTS.md` : la dette « US-007, `PATCH` des questions » est remplacée par « `PATCH` des questions : choix hors CDC (#268) » (dont : le besoin Angular n'est pas établi) et « Diagrammes d'US-007 non mis à jour » ; US-007 sort de la ligne des CA de couverture ; la ligne du `405` ne rouvre plus rien avec US-007.
