@@ -7,6 +7,7 @@ import { Question } from "./question.interface";
 export interface QuestionService {
     createQuestion(input: CreateMcqInput | CreateSpeedInput): Question;
     updateQuestion(id: string, input: CreateMcqInput | CreateSpeedInput): Question;
+    patchQuestion(id: string, fields: Record<string, unknown>): Question;
     getQuestionById(id: string): Question;
     getAll(page: number, limit: number, query: QuestionFilterQuery): Pagination<Question>;
     deleteQuestion(id: string): Promise<void>;

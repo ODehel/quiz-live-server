@@ -147,6 +147,28 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
         }
     });
 
+    app.patch('/api/v1/questions/:id', { onRequest: rejectUnsupportedContentType }, async (request, reply) => {
+        const { id } = request.params as { id: string };
+
+        if (!uuidValidator.validate(id)) {
+            sendInvalidUuid(reply);
+            return;
+        }
+
+        const body: unknown = request.body;
+
+        if (!isJsonObject(body)) {
+            sendInvalidBody(reply);
+            return;
+        }
+
+        try {
+            reply.status(200).send(questionService.patchQuestion(id, body));
+        } catch (error) {
+            sendError(error, reply);
+        }
+    });
+
     app.register((instance) => {
         for (const contentType of ['application/json', 'text/plain']) {
             instance.addContentTypeParser(contentType, { parseAs: 'string' }, (_req, _body, done) => {
