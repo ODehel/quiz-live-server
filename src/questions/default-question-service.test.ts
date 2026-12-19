@@ -2522,6 +2522,15 @@ describe("US-005/CA-004, CA-009 and CA-012 - The length bounds of the title, the
     });
 });
 
+function captureError(action: () => unknown): unknown {
+    try {
+        action();
+    } catch (error) {
+        return error;
+    }
+    return undefined;
+}
+
 describe("US-007 - When the service patches a question", () => {
     const id = "019d6c17-1c08-7161-9358-fe4a116fa388";
     const storedMcq: Question = {
@@ -2588,5 +2597,50 @@ describe("US-007 - When the service patches a question", () => {
 
         expect(() => defaultQuestionService.patchQuestion(id, { level: 4 })).toThrow(NotFoundError);
         expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["CA-6: the id", { id }, ["id"]],
+        ["the image_path, whatever its value (decision of the PATCH, as the PUT)", { image_path: null }, ["image_path"]],
+        ["the audio_path, whatever its value", { audio_path: "/uploads/questions/audio.wav" }, ["audio_path"]],
+        ["a field of no question", { difficulty: 3 }, ["difficulty"]],
+        ["every unknown field, in the order of the body", { level: 4, audio_path: "", id, image_path: "x" }, ["audio_path", "id", "image_path"]]
+    ])("should refuse %s with an UnknownFieldsError naming the fields", (_case, fields, unknownFields) => {
+        const refusal = captureError(() => defaultQuestionService.patchQuestion(id, fields));
+
+        expect(refusal).toEqual(new UnknownFieldsError(unknownFields));
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["a type equal to the stored one", { type: "MCQ" }],
+        ["another type", { type: "SPEED" }],
+        ["a type that is no type", { type: "QUIZ" }],
+        ["a null type", { type: null }]
+    ])("CA-5: should refuse %s with a TypeChangeNotAllowedError", (_case, fields) => {
+        expect(() => defaultQuestionService.patchQuestion(id, fields)).toThrow(TypeChangeNotAllowedError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("should judge the unknown fields before the type", () => {
+        expect(() => defaultQuestionService.patchQuestion(id, { type: "SPEED", id })).toThrow(UnknownFieldsError);
+    });
+
+    it.each([
+        "theme_id", "title", "correct_answer", "choices", "level", "time_limit", "points"
+    ])("CA-3 and CA-4: should refuse a null %s with a ValidationError naming it", (field) => {
+        expect(() => defaultQuestionService.patchQuestion(id, { [field]: null })).toThrow(new ValidationError(`Question ${field} must not be null.`));
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("should judge the type before the nulls", () => {
+        expect(() => defaultQuestionService.patchQuestion(id, { type: "MCQ", title: null })).toThrow(TypeChangeNotAllowedError);
+    });
+
+    it.each([
+        ["an unknown field", { id }], ["a type", { type: "MCQ" }], ["a null field", { title: null }]
+    ])("should refuse %s before it reads the question", (_case, fields) => {
+        expect(() => defaultQuestionService.patchQuestion(id, fields)).toThrow();
+        expect(questionRepository.getById).not.toHaveBeenCalled();
     });
 });
