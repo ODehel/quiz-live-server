@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import { QuizServer } from "./quiz-server";
 import { routesProtectedBy } from "./test-support/routes-protected-by";
 import { serverConfiguration } from "./test-support/server-configuration";
@@ -27,40 +27,41 @@ describe("The assembled hub", () => {
 });
 
 describe("The assembled hub and the buzzers looking for it (US-023)", () => {
-    let calls: string[];
-    let discoveryStart: () => Promise<void>;
+    let discovery: { start: Mock<() => Promise<void>>, stop: Mock<() => Promise<void>> };
     let server: QuizServer;
     beforeEach(() => {
         vi.spyOn(console, "log").mockImplementation(() => { });
-        calls = [];
-        discoveryStart = async () => { calls.push("discovery start"); };
+        discovery = { start: vi.fn(() => Promise.resolve()), stop: vi.fn(() => Promise.resolve()) };
         server = new QuizServer({
             ...routesProtectedBy({ middleware: async () => { } }),
-            server: serverConfiguration({ discovery: { start: () => discoveryStart(), stop: async () => { calls.push("discovery stop"); } } })
+            server: serverConfiguration({ discovery })
         });
-        vi.spyOn(server["app"], "listen").mockImplementation((async () => { calls.push("listen"); }) as never);
     });
     afterEach(async () => {
         await server.stop();
         vi.restoreAllMocks();
     });
     it("US-023/CA-1 starts answering the buzzers before it listens", async () => {
+        const listen = vi.spyOn(server["app"], "listen");
+
         await server.start();
 
-        expect(calls).toEqual(["discovery start", "listen"]);
+        expect(discovery.start).toHaveBeenCalledOnce();
+        expect(discovery.start.mock.invocationCallOrder[0]).toBeLessThan(listen.mock.invocationCallOrder[0] ?? 0);
     });
     it("US-023/CA-5 fails to start with the cause of the discovery, without listening", async () => {
+        const listen = vi.spyOn(server["app"], "listen");
         const cause = new Error("bind EADDRINUSE 0.0.0.0:47000");
-        discoveryStart = async () => { throw cause; };
+        discovery.start.mockRejectedValue(cause);
 
         await expect(server.start()).rejects.toBe(cause);
-        expect(calls).not.toContain("listen");
+        expect(listen).not.toHaveBeenCalled();
     });
     it("US-023 stops answering the buzzers when it stops", async () => {
         await server.start();
 
         await server.stop();
 
-        expect(calls).toContain("discovery stop");
+        expect(discovery.stop).toHaveBeenCalled();
     });
 });
