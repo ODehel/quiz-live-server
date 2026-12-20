@@ -2,6 +2,8 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
 import jwt from 'jsonwebtoken'
+import { createSocket } from 'node:dgram'
+import { once } from 'node:events'
 import { connect, createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -9,7 +11,7 @@ import { request as httpRequest } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
-import { readPort } from './common/read-port'
+import { readDiscoveryPort, readPort } from './common/read-port'
 import { freePort, startOnFreePortWith } from './test-support/hub-on-free-port'
 import { filePermissionsSkipReason, restorePermissions } from './test-support/file-permissions'
 import { signedToken } from './test-support/signed-token'
@@ -173,6 +175,17 @@ function requestedPortsFile(): string {
 // The ports that the hub asked to listen on, in order; none when it never asked. A refused hub is proved this way, by the hub itself:
 // whether something answers on its port depends on the other servers of the run too.
 function requestedPorts(): string[] {
+    return requestedLines().filter(line => !line.startsWith(UDP_LINE))
+}
+
+// The UDP ports that the hub asked to bind, in order (US-023/CA-1): recorded in the same file, apart from the ports of listen.
+function requestedDiscoveryPorts(): string[] {
+    return requestedLines().filter(line => line.startsWith(UDP_LINE)).map(line => line.slice(UDP_LINE.length))
+}
+
+const UDP_LINE = 'udp/'
+
+function requestedLines(): string[] {
     try {
         return readFileSync(requestedPortsFile(), 'utf8').split('\n').filter(line => line !== '')
     } catch {
@@ -418,6 +431,24 @@ async function occupyPort(): Promise<{ port: number, release: () => Promise<void
         })
     })
     return { port, release: () => new Promise<void>(done => holder.close(() => done())) }
+}
+
+// A UDP port held by a socket of the test on every IPv4 interface, where the hub answers the buzzers (US-023/CA-1).
+async function occupyUdpPort(): Promise<{ port: number, release: () => Promise<void> }> {
+    const holder = createSocket('udp4')
+    const listening = once(holder, 'listening')
+    holder.bind({ port: 0 })
+    await listening
+    return { port: holder.address().port, release: () => new Promise<void>(done => holder.close(() => done())) }
+}
+
+// A UDP port that is free when probed, never the default discovery port of the hub, which a hub of the machine may hold.
+async function freeUdpPort(): Promise<number> {
+    for (;;) {
+        const probe = await occupyUdpPort()
+        await probe.release()
+        if (probe.port !== readDiscoveryPort({})) return probe.port
+    }
 }
 
 // Rows of every table of a database file, by table name.
@@ -3596,6 +3627,46 @@ describe('real hub test support: each test talks to its own hub', () => {
 
             expect(listened).toMatchObject({ status: 0, stderr: '', boundPort: free })
             expect(requestedPorts()).toEqual([String(free)])
+        } finally {
+            await held.release()
+        }
+    }, TEST_TIMEOUT_MS)
+
+    const REFUSAL_NAMING_REDIRECTED_DISCOVERY_PORT = /^Error: requested-ports\.mjs: .*\bREDIRECTED_DISCOVERY_PORT\b/m
+
+    it.each(['', 'abc', ' 47000'])('requested-ports.mjs stops at load when REDIRECTED_DISCOVERY_PORT is %j, with an error that names REDIRECTED_DISCOVERY_PORT', (redirectedDiscoveryPort) => {
+        const loaded = loadRequestedPortsModule({ REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: '3000', REDIRECTED_DISCOVERY_PORT: redirectedDiscoveryPort })
+
+        expect(loaded.status).toBe(UNCAUGHT_EXCEPTION_EXIT_CODE)
+        expect(loaded.stderr).toMatch(REFUSAL_NAMING_REDIRECTED_DISCOVERY_PORT)
+    }, TEST_TIMEOUT_MS)
+
+    // A bare node process, with the module preloaded, that binds a UDP socket as the hub does (an options object, every IPv4 interface)
+    // on BIND_PORT: it writes the port that it bound, or the code of its failure.
+    const BIND_AS_THE_HUB = "const socket = require('node:dgram').createSocket('udp4');"
+        + "socket.once('error', error => { console.error(error.code); process.exitCode = 2 });"
+        + "socket.bind({ port: Number(process.env.BIND_PORT) }, () => { console.log(socket.address().port); socket.close() })"
+
+    function bindWithRequestedPortsModule(redirectedDiscoveryPort: number, bindPort: number) {
+        const env = { ...process.env, REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: '3000', REDIRECTED_DISCOVERY_PORT: String(redirectedDiscoveryPort), BIND_PORT: String(bindPort) }
+        const bound = spawnSync(process.execPath, [REQUESTED_PORTS_IMPORT, '-e', BIND_AS_THE_HUB], { env, encoding: 'utf8', timeout: WAIT_MS })
+        return { status: bound.status, stderr: bound.stderr, boundPort: Number(bound.stdout.trim()) }
+    }
+
+    it.each([
+        ['binds a UDP port that the system picks when the bind asks for the port named by REDIRECTED_DISCOVERY_PORT', true],
+        ['binds as it is a UDP port other than the one named by REDIRECTED_DISCOVERY_PORT', false]
+    ] as const)('requested-ports.mjs %s, and records the UDP port asked for apart from the ports of listen', async (_name, redirected) => {
+        const held = await occupyUdpPort()
+        try {
+            const asked = redirected ? held.port : await freeUdpPort()
+
+            const bound = bindWithRequestedPortsModule(held.port, asked)
+
+            expect(bound).toMatchObject({ status: 0, stderr: '' })
+            expect(bound.boundPort === asked).toBe(!redirected)
+            expect(requestedDiscoveryPorts()).toEqual([String(asked)])
+            expect(requestedPorts()).toEqual([])
         } finally {
             await held.release()
         }
