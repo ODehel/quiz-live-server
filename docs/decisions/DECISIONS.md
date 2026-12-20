@@ -5112,6 +5112,7 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 
 **Conséquences.**
 - Docs : US-023 créée ; US-001 (trois paragraphes « Ordre des contrôles », périmètre) ; `CONVENTIONS-TECHNIQUES.md` (tableau des variables, ordre des refus) ; `.env.example` (ligne commentée).
-- `DEBTS.md` : « Notice du pare-feu Windows du PC de l'emprunteur » ; « Port UDP des hubs de `index.test.ts` non sondé ».
+- `DEBTS.md` : « Notice du pare-feu Windows du PC de l'emprunteur » ; « Port UDP des hubs de `index.test.ts` non sondé » ; « `DISCOVERY_PORT` réglable, 47000 fixe côté firmware » ; « Défaut 47000 prouvé par le port demandé ».
 - Limite assumée, comme en #213 : le défaut `47000` est prouvé par le port **demandé**, pas par une écoute réelle sur 47000.
-- À challenger : (a) la règle pure rangée dans `common/` plutôt que dans un dossier propre ; (b) `DISCOVERY_PORT` égal à `PORT` dans les hubs des tests ; (c) l'envoi échoué ignoré en silence ; (d) aucune ligne de console pour la découverte.
+- À challenger : (a) la règle pure rangée dans `common/` plutôt que dans un dossier propre ; (b) `DISCOVERY_PORT` égal à `PORT` dans les hubs des tests ; (c) l'envoi échoué ignoré en silence ; (d) aucune ligne de console pour la découverte ; (e) `DiscoveryResponder` n'a qu'un adaptateur de production, l'autre étant le répondeur inerte des tests : l'abstraction vient de la règle D (le réseau passe par une abstraction injectée), comme `rateLimitMiddleware` ; (f) le `red:` de `QuizServer` n'a pas de `green:` propre : son vert est le `green:` commun avec le processus réel (le champ de configuration exigeait la composition pour que `tsc` passe).
+- Revue automatique de la PR #427 : la copie `occupyUdpPort` / `heldUdpPort` est retirée (`refactor`, `src/test-support/held-udp-port.ts`) ; deux dettes ajoutées (`DISCOVERY_PORT` réglable contre 47000 fixe côté firmware ; défaut 47000 prouvé par le port demandé).
