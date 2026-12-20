@@ -35,6 +35,7 @@ import { SoundRouteConfiguration } from "../sounds/sound-route-configuration.int
 import { readerAuthenticationMiddleware } from "../authentication/authentication-middleware";
 import { MediaFileRouteConfiguration } from "../questions/media-file-route-configuration.interface";
 import { buzzerSubOf } from "../games/buzzer-sub";
+import { participantOrderOf } from "../games/participant-order";
 import { gameIdOf } from "../games/game-id";
 import { quizIdOf } from "../quizzes/quiz-id";
 import { AnswerIgnoredReason, GamePilot, GameState, ParticipantOutcome } from "../games/game-pilot.interface";
@@ -2133,7 +2134,7 @@ describe("WebSocket", () => {
     it("US-012/CA-14 reports the buzz received, with its game, its question, its participant and its time, when the pilot locks the question on it", async () => {
         await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE);
 
-        expect(mockWsEventReporter.buzzReceived).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, question_index: 2, participant_order: 3, time_ms: 4100 });
+        expect(mockWsEventReporter.buzzReceived).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, question_index: 2, participant_order: participantOrderOf(3), time_ms: 4100 });
         expect(mockWsEventReporter.buzzIgnored).not.toHaveBeenCalled();
     });
     it("US-012/CA-12 cancels the timer of the SPEED question when the pilot locks it on a buzz, so that no timer_end follows", async () => {
@@ -2241,7 +2242,7 @@ describe("WebSocket", () => {
     });
     it("US-011/CA-17 does not ask the pilot whether every required player has answered when the answer of a buzzer is ignored", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.recordAnswer).mockReturnValue({ kind: "ignored", reason: "DUPLICATE_ANSWER", game_id: GAME_ID, participant_order: 2 });
+        vi.mocked(gamePilot.recordAnswer).mockReturnValue({ kind: "ignored", reason: "DUPLICATE_ANSWER", game_id: GAME_ID, participant_order: participantOrderOf(2) });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
         const { client: admin } = await connectAuthenticated(port, "token-A");
         vi.mocked(gamePilot.announceAllAnswered).mockClear();
@@ -2256,11 +2257,11 @@ describe("WebSocket", () => {
         buzzer.close();
     });
     it.each<AnswerIgnoredReason>(["INVALID_STATE", "UNKNOWN_PARTICIPANT", "INVALID_VALUE", "TIMER_EXPIRED", "DUPLICATE_ANSWER"])("US-011/CA-18 to CA-22 sends nothing to anyone and reports a warning when the pilot ignores the answer of a buzzer: %s", async (reason) => {
-        const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers({ kind: "ignored", reason, game_id: GAME_ID, participant_order: 2 });
+        const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers({ kind: "ignored", reason, game_id: GAME_ID, participant_order: participantOrderOf(2) });
 
         expect(adminMessages).toEqual([GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
-        expect(mockWsEventReporter.answerIgnored).toHaveBeenCalledExactlyOnceWith({ reason, game_id: GAME_ID, participant_order: 2, sub: "token-B" });
+        expect(mockWsEventReporter.answerIgnored).toHaveBeenCalledExactlyOnceWith({ reason, game_id: GAME_ID, participant_order: participantOrderOf(2), sub: "token-B" });
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
     it("US-011/CA-21 tells the pilot, in the very call of the timer, that the question the timer was started for is over when its timer expires, and not before", async () => {
@@ -2311,7 +2312,7 @@ describe("WebSocket", () => {
         ["no value", { type: "answer" }, undefined]
     ])("US-011/CA-20 hands the pilot the value of the answer as it was sent, whatever it is: %s", async (_description, message, expected) => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.recordAnswer).mockReturnValue({ kind: "ignored", reason: "INVALID_VALUE", game_id: GAME_ID, participant_order: 2 });
+        vi.mocked(gamePilot.recordAnswer).mockReturnValue({ kind: "ignored", reason: "INVALID_VALUE", game_id: GAME_ID, participant_order: participantOrderOf(2) });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
         const reception = receiveUntil(buzzer, "game_state_sync");
 
@@ -2337,7 +2338,7 @@ describe("WebSocket", () => {
         ]);
     });
     it("US-011/CA-25, US-018/CA-5 sends a connected buzzer whose participant gave no answer a null answer, no right answer, 0 point and the score it had, then WRONG_ANSWER", async () => {
-        const { buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B, { ...CHARLIE_WITHOUT_BUZZER, participant_order: 2, buzzer_sub: buzzerSubOf("token-C") }] }));
+        const { buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B, { ...CHARLIE_WITHOUT_BUZZER, participant_order: participantOrderOf(2), buzzer_sub: buzzerSubOf("token-C") }] }));
 
         expect(buzzerMessages[1]).toEqual([
             { type: "question_result", correct_answer: "A", player_answer: null, correct: false, points_earned: 0, cumulative_score: 15 },
@@ -2352,9 +2353,9 @@ describe("WebSocket", () => {
             type: "question_result_summary",
             correct_answer: "A",
             results: [
-                { participant_order: 1, participant_name: "Alice", answer: "A", time_ms: 3100, correct: true, points_earned: 10, cumulative_score: 45 },
-                { participant_order: 2, participant_name: "Bob", answer: "C", time_ms: 5200, correct: false, points_earned: 0, cumulative_score: 25 },
-                { participant_order: 3, participant_name: "Charlie", answer: null, time_ms: 30000, correct: false, points_earned: 0, cumulative_score: 15 }
+                { participant_order: participantOrderOf(1), participant_name: "Alice", answer: "A", time_ms: 3100, correct: true, points_earned: 10, cumulative_score: 45 },
+                { participant_order: participantOrderOf(2), participant_name: "Bob", answer: "C", time_ms: 5200, correct: false, points_earned: 0, cumulative_score: 25 },
+                { participant_order: participantOrderOf(3), participant_name: "Charlie", answer: null, time_ms: 30000, correct: false, points_earned: 0, cumulative_score: 15 }
             ],
             ranking: RANKING
         }, GAME_STATE_SYNC]);
@@ -2551,10 +2552,10 @@ describe("WebSocket", () => {
 
         expect(adminMessages).toEqual([{
             type: "question_result_summary",
-            winner: { participant_order: 3, participant_name: "Charlie", time_ms: 4100, points_earned: 20, cumulative_score: 55 },
+            winner: { participant_order: participantOrderOf(3), participant_name: "Charlie", time_ms: 4100, points_earned: 20, cumulative_score: 55 },
             buzzers: [
-                { participant_order: 1, participant_name: "Alice", status: "invalidated", time_ms: 15000, points_earned: 0, cumulative_score: 45 },
-                { participant_order: 3, participant_name: "Charlie", status: "winner", time_ms: 4100, points_earned: 20, cumulative_score: 55 }
+                { participant_order: participantOrderOf(1), participant_name: "Alice", status: "invalidated", time_ms: 15000, points_earned: 0, cumulative_score: 45 },
+                { participant_order: participantOrderOf(3), participant_name: "Charlie", status: "winner", time_ms: 4100, points_earned: 20, cumulative_score: 55 }
             ],
             ranking: SPEED_WON_BY_CHARLIE.ranking
         }, GAME_STATE_SYNC]);
@@ -3464,19 +3465,19 @@ const OPEN_QUESTION = { game_id: GAME_ID, question_index: 2 };
 const TIMER_END_MESSAGE = { type: "timer_end" };
 // The message that tells a buzzer to play the system sound: it follows the message of the event, on the same connection (US-018).
 const playSound = (soundId: string) => ({ type: "play_system_sound", sound_id: soundId });
-const RECORDED_ANSWER = { kind: "recorded" as const, participant_order: 2, participant_name: "Bob", answer: "A" as const, time_ms: 4230 };
-const PLAYER_ANSWERED_MESSAGE = { type: "player_answered", participant_order: 2, participant_name: "Bob", answer: "A", time_ms: 4230 };
-const LOCKED_ON_CHARLIE = { kind: "locked" as const, game_id: GAME_ID, question_index: 2, participant_order: 3, participant_name: "Charlie", time_ms: 4100 };
+const RECORDED_ANSWER = { kind: "recorded" as const, participant_order: participantOrderOf(2), participant_name: "Bob", answer: "A" as const, time_ms: 4230 };
+const PLAYER_ANSWERED_MESSAGE = { type: "player_answered", participant_order: participantOrderOf(2), participant_name: "Bob", answer: "A", time_ms: 4230 };
+const LOCKED_ON_CHARLIE = { kind: "locked" as const, game_id: GAME_ID, question_index: 2, participant_order: participantOrderOf(3), participant_name: "Charlie", time_ms: 4100 };
 const IGNORED_BUZZ = { kind: "ignored" as const, reason: "UNKNOWN_PARTICIPANT" as const, game_id: GAME_ID, participant_order: null };
 const BUZZ_ACCEPTED_MESSAGE = { type: "buzz_accepted" };
-const BUZZ_LOCKED_MESSAGE = { type: "buzz_locked", buzzer_username: "user of token-B", participant_order: 3, participant_name: "Charlie" };
+const BUZZ_LOCKED_MESSAGE = { type: "buzz_locked", buzzer_username: "user of token-B", participant_order: participantOrderOf(3), participant_name: "Charlie" };
 const SPEED_CLOSED_WITHOUT_WINNER = { game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique", winner: null, buzzers: [], results: [], ranking: [] };
 const SPEED_WON_BY_CHARLIE = {
     game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique",
-    winner: { participant_order: 3, participant_name: "Charlie", status: "winner" as const, time_ms: 4100, points_earned: 20, cumulative_score: 55 },
+    winner: { participant_order: participantOrderOf(3), participant_name: "Charlie", status: "winner" as const, time_ms: 4100, points_earned: 20, cumulative_score: 55 },
     buzzers: [
-        { participant_order: 1, participant_name: "Alice", status: "invalidated" as const, time_ms: 15000, points_earned: 0, cumulative_score: 45 },
-        { participant_order: 3, participant_name: "Charlie", status: "winner" as const, time_ms: 4100, points_earned: 20, cumulative_score: 55 }
+        { participant_order: participantOrderOf(1), participant_name: "Alice", status: "invalidated" as const, time_ms: 15000, points_earned: 0, cumulative_score: 45 },
+        { participant_order: participantOrderOf(3), participant_name: "Charlie", status: "winner" as const, time_ms: 4100, points_earned: 20, cumulative_score: 55 }
     ],
     results: [
         { buzzer_sub: buzzerSubOf("token-B"), correct: false, points_earned: 0, cumulative_score: 45 },
@@ -3507,10 +3508,10 @@ const INVALID_TARGETS_MESSAGE = { type: "error", code: "INVALID_MESSAGE", messag
 const ANSWERS_PENDING_MESSAGE = { type: "error", code: "ANSWERS_PENDING", message: "Some players have not answered yet." };
 const QUESTION_CORRECTED = { kind: "corrected" as const, game_id: GAME_ID, question_index: 2, participants_count: 3, correct_answer: "A" as const, results: [], ranking: [] };
 const ALICE_RIGHT_ON_TOKEN_B = {
-    participant_order: 1, participant_name: "Alice", buzzer_sub: buzzerSubOf("token-B"), answer: "A" as const, time_ms: 3100, correct: true, points_earned: 10, cumulative_score: 45
+    participant_order: participantOrderOf(1), participant_name: "Alice", buzzer_sub: buzzerSubOf("token-B"), answer: "A" as const, time_ms: 3100, correct: true, points_earned: 10, cumulative_score: 45
 };
-const BOB_ON_A_BUZZER_GONE = { participant_order: 2, participant_name: "Bob", buzzer_sub: buzzerSubOf("token-Z"), answer: "C" as const, time_ms: 5200, correct: false, points_earned: 0, cumulative_score: 25 };
-const CHARLIE_WITHOUT_BUZZER = { participant_order: 3, participant_name: "Charlie", buzzer_sub: null, answer: null, time_ms: 30000, correct: false, points_earned: 0, cumulative_score: 15 };
+const BOB_ON_A_BUZZER_GONE = { participant_order: participantOrderOf(2), participant_name: "Bob", buzzer_sub: buzzerSubOf("token-Z"), answer: "C" as const, time_ms: 5200, correct: false, points_earned: 0, cumulative_score: 25 };
+const CHARLIE_WITHOUT_BUZZER = { participant_order: participantOrderOf(3), participant_name: "Charlie", buzzer_sub: null, answer: null, time_ms: 30000, correct: false, points_earned: 0, cumulative_score: 15 };
 const RANKING = [
     { rank: 1, participant_name: "Alice", cumulative_score: 45, total_time_ms: 40000 },
     { rank: 2, participant_name: "Bob", cumulative_score: 25, total_time_ms: 45000 },
@@ -3523,8 +3524,8 @@ function correctionOf(overrides: { correct_answer?: "A" | null, results: Partici
 }
 
 const INTERMEDIATE_RANKING = [
-    { rank: 1, participant_name: "Alice", participant_order: 1, buzzer_username: "user of token-B", cumulative_score: 10, total_time_ms: 4000 },
-    { rank: 2, participant_name: "Bob", participant_order: 2, buzzer_username: null, cumulative_score: 0, total_time_ms: 20000 }
+    { rank: 1, participant_name: "Alice", participant_order: participantOrderOf(1), buzzer_username: "user of token-B", cumulative_score: 10, total_time_ms: 4000 },
+    { rank: 2, participant_name: "Bob", participant_order: participantOrderOf(2), buzzer_username: null, cumulative_score: 0, total_time_ms: 20000 }
 ];
 const MEDIA_BASE_URL = "http://192.168.1.10:3000";
 const IMAGE_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-image.jpg";

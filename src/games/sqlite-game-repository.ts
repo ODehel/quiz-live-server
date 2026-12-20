@@ -8,6 +8,7 @@ import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
 import { QuestionId } from "../questions/question-id";
 import { QuizId, quizIdOf } from "../quizzes/quiz-id";
+import { ParticipantOrder, participantOrderOf } from "./participant-order";
 import { isAnswerValue } from "./question-answers";
 import { RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
 import { pageOffset } from "../common/page-offset";
@@ -45,7 +46,7 @@ interface ParticipantRow {
 }
 
 // A participant with its score as the database gives it: the subject of its buzzer is read as a string.
-type ParticipantScoreRow = Omit<ParticipantScore, "buzzer_sub"> & { buzzer_sub: string | null };
+type ParticipantScoreRow = Omit<ParticipantScore, "order" | "buzzer_sub"> & { order: number, buzzer_sub: string | null };
 
 interface SavedResultRow {
     GAA_ANSWER: string | null;
@@ -154,7 +155,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
 
     participantOfBuzzer(gameId: GameId, sub: BuzzerSub): BuzzerParticipant | undefined {
         const row = this.db.prepare("SELECT GPA_ORDER, GPA_NAME FROM T_GAME_PARTICIPANT_GPA WHERE GPA_GAME_ID = ? AND GPA_BUZZER_SUB = ?").get(gameId, sub) as ParticipantRow | undefined;
-        return row === undefined ? undefined : { order: row.GPA_ORDER, name: row.GPA_NAME };
+        return row === undefined ? undefined : { order: participantOrderOf(row.GPA_ORDER), name: row.GPA_NAME };
     }
 
     participantScores(gameId: GameId): ParticipantScore[] {
@@ -162,10 +163,10 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
             COALESCE(SUM(GAA_TIME_MS), 0) AS total_time_ms FROM T_GAME_PARTICIPANT_GPA
             LEFT JOIN T_GAME_ANSWER_GAA ON GAA_GAME_ID = GPA_GAME_ID AND GAA_PARTICIPANT_ORDER = GPA_ORDER
             WHERE GPA_GAME_ID = ? GROUP BY GPA_ORDER ORDER BY GPA_ORDER`).all(gameId) as ParticipantScoreRow[];
-        return rows.map(row => ({ ...row, buzzer_sub: row.buzzer_sub === null ? null : buzzerSubOf(row.buzzer_sub) }));
+        return rows.map(row => ({ ...row, order: participantOrderOf(row.order), buzzer_sub: row.buzzer_sub === null ? null : buzzerSubOf(row.buzzer_sub) }));
     }
 
-    savedResultOf(gameId: GameId, questionId: QuestionId, participantOrder: number): SavedResult {
+    savedResultOf(gameId: GameId, questionId: QuestionId, participantOrder: ParticipantOrder): SavedResult {
         const row = this.db.prepare(`SELECT GAA_ANSWER, GAA_POINTS_EARNED FROM T_GAME_ANSWER_GAA
             WHERE GAA_GAME_ID = ? AND GAA_QUESTION_ID = ? AND GAA_PARTICIPANT_ORDER = ?`).get(gameId, questionId, participantOrder) as SavedResultRow | undefined;
         return row === undefined ? { answer: { kind: "none" }, points_earned: 0 } : { answer: recordedAnswerOfColumn(row.GAA_ANSWER), points_earned: row.GAA_POINTS_EARNED };

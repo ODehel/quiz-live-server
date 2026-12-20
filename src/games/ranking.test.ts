@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { participantOrderOf } from "./participant-order";
 import { rankParticipants, Standing } from "./ranking";
 
 function standing(order: number, name: string, cumulative_score: number, total_time_ms: number): Standing {
-    return { participant_order: order, participant_name: name, cumulative_score, total_time_ms };
+    return { participant_order: participantOrderOf(order), participant_name: name, cumulative_score, total_time_ms };
 }
 
 describe("VISION.md Points et classement and decision #136 - rankParticipants(standings) ranks the participants", () => {

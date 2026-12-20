@@ -1,6 +1,7 @@
 import { BuzzerSub } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
+import { ParticipantOrder } from "./participant-order";
 import { QuestionId } from "../questions/question-id";
 import { QuestionResultId } from "./question-result-id";
 import { QuizId } from "../quizzes/quiz-id";
@@ -15,7 +16,7 @@ export interface PilotedGame {
 }
 
 export interface BuzzerParticipant {
-    order: number;
+    order: ParticipantOrder;
     name: string;
 }
 
@@ -23,7 +24,7 @@ export interface BuzzerParticipant {
 export interface QuestionResult {
     id: QuestionResultId;
     question_id: QuestionId;
-    participant_order: number;
+    participant_order: ParticipantOrder;
     answer: RecordedAnswer;
     time_ms: number;
     points_earned: number;
@@ -34,7 +35,7 @@ export type SavedResult = Pick<QuestionResult, "answer" | "points_earned">;
 
 // A participant of the game: the buzzer assigned at the start (null when there is none), the points earned and the time spent answering on the questions saved so far.
 export interface ParticipantScore {
-    order: number;
+    order: ParticipantOrder;
     name: string;
     buzzer_sub: BuzzerSub | null;
     score: number;
@@ -54,7 +55,7 @@ export interface GamePilotRepository {
     // Every participant of the game with the points and the time of the questions saved so far, by order.
     participantScores(gameId: GameId): ParticipantScore[];
     // What the participant of the game is credited with for the question saved: no answer and no point when nothing is saved for it (a SPEED question it did not win).
-    savedResultOf(gameId: GameId, questionId: QuestionId, participantOrder: number): SavedResult;
+    savedResultOf(gameId: GameId, questionId: QuestionId, participantOrder: ParticipantOrder): SavedResult;
     // Saves the results of a question and moves the game to QUESTION_CLOSED, both or neither.
     closeQuestion(gameId: GameId, results: QuestionResult[], closedAt: string): void;
 }

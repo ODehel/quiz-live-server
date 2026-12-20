@@ -4,6 +4,7 @@ import { Clock } from "../common/clock.interface";
 import { PilotedGame, GamePilotRepository, SavedResult } from "./game-pilot-repository.interface";
 import { DefaultGamePilot } from "./default-game-pilot";
 import { BuzzingBuzzer, buzzerSubOf } from "./buzzer-sub";
+import { ParticipantOrder, participantOrderOf } from "./participant-order";
 import { gameIdOf } from "./game-id";
 import { quizIdOf } from "../quizzes/quiz-id";
 import { questionIdOf } from "../questions/question-id";
@@ -161,13 +162,13 @@ describe("US-012/CA-41 - DefaultGamePilot.correctQuestion() of a SPEED question"
 
 describe("US-012 and decision #150 - DefaultGamePilot ignores what only an MCQ takes while a SPEED question is open", () => {
     it("should ignore the answer of a buzzer, with INVALID_STATE and the participant not read, once a SPEED question is open after an MCQ", () => {
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 1, name: "Alice" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(1), name: "Alice" });
         openASpeedQuestionAfterAnMcq();
 
         expect(pilot.recordAnswer(buzzerSubOf("sub-A"), "A")).toEqual({ kind: "ignored", reason: "INVALID_STATE", game_id: GAME_ID, participant_order: null });
     });
     it("should not tell that every player has answered, once a SPEED question is open after an MCQ that every required player had answered", () => {
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 1, name: "Alice" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(1), name: "Alice" });
         vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue([{ sub: buzzerSubOf("sub-A"), username: "quiz_buzzer_01" }]);
         openASpeedQuestionAfterAnMcq(() => pilot.recordAnswer(buzzerSubOf("sub-A"), "A"));
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
@@ -205,7 +206,7 @@ function expectBuzzIgnored(reason: "INVALID_STATE" | "UNKNOWN_PARTICIPANT", game
 
 describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED question on the buzz of a participant", () => {
     it("should lock on the first buzz, with the participant of the buzzer and the time from the start of the question to the buzz", () => {
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(3), name: "Charlie" });
         aSpeedQuestionOpenAt();
 
         expect(pilot.buzz(buzzerOf("sub-C"))).toEqual({
@@ -214,7 +215,7 @@ describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED quest
         expect(games.participantOfBuzzer).toHaveBeenCalledExactlyOnceWith(GAME_ID, "sub-C");
     });
     it("should write the QUESTION_BUZZED status of the active game with the date of the buzz", () => {
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(3), name: "Charlie" });
         aSpeedQuestionOpenAt();
 
         pilot.buzz(buzzerOf("sub-C"));
@@ -225,7 +226,7 @@ describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED quest
 
 describe("US-012 and decision #150 - DefaultGamePilot.buzz() during an MCQ", () => {
     it("should ignore the buzz of a participant, with INVALID_STATE and nothing written, once the choices of an MCQ are revealed after a SPEED question", () => {
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(3), name: "Charlie" });
         revealAnMcqAfterTheSpeedQuestion();
 
         expectBuzzIgnored("INVALID_STATE", GAME_ID);
@@ -234,7 +235,7 @@ describe("US-012 and decision #150 - DefaultGamePilot.buzz() during an MCQ", () 
 
 describe("US-012/CA-17 - DefaultGamePilot.buzz() of a game that is not QUESTION_OPEN", () => {
     it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should ignore the buzz of a game whose status is %s, with INVALID_STATE, read no participant and write nothing", (status) => {
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(3), name: "Charlie" });
         aSpeedQuestionOpenAt();
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
 
@@ -301,7 +302,7 @@ describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion(open) ignore
         ["another question of the game", { game_id: GAME_ID, question_index: 1 }],
         ["the first question of another game, as a game started after the abandon opens it", { game_id: OTHER_GAME_ID, question_index: 0 }]
     ])("should not close the SPEED question open now for the timer of %s, write nothing, and keep it open to the buzzes", (_label, open) => {
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(3), name: "Charlie" });
         aSpeedQuestionOpenAt();
 
         expect(pilot.closeExpiredSpeedQuestion(open)).toEqual({ kind: "invalid_state" });
@@ -312,7 +313,7 @@ describe("US-012/CA-10 - DefaultGamePilot.closeExpiredSpeedQuestion(open) ignore
     });
 });
 
-const SPEED_PLAYERS: Record<string, { order: number, name: string }> = { "sub-A": { order: 1, name: "Alice" }, "sub-B": { order: 2, name: "Bob" }, "sub-C": { order: 3, name: "Charlie" } };
+const SPEED_PLAYERS: Record<string, { order: ParticipantOrder, name: string }> = { "sub-A": { order: participantOrderOf(1), name: "Alice" }, "sub-B": { order: participantOrderOf(2), name: "Bob" }, "sub-C": { order: participantOrderOf(3), name: "Charlie" } };
 
 // The buzzers with these subjects are connected, each assigned to the participant of the same letter (Alice, Bob, Charlie); any other buzzer has none.
 function connectSpeedPlayers(...subs: string[]): void {
@@ -486,7 +487,7 @@ describe("US-012/CA-26 - DefaultGamePilot.invalidateAnswer() of a game that is n
 // What each participant had before the SPEED question is judged: Alice, Bob and Charlie, each with the buzzer of the same letter.
 function speedStandingsBefore(...standings: Array<{ score: number, total_time_ms: number }>): void {
     vi.mocked(games.participantScores).mockReturnValue(standings.map(({ score, total_time_ms }, index) => ({
-        order: index + 1, name: ["Alice", "Bob", "Charlie"][index] ?? `Participant ${index + 1}`, buzzer_sub: [buzzerSubOf("sub-A"), buzzerSubOf("sub-B"), buzzerSubOf("sub-C")][index] ?? null, score, total_time_ms
+        order: participantOrderOf(index + 1), name: ["Alice", "Bob", "Charlie"][index] ?? `Participant ${index + 1}`, buzzer_sub: [buzzerSubOf("sub-A"), buzzerSubOf("sub-B"), buzzerSubOf("sub-C")][index] ?? null, score, total_time_ms
     })));
 }
 
@@ -564,8 +565,8 @@ describe("US-012/CA-31 and CA-32 - DefaultGamePilot.validateAnswer() gives the r
     it("should give a participant with no buzzer no result to send: its buzzer is null", () => {
         charlieHoldsTheQuestionAfterAlice();
         vi.mocked(games.participantScores).mockReturnValue([
-            { order: 1, name: "Alice", buzzer_sub: buzzerSubOf("sub-A"), score: 45, total_time_ms: 20000 }, { order: 3, name: "Charlie", buzzer_sub: buzzerSubOf("sub-C"), score: 35, total_time_ms: 10000 },
-            { order: 4, name: "Dave", buzzer_sub: null, score: 0, total_time_ms: 0 }
+            { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-A"), score: 45, total_time_ms: 20000 }, { order: participantOrderOf(3), name: "Charlie", buzzer_sub: buzzerSubOf("sub-C"), score: 35, total_time_ms: 10000 },
+            { order: participantOrderOf(4), name: "Dave", buzzer_sub: null, score: 0, total_time_ms: 0 }
         ]);
 
         const validation = pilot.validateAnswer();
@@ -819,7 +820,7 @@ function openQuestionAnsweredAt(startedAt: string, answeredAt: string): void {
 describe("US-011/CA-14 and CA-16 - DefaultGamePilot.recordAnswer(sub, value) records the answer of a buzzer to the question that is open", () => {
     it("should record the answer under the participant of the buzzer, with the time elapsed since the choices were revealed", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:04.230Z");
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(2), name: "Bob" });
 
         const recording = pilot.recordAnswer(buzzerSubOf("sub-B"), "A");
 
@@ -831,7 +832,7 @@ describe("US-011/CA-14 and CA-16 - DefaultGamePilot.recordAnswer(sub, value) rec
 describe("US-011/CA-14 - DefaultGamePilot.recordAnswer(sub, value) accepts the four propositions", () => {
     it.each(["A", "B", "C", "D"])("should record the answer %s", (value) => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(2), name: "Bob" });
 
         expect(pilot.recordAnswer(buzzerSubOf("sub-B"), value)).toMatchObject({ kind: "recorded", answer: value });
     });
@@ -843,7 +844,7 @@ describe("US-011/CA-20 - DefaultGamePilot.recordAnswer(sub, value) ignores a val
         ["a number", 1], ["null", null], ["no value", undefined], ["a list", ["A"]], ["an object", { value: "A" }]
     ])("should ignore %s and record nothing", (_description, value) => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(2), name: "Bob" });
 
         expect(pilot.recordAnswer(buzzerSubOf("sub-B"), value)).toEqual({ kind: "ignored", reason: "INVALID_VALUE", game_id: GAME_ID, participant_order: 2 });
         expect(pilot.recordAnswer(buzzerSubOf("sub-B"), "A")).toMatchObject({ kind: "recorded" });
@@ -853,7 +854,7 @@ describe("US-011/CA-20 - DefaultGamePilot.recordAnswer(sub, value) ignores a val
 describe("US-011/CA-19 - DefaultGamePilot.recordAnswer(sub, value) ignores a second answer of the same participant to the question", () => {
     it("should ignore the second answer, whatever its value, and still record the answer of another participant", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
-        vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => sub === "sub-B" ? { order: 2, name: "Bob" } : { order: 3, name: "Charlie" });
+        vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => sub === "sub-B" ? { order: participantOrderOf(2), name: "Bob" } : { order: participantOrderOf(3), name: "Charlie" });
 
         const first = pilot.recordAnswer(buzzerSubOf("sub-B"), "A");
         const second = pilot.recordAnswer(buzzerSubOf("sub-B"), "B");
@@ -870,7 +871,7 @@ describe("US-011/CA-19 - DefaultGamePilot.recordAnswer(sub, value) ignores a sec
 describe("US-011/CA-21 - DefaultGamePilot.expireQuestion(open) closes the answers to the question when its timer is over", () => {
     it("should record the answer received before the end of the timer and ignore the one received after it, the game staying QUESTION_OPEN", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:29.999Z");
-        vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => sub === "sub-B" ? { order: 2, name: "Bob" } : { order: 3, name: "Charlie" });
+        vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => sub === "sub-B" ? { order: participantOrderOf(2), name: "Bob" } : { order: participantOrderOf(3), name: "Charlie" });
 
         const before = pilot.recordAnswer(buzzerSubOf("sub-B"), "A");
         pilot.expireQuestion(OPEN_QUESTION);
@@ -882,7 +883,7 @@ describe("US-011/CA-21 - DefaultGamePilot.expireQuestion(open) closes the answer
     });
     it("should ignore an answer to the question after its timer is over, though the clock has not reached the time limit", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(2), name: "Bob" });
 
         pilot.expireQuestion(OPEN_QUESTION);
 
@@ -906,7 +907,7 @@ describe("US-011/CA-21 - DefaultGamePilot.expireQuestion(open) says whether the 
         ["the first question of another game, as a game started after the abandon opens it", { game_id: OTHER_GAME_ID, question_index: 0 }]
     ])("should answer false for the timer of %s, and keep taking the answers to the question open now", (_label, open) => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(2), name: "Bob" });
 
         expect(pilot.expireQuestion(open)).toBe(false);
 
@@ -954,7 +955,7 @@ describe("US-011/CA-22 - DefaultGamePilot.recordAnswer(sub, value) ignores the a
 describe("US-011/CA-19 and CA-21 - DefaultGamePilot.revealChoices() starts the answers of the next question from nothing", () => {
     it("should accept again the answer of a participant who answered the question before, and time it from the new reveal", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.000Z");
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(2), name: "Bob" });
         pilot.recordAnswer(buzzerSubOf("sub-B"), "A");
         pilot.expireQuestion(OPEN_QUESTION);
 
@@ -970,7 +971,7 @@ function connectBuzzers(...subs: string[]): void {
     vi.mocked(connectedBuzzers.inConnectionOrder).mockReturnValue(subs.map(sub => ({ sub: buzzerSubOf(sub), username: "user of " + sub })));
     vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub) => {
         const order = ["sub-A", "sub-B", "sub-C"].indexOf(sub) + 1;
-        return order === 0 ? undefined : { order, name: "participant " + order };
+        return order === 0 ? undefined : { order: participantOrderOf(order), name: "participant " + order };
     });
 }
 
@@ -1315,7 +1316,7 @@ describe("US-011/CA-33 - DefaultGamePilot.correctQuestion() leaves the game as i
 // What each participant had before the question is corrected: its score and the time it spent answering.
 function standingsBefore(...standings: Array<{ score: number, total_time_ms: number }>): void {
     vi.mocked(games.participantScores).mockReturnValue(standings.map(({ score, total_time_ms }, index) => ({
-        order: index + 1, name: PARTICIPANT_NAMES[index] ?? `Participant ${index + 1}`, buzzer_sub: BUZZER_SUBS[index] ?? null, score, total_time_ms
+        order: participantOrderOf(index + 1), name: PARTICIPANT_NAMES[index] ?? `Participant ${index + 1}`, buzzer_sub: BUZZER_SUBS[index] ?? null, score, total_time_ms
     })));
 }
 
@@ -1491,7 +1492,7 @@ describe("US-011/CA-30 and CA-31 - DefaultGamePilot.moveToNextQuestion() leaves 
 describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the MCQ question open in the game that is deleted", () => {
     it("should ignore an answer to the question once its game is forgotten, as if the choices had never been revealed", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(2), name: "Bob" });
 
         pilot.forgetGame(GAME_ID);
 
@@ -1502,7 +1503,7 @@ describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the MCQ que
 describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets nothing when the game deleted is not the active game", () => {
     it("should keep the question open in the active game when another game, a game that is over for instance, is deleted", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(2), name: "Bob" });
 
         pilot.forgetGame(OTHER_GAME_ID);
 
@@ -1510,7 +1511,7 @@ describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets nothing whe
     });
     it("should keep the question when there is no active game to compare with the game deleted", () => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 2, name: "Bob" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(2), name: "Bob" });
         vi.mocked(games.getActive).mockReturnValue(undefined);
 
         pilot.forgetGame(GAME_ID);
@@ -1522,7 +1523,7 @@ describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets nothing whe
 
 describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the SPEED question open in the game that is deleted", () => {
     it("should ignore a buzz on the question once its game is forgotten, as if this hub had never opened it", () => {
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 3, name: "Charlie" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(3), name: "Charlie" });
         aSpeedQuestionOpenAt();
 
         pilot.forgetGame(GAME_ID);
@@ -1534,7 +1535,7 @@ describe("US-010/CA-47 - DefaultGamePilot.forgetGame(gameId) forgets the SPEED q
 describe("US-019/CA-13 - DefaultGamePilot.gameState() reads the game and the time of its question in one step", () => {
     it("should give the time left that the clock says when the state is read, not when the usernames come back", async () => {
         aSpeedQuestionOpenAt();
-        vi.mocked(games.participantScores).mockReturnValue([{ order: 1, name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 0, total_time_ms: 0 }]);
+        vi.mocked(games.participantScores).mockReturnValue([{ order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 0, total_time_ms: 0 }]);
         let giveUsername: (username: string) => void = () => { };
         vi.mocked(buzzerUsernames.usernameOf).mockReturnValue(new Promise(resolve => { giveUsername = resolve; }));
 
@@ -1548,9 +1549,9 @@ describe("US-019/CA-13 - DefaultGamePilot.gameState() reads the game and the tim
 
 describe("US-019/CA-10, CA-15 and CA-20 - DefaultGamePilot.adminGameState() is the state the admin is told", () => {
     const STANDINGS = [
-        { order: 1, name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 10, total_time_ms: 9000 },
-        { order: 2, name: "Bob", buzzer_sub: null, score: 20, total_time_ms: 12000 },
-        { order: 3, name: "Carl", buzzer_sub: buzzerSubOf("sub-3"), score: 10, total_time_ms: 9000 }
+        { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 10, total_time_ms: 9000 },
+        { order: participantOrderOf(2), name: "Bob", buzzer_sub: null, score: 20, total_time_ms: 12000 },
+        { order: participantOrderOf(3), name: "Carl", buzzer_sub: buzzerSubOf("sub-3"), score: 10, total_time_ms: 9000 }
     ];
 
     function aGameThatIsOver(status: GameStatus): void {
@@ -1590,9 +1591,9 @@ describe("US-019/CA-10, CA-15 and CA-20 - DefaultGamePilot.adminGameState() is t
         await expect(pilot.adminGameState()).resolves.toEqual({
             game_id: GAME_ID, status: "COMPLETED", question_index: 2, quiz_id: QUIZ_ID,
             participants: [
-                { order: 1, name: "Alice", cumulative_score: 10, buzzer_username: "user of sub-1" },
-                { order: 2, name: "Bob", cumulative_score: 20, buzzer_username: null },
-                { order: 3, name: "Carl", cumulative_score: 10, buzzer_username: "user of sub-3" }
+                { order: participantOrderOf(1), name: "Alice", cumulative_score: 10, buzzer_username: "user of sub-1" },
+                { order: participantOrderOf(2), name: "Bob", cumulative_score: 20, buzzer_username: null },
+                { order: participantOrderOf(3), name: "Carl", cumulative_score: 10, buzzer_username: "user of sub-3" }
             ],
             ranking: [
                 { rank: 1, participant_name: "Bob", cumulative_score: 20, total_time_ms: 12000 },
@@ -1622,9 +1623,9 @@ describe("US-019/CA-10, CA-15 and CA-20 - DefaultGamePilot.adminGameState() is t
 
 describe("US-019/CA-17, CA-18 and CA-19 - DefaultGamePilot.resumptionOf(sub) is what a buzzer that authenticates is told of the game in progress", () => {
     const STANDINGS = [
-        { order: 1, name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 10, total_time_ms: 9000 },
-        { order: 2, name: "Bob", buzzer_sub: buzzerSubOf("sub-2"), score: 20, total_time_ms: 12000 },
-        { order: 3, name: "Carl", buzzer_sub: null, score: 30, total_time_ms: 3000 }
+        { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 10, total_time_ms: 9000 },
+        { order: participantOrderOf(2), name: "Bob", buzzer_sub: buzzerSubOf("sub-2"), score: 20, total_time_ms: 12000 },
+        { order: participantOrderOf(3), name: "Carl", buzzer_sub: null, score: 30, total_time_ms: 3000 }
     ];
 
     it("should be the question index, the status of the game and the score of the participant of that buzzer, and no other score", () => {
@@ -1666,7 +1667,7 @@ describe("US-019/CA-17, CA-18 and CA-19 - DefaultGamePilot.resumptionOf(sub) is 
     });
 
     it("should hold a score of 0 for a buzzer that has no participant in the game, whoever else has points, and for a participant that scored nothing", () => {
-        vi.mocked(games.participantScores).mockReturnValue([...STANDINGS, { order: 4, name: "Dina", buzzer_sub: buzzerSubOf("sub-4"), score: 0, total_time_ms: 0 }]);
+        vi.mocked(games.participantScores).mockReturnValue([...STANDINGS, { order: participantOrderOf(4), name: "Dina", buzzer_sub: buzzerSubOf("sub-4"), score: 0, total_time_ms: 0 }]);
 
         expect(pilot.resumptionOf(buzzerSubOf("sub-unseated"))?.resumption).toMatchObject({ cumulative_score: 0 });
         expect(pilot.resumptionOf(buzzerSubOf("sub-4"))?.resumption).toMatchObject({ cumulative_score: 0 });
@@ -1711,7 +1712,7 @@ describe("US-019/CA-28 - DefaultGamePilot.replayOf(sub) replays nothing when no 
 function aClosedQuestionCreditingAliceWith(saved: SavedResult): void {
     vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
     vi.mocked(games.participantScores).mockReturnValue([
-        { order: 1, name: "Alice", buzzer_sub: buzzerSubOf("sub-A"), score: 25, total_time_ms: 9000 }, { order: 2, name: "Bob", buzzer_sub: buzzerSubOf("sub-B"), score: 40, total_time_ms: 8000 }
+        { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-A"), score: 25, total_time_ms: 9000 }, { order: participantOrderOf(2), name: "Bob", buzzer_sub: buzzerSubOf("sub-B"), score: 40, total_time_ms: 8000 }
     ]);
     vi.mocked(games.savedResultOf).mockReturnValue(saved);
 }
@@ -1773,7 +1774,7 @@ describe("US-019/CA-38 - DefaultGamePilot.replayOf(sub) replays nothing of a que
     });
     it.each<GameStatus>(["QUESTION_OPEN", "QUESTION_BUZZED"])("should be nothing when the game is %s and this hub opened no question: no question, no time, no answer and no buzz", (status) => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
-        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: 1, name: "Alice" });
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(1), name: "Alice" });
 
         expect(pilot.replayOf(buzzerSubOf("sub-A"))).toEqual([]);
         expect(quizQuestions.questionAt).not.toHaveBeenCalled();
@@ -1806,7 +1807,7 @@ describe("US-019/CA-33 - DefaultGamePilot.replayOf(sub) counts the seconds left 
 describe("US-019/CA-36 and CA-37 - DefaultGamePilot.replayOf(sub) tells a buzzer that authenticates that the MCQ open has its answer", () => {
     beforeEach(() => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:04.000Z");
-        vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub: string) => ({ "sub-A": { order: 1, name: "Alice" }, "sub-B": { order: 2, name: "Bob" } })[sub]);
+        vi.mocked(games.participantOfBuzzer).mockImplementation((_gameId, sub: string) => ({ "sub-A": { order: participantOrderOf(1), name: "Alice" }, "sub-B": { order: participantOrderOf(2), name: "Bob" } })[sub]);
         pilot.recordAnswer(buzzerSubOf("sub-A"), "B");
     });
 
@@ -1889,10 +1890,10 @@ describe("US-019/CA-27 and CA-40 - DefaultGamePilot.replayOf(sub) is read in one
 
 describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking() ranks every participant from the scores saved", () => {
     const STANDINGS = [
-        { order: 1, name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 15, total_time_ms: 8000 },
-        { order: 2, name: "Bob", buzzer_sub: null, score: 30, total_time_ms: 11000 },
-        { order: 3, name: "Carl", buzzer_sub: buzzerSubOf("sub-3"), score: 15, total_time_ms: 8000 },
-        { order: 4, name: "Dana", buzzer_sub: buzzerSubOf("sub-4"), score: 15, total_time_ms: 6000 }
+        { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 15, total_time_ms: 8000 },
+        { order: participantOrderOf(2), name: "Bob", buzzer_sub: null, score: 30, total_time_ms: 11000 },
+        { order: participantOrderOf(3), name: "Carl", buzzer_sub: buzzerSubOf("sub-3"), score: 15, total_time_ms: 8000 },
+        { order: participantOrderOf(4), name: "Dana", buzzer_sub: buzzerSubOf("sub-4"), score: 15, total_time_ms: 6000 }
     ];
 
     beforeEach(() => {
@@ -1916,7 +1917,7 @@ describe("US-014/CA-1, CA-3, CA-5 to CA-9 - DefaultGamePilot.intermediateRanking
     });
 
     it("should rank every participant at 0 points and 0 ms when no question was played", async () => {
-        vi.mocked(games.participantScores).mockReturnValue([{ order: 1, name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 0, total_time_ms: 0 }, { order: 2, name: "Bob", buzzer_sub: null, score: 0, total_time_ms: 0 }]);
+        vi.mocked(games.participantScores).mockReturnValue([{ order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 0, total_time_ms: 0 }, { order: participantOrderOf(2), name: "Bob", buzzer_sub: null, score: 0, total_time_ms: 0 }]);
 
         const outcome = await pilot.intermediateRanking();
 
