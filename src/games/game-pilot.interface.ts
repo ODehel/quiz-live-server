@@ -1,6 +1,7 @@
 import { BuzzerSub, BuzzingBuzzer } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameStatus } from "./game-status.interface";
+import { ParticipantOrder } from "./participant-order";
 import { AnswerValue } from "./question-answers";
 import { QuizId } from "../quizzes/quiz-id";
 import { McqQuestionResult, SpeedQuestionResult } from "./question-result";
@@ -45,23 +46,23 @@ export interface IgnoredMessage<Reason> {
     kind: "ignored";
     reason: Reason;
     game_id: GameId | null;
-    participant_order: number | null;
+    participant_order: ParticipantOrder | null;
 }
 
 export type AnswerRecording =
-    | { kind: "recorded", participant_order: number, participant_name: string, answer: AnswerValue, time_ms: number }
+    | { kind: "recorded", participant_order: ParticipantOrder, participant_name: string, answer: AnswerValue, time_ms: number }
     | IgnoredMessage<AnswerIgnoredReason>;
 
 export type BuzzIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "ALREADY_INVALIDATED";
 
 // time_ms is the time of the timer that had run when the buzzer buzzed.
 export type BuzzOutcome =
-    | { kind: "locked", game_id: GameId, question_index: number, participant_order: number, participant_name: string, time_ms: number }
+    | { kind: "locked", game_id: GameId, question_index: number, participant_order: ParticipantOrder, participant_name: string, time_ms: number }
     | IgnoredMessage<BuzzIgnoredReason>;
 
 // What a buzzer that buzzed on a SPEED question got: its time is the one of its timer for the winner, the time limit for an invalidated buzzer (decision #149).
 interface SpeedBuzzer {
-    participant_order: number;
+    participant_order: ParticipantOrder;
     participant_name: string;
     status: "winner" | "invalidated";
     time_ms: number;
@@ -106,7 +107,7 @@ export type SpeedQuestionClosing =
 
 // What a participant of the game got for the question that was corrected; buzzer_sub is the buzzer assigned to it, null when there is none.
 export interface ParticipantOutcome {
-    participant_order: number;
+    participant_order: ParticipantOrder;
     participant_name: string;
     buzzer_sub: BuzzerSub | null;
     answer: AnswerValue | null;
@@ -187,14 +188,14 @@ export type ReplayedMessage =
     | { type: "answer_received" }
     | { type: "buzz_invalidated" }
     | { type: "buzz_accepted" }
-    | { type: "buzz_locked", buzzer_username: string, participant_order: number, participant_name: string }
+    | { type: "buzz_locked", buzzer_username: string, participant_order: ParticipantOrder, participant_name: string }
     | { type: "question_open", remaining_seconds: number } & QuestionOpen
     | McqQuestionResult
     | SpeedQuestionResult;
 
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
 interface IntermediateRankingRow extends RankedParticipant {
-    participant_order: number;
+    participant_order: ParticipantOrder;
     buzzer_username: string | null;
 }
 
