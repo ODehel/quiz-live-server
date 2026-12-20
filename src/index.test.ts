@@ -66,8 +66,11 @@ afterEach(async () => {
 // The environment is explicit, so that the result depends neither on a .env nor on the machine.
 // The working directory is the temporary one, so that no .env of the repository is read either.
 // An override valued undefined removes the variable from the environment of the hub.
+// Each hub answers the buzzers on the UDP port of the number of its HTTP port (US-023: they may be equal), unless the test names another:
+// no hub of the tests binds the default discovery port of the machine, but one whose PORT is left out (''), which withRequestedPortsRecorded redirects.
 function startHub(port: string, overrides: Record<string, string | undefined> = {}): Hub {
-    const environment = { JWT_SECRET, SQLITE_DB_PATH: join(workDirectory, 'hub.db'), PORT: port, ...overrides }
+    const discoveryPort = port === '' ? {} : { DISCOVERY_PORT: port }
+    const environment = { JWT_SECRET, SQLITE_DB_PATH: join(workDirectory, 'hub.db'), PORT: port, ...discoveryPort, ...overrides }
     const child = spawn(process.execPath, [TSX_CLI, INDEX], {
         cwd: workDirectory,
         env: Object.fromEntries(Object.entries(environment).filter(([, value]) => value !== undefined)),
@@ -161,11 +164,12 @@ function startHubOnFreePort(overrides: Record<string, string | undefined> = {},
     }, hub => hub.errors().includes('EADDRINUSE'), nextPort)
 }
 
-// The overrides of a hub whose requested ports are read by requestedPorts(), and which never opens the real default port (readPort({})):
+// The overrides of a hub whose requested ports are read by requestedPorts() and requestedDiscoveryPorts(), and which never opens the real
+// default ports (readPort({}) and readDiscoveryPort({})):
 // its NODE_OPTIONS keeps the modules that the overrides already preload.
 function withRequestedPortsRecorded(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
     const nodeOptions = [overrides.NODE_OPTIONS, REQUESTED_PORTS_IMPORT].filter(option => option !== undefined).join(' ')
-    return { ...overrides, NODE_OPTIONS: nodeOptions, REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: String(readPort({})) }
+    return { ...overrides, NODE_OPTIONS: nodeOptions, REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: String(readPort({})), REDIRECTED_DISCOVERY_PORT: String(readDiscoveryPort({})) }
 }
 
 function requestedPortsFile(): string {
@@ -1199,7 +1203,8 @@ function expectRefusedWithoutListening(hub: Hub, exit: Exit): void {
 
 describe('hub startup: listen refused by the system', () => {
     it.skipIf(PRIVILEGED_PORT_SKIP !== undefined)('US-001/CA-8 refuses to start when it has no right to listen on the privileged port ' + PRIVILEGED_PORT + ': exit code 1, listen EACCES on the error output, nothing on the standard output' + SKIPPED_EACCES, async () => {
-        const hub = startHub(String(PRIVILEGED_PORT))
+        // Its discovery port is not privileged: the refusal must come from listen.
+        const hub = startHub(String(PRIVILEGED_PORT), { DISCOVERY_PORT: String(await freeUdpPort()) })
 
         const exit = await exitOf(hub)
 
@@ -1544,16 +1549,16 @@ async function startHubForAdmin(overrides: Record<string, string | undefined>): 
 // The rule is proved by read-max-ws-connections-per-minute.test.ts and the window by ws-connection-policy.test.ts. Every refusal leaves the working directory empty.
 const MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL = 'Server starting failed: MAX_WS_CONNECTIONS_PER_MINUTE must be an integer between 1 and 2147483647, written with digits only.'
 
-describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
-    // A hub that leaves with exit code 1 and a single startup error, having listened on nothing; resolves with it for the assertions on the message.
-    async function refusedHub(overrides: Record<string, string | undefined>, port?: string): Promise<Hub> {
-        const hub = startHub(port ?? String(await freePort()), withRequestedPortsRecorded(overrides))
-        expectRefusedWithoutListening(hub, await exitOf(hub))
-        expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
-        expect(requestedPorts()).toEqual([])
-        return hub
-    }
+// A hub that leaves with exit code 1 and a single startup error, having listened on nothing; resolves with it for the assertions on the message.
+async function refusedHub(overrides: Record<string, string | undefined>, port?: string): Promise<Hub> {
+    const hub = startHub(port ?? String(await freePort()), withRequestedPortsRecorded(overrides))
+    expectRefusedWithoutListening(hub, await exitOf(hub))
+    expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+    expect(requestedPorts()).toEqual([])
+    return hub
+}
 
+describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
     it.each(['', 'abc', '1.5', '0', '-1', '  \t', '2147483648'])('US-009/CA-26 refuses to start when MAX_WS_CONNECTIONS_PER_MINUTE is %j: exit code 1, the message on the error output, nothing listens, no database created', async (invalid) => {
         const hub = await refusedHub({ MAX_WS_CONNECTIONS_PER_MINUTE: invalid })
 
