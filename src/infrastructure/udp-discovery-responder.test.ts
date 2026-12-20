@@ -1,6 +1,7 @@
 import { createSocket, Socket } from "node:dgram";
 import { once } from "node:events";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { heldUdpPort } from "../test-support/held-udp-port";
 import { startOnFreePortWith } from "../test-support/hub-on-free-port";
 import { UdpDiscoveryResponder } from "./udp-discovery-responder";
 
@@ -8,15 +9,6 @@ import { UdpDiscoveryResponder } from "./udp-discovery-responder";
 function answerNaming(datagram: Buffer): string | undefined {
     const text = datagram.toString();
     return text === "SILENCE" ? undefined : "answer to " + text;
-}
-
-// A UDP port held by another socket of the test, on every IPv4 interface, where the responder binds.
-async function heldUdpPort(): Promise<Socket> {
-    const holder = createSocket("udp4");
-    const listening = once(holder, "listening");
-    holder.bind({ port: 0 });
-    await listening;
-    return holder;
 }
 
 function closed(socket: Socket): Promise<void> {
@@ -82,12 +74,12 @@ describe("UDP discovery responder", () => {
 describe("UDP discovery responder on a taken port", () => {
     it("US-023/CA-5 fails to start with the cause given by the system, and stops without failing", async () => {
         const holder = await heldUdpPort();
-        const responder = new UdpDiscoveryResponder(holder.address().port, answerNaming);
+        const responder = new UdpDiscoveryResponder(holder.port, answerNaming);
         try {
             await expect(responder.start()).rejects.toMatchObject({ code: "EADDRINUSE" });
             await expect(responder.stop()).resolves.toBeUndefined();
         } finally {
-            await closed(holder);
+            await holder.release();
         }
     });
 });

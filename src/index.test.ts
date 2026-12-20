@@ -13,6 +13,7 @@ import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
 import { readDiscoveryPort, readPort } from './common/read-port'
 import { freePort, startOnFreePortWith } from './test-support/hub-on-free-port'
+import { heldUdpPort } from './test-support/held-udp-port'
 import { filePermissionsSkipReason, restorePermissions } from './test-support/file-permissions'
 import { signedToken } from './test-support/signed-token'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -437,19 +438,10 @@ async function occupyPort(): Promise<{ port: number, release: () => Promise<void
     return { port, release: () => new Promise<void>(done => holder.close(() => done())) }
 }
 
-// A UDP port held by a socket of the test on every IPv4 interface, where the hub answers the buzzers (US-023/CA-1).
-async function occupyUdpPort(): Promise<{ port: number, release: () => Promise<void> }> {
-    const holder = createSocket('udp4')
-    const listening = once(holder, 'listening')
-    holder.bind({ port: 0 })
-    await listening
-    return { port: holder.address().port, release: () => new Promise<void>(done => holder.close(() => done())) }
-}
-
 // A UDP port that is free when probed, never the default discovery port of the hub, which a hub of the machine may hold.
 async function freeUdpPort(): Promise<number> {
     for (;;) {
-        const probe = await occupyUdpPort()
+        const probe = await heldUdpPort()
         await probe.release()
         if (probe.port !== readDiscoveryPort({})) return probe.port
     }
@@ -1742,7 +1734,7 @@ describe('hub discovery by the buzzers (US-023)', () => {
     }, TEST_TIMEOUT_MS)
 
     it('US-023/CA-5 refuses to start when its UDP port is already in use: exit code 1, the system cause on the error output, never asks to listen in HTTP', async () => {
-        const holder = await occupyUdpPort()
+        const holder = await heldUdpPort()
         try {
             const hub = await refusedHub({ DISCOVERY_PORT: String(holder.port) })
 
@@ -3801,7 +3793,7 @@ describe('real hub test support: each test talks to its own hub', () => {
         ['binds a UDP port that the system picks when the bind asks for the port named by REDIRECTED_DISCOVERY_PORT', true],
         ['binds as it is a UDP port other than the one named by REDIRECTED_DISCOVERY_PORT', false]
     ] as const)('requested-ports.mjs %s, and records the UDP port asked for apart from the ports of listen', async (_name, redirected) => {
-        const held = await occupyUdpPort()
+        const held = await heldUdpPort()
         try {
             const asked = redirected ? held.port : await freeUdpPort()
 
