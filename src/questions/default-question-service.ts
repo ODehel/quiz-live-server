@@ -31,8 +31,8 @@ const SHORT_TEXT_MIN_LENGTH = 1;
 const SHORT_TEXT_MAX_LENGTH = 40;
 const PATCH_FIELDS = ["theme_id", "title", "correct_answer", "choices", "level", "time_limit", "points"];
 const UPDATE_ALLOWED_FIELDS = ["id", "type", ...PATCH_FIELDS];
-const UPDATE_REQUIRED_SPEED_FIELDS = ["theme_id", "title", "correct_answer", "level", "time_limit", "points"];
-const UPDATE_REQUIRED_MCQ_FIELDS = ["theme_id", "title", "choices", "correct_answer", "level", "time_limit", "points"];
+const UPDATE_REQUIRED_MCQ_FIELDS = PATCH_FIELDS;
+const UPDATE_REQUIRED_SPEED_FIELDS = PATCH_FIELDS.filter(field => field !== "choices");
 
 export type CreateQuestionInput = CreateMcqInput | CreateSpeedInput;
 
