@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { readPort } from "./read-port";
+import { readDiscoveryPort, readPort } from "./read-port";
 
 // One rule for every port of the hub (US-001/CA-7), read from its own variable with its own default.
 describe.each([
-    { name: "PORT", read: readPort, defaultPort: 3000, defaultCa: "US-001/CA-5", ruleCa: "US-001/CA-7" }
+    { name: "PORT", read: readPort, defaultPort: 3000, defaultCa: "US-001/CA-5", ruleCa: "US-001/CA-7" },
+    { name: "DISCOVERY_PORT", read: readDiscoveryPort, defaultPort: 47000, defaultCa: "US-023/CA-1", ruleCa: "US-023/CA-4" }
 ])("listening port $name", ({ name, read, defaultPort, defaultCa, ruleCa }) => {
     const refusal = `${name} must be an integer between 1 and 65535.`;
     const of = (value: string): Record<string, string> => ({ [name]: value });
