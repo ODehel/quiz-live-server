@@ -25,3 +25,42 @@ describe("The assembled hub", () => {
         expect(server["app"].log.level).toBe("info");
     });
 });
+
+describe("The assembled hub and the buzzers looking for it (US-023)", () => {
+    let calls: string[];
+    let discoveryStart: () => Promise<void>;
+    let server: QuizServer;
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => { });
+        calls = [];
+        discoveryStart = async () => { calls.push("discovery start"); };
+        server = new QuizServer({
+            ...routesProtectedBy({ middleware: async () => { } }),
+            server: serverConfiguration({ discovery: { start: () => discoveryStart(), stop: async () => { calls.push("discovery stop"); } } })
+        });
+        vi.spyOn(server["app"], "listen").mockImplementation((async () => { calls.push("listen"); }) as never);
+    });
+    afterEach(async () => {
+        await server.stop();
+        vi.restoreAllMocks();
+    });
+    it("US-023/CA-1 starts answering the buzzers before it listens", async () => {
+        await server.start();
+
+        expect(calls).toEqual(["discovery start", "listen"]);
+    });
+    it("US-023/CA-5 fails to start with the cause of the discovery, without listening", async () => {
+        const cause = new Error("bind EADDRINUSE 0.0.0.0:47000");
+        discoveryStart = async () => { throw cause; };
+
+        await expect(server.start()).rejects.toBe(cause);
+        expect(calls).not.toContain("listen");
+    });
+    it("US-023 stops answering the buzzers when it stops", async () => {
+        await server.start();
+
+        await server.stop();
+
+        expect(calls).toContain("discovery stop");
+    });
+});
