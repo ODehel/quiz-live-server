@@ -9,9 +9,8 @@ function validatorSaying(inspection: Inspection) {
 
 // US-021 and US-009: one examination of a token, shared by the authentication and by the renewal of a connection.
 describe("Token examination", () => {
-    it("US-021/CA-14 examines a token that the validator finds expired as expired, whatever its validity says", () => {
-        expect(examineToken("the-token", validatorSaying({ valid: true, reason: "expired" }))).toBe("expired");
-        expect(examineToken("the-token", validatorSaying({ valid: false, reason: "expired" }))).toBe("expired");
+    it.each([true, false])("US-021/CA-14 examines a token that the validator finds expired as expired, whatever its validity says (valid: %s)", (valid) => {
+        expect(examineToken("the-token", validatorSaying({ valid, reason: "expired" }))).toBe("expired");
     });
 
     it("US-021/CA-15 examines a token that the validator refuses for another reason as invalid", () => {
