@@ -1,5 +1,7 @@
+import { ParticipantOrder } from "./participant-order";
+
 export interface Standing {
-    participant_order: number;
+    participant_order: ParticipantOrder;
     participant_name: string;
     cumulative_score: number;
     total_time_ms: number;

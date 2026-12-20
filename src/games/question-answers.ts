@@ -1,3 +1,5 @@
+import { ParticipantOrder } from "./participant-order";
+
 const ANSWER_VALUES = ["A", "B", "C", "D"] as const;
 
 export type AnswerValue = typeof ANSWER_VALUES[number];
@@ -18,7 +20,7 @@ export interface GivenAnswer {
 
 // What the hub keeps in memory about the question open now: when its choices were revealed, what each participant who has answered it said and how fast, whether its timer is over and whether the admin was told that every required player has answered.
 export class QuestionAnswers {
-    private readonly answers = new Map<number, GivenAnswer>();
+    private readonly answers = new Map<ParticipantOrder, GivenAnswer>();
     private expired = false;
     private completionAnnounced = false;
 
@@ -34,20 +36,20 @@ export class QuestionAnswers {
         return this.expired;
     }
 
-    hasAnswered(participantOrder: number): boolean {
+    hasAnswered(participantOrder: ParticipantOrder): boolean {
         return this.answers.has(participantOrder);
     }
 
     // True when every one of the participants has answered, which is vacuously so for none.
-    haveAllAnswered(participantOrders: number[]): boolean {
+    haveAllAnswered(participantOrders: ParticipantOrder[]): boolean {
         return participantOrders.every(order => this.hasAnswered(order));
     }
 
-    answerOf(participantOrder: number): GivenAnswer | undefined {
+    answerOf(participantOrder: ParticipantOrder): GivenAnswer | undefined {
         return this.answers.get(participantOrder);
     }
 
-    recordAnswerOf(participantOrder: number, answer: AnswerValue, timeMs: number): void {
+    recordAnswerOf(participantOrder: ParticipantOrder, answer: AnswerValue, timeMs: number): void {
         this.answers.set(participantOrder, { answer, time_ms: timeMs });
     }
 

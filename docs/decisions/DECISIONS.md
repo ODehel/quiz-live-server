@@ -5058,7 +5058,27 @@ Preuve : red/green par groupes de refus (service, puis route) ; deux `spec:` né
 - Le `PATCH` peut changer le contenu d'une question jouée ou d'un quiz ; les réponses enregistrées gardent leur `question_id`. À rouvrir avec la partie jouée.
 - À challenger : (a) le `404` avant les contrôles des valeurs (inverse du `PUT`) ; (b) le message des `null` ; (c) les médias écartés du `PATCH` malgré CA-14 et CA-15 (choix d'Olivier) ; (d) l'absence de refus d'une question jouée ; (e) le `409` sur le titre ; (f) `updateQuestion` relit la question que `patchQuestion` vient de lire (deux lectures SQLite, pour ne pas dupliquer la fin du `PUT`) ; (g) le besoin du `PATCH` côté Angular non établi.
 
-## #269 — refactor(websocket): examine a token once
+## #269 — refactor(games): type the order of a participant
+
+*Prolonge #242 à #246 et #264 ; #1 à #268 ne sont pas modifiées.*
+
+**Contexte.** Après #264, l'ordre d'un participant (`order`, `participant_order`) était le dernier identifiant du pilote resté en `number` : il pouvait recevoir un index de question, un temps ou un score sans que le compilateur le voie.
+
+**Décision.** Comportement observable inchangé (HTTP, WebSocket, SQLite, journaux) ; périmètre « pilote seul » choisi par Olivier, même modèle que #242 à #246.
+1. **Type marqué** (`src/games/participant-order.ts`) : `type ParticipantOrder = number & { readonly __brand: "ParticipantOrder" }`, fait par `participantOrderOf(value: number): ParticipantOrder`, **sans contrôle**. Effacé à l'exécution.
+2. **Typés** : `BuzzerParticipant.order`, `ParticipantScore.order`, `QuestionResult.participant_order` et le paramètre de `savedResultOf` (port `GamePilotRepository`) ; `QuestionAnswers` (`hasAnswered`, `haveAllAnswered`, `answerOf`, `recordAnswerOf`) ; `Buzz.participant_order` et `SpeedQuestion.lock` ; `Standing.participant_order` (`ranking.ts`) ; dans `game-pilot.interface.ts`, `recorded`, `locked`, `ignored`, `buzz_locked`, les buzzers et les résultats d'une question, la ligne du classement intermédiaire ; `ignored(..., participantOrder)` et `requiredParticipants` du pilote.
+3. **Frontière.** Deux points de conversion de production, tous deux à la lecture SQLite : `participantOfBuzzer` et `participantScores`. `savedResultOf` et `closeQuestion` reçoivent un `ParticipantOrder`, assignable à `number` pour SQL : aucune conversion. `ws-route.ts` et les journaux compilent sans conversion (un type marqué est assignable à `number`).
+4. **Restent en `number`** : le CRUD des participants, `Game.order`, `StartedGame.order`, `BuzzerAssignment.order`, `GameState.participants[].order`, `ParticipantNotFoundError`, les journaux (`DEBTS.md`).
+
+- **Écartés** : une classe Value Object ; un contrôle (entier ≥ 1) dans `participantOrderOf` ; typer `GameState` (corps de message hors de la liste d'Olivier, et 25 doublures de plus dans `ws-route.test.ts`) ; convertir `participant.order - 1` dans le service (calcul d'index, hors pilote).
+
+Preuve : red `participant-order.test.ts` (module absent + `@ts-expect-error` inutilisé, `npx tsc --noEmit`), green (module, port, pilote, adaptateur SQLite, doublures par `participantOrderOf`, aucune assertion changée). Pas de smoke test.
+
+**Conséquences.**
+- `DEBTS.md` : nouvelle dette « Ordre d'un participant en `number` hors du pilote (#269) ».
+- À challenger : (a) `GameState.participants[].order` laissé en `number` ; (b) deux points de conversion, aux lectures SQLite ; (c) le test de type vit avec le type, comme `buzzer-sub.test.ts`.
+
+## #270 — refactor(websocket): examine a token once
 
 **Contexte.** L'examen d'un jeton (expiré, puis invalide, puis `sub`) était écrit dans `authenticate` (`connection-session.ts`) et dans `refuseRenewal` (`token-refresh.ts`). Dette #172 soldée.
 

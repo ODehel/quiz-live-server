@@ -16,6 +16,7 @@ import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { questionResultIdOf } from "./question-result-id";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "./question-result";
 import { letterOf, RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
+import { ParticipantOrder } from "./participant-order";
 import { speedResultOf } from "./speed-result";
 import { Buzz, SpeedQuestion } from "./speed-question";
 import { TimeLimit } from "./time-limit";
@@ -402,7 +403,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // The participants whose buzzer is connected now: the players the question waits for.
-    private requiredParticipants(gameId: GameId): number[] {
+    private requiredParticipants(gameId: GameId): ParticipantOrder[] {
         return this.connectedBuzzers.inConnectionOrder().flatMap(({ sub }) => this.games.participantOfBuzzer(gameId, sub)?.order ?? []);
     }
 
@@ -507,7 +508,7 @@ function standingOf(score: ParticipantScore): Standing {
 }
 
 // A message that is not taken, whatever the reason.
-function ignored<Reason extends string>(reason: Reason, game: PilotedGame | undefined, participantOrder: number | null): IgnoredMessage<Reason> {
+function ignored<Reason extends string>(reason: Reason, game: PilotedGame | undefined, participantOrder: ParticipantOrder | null): IgnoredMessage<Reason> {
     return { kind: "ignored", reason, game_id: game?.id ?? null, participant_order: participantOrder };
 }
 
