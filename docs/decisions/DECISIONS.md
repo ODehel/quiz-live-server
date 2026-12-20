@@ -5069,4 +5069,4 @@ Preuve : red/green par groupes de refus (service, puis route) ; deux `spec:` né
 
 **Preuve.** `red:`/`green:` du module (4 cas), `refactor:` des deux sites ; suite `websocket` et `index.test.ts` verte ; `mutation:changed` : aucun survivant ; `tsc`, lint, `layers`, `knip`, `knip:production`, duplication verts.
 
-**Conséquences.** `DEBTS.md` : la dette « L'échelle d'examen d'un jeton est écrite deux fois (#172) » est supprimée. Reste, hors périmètre : la lecture du `sub` n'est pas partagée (les deux sites ne l'utilisent pas de la même façon).
+**Conséquences.** `DEBTS.md` : la dette « L'échelle d'examen d'un jeton est écrite deux fois (#172) » est supprimée. Reste, nommé en dette : la lecture du `sub`, que les deux sites n'utilisent pas de la même façon.
