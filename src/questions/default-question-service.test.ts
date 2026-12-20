@@ -2521,3 +2521,257 @@ describe("US-005/CA-004, CA-009 and CA-012 - The length bounds of the title, the
         expect(questionRepository.getAll).not.toHaveBeenCalled();
     });
 });
+
+function captureError(action: () => unknown): unknown {
+    try {
+        action();
+    } catch (error) {
+        return error;
+    }
+    return undefined;
+}
+
+describe("US-007 - When the service patches a question", () => {
+    const id = "019d6c17-1c08-7161-9358-fe4a116fa388";
+    const storedMcq: Question = {
+        id: questionIdOf(id), type: "MCQ", theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a", title: "Quelle est la capitale de la France ?",
+        choices: ["Paris", "Lyon", "Marseille", "Toulouse"], correct_answer: "Paris", level: 3, time_limit: 30, points: 10,
+        image_path: "/uploads/questions/image.jpg", audio_path: null, created_at: "2026-04-01T10:00:00.000Z", last_updated_at: null
+    };
+    const storedSpeed: Question = {
+        id: questionIdOf(id), type: "SPEED", theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a", title: "Quel est le plus grand océan du monde ?",
+        correct_answer: "Pacifique", level: 2, time_limit: 15, points: 20,
+        image_path: null, audio_path: "/uploads/questions/audio.wav", created_at: "2026-04-01T10:00:00.000Z", last_updated_at: "2026-04-02T10:00:00.000Z"
+    };
+    const NOW = "2026-04-08T13:32:00.000Z";
+
+    beforeEach(() => {
+        questionRepository.getById = vi.fn().mockReturnValue(storedMcq);
+    });
+
+    it("CA-1 and CA-2: should answer the question with the fields present replaced, the others kept, and last_updated_at set by the clock", () => {
+        const patched = defaultQuestionService.patchQuestion(id, { level: 4, points: 25 });
+
+        expect(patched).toEqual({ ...storedMcq, level: 4, points: 25, last_updated_at: NOW });
+    });
+
+    it("CA-1: should ask the repository to update the question answered", () => {
+        const patched = defaultQuestionService.patchQuestion(id, { level: 4 });
+
+        expect(questionRepository.update).toHaveBeenCalledOnce();
+        expect(questionRepository.update).toHaveBeenCalledWith(patched);
+    });
+
+    it("CA-2: should keep the media paths and the creation date of the question", () => {
+        const patched = defaultQuestionService.patchQuestion(id, { level: 4 });
+
+        expect(patched).toMatchObject({ image_path: "/uploads/questions/image.jpg", audio_path: null, created_at: "2026-04-01T10:00:00.000Z" });
+    });
+
+    it("CA-2: should patch a SPEED question the same way", () => {
+        questionRepository.getById = vi.fn().mockReturnValue(storedSpeed);
+
+        expect(defaultQuestionService.patchQuestion(id, { time_limit: 45 })).toEqual({ ...storedSpeed, time_limit: 45, last_updated_at: NOW });
+    });
+
+    it.each([
+        ["CA-19: an empty body", {}],
+        ["CA-16: a level equal to the stored one", { level: 3 }],
+        ["CA-16: every field equal to the stored ones", { theme_id: storedMcq.theme_id, title: "Quelle est la capitale de la France ?", correct_answer: "Paris", choices: ["Paris", "Lyon", "Marseille", "Toulouse"], level: 3, time_limit: 30, points: 10 }],
+        ["CA-16: values that only differ by their spaces once normalized", { title: "  Quelle est   la capitale de la France ?  ", correct_answer: " Paris ", choices: [" Paris", "Lyon ", " Marseille ", "Toulouse"] }]
+    ])("should answer the stored question and write nothing for %s", (_case, fields) => {
+        expect(defaultQuestionService.patchQuestion(id, fields)).toBe(storedMcq);
+
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("CA-16: should write when the choices only differ by their order", () => {
+        const patched = defaultQuestionService.patchQuestion(id, { choices: ["Lyon", "Paris", "Marseille", "Toulouse"] });
+
+        expect(patched).toMatchObject({ choices: ["Lyon", "Paris", "Marseille", "Toulouse"], last_updated_at: NOW });
+        expect(questionRepository.update).toHaveBeenCalledWith(patched);
+    });
+
+    it("CA-17: should refuse an unknown id with a NotFoundError and write nothing", () => {
+        questionRepository.getById = vi.fn().mockReturnValue(undefined);
+
+        expect(() => defaultQuestionService.patchQuestion(id, { level: 4 })).toThrow(NotFoundError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["CA-6: the id", { id }, ["id"]],
+        ["the image_path, whatever its value (decision of the PATCH, as the PUT)", { image_path: null }, ["image_path"]],
+        ["the audio_path, whatever its value", { audio_path: "/uploads/questions/audio.wav" }, ["audio_path"]],
+        ["a field of no question", { difficulty: 3 }, ["difficulty"]],
+        ["every unknown field, in the order of the body", { level: 4, audio_path: "", id, image_path: "x" }, ["audio_path", "id", "image_path"]]
+    ])("should refuse %s with an UnknownFieldsError naming the fields", (_case, fields, unknownFields) => {
+        const refusal = captureError(() => defaultQuestionService.patchQuestion(id, fields));
+
+        expect(refusal).toEqual(new UnknownFieldsError(unknownFields));
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["a type equal to the stored one", { type: "MCQ" }],
+        ["another type", { type: "SPEED" }],
+        ["a type that is no type", { type: "QUIZ" }],
+        ["a null type", { type: null }]
+    ])("CA-5: should refuse %s with a TypeChangeNotAllowedError", (_case, fields) => {
+        expect(() => defaultQuestionService.patchQuestion(id, fields)).toThrow(TypeChangeNotAllowedError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("should judge the unknown fields before the type", () => {
+        expect(() => defaultQuestionService.patchQuestion(id, { type: "SPEED", id })).toThrow(UnknownFieldsError);
+    });
+
+    it.each([
+        "theme_id", "title", "correct_answer", "choices", "level", "time_limit", "points"
+    ])("CA-3 and CA-4: should refuse a null %s with a ValidationError naming it", (field) => {
+        expect(() => defaultQuestionService.patchQuestion(id, { [field]: null })).toThrow(new ValidationError(`Question ${field} must not be null.`));
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("should judge the type before the nulls", () => {
+        expect(() => defaultQuestionService.patchQuestion(id, { type: "MCQ", title: null })).toThrow(TypeChangeNotAllowedError);
+    });
+
+    it.each([
+        ["an unknown field", { id }], ["a type", { type: "MCQ" }], ["a null field", { title: null }]
+    ])("should refuse %s before it reads the question", (_case, fields) => {
+        expect(() => defaultQuestionService.patchQuestion(id, fields)).toThrow();
+        expect(questionRepository.getById).not.toHaveBeenCalled();
+    });
+
+    const long = (length: number) => `Q${"x".repeat(length - 1)}`;
+
+    it("CA-7: should replace the theme_id with the one of an existing theme", () => {
+        const themeId = "018e4f5a-8c3b-7d2e-9f1a-000000000001";
+
+        expect(defaultQuestionService.patchQuestion(id, { theme_id: themeId })).toMatchObject({ theme_id: themeId, last_updated_at: NOW });
+        expect(themeExistenceChecker.exists).toHaveBeenCalledWith(themeId);
+    });
+
+    it("CA-8: should refuse the theme_id of no theme with an InvalidThemeError", () => {
+        themeExistenceChecker.exists = vi.fn().mockReturnValue(false);
+
+        expect(() => defaultQuestionService.patchQuestion(id, { theme_id: "018e4f5a-0000-0000-0000-000000000000" })).toThrow(InvalidThemeError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("should refuse a malformed theme_id with an InvalidUuidError before it looks for the theme", () => {
+        uuidValidator.validate = vi.fn().mockReturnValue(false);
+
+        expect(() => defaultQuestionService.patchQuestion(id, { theme_id: "not-a-uuid" })).toThrow(InvalidUuidError);
+        expect(themeExistenceChecker.exists).not.toHaveBeenCalled();
+    });
+
+    it("CA-9: should trim and collapse the spaces of the title, as the creation does", () => {
+        expect(defaultQuestionService.patchQuestion(id, { title: "  Quelle   est la capitale   de l'Italie ?  " })).toMatchObject({ title: "Quelle est la capitale de l'Italie ?" });
+    });
+
+    it.each([
+        ["9 characters", "Question?"],
+        ["251 characters", long(251)],
+        ["a lowercase first letter", "quelle est la capitale de la France ?"],
+        ["a number", 1234567890],
+        ["an array", ["Quelle est la capitale de la France ?"]]
+    ])("CA-9: should refuse a title of %s with a ValidationError", (_case, title) => {
+        expect(() => defaultQuestionService.patchQuestion(id, { title })).toThrow(ValidationError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("CA-9: should accept the bounds of the title, 10 and 250 characters", () => {
+        for (const title of [long(10), long(250)]) {
+            expect(defaultQuestionService.patchQuestion(id, { title })).toMatchObject({ title });
+        }
+    });
+
+    it("CA-9: should refuse the title of another question with a ConflictError", () => {
+        questionRepository.getByTitle = vi.fn().mockReturnValue({ ...storedMcq, id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa999") });
+
+        expect(() => defaultQuestionService.patchQuestion(id, { title: "Quelle est la capitale de l'Italie ?" })).toThrow(ConflictError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("CA-9: should accept a title that only the patched question holds", () => {
+        questionRepository.getByTitle = vi.fn().mockReturnValue(storedMcq);
+
+        expect(defaultQuestionService.patchQuestion(id, { title: "Quelle est la CAPITALE de la France ?" })).toMatchObject({ last_updated_at: NOW });
+    });
+
+    it("CA-10: should trim the choices", () => {
+        expect(defaultQuestionService.patchQuestion(id, { choices: [" Paris ", " Rome", "Madrid ", "Berlin"] })).toMatchObject({ choices: ["Paris", "Rome", "Madrid", "Berlin"] });
+    });
+
+    it.each([
+        ["3 choices", ["Paris", "Rome", "Madrid"]],
+        ["5 choices", ["Paris", "Rome", "Madrid", "Berlin", "Oslo"]],
+        ["an empty choice", ["Paris", "Rome", "Madrid", "  "]],
+        ["a choice of 41 characters", ["Paris", "Rome", "Madrid", "x".repeat(41)]],
+        ["twice the same choice, whatever its case", ["Paris", "Rome", "Madrid", "ROME"]],
+        ["a choice that is no string", ["Paris", "Rome", "Madrid", 4]],
+        ["no array", "Paris"]
+    ])("CA-10: should refuse %s with a ValidationError", (_case, choices) => {
+        expect(() => defaultQuestionService.patchQuestion(id, { choices })).toThrow(ValidationError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("CA-10: should accept choices of 1 and 40 characters", () => {
+        const choices = ["Paris", "R", "y".repeat(40), "Berlin"];
+
+        expect(defaultQuestionService.patchQuestion(id, { choices })).toMatchObject({ choices });
+    });
+
+    it("CA-11: should refuse the choices of a SPEED question with a ValidationError", () => {
+        questionRepository.getById = vi.fn().mockReturnValue(storedSpeed);
+
+        expect(() => defaultQuestionService.patchQuestion(id, { choices: ["a", "b", "c", "d"] })).toThrow(new ValidationError("Question choices must be absent for a SPEED question."));
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("CA-12: should accept a correct_answer that is one of the stored choices, whatever its case", () => {
+        expect(defaultQuestionService.patchQuestion(id, { correct_answer: " lyon " })).toMatchObject({ correct_answer: "lyon", last_updated_at: NOW });
+    });
+
+    it("CA-12: should refuse a correct_answer that is none of the stored choices with a ValidationError", () => {
+        expect(() => defaultQuestionService.patchQuestion(id, { correct_answer: "Nice" })).toThrow(ValidationError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("CA-12: should judge the correct_answer on the choices of the same patch", () => {
+        const patched = defaultQuestionService.patchQuestion(id, { choices: ["Nice", "Rome", "Madrid", "Berlin"], correct_answer: "Nice" });
+
+        expect(patched).toMatchObject({ choices: ["Nice", "Rome", "Madrid", "Berlin"], correct_answer: "Nice" });
+    });
+
+    it("CA-12: should refuse new choices that no longer hold the stored correct_answer with a ValidationError", () => {
+        expect(() => defaultQuestionService.patchQuestion(id, { choices: ["Nice", "Rome", "Madrid", "Berlin"] })).toThrow(ValidationError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("CA-12: should accept any correct_answer of 1 to 40 characters on a SPEED question and refuse the others", () => {
+        questionRepository.getById = vi.fn().mockReturnValue(storedSpeed);
+
+        expect(defaultQuestionService.patchQuestion(id, { correct_answer: "y".repeat(40) })).toMatchObject({ correct_answer: "y".repeat(40) });
+        expect(() => defaultQuestionService.patchQuestion(id, { correct_answer: "y".repeat(41) })).toThrow(ValidationError);
+        expect(() => defaultQuestionService.patchQuestion(id, { correct_answer: " " })).toThrow(ValidationError);
+        expect(() => defaultQuestionService.patchQuestion(id, { correct_answer: 7 })).toThrow(ValidationError);
+    });
+
+    it.each([
+        ["level", 1], ["level", 5], ["time_limit", 5], ["time_limit", 60], ["points", 1], ["points", 50]
+    ])("CA-13: should accept a %s of %i, a bound of its range", (field, value) => {
+        expect(defaultQuestionService.patchQuestion(id, { [field]: value })).toMatchObject({ [field]: value });
+    });
+
+    it.each([
+        ["level", 0], ["level", 6], ["level", 2.5], ["level", "3"],
+        ["time_limit", 4], ["time_limit", 61], ["time_limit", 20.5],
+        ["points", 0], ["points", 51], ["points", true]
+    ])("CA-13: should refuse a %s of %j with a ValidationError", (field, value) => {
+        expect(() => defaultQuestionService.patchQuestion(id, { [field]: value })).toThrow(ValidationError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+});

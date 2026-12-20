@@ -47,6 +47,7 @@ beforeEach(() => {
         getQuestionById: vi.fn(),
         getAll: vi.fn(),
         updateQuestion: vi.fn(),
+        patchQuestion: vi.fn(),
         deleteQuestion: vi.fn()
     };
     mockTokenValidator = { validateToken: vi.fn(), inspectToken: vi.fn() };
@@ -1971,7 +1972,8 @@ describe('US-005/CA-20 and CA-41 - A question write without content-type is refu
     });
     const writes = [
         ['POST', '/api/v1/questions'],
-        ['PUT', `/api/v1/questions/${questionId}`]
+        ['PUT', `/api/v1/questions/${questionId}`],
+        ['PATCH', `/api/v1/questions/${questionId}`]
     ] as const;
 
     it.each(writes)('should reply the native 415 to a %s %s without content-type and without body', async (method, url) => {
@@ -2032,7 +2034,8 @@ describe('US-005/CA-20 and CA-41 - A question write with a charset other than ut
     };
     const writes = [
         ['POST', '/api/v1/questions'],
-        ['PUT', `/api/v1/questions/${questionId}`]
+        ['PUT', `/api/v1/questions/${questionId}`],
+        ['PATCH', `/api/v1/questions/${questionId}`]
     ] as const;
     const refusedContentTypes = [
         'application/json; charset=iso-8859-1',
@@ -2051,7 +2054,7 @@ describe('US-005/CA-20 and CA-41 - A question write with a charset other than ut
         'application/json; foo=bar',
         'application/json; foo=bar; charset=utf-8'
     ];
-    const send = (method: 'POST' | 'PUT', url: string, contentType: string, payload: string = JSON.stringify(body)) =>
+    const send = (method: 'POST' | 'PUT' | 'PATCH', url: string, contentType: string, payload: string = JSON.stringify(body)) =>
         app.inject({ method, url, headers: { 'content-type': contentType }, payload });
 
     describe.each(writes)('%s %s', (method, url) => {
@@ -2132,7 +2135,8 @@ describe('US-005/CA-20, CA-41 and CA-50 to CA-52 - The content type is judged af
     const questionId = '019d92d2-e1f6-7d05-9803-3948dbc4c416';
     const writes = [
         ['POST', '/api/v1/questions'],
-        ['PUT', `/api/v1/questions/${questionId}`]
+        ['PUT', `/api/v1/questions/${questionId}`],
+        ['PATCH', `/api/v1/questions/${questionId}`]
     ] as const;
     beforeEach(() => {
         app = Fastify();
@@ -2337,5 +2341,100 @@ describe('US-005/CA-1 and CA-2 - Several mistyped fields are signalled one at a 
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual({ status: 400, error: 'VALIDATION_ERROR', message });
         expect(mockQuestionService.createQuestion).not.toHaveBeenCalled();
+    });
+});
+
+describe('US-007 - PATCH /api/v1/questions/:id updates the fields of a question that the body holds', () => {
+    const questionId = '019d92d2-e1f6-7d05-9803-3948dbc4c416';
+    const url = `/api/v1/questions/${questionId}`;
+    const patched = { id: questionId, type: 'SPEED', title: 'Quel est le plus grand océan du monde ?', level: 4, last_updated_at: '2026-04-08T13:32:00.000Z' };
+    const patch = (payload: string, headers: Record<string, string> = { 'content-type': 'application/json' }, target = url) => app.inject({ method: 'PATCH', url: target, headers, payload });
+    const errorBody = (status: number, error: string, message: string) => ({ status, error, message });
+
+    it('CA-1: should reply 200 with the question that the service answers, given the id and the fields of the body', async () => {
+        mockQuestionService.patchQuestion = vi.fn().mockReturnValue(patched);
+
+        const response = await patch(JSON.stringify({ level: 4 }));
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(patched);
+        expect(mockQuestionService.patchQuestion).toHaveBeenCalledWith(questionId, { level: 4 });
+    });
+
+    it('CA-19: should hand an empty body to the service as it is', async () => {
+        mockQuestionService.patchQuestion = vi.fn().mockReturnValue(patched);
+
+        const response = await patch('{}');
+
+        expect(response.statusCode).toBe(200);
+        expect(mockQuestionService.patchQuestion).toHaveBeenCalledWith(questionId, {});
+    });
+
+    it('CA-3: should hand a null field to the service, which refuses it', async () => {
+        await patch(JSON.stringify({ title: null, id: 'other' }));
+
+        expect(mockQuestionService.patchQuestion).toHaveBeenCalledWith(questionId, { title: null, id: 'other' });
+    });
+
+    it.each([
+        ['CA-17: an unknown question', new NotFoundError(), 404, 'NOT_FOUND', 'The requested question was not found.'],
+        ['CA-3: a field the service refuses', new ValidationError('Question title must not be null.'), 400, 'VALIDATION_ERROR', 'Question title must not be null.'],
+        ['CA-5: a type', new TypeChangeNotAllowedError(), 400, 'TYPE_CHANGE_NOT_ALLOWED', 'The type of an existing question cannot be changed.'],
+        ['CA-6: an unknown field', new UnknownFieldsError(['id', 'image_path']), 400, 'UNKNOWN_FIELDS', 'Unknown field(s): id, image_path.'],
+        ['CA-8: a theme of no theme', new InvalidThemeError(), 400, 'INVALID_THEME', 'The provided theme_id does not reference an existing theme.'],
+        ['a malformed theme_id', new InvalidUuidError(), 400, 'INVALID_UUID', 'The provided ID is not a valid UUID.'],
+        ['the title of another question', new ConflictError(), 409, 'QUESTION_ALREADY_EXISTS', 'A question with this title already exists.']
+    ])('should reply the standard error body for %s', async (_case, error, status, code, message) => {
+        mockQuestionService.patchQuestion = vi.fn(() => { throw error; });
+
+        const response = await patch('{"level":4}');
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(errorBody(status, code, message));
+    });
+
+    it('CA-24: should hide the technical details of an unexpected error behind a 500', async () => {
+        mockQuestionService.patchQuestion = vi.fn(() => { throw new Error('SQLITE_BUSY: database is locked'); });
+
+        const response = await patch('{"level":4}');
+
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual(errorBody(500, 'INTERNAL_SERVER_ERROR', 'An unexpected error occurred. Please try again later.'));
+    });
+
+    it('should reply 400 INVALID_UUID to a malformed id in the path, without asking the service', async () => {
+        const response = await patch('{"level":4}', undefined, '/api/v1/questions/not-a-uuid');
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual(errorBody(400, 'INVALID_UUID', 'The provided ID is not a valid UUID.'));
+        expect(mockQuestionService.patchQuestion).not.toHaveBeenCalled();
+    });
+
+    it.each([['an array', '[]'], ['a string', '"level"'], ['a number', '4'], ['null', 'null']])('should reply 400 INVALID_BODY to a body that is %s, without asking the service', async (_case, payload) => {
+        const response = await patch(payload);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual(errorBody(400, 'INVALID_BODY', 'Request body must be a JSON object.'));
+        expect(mockQuestionService.patchQuestion).not.toHaveBeenCalled();
+    });
+
+    it('should judge the path id before the body', async () => {
+        const response = await patch('[]', undefined, '/api/v1/questions/not-a-uuid');
+
+        expect(response.json()).toMatchObject({ error: 'INVALID_UUID' });
+    });
+
+    it('CA-18: should judge the content type before the path id and the body', async () => {
+        const response = await patch('[]', { 'content-type': 'text/plain' }, '/api/v1/questions/not-a-uuid');
+
+        expect(response.statusCode).toBe(415);
+        expect(response.json()).toMatchObject({ code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE' });
+        expect(mockQuestionService.patchQuestion).not.toHaveBeenCalled();
+    });
+
+    it('should not judge the id of the body: the service refuses it as an unknown field', async () => {
+        await patch(JSON.stringify({ id: '019d92d2-e1f6-7d05-9803-3948dbc4c418' }));
+
+        expect(mockQuestionService.patchQuestion).toHaveBeenCalledWith(questionId, { id: '019d92d2-e1f6-7d05-9803-3948dbc4c418' });
     });
 });

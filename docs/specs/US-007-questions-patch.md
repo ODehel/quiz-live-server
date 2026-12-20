@@ -18,8 +18,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Modification partielle — `PATCH /api/v1/questions/:id`
 
 | # | Critère | Résultat attendu |
@@ -37,12 +35,40 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-11 | PATCH avec `choices` sur une question SPEED | `400 VALIDATION_ERROR` (une question SPEED ne peut pas avoir de `choices`) |
 | CA-12 | Modification de `correct_answer` : doit correspondre à un des `choices` actuels (ou des nouveaux `choices` si fournis dans le même PATCH) | Sinon → `400 VALIDATION_ERROR` |
 | CA-13 | Modification de `level`, `time_limit`, `points` : mêmes règles que le POST | Plages respectées |
-| CA-14 | Modification de `image_path` : doit être une chaîne non vide ou `null` (pour supprimer) | Chaîne vide → `400 VALIDATION_ERROR` |
-| CA-15 | Modification de `audio_path` : doit être une chaîne non vide ou `null` (pour supprimer) | Chaîne vide → `400 VALIDATION_ERROR` |
 | CA-16 | Les données envoyées sont identiques à l'existant | `200 OK` avec la question inchangée, `last_updated_at` **non modifié** |
 | CA-17 | ID inexistant | `404 NOT_FOUND` |
 | CA-18 | Le `Content-Type` doit être `application/json` | Sinon → `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` |
 | CA-19 | Body vide `{}` | `200 OK` avec la question inchangée (aucune modification) |
+
+> **Note du 2026-12-19 (décisions #54, #258 et #268)** — CA-14 et CA-15 (`image_path` et `audio_path` modifiables par `PATCH`) sont retirés, sur choix d'Olivier : les médias ne se gèrent que par les routes d'envoi d'US-016, comme au `PUT` (US-005 CA-42 et CA-43) ; `image_path` ou `audio_path` présent dans le body, quelle que soit la valeur (`null`, chaîne vide, chemin), répond `400 UNKNOWN_FIELDS`. CA-25 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré comme CA-18 d'US-006 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée) ; le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc ni CA-14, ni CA-15, ni CA-25.
+
+### Ordre des contrôles du `PATCH` et constats reportés (décision #268)
+
+> Constats reportés d'office. Un seul touche des données de partie : une question déjà jouée ou dans un quiz reste modifiable (comme le `PUT`, voir plus bas), reporté d'office et à challenger ; les autres ne touchent ni joueur, ni maître du jeu, ni buzzer, ni écran, ni score. **Aucun CA n'est ajouté, retiré ni renuméroté** (hors la note ci-dessus). Le code fait ce qui est écrit ici.
+
+L'ordre est celui du `PUT` (US-005, décisions #102, #30, #96) là où le CDC ne tranche pas ; une requête peut cumuler plusieurs erreurs, une réponse ne porte qu'un code.
+
+| Rang | Contrôle | Réponse |
+|---|---|---|
+| 1 | Limite de débit, authentification, rôle (CA-20 à CA-22) | `429`, `401`, `403` |
+| 2 | `Content-Type` non conforme (CA-18), charset compris | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` |
+| 3 | JSON invalide | `400` |
+| 4 | `:id` du chemin mal formé | `400 INVALID_UUID` |
+| 5 | Corps non objet | `400 INVALID_BODY` |
+| 6 | Champ hors des sept champs modifiables et de `type` : `id` (CA-6), `image_path`, `audio_path`, tout autre | `400 UNKNOWN_FIELDS` |
+| 7 | `type` présent, même identique ou `null` (CA-5) | `400 TYPE_CHANGE_NOT_ALLOWED` |
+| 8 | Champ modifiable à `null` (CA-3, CA-4) | `400 VALIDATION_ERROR` (« Question <champ> must not be null. ») |
+| 9 | `:id` inexistant (CA-17) | `404 NOT_FOUND` |
+| 10 | Contrôles de la question résultante, dans l'ordre du `PUT` (décisions #19 à #29) : forme du `theme_id` (`INVALID_UUID`), types, titre, `choices`, `correct_answer`, plages ; `choices` sur une question `SPEED` (CA-11) ; thème inexistant (CA-8, décision #26) | `400` |
+| 11 | Titre déjà pris par une autre question | `409 QUESTION_ALREADY_EXISTS` |
+| 12 | Aucun changement réel (CA-16, CA-19) : aucun `UPDATE`, `last_updated_at` inchangé | `200` |
+
+- **L'`id` du body n'est pas comparé à l'URL** : il est un champ inconnu (CA-6), jamais `ID_MISMATCH` ni `INVALID_UUID` (le `PUT`, lui, accepte un `id` identique, US-005 CA-38).
+- **Les champs inconnus passent avant `type`**, comme au `PUT` ; `type` passe avant les `null` (CA-5 : « immédiatement »).
+- **Le `404` passe avant les contrôles des valeurs** : la question résultante demande la question stockée. Au `PUT`, les valeurs sont jugées avant le `404`.
+- **Pas de refus sur une question déjà jouée ni dans un quiz** : comme le `PUT`, le `PATCH` modifie le contenu d'une question jouée ou rattachée à un quiz (les réponses enregistrées gardent leur `question_id`). À rouvrir avec la partie jouée si l'on veut figer une question jouée.
+- **La question résultante est jugée comme celle d'un `PUT`** : même validateur, mêmes messages ; la comparaison avec la question stockée se fait après normalisation (espaces du titre, de la réponse et des `choices`), l'ordre des `choices` compte (US-005 CA-37).
+- **`choices: null` sur une `SPEED`** : `VALIDATION_ERROR` du `null` (rang 8), avant la règle de la `SPEED` (CA-11) ; même code, message différent.
 
 ### Sécurité et transversalité
 
@@ -57,7 +83,6 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | CA-22 | Rate limiting (voir annexe CA-RateLimit) | Dépassement → `429 RATE_LIMIT_EXCEEDED` avec header `Retry-After: 60` |
 | CA-23 | Méthode HTTP (voir annexe CA-MethodNotAllowed) | `405 METHOD_NOT_ALLOWED` avec header `Allow` adapté |
 | CA-24 | Erreur serveur (voir annexe CA-InternalError) | `500 INTERNAL_SERVER_ERROR` sans détails techniques |
-| CA-25 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
 
 ---
 
@@ -159,16 +184,7 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X PATCH "$BASE_URL/api/v1/questions/$QUE
   -d '{"correct_answer": "Réponse inexistante dans choices"}'
 ```
 
-**CA-14** — `image_path` à chaîne vide → `400 VALIDATION_ERROR`
-
-```bash
-curl -s -w "\n→ HTTP %{http_code}\n" -X PATCH "$BASE_URL/api/v1/questions/$QUESTION_ID" \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"image_path": ""}'
-```
-
-**CA-14** — `image_path` à `null` (suppression) → `200 OK`
+**`image_path` présent** (CA-14 et CA-15 retirés, décision #268) → `400 UNKNOWN_FIELDS`
 
 ```bash
 curl -s -w "\n→ HTTP %{http_code}\n" -X PATCH "$BASE_URL/api/v1/questions/$QUESTION_ID" \
@@ -250,8 +266,8 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 Body entrant
   → Champ absent      → champ non modifié (conservé tel quel en base)
   → Champ présent     → champ mis à jour avec la nouvelle valeur
-  → Champ à null      → suppression de la valeur (uniquement pour image_path et audio_path)
-                         champs obligatoires à null → 400 VALIDATION_ERROR
+  → Champ à null      → 400 VALIDATION_ERROR (aucun champ modifiable n'est nullable ;
+                         image_path et audio_path sont refusés en UNKNOWN_FIELDS, décision #268)
 ```
 
 ### Validation croisée `correct_answer` / `choices`
@@ -276,15 +292,13 @@ Voir [Conventions techniques — Versioning API](../shared/CONVENTIONS-TECHNIQUE
 ### Structure des fichiers
 
 ```
-src/
-  routes/
-    questionRoute.js         ← endpoint PATCH /api/v1/questions/:id (ajouté par US-007)
-  routes/__tests__/
-    questionRoute.test.js    ← tests d'intégration CA-1 à CA-25
-  utils/
-    mergeQuestion.js         ← logique de fusion JSON Merge Patch et validation croisée
-  utils/__tests__/
-    mergeQuestion.test.js    ← tests unitaires
+src/questions/
+  question-route.ts                      ← endpoint PATCH /api/v1/questions/:id (ajouté par US-007)
+  question-service.interface.ts          ← patchQuestion(id, fields)
+  default-question-service.ts            ← patchQuestion : refus des champs, fusion avec la question stockée, puis les contrôles du PUT
+  question-route.test.ts                 ← tests de la route (service simulé)
+  default-question-service.test.ts       ← tests du service
+  question-patch-routes-server.test.ts   ← tests sur le hub assemblé (jetons, SQLite)
 ```
 
 ---
@@ -335,11 +349,10 @@ Voir le [Catalogue — Questions (US-005 & US-006)](error-codes.md#questions-us-
 | Validation des champs présents dans le body uniquement | Filtrage avancé de la liste (US-006) |
 | Validation croisée `correct_answer`/`choices` sur l'état résultant | Interface Angular |
 | Immutabilité du `type` via PATCH | Déploiement / CI-CD |
-| Suppression de `image_path`/`audio_path` via `null` | |
+| | Médias `image_path` / `audio_path` (routes d'US-016, décision #268) |
 | Détection d'absence de changement réel (pas de mise à jour inutile) | |
 | Réutilisation des middlewares `authenticate` et `authorize` | |
 | Rate limiting (100 req/min) | |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
 
@@ -367,6 +380,6 @@ Lorsque les données résultantes de la fusion sont identiques aux données exis
 
 ### Dépendance avec US-005
 
-Cette US étend l'infrastructure de l'US-005 (table `T_QUESTION_QST`, middlewares, validateurs). La logique de fusion PATCH doit être isolée dans un utilitaire dédié (`mergeQuestion.js`) pour respecter le **principe de responsabilité unique (SRP — SOLID)** et permettre la réutilisation.
+Cette US étend l'infrastructure de l'US-005 (table `T_QUESTION_QST`, middlewares, validateurs). La fusion PATCH est une méthode du service (`patchQuestion`) qui rend la question résultante à `updateQuestion` : la validation d'une question n'a qu'un seul endroit (DRY). Aucun utilitaire `mergeQuestion` (décision #268).
 
 ---

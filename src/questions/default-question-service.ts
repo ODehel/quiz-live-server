@@ -29,9 +29,10 @@ import { ValidationError } from "./validation-error";
 const CHOICES_COUNT = 4;
 const SHORT_TEXT_MIN_LENGTH = 1;
 const SHORT_TEXT_MAX_LENGTH = 40;
-const UPDATE_ALLOWED_FIELDS = ["id", "type", "theme_id", "title", "correct_answer", "choices", "level", "time_limit", "points"];
-const UPDATE_REQUIRED_SPEED_FIELDS = ["theme_id", "title", "correct_answer", "level", "time_limit", "points"];
-const UPDATE_REQUIRED_MCQ_FIELDS = ["theme_id", "title", "choices", "correct_answer", "level", "time_limit", "points"];
+const PATCH_FIELDS = ["theme_id", "title", "correct_answer", "choices", "level", "time_limit", "points"];
+const UPDATE_ALLOWED_FIELDS = ["id", "type", ...PATCH_FIELDS];
+const UPDATE_REQUIRED_MCQ_FIELDS = PATCH_FIELDS;
+const UPDATE_REQUIRED_SPEED_FIELDS = PATCH_FIELDS.filter(field => field !== "choices");
 
 export type CreateQuestionInput = CreateMcqInput | CreateSpeedInput;
 
@@ -132,6 +133,15 @@ export class DefaultQuestionService implements QuestionService {
         return updated;
     }
 
+    patchQuestion(id: string, fields: Record<string, unknown>): Question {
+        this.rejectUnpatchableFields(fields);
+
+        const existing = this.getExistingQuestion(id);
+        const stored = Object.fromEntries(["type", ...PATCH_FIELDS].filter(field => field in existing).map(field => [field, existing[field as keyof Question]]));
+
+        return this.updateQuestion(id, { ...stored, ...fields } as unknown as CreateQuestionInput);
+    }
+
     getQuestionById(id: string): Question {
         return this.getExistingQuestion(id);
     }
@@ -193,6 +203,23 @@ export class DefaultQuestionService implements QuestionService {
         const unknownFields = Object.keys(input).filter(field => !UPDATE_ALLOWED_FIELDS.includes(field));
         if (unknownFields.length > 0) {
             throw new UnknownFieldsError(unknownFields);
+        }
+    }
+
+    // What a patch cannot carry, judged before the question is read: a field outside the patchable ones, a type (even the stored one), a null field.
+    private rejectUnpatchableFields(fields: Record<string, unknown>): void {
+        const unknownFields = Object.keys(fields).filter(field => field !== "type" && !PATCH_FIELDS.includes(field));
+        if (unknownFields.length > 0) {
+            throw new UnknownFieldsError(unknownFields);
+        }
+
+        if ("type" in fields) {
+            throw new TypeChangeNotAllowedError();
+        }
+
+        const nullField = PATCH_FIELDS.find(field => fields[field] === null);
+        if (nullField !== undefined) {
+            throw new ValidationError(`Question ${nullField} must not be null.`);
         }
     }
 

@@ -5026,3 +5026,34 @@ Preuve : refactor sous tests verts (aucune assertion changée) ; `tsc`, lint (co
 - `DEBTS.md` : la dette #138 « Identité d'une session enregistrée lue par cast » est supprimée.
 - Le verdict `auth_refresh` et `refresh` portent l'identité alors que la session la détient : la session ne la relit pas elle-même pour n'avoir aucun chemin inatteignable.
 - À challenger : (a) `refresh(token, identity)` qui reçoit ce que la session sait déjà ; (b) deux tables de traitements plutôt qu'une ; (c) les noms `AdminIdentity`, `BuzzerIdentity`, `SessionIdentity`, `identityOf`.
+
+## #268 — feat(questions): update one field of a question with PATCH
+
+*US-007 CA-1 à CA-13, CA-16 à CA-24. Applique #54, #102, #26 et #258 ; #1 à #267 ne sont pas modifiées.*
+
+**Contexte.** Le `PUT` complet existe et Angular l'emploie (#174) ; le CDC d'US-007 attendait un besoin de modifier un seul champ, que rien n'établit côté Angular : la livraison est demandée par Olivier. Le CDC d'US-007 laissait ouverts l'ordre des contrôles, le sort des médias (CA-14 et CA-15 contredisent US-005 CA-42 et CA-43, où ils ne sont pas gérés par le `PUT`), le `409` sur le titre, et ce qu'un `PATCH` fait d'une question jouée.
+
+**Décision.** Choix d'Olivier : 1, 2 et 3 ; le reste est reporté d'office. Le constat 6 touche des données de partie (une question déjà jouée ou dans un quiz reste modifiable, comme le `PUT`) : c'est un comportement du `PUT` repris tel quel, reporté d'office et à challenger, pas un constat hors partie jouée ; les autres ne la touchent pas.
+1. **`image_path` et `audio_path` sont écartés du `PATCH` comme du `PUT`** : présents, quelle que soit la valeur (`null` compris), `400 UNKNOWN_FIELDS`. Les médias ne se gèrent que par les routes d'envoi d'US-016. CA-14 et CA-15 sont retirés d'US-007 (note datée, numérotation conservée).
+2. **CA-25 (couverture) retiré** d'US-007 avec son bandeau, comme CA-18 d'US-006 (#54, #258).
+3. **Une seule PR** pour les champs simples et les `choices`.
+4. **Fusion JSON Merge Patch (RFC 7396)** : le service lit la question stockée, laisse les champs présents du body remplacer les siens, puis juge la question résultante par `updateQuestion`. Mêmes validateurs, mêmes messages, même `409`, même comparaison « identique à l'existant » que le `PUT` : aucune règle n'est écrite deux fois. `correct_answer` se juge donc sur les `choices` résultants (CA-12), `choices` sur une `SPEED` est un `VALIDATION_ERROR` (CA-11), et un patch vide ou identique ne fait aucun `UPDATE` ni changement de `last_updated_at` (CA-16, CA-19).
+5. **Constats reportés d'office** (écrits dans « Ordre des contrôles du `PATCH` » d'US-007) :
+   1. Ordre du `PUT` là où le CDC se tait : `415`, JSON, `:id` du chemin (`INVALID_UUID`), corps non objet (`INVALID_BODY`), puis, propres au `PATCH`, champs inconnus, `type`, `null`, `404`, contrôles de la question résultante (ordre du `PUT`, #26 pour le thème), `409`, absence de changement.
+   2. L'`id` du body est un champ inconnu (CA-6), jamais `ID_MISMATCH` : `rejectInvalidBodyId` reste au `PUT` seul.
+   3. Les champs inconnus passent avant `type`, `type` (même identique ou `null`) avant les `null` : CA-5 dit « immédiatement ».
+   4. Un `null` sur un champ modifiable répond `VALIDATION_ERROR`, message « Question <champ> must not be null. » (le CDC ne donne pas de message).
+   5. Le `404` passe avant les contrôles des valeurs (la question résultante demande la question stockée) ; le `PUT` les juge avant.
+   6. Pas de refus sur une question déjà jouée ou dans un quiz, comme le `PUT`.
+   7. `409 QUESTION_ALREADY_EXISTS` sur le titre d'une autre question (le CDC ne le liste pas, son diagramme le nomme).
+6. **Découpage (choix de l'agent, non observable).** `patchQuestion(id, fields)` dans le service (l'ordre du CDC « utilitaire `mergeQuestion` » n'a pas été suivi : une méthode de deux lignes qui délègue, sans consommateur autre) ; la route partage avec le `PUT` la lecture du `:id` et du corps (`readUpdate`).
+- **Écartés** : un utilitaire `mergeQuestion` et un second validateur (la règle serait à deux endroits) ; un `PATCH` qui refuse une question jouée (hors CDC, partie jouée) ; `ID_MISMATCH` sur l'`id` du body (contredit CA-6).
+
+Preuve : red/green par groupes de refus (service, puis route) ; deux `spec:` nés verts (règles de la question résultante, hub assemblé) ; `mutation:changed` sur `question-route.ts` et `default-question-service.ts` : 676 mutants, score 100, aucun survivant ; `tsc`, lint, `layers`, `knip`, `knip:production`, `duplication:guard`, `duplication:tests` (état régénéré, voir plus bas) et tests verts.
+
+**Conséquences.**
+- `DEBTS.md` : la dette « US-007, `PATCH` des questions » est remplacée par « `PATCH` des questions : choix hors CDC (#268) » (dont : le besoin Angular n'est pas établi) et « Diagrammes d'US-007 non mis à jour » ; US-007 sort de la ligne des CA de couverture ; la ligne du `405` ne rouvre plus rien avec US-007.
+- `.jscpd.tests.baseline.json` régénéré : quatre empreintes de `server.test.ts` et du double de `QuestionService` partagé avec `ws-route.test.ts` changent parce que leurs lignes sont retouchées (`PATCH` ajouté aux tables d'écriture, `patchQuestion` au double) ; cinq empreintes les remplacent sur ces mêmes lignes (+1 : une table, une fois allongée, se coupe en deux copies).
+- `server.test.ts` : `PATCH` n'est plus la méthode non supportée de `/api/v1/questions/:id` (remplacé par `POST`) ; `Allow` vaut `GET, PUT, PATCH, DELETE`.
+- Le `PATCH` peut changer le contenu d'une question jouée ou d'un quiz ; les réponses enregistrées gardent leur `question_id`. À rouvrir avec la partie jouée.
+- À challenger : (a) le `404` avant les contrôles des valeurs (inverse du `PUT`) ; (b) le message des `null` ; (c) les médias écartés du `PATCH` malgré CA-14 et CA-15 (choix d'Olivier) ; (d) l'absence de refus d'une question jouée ; (e) le `409` sur le titre ; (f) `updateQuestion` relit la question que `patchQuestion` vient de lire (deux lectures SQLite, pour ne pas dupliquer la fin du `PUT`) ; (g) le besoin du `PATCH` côté Angular non établi.

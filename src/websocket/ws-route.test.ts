@@ -167,6 +167,7 @@ describe("WebSocket", () => {
             getQuestionById: vi.fn(),
             getAll: vi.fn(),
             updateQuestion: vi.fn(),
+            patchQuestion: vi.fn(),
             deleteQuestion: vi.fn()
         };
         mockUuidValidator = {
