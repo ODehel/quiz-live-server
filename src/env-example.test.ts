@@ -52,7 +52,7 @@ describe('.env.example', () => {
         }
     })
 
-    it.each(['BCRYPT_COST', 'SQLITE_DB_PATH', 'JWT_EXPIRATION', 'MAX_WS_CONNECTIONS_PER_MINUTE'])('writes %s as a comment only, with its default', name => {
+    it.each(['BCRYPT_COST', 'SQLITE_DB_PATH', 'JWT_EXPIRATION', 'MAX_WS_CONNECTIONS_PER_MINUTE', 'DISCOVERY_PORT'])('writes %s as a comment only, with its default', name => {
         const written = LINES.filter(line => line.includes(name))
         const commentedDefault = new RegExp(`^# ${name}=\\S+$`)
         expect(written.some(line => commentedDefault.test(line))).toBe(true)
@@ -82,6 +82,13 @@ describe('.env.example', () => {
         expect(rule).toMatch(/^#/)
         expect(rule).toContain('2147483647')
         expect(rule).toContain('chiffres')
+    })
+
+    it('writes DISCOVERY_PORT with its default 47000 and its rule on the line above: UDP port of the buzzers looking for the hub, from 1 to 65535 (US-023 CA-1 and CA-4)', () => {
+        const rule = LINES[LINES.indexOf('# DISCOVERY_PORT=47000') - 1] ?? ''
+        expect(rule).toMatch(/^#/)
+        expect(rule).toContain('UDP')
+        expect(rule).toContain('65535')
     })
 
     it('says in its header that it is a model to copy to .env, then to edit', () => {

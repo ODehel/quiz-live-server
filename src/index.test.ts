@@ -2,6 +2,8 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
 import jwt from 'jsonwebtoken'
+import { createSocket } from 'node:dgram'
+import { once } from 'node:events'
 import { connect, createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -9,8 +11,9 @@ import { request as httpRequest } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
-import { readPort } from './common/read-port'
+import { readDiscoveryPort, readPort } from './common/read-port'
 import { freePort, startOnFreePortWith } from './test-support/hub-on-free-port'
+import { heldUdpPort } from './test-support/held-udp-port'
 import { filePermissionsSkipReason, restorePermissions } from './test-support/file-permissions'
 import { signedToken } from './test-support/signed-token'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -64,8 +67,11 @@ afterEach(async () => {
 // The environment is explicit, so that the result depends neither on a .env nor on the machine.
 // The working directory is the temporary one, so that no .env of the repository is read either.
 // An override valued undefined removes the variable from the environment of the hub.
+// Each hub answers the buzzers on the UDP port of the number of its HTTP port (US-023: they may be equal), unless the test names another:
+// no hub of the tests binds the default discovery port of the machine, but one whose PORT is left out (''), which withRequestedPortsRecorded redirects.
 function startHub(port: string, overrides: Record<string, string | undefined> = {}): Hub {
-    const environment = { JWT_SECRET, SQLITE_DB_PATH: join(workDirectory, 'hub.db'), PORT: port, ...overrides }
+    const discoveryPort = port === '' ? {} : { DISCOVERY_PORT: port }
+    const environment = { JWT_SECRET, SQLITE_DB_PATH: join(workDirectory, 'hub.db'), PORT: port, ...discoveryPort, ...overrides }
     const child = spawn(process.execPath, [TSX_CLI, INDEX], {
         cwd: workDirectory,
         env: Object.fromEntries(Object.entries(environment).filter(([, value]) => value !== undefined)),
@@ -159,11 +165,12 @@ function startHubOnFreePort(overrides: Record<string, string | undefined> = {},
     }, hub => hub.errors().includes('EADDRINUSE'), nextPort)
 }
 
-// The overrides of a hub whose requested ports are read by requestedPorts(), and which never opens the real default port (readPort({})):
+// The overrides of a hub whose requested ports are read by requestedPorts() and requestedDiscoveryPorts(), and which never opens the real
+// default ports (readPort({}) and readDiscoveryPort({})):
 // its NODE_OPTIONS keeps the modules that the overrides already preload.
 function withRequestedPortsRecorded(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
     const nodeOptions = [overrides.NODE_OPTIONS, REQUESTED_PORTS_IMPORT].filter(option => option !== undefined).join(' ')
-    return { ...overrides, NODE_OPTIONS: nodeOptions, REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: String(readPort({})) }
+    return { ...overrides, NODE_OPTIONS: nodeOptions, REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: String(readPort({})), REDIRECTED_DISCOVERY_PORT: String(readDiscoveryPort({})) }
 }
 
 function requestedPortsFile(): string {
@@ -173,6 +180,17 @@ function requestedPortsFile(): string {
 // The ports that the hub asked to listen on, in order; none when it never asked. A refused hub is proved this way, by the hub itself:
 // whether something answers on its port depends on the other servers of the run too.
 function requestedPorts(): string[] {
+    return requestedLines().filter(line => !line.startsWith(UDP_LINE))
+}
+
+// The UDP ports that the hub asked to bind, in order (US-023/CA-1): recorded in the same file, apart from the ports of listen.
+function requestedDiscoveryPorts(): string[] {
+    return requestedLines().filter(line => line.startsWith(UDP_LINE)).map(line => line.slice(UDP_LINE.length))
+}
+
+const UDP_LINE = 'udp/'
+
+function requestedLines(): string[] {
     try {
         return readFileSync(requestedPortsFile(), 'utf8').split('\n').filter(line => line !== '')
     } catch {
@@ -418,6 +436,15 @@ async function occupyPort(): Promise<{ port: number, release: () => Promise<void
         })
     })
     return { port, release: () => new Promise<void>(done => holder.close(() => done())) }
+}
+
+// A UDP port that is free when probed, never the default discovery port of the hub, which a hub of the machine may hold.
+async function freeUdpPort(): Promise<number> {
+    for (;;) {
+        const probe = await heldUdpPort()
+        await probe.release()
+        if (probe.port !== readDiscoveryPort({})) return probe.port
+    }
 }
 
 // Rows of every table of a database file, by table name.
@@ -1168,7 +1195,8 @@ function expectRefusedWithoutListening(hub: Hub, exit: Exit): void {
 
 describe('hub startup: listen refused by the system', () => {
     it.skipIf(PRIVILEGED_PORT_SKIP !== undefined)('US-001/CA-8 refuses to start when it has no right to listen on the privileged port ' + PRIVILEGED_PORT + ': exit code 1, listen EACCES on the error output, nothing on the standard output' + SKIPPED_EACCES, async () => {
-        const hub = startHub(String(PRIVILEGED_PORT))
+        // Its discovery port is not privileged: the refusal must come from listen.
+        const hub = startHub(String(PRIVILEGED_PORT), { DISCOVERY_PORT: String(await freeUdpPort()) })
 
         const exit = await exitOf(hub)
 
@@ -1513,16 +1541,16 @@ async function startHubForAdmin(overrides: Record<string, string | undefined>): 
 // The rule is proved by read-max-ws-connections-per-minute.test.ts and the window by ws-connection-policy.test.ts. Every refusal leaves the working directory empty.
 const MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL = 'Server starting failed: MAX_WS_CONNECTIONS_PER_MINUTE must be an integer between 1 and 2147483647, written with digits only.'
 
-describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
-    // A hub that leaves with exit code 1 and a single startup error, having listened on nothing; resolves with it for the assertions on the message.
-    async function refusedHub(overrides: Record<string, string | undefined>, port?: string): Promise<Hub> {
-        const hub = startHub(port ?? String(await freePort()), withRequestedPortsRecorded(overrides))
-        expectRefusedWithoutListening(hub, await exitOf(hub))
-        expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
-        expect(requestedPorts()).toEqual([])
-        return hub
-    }
+// A hub that leaves with exit code 1 and a single startup error, having listened on nothing; resolves with it for the assertions on the message.
+async function refusedHub(overrides: Record<string, string | undefined>, port?: string): Promise<Hub> {
+    const hub = startHub(port ?? String(await freePort()), withRequestedPortsRecorded(overrides))
+    expectRefusedWithoutListening(hub, await exitOf(hub))
+    expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+    expect(requestedPorts()).toEqual([])
+    return hub
+}
 
+describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
     it.each(['', 'abc', '1.5', '0', '-1', '  \t', '2147483648'])('US-009/CA-26 refuses to start when MAX_WS_CONNECTIONS_PER_MINUTE is %j: exit code 1, the message on the error output, nothing listens, no database created', async (invalid) => {
         const hub = await refusedHub({ MAX_WS_CONNECTIONS_PER_MINUTE: invalid })
 
@@ -1577,6 +1605,145 @@ describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
 
         expect(hub.errors()).toContain(SQLITE_DB_PATH_REFUSAL)
         expect(hub.errors()).not.toContain('MAX_WS_CONNECTIONS_PER_MINUTE')
+    }, TEST_TIMEOUT_MS)
+})
+
+const DEFAULT_DISCOVERY_PORT = 47000
+const DISCOVERY_REQUEST = 'BUZZOLIVE?HUB'
+const DISCOVERY_PORT_REFUSAL = 'Server starting failed: DISCOVERY_PORT must be an integer between 1 and 65535.'
+
+interface Answer {
+    text: string
+    from: number
+}
+
+// A buzzer of the test looking for the hub: a UDP socket on every IPv4 interface, which sends datagrams and reads the first answer it gets.
+async function buzzerLookingForTheHub(): Promise<{ send: (datagram: string, port: number, host?: string) => void, firstAnswer: Promise<Answer>, close: () => Promise<void> }> {
+    const socket = createSocket('udp4')
+    const listening = once(socket, 'listening')
+    socket.bind({ port: 0 })
+    await listening
+    const answered = once(socket, 'message').then(([datagram, sender]) => ({ text: (datagram as Buffer).toString('latin1'), from: (sender as { port: number }).port }))
+    const timeout = new Promise<never>((_, fail) => setTimeout(() => fail(new Error('No answer of the hub after ' + WAIT_MS + ' ms')), WAIT_MS))
+    return {
+        send: (datagram, port, host = '127.0.0.1') => socket.send(Buffer.from(datagram, 'latin1'), port, host),
+        firstAnswer: Promise.race([answered, timeout]),
+        close: () => new Promise<void>(done => socket.close(() => done()))
+    }
+}
+
+// What the hub answers to its first datagram, the request of a buzzer, sent to its discovery port.
+async function answerOfTheHub(discoveryPort: number, host?: string): Promise<Answer> {
+    const buzzer = await buzzerLookingForTheHub()
+    try {
+        buzzer.send(DISCOVERY_REQUEST, discoveryPort, host)
+        return await buzzer.firstAnswer
+    } finally {
+        await buzzer.close()
+    }
+}
+
+describe('hub discovery by the buzzers (US-023)', () => {
+    it('US-023/CA-2 answers the request of a buzzer, from its discovery port to the port of the buzzer, with the service and its HTTP port in one line of JSON, the discovery port being the HTTP port', async () => {
+        const { port } = await startHubOnFreePort()
+
+        expect(await answerOfTheHub(port)).toEqual({ text: '{"service":"buzzolive-hub","port":' + port + '}', from: port })
+    }, TEST_TIMEOUT_MS)
+
+    it('US-023/CA-1 and CA-2 answers on the UDP port written in DISCOVERY_PORT with its HTTP port, not the discovery one', async () => {
+        const discoveryPort = await freeUdpPort()
+        const { port } = await startHubOnFreePort({ DISCOVERY_PORT: String(discoveryPort) })
+
+        expect(await answerOfTheHub(discoveryPort)).toEqual({ text: '{"service":"buzzolive-hub","port":' + port + '}', from: discoveryPort })
+    }, TEST_TIMEOUT_MS)
+
+    it.skipIf(NO_NON_LOOPBACK_IPV4)('US-023/CA-1 answers on the first IPv4 address that is not a loopback one, not on the loopback alone', async () => {
+        const { port } = await startHubOnFreePort()
+
+        expect((await answerOfTheHub(port, FIRST_NON_LOOPBACK_IPV4)).from).toBe(port)
+    }, TEST_TIMEOUT_MS)
+
+    // The preloaded module has the hub bind another UDP port than 47000, so that the real 47000 of the machine is neither needed nor opened.
+    it('US-023/CA-1 asks to bind the UDP port 47000 when DISCOVERY_PORT is absent, then listens', async () => {
+        await startHubOnFreePort(withRequestedPortsRecorded({ DISCOVERY_PORT: undefined }), { beforeEachAttempt: () => rmSync(requestedPortsFile(), { force: true }) })
+
+        expect(requestedDiscoveryPorts()).toEqual([String(DEFAULT_DISCOVERY_PORT)])
+    }, TEST_TIMEOUT_MS)
+
+    it.each([
+        ['another text', 'HELLO'],
+        ['13 other bytes', 'BUZZOLIVE!HUB'],
+        ['a prefix of the request', 'BUZZOLIVE?'],
+        ['the request in lower case', 'buzzolive?hub'],
+        ['the request followed by a line feed', DISCOVERY_REQUEST + '\n'],
+        ['the request followed by a byte', DISCOVERY_REQUEST + 'X'],
+        ['an empty datagram', '']
+    ])('US-023/CA-3 does not answer %s, keeps running and answers the next request', async (_name, datagram) => {
+        const { hub, port } = await startHubOnFreePort()
+        const buzzer = await buzzerLookingForTheHub()
+        try {
+            buzzer.send(datagram, port)
+            buzzer.send(DISCOVERY_REQUEST, port)
+
+            expect(await buzzer.firstAnswer).toEqual({ text: '{"service":"buzzolive-hub","port":' + port + '}', from: port })
+            expect(hub.child.exitCode).toBeNull()
+        } finally {
+            await buzzer.close()
+        }
+    }, TEST_TIMEOUT_MS)
+
+    it.each(['', 'abc', '0', '65536', ' 47000', '+47000', '4.7'])('US-023/CA-4 refuses to start when DISCOVERY_PORT is %j: exit code 1, a message naming DISCOVERY_PORT and its rule without repeating the value, no UDP port asked for, no database created', async (invalid) => {
+        const hub = await refusedHub({ DISCOVERY_PORT: invalid })
+
+        expect(hub.errors()).toContain(DISCOVERY_PORT_REFUSAL)
+        expect(hub.errors().replace(DISCOVERY_PORT_REFUSAL, '')).not.toContain(invalid.trim() || 'DISCOVERY_PORT')
+        expect(requestedDiscoveryPorts()).toEqual([])
+        expect(filesOfWorkDirectory()).toEqual([])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-023/CA-4 accepts leading zeros in DISCOVERY_PORT, as in PORT', async () => {
+        const discoveryPort = await freeUdpPort()
+        const { port } = await startHubOnFreePort({ DISCOVERY_PORT: '0' + discoveryPort })
+
+        expect((await answerOfTheHub(discoveryPort)).text).toBe('{"service":"buzzolive-hub","port":' + port + '}')
+    }, TEST_TIMEOUT_MS)
+
+    it.each([
+        ['JWT_SECRET', { JWT_SECRET: 'short' }],
+        ['MAX_REQUESTS_PER_MINUTE', { MAX_REQUESTS_PER_MINUTE: 'abc' }],
+        ['MAX_WS_CONNECTIONS_PER_MINUTE', { MAX_WS_CONNECTIONS_PER_MINUTE: 'abc' }]
+    ] as const)('US-023/CA-4 reports only the %s error, with exit code 1, when DISCOVERY_PORT is invalid too', async (variable, overrides) => {
+        const hub = await refusedHub({ ...overrides, DISCOVERY_PORT: 'abc' })
+
+        expect(hub.errors()).toContain(variable)
+        expect(hub.errors()).not.toContain('DISCOVERY_PORT')
+    }, TEST_TIMEOUT_MS)
+
+    it('US-023/CA-4 reports only the PORT error, with exit code 1, when DISCOVERY_PORT is invalid too', async () => {
+        const hub = await refusedHub({ DISCOVERY_PORT: 'abc' }, 'abc')
+
+        expect(hub.errors()).toMatch(/^Server starting failed: PORT /m)
+        expect(hub.errors()).not.toContain('DISCOVERY_PORT')
+    }, TEST_TIMEOUT_MS)
+
+    it('US-023/CA-4 reports only the DISCOVERY_PORT error, with exit code 1, when SQLITE_DB_PATH is empty too', async () => {
+        const hub = await refusedHub({ DISCOVERY_PORT: 'abc', SQLITE_DB_PATH: '' })
+
+        expect(hub.errors()).toContain(DISCOVERY_PORT_REFUSAL)
+        expect(hub.errors()).not.toContain('SQLITE_DB_PATH')
+    }, TEST_TIMEOUT_MS)
+
+    it('US-023/CA-5 refuses to start when its UDP port is already in use: exit code 1, the system cause on the error output, never asks to listen in HTTP', async () => {
+        const holder = await heldUdpPort()
+        try {
+            const hub = await refusedHub({ DISCOVERY_PORT: String(holder.port) })
+
+            expect(hub.errors()).toMatch(/^Server starting failed: bind EADDRINUSE/m)
+            expect(hub.standardOutput()).not.toMatch(/Server listening at/)
+            expect(requestedDiscoveryPorts()).toEqual([String(holder.port)])
+        } finally {
+            await holder.release()
+        }
     }, TEST_TIMEOUT_MS)
 })
 
@@ -3596,6 +3763,46 @@ describe('real hub test support: each test talks to its own hub', () => {
 
             expect(listened).toMatchObject({ status: 0, stderr: '', boundPort: free })
             expect(requestedPorts()).toEqual([String(free)])
+        } finally {
+            await held.release()
+        }
+    }, TEST_TIMEOUT_MS)
+
+    const REFUSAL_NAMING_REDIRECTED_DISCOVERY_PORT = /^Error: requested-ports\.mjs: .*\bREDIRECTED_DISCOVERY_PORT\b/m
+
+    it.each(['', 'abc', ' 47000'])('requested-ports.mjs stops at load when REDIRECTED_DISCOVERY_PORT is %j, with an error that names REDIRECTED_DISCOVERY_PORT', (redirectedDiscoveryPort) => {
+        const loaded = loadRequestedPortsModule({ REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: '3000', REDIRECTED_DISCOVERY_PORT: redirectedDiscoveryPort })
+
+        expect(loaded.status).toBe(UNCAUGHT_EXCEPTION_EXIT_CODE)
+        expect(loaded.stderr).toMatch(REFUSAL_NAMING_REDIRECTED_DISCOVERY_PORT)
+    }, TEST_TIMEOUT_MS)
+
+    // A bare node process, with the module preloaded, that binds a UDP socket as the hub does (an options object, every IPv4 interface)
+    // on BIND_PORT: it writes the port that it bound, or the code of its failure.
+    const BIND_AS_THE_HUB = "const socket = require('node:dgram').createSocket('udp4');"
+        + "socket.once('error', error => { console.error(error.code); process.exitCode = 2 });"
+        + "socket.bind({ port: Number(process.env.BIND_PORT) }, () => { console.log(socket.address().port); socket.close() })"
+
+    function bindWithRequestedPortsModule(redirectedDiscoveryPort: number, bindPort: number) {
+        const env = { ...process.env, REQUESTED_PORTS_FILE: requestedPortsFile(), REDIRECTED_PORT: '3000', REDIRECTED_DISCOVERY_PORT: String(redirectedDiscoveryPort), BIND_PORT: String(bindPort) }
+        const bound = spawnSync(process.execPath, [REQUESTED_PORTS_IMPORT, '-e', BIND_AS_THE_HUB], { env, encoding: 'utf8', timeout: WAIT_MS })
+        return { status: bound.status, stderr: bound.stderr, boundPort: Number(bound.stdout.trim()) }
+    }
+
+    it.each([
+        ['binds a UDP port that the system picks when the bind asks for the port named by REDIRECTED_DISCOVERY_PORT', true],
+        ['binds as it is a UDP port other than the one named by REDIRECTED_DISCOVERY_PORT', false]
+    ] as const)('requested-ports.mjs %s, and records the UDP port asked for apart from the ports of listen', async (_name, redirected) => {
+        const held = await heldUdpPort()
+        try {
+            const asked = redirected ? held.port : await freeUdpPort()
+
+            const bound = bindWithRequestedPortsModule(held.port, asked)
+
+            expect(bound).toMatchObject({ status: 0, stderr: '' })
+            expect(bound.boundPort === asked).toBe(!redirected)
+            expect(requestedDiscoveryPorts()).toEqual([String(asked)])
+            expect(requestedPorts()).toEqual([])
         } finally {
             await held.release()
         }

@@ -26,6 +26,8 @@ export class QuizServer {
 
     async start(): Promise<void> {
         this.registerRoutes();
+        // The buzzers may look for the hub as soon as it listens: it answers them first (US-023/CA-1), and does not listen if it cannot (CA-5).
+        await this.configurations.server.discovery.start();
         await this.app.listen({ port: this.configurations.server.port, host: '0.0.0.0' });
         console.log("🚀 Server started at " + this.formatDateNow());
         console.log(this.formatMessageWithIpAndPort());
@@ -37,6 +39,7 @@ export class QuizServer {
 
     async stop(): Promise<void> {
         await this.app.close();
+        await this.configurations.server.discovery.stop();
     }
 
     private registerRoutes() {
