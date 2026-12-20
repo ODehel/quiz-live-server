@@ -5057,3 +5057,16 @@ Preuve : red/green par groupes de refus (service, puis route) ; deux `spec:` né
 - `server.test.ts` : `PATCH` n'est plus la méthode non supportée de `/api/v1/questions/:id` (remplacé par `POST`) ; `Allow` vaut `GET, PUT, PATCH, DELETE`.
 - Le `PATCH` peut changer le contenu d'une question jouée ou d'un quiz ; les réponses enregistrées gardent leur `question_id`. À rouvrir avec la partie jouée.
 - À challenger : (a) le `404` avant les contrôles des valeurs (inverse du `PUT`) ; (b) le message des `null` ; (c) les médias écartés du `PATCH` malgré CA-14 et CA-15 (choix d'Olivier) ; (d) l'absence de refus d'une question jouée ; (e) le `409` sur le titre ; (f) `updateQuestion` relit la question que `patchQuestion` vient de lire (deux lectures SQLite, pour ne pas dupliquer la fin du `PUT`) ; (g) le besoin du `PATCH` côté Angular non établi.
+
+## #269 — refactor(websocket): examine a token once
+
+**Contexte.** L'examen d'un jeton (expiré, puis invalide, puis `sub`) était écrit dans `authenticate` (`connection-session.ts`) et dans `refuseRenewal` (`token-refresh.ts`). Dette #172 soldée.
+
+**Décision.**
+1. `examineToken(token, tokenValidator)` (`token-examination.ts`) rend `expired`, `invalid` ou `valid` ; un jeton expiré l'est quoi que dise sa validité, et avant tout autre refus.
+2. `authenticate` et `refuseRenewal` l'appellent ; chacun garde ce qu'il fait de l'issue (journal, 4002 sans message d'un côté ; message `error` puis fermeture de l'autre). Le `sub` reste examiné par `refuseRenewal` seul, `authenticate` le lisant après l'examen puis passant par le résolveur.
+3. Comportement observable inchangé : codes, messages, journaux et ordre.
+
+**Preuve.** `red:`/`green:` du module (4 cas), `refactor:` des deux sites ; suite `websocket` et `index.test.ts` verte ; `mutation:changed` : aucun survivant ; `tsc`, lint, `layers`, `knip`, `knip:production`, duplication verts.
+
+**Conséquences.** `DEBTS.md` : la dette « L'échelle d'examen d'un jeton est écrite deux fois (#172) » est supprimée. Reste, hors périmètre : la lecture du `sub` n'est pas partagée (les deux sites ne l'utilisent pas de la même façon).
