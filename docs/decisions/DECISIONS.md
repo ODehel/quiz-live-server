@@ -5077,3 +5077,16 @@ Preuve : red `participant-order.test.ts` (module absent + `@ts-expect-error` inu
 **Conséquences.**
 - `DEBTS.md` : nouvelle dette « Ordre d'un participant en `number` hors du pilote (#269) ».
 - À challenger : (a) `GameState.participants[].order` laissé en `number` ; (b) deux points de conversion, aux lectures SQLite ; (c) le test de type vit avec le type, comme `buzzer-sub.test.ts`.
+
+## #270 — refactor(websocket): examine a token once
+
+**Contexte.** L'examen d'un jeton (expiré, puis invalide, puis `sub`) était écrit dans `authenticate` (`connection-session.ts`) et dans `refuseRenewal` (`token-refresh.ts`). Dette #172 soldée.
+
+**Décision.**
+1. `examineToken(token, tokenValidator)` (`token-examination.ts`) rend `expired`, `invalid` ou `valid` ; un jeton expiré l'est quoi que dise sa validité, et avant tout autre refus.
+2. `authenticate` et `refuseRenewal` l'appellent ; chacun garde ce qu'il fait de l'issue (journal, 4002 sans message d'un côté ; message `error` puis fermeture de l'autre). Le `sub` reste examiné par `refuseRenewal` seul, `authenticate` le lisant après l'examen puis passant par le résolveur.
+3. Comportement observable inchangé : codes, messages, journaux et ordre.
+
+**Preuve.** `red:`/`green:` du module (4 cas), `refactor:` des deux sites ; suite `websocket` et `index.test.ts` verte ; `mutation:changed` : aucun survivant ; `tsc`, lint, `layers`, `knip`, `knip:production`, duplication verts.
+
+**Conséquences.** `DEBTS.md` : la dette « L'échelle d'examen d'un jeton est écrite deux fois (#172) » est supprimée. Reste, nommé en dette : la lecture du `sub`, que les deux sites n'utilisent pas de la même façon.

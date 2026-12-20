@@ -10,6 +10,7 @@ import { questionMediaOf, QuestionMediaMessage } from "./question-media";
 import { startTokenExpiry } from "./token-expiry";
 import { startTokenExpiryWarning } from "./token-expiry-warning";
 import { rawDataToString } from "./raw-data-to-string";
+import { examineToken } from "./token-examination";
 import { refuseRenewal } from "./token-refresh";
 import { WS_CLOSE_INVALID_TOKEN, WS_CLOSE_TOKEN_EXPIRED } from "./ws-close-codes";
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
@@ -80,13 +81,13 @@ export class ConnectionSession {
             this.rejectInvalidToken();
             return;
         }
-        const inspection = this.config.tokenValidator.inspectToken(token);
-        if (inspection.reason === "expired") {
+        const examination = examineToken(token, this.config.tokenValidator);
+        if (examination === "expired") {
             this.config.wsEventReporter.tokenExpired(this.ip);
             this.socket.close(WS_CLOSE_TOKEN_EXPIRED.code, WS_CLOSE_TOKEN_EXPIRED.reason);
             return;
         }
-        if (!inspection.valid) {
+        if (examination === "invalid") {
             this.rejectInvalidToken();
             return;
         }
