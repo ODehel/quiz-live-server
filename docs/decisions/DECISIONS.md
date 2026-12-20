@@ -5090,3 +5090,28 @@ Preuve : red `participant-order.test.ts` (module absent + `@ts-expect-error` inu
 **Preuve.** `red:`/`green:` du module (4 cas), `refactor:` des deux sites ; suite `websocket` et `index.test.ts` verte ; `mutation:changed` : aucun survivant ; `tsc`, lint, `layers`, `knip`, `knip:production`, duplication verts.
 
 **Conséquences.** `DEBTS.md` : la dette « L'échelle d'examen d'un jeton est écrite deux fois (#172) » est supprimée. Reste, nommé en dette : la lecture du `sub`, que les deux sites n'utilisent pas de la même façon.
+
+## #271 — feat(discovery): answer a buzzer looking for the hub
+
+*US-023 (nouvelle) ; sources : US-FW-023 du firmware (« Contrat attendu du hub ») et décision firmware #239. Périmètre validé par Olivier avant la session.*
+
+**Contexte.** Le hub tourne sur le PC de l'emprunteur, dont personne ne connaît l'adresse (décision firmware #239). Le buzzer la trouve par une demande UDP diffusée sur le réseau ; le hub doit y répondre. Aucun `dgram` n'existait dans `src/`.
+
+**Décision.**
+1. **Contrat** (US-023, CA-1 à CA-3) : écoute UDP sur `0.0.0.0` au port `DISCOVERY_PORT` ; les 13 octets ASCII `BUZZOLIVE?HUB`, comparés octet pour octet, reçoivent à l'adresse et au port source `{"service":"buzzolive-hub","port":<PORT>}` ; tout autre datagramme ne reçoit rien. Le port est réglable (choix d'Olivier ; US-FW-023 le proposait fixe).
+2. **`DISCOVERY_PORT`** (CA-4, choix d'Olivier) : défaut `47000`, même règle que `PORT` (US-001 CA-7), écrite une seule fois (`readPortOf` de `src/common/read-port.ts`, que `readPort` et `readDiscoveryPort` appellent avec leur nom et leur défaut). Contrôlée juste après `MAX_WS_CONNECTIONS_PER_MINUTE`, avant `SQLITE_DB_PATH` ; une seule erreur rapportée.
+3. **Écoute impossible** (CA-5, choix d'Olivier : refuser de démarrer) : `QuizServer.start` démarre la réponse avant `listen` ; son échec rejette le démarrage, `index.ts` sort en code `1` avec `Server starting failed: <cause>`, et l'HTTP n'est jamais demandé. La socket se ferme dans `QuizServer.stop`, après l'HTTP.
+4. **Découpage** (choix de l'agent, non observable) : règle pure `answerToDiscovery` dans `src/common/discovery-answer.ts` ; abstraction `DiscoveryResponder` (`start`, `stop`) dans `src/common/` ; adaptateur `UdpDiscoveryResponder` (`node:dgram`) dans `src/infrastructure/`, qui ne fait que porter les datagrammes et reçoit la règle en fonction ; composition dans `index.ts` ; `QuizServerConfiguration.discovery`, un répondeur inerte dans la configuration de test (`serverConfiguration`). Aucun dossier nouveau sous `src/`, aucune règle de couche changée.
+5. **Envoi échoué** : ignoré, sans journal ni nouvel essai (le buzzer redemande chaque seconde, US-FW-023 CA-2). Non observable.
+6. **Outillage de test** : `requested-ports.mjs` consigne aussi le port UDP demandé par un `bind` sous forme d'options (`udp/<port>`, à part des ports de `listen`) et lie un port choisi par le système pour celui que nomme `REDIRECTED_DISCOVERY_PORT` (facultative ; chiffres ASCII seulement quand elle est donnée) ; `withRequestedPortsRecorded` y passe `readDiscoveryPort({})`, et aucun test n'ouvre le vrai 47000. `startHub` donne à `DISCOVERY_PORT` le numéro de `PORT` sauf si le test le nomme ou laisse `PORT` de côté ; le test du port privilégié 80 prend un port UDP libre, pour que son refus vienne encore de `listen`.
+
+- **Constats reportés d'office** (US-023) : rien n'est affiché en console pour la découverte ; `DISCOVERY_PORT` peut valoir `PORT` (UDP et TCP distincts) ; la socket UDP se ferme à l'arrêt du serveur ; plusieurs hubs sur un réseau répondent tous.
+- **Écartés** : un dossier `src/discovery/` (une décision de couche de plus pour deux fichiers sans dépendance) ; l'adaptateur qui importe la règle (il ne porterait plus seulement les datagrammes) ; ouvrir la socket UDP hors de `QuizServer`, dans `index.ts` (sa fermeture ne suivrait plus l'arrêt du serveur) ; journaliser les demandes (non demandé).
+
+Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de `read-port.test.ts`, 22 cas par variable), de `answerToDiscovery`, de l'adaptateur (vrais datagrammes en `127.0.0.1`, port pris, port libéré), de `QuizServer` (ordre `start` puis `listen`, échec sans `listen`, arrêt), du module préchargé, du processus réel (`index.test.ts`, 25 cas : CA-1 à CA-5, ordre des contrôles) et de `.env.example`. Tests nés verts : les quatre cas d'ordre (`JWT_SECRET`, `PORT`, `MAX_REQUESTS_PER_MINUTE`, `MAX_WS_CONNECTIONS_PER_MINUTE` avant `DISCOVERY_PORT`), mutés à la main (lecture de `DISCOVERY_PORT` déplacée en tête : 4 rouges ; avant `MAX_WS_CONNECTIONS_PER_MINUTE` : 1 rouge). Mutants d'`index.ts` tués à la main : réponse avec le port UDP au lieu du port HTTP, `DISCOVERY_PORT` non lue. Smoke test : script PowerShell 7 lancé par Olivier sur son PC Windows (réponse UDP), hors des commits de cette PR.
+
+**Conséquences.**
+- Docs : US-023 créée ; US-001 (trois paragraphes « Ordre des contrôles », périmètre) ; `CONVENTIONS-TECHNIQUES.md` (tableau des variables, ordre des refus) ; `.env.example` (ligne commentée).
+- `DEBTS.md` : « Notice du pare-feu Windows du PC de l'emprunteur » ; « Port UDP des hubs de `index.test.ts` non sondé ».
+- Limite assumée, comme en #213 : le défaut `47000` est prouvé par le port **demandé**, pas par une écoute réelle sur 47000.
+- À challenger : (a) la règle pure rangée dans `common/` plutôt que dans un dossier propre ; (b) `DISCOVERY_PORT` égal à `PORT` dans les hubs des tests ; (c) l'envoi échoué ignoré en silence ; (d) aucune ligne de console pour la découverte.
