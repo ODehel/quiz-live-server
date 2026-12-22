@@ -251,6 +251,10 @@ Les donnees retournees par cet endpoint proviennent de la table `T_GAME_ANSWER_G
 
 L'endpoint effectue une seule requete pour charger toutes les reponses d'une partie (`findAnswersByGame`), puis construit le classement en memoire. Pour le volume prevu (max 10 participants, max ~50 questions), cette approche est optimale et n'a pas besoin d'index supplementaires.
 
+### Questions listees (decision #273)
+
+`questions` liste **toutes** les questions du quiz, dans l'ordre du quiz (et non par `GAA_QUESTION_ID`, qui n'est pas une position) : une question SPEED sans gagnant y figure avec `answers: []`. Un quiz sans question donne `questions: []` (CA-10).
+
 ### Score final
 
 Le score final de chaque participant est determine par la derniere valeur de `GAA_CUMULATIVE_SCORE` enregistree dans `T_GAME_ANSWER_GAA` pour ce participant. Les reponses sont triees par `GAA_QUESTION_ID` puis `GAA_PARTICIPANT_ORDER`, donc la derniere entree pour un participant represente son score cumule final.
