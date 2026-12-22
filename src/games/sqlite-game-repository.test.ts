@@ -809,3 +809,27 @@ describe("US-019/CA-15 - SqliteGameRepository.getLast() reads the game created l
         expect(repository.getLast()).toMatchObject({ id: OTHER_GAME_ID, status: "PENDING" });
     });
 });
+
+describe("US-013/CA-5 and CA-6 - SqliteGameRepository.answersOf(gameId) reads the answers saved in the game", () => {
+    it("should answer every answer of the game by participant order, with its question, answer, time, points and cumulative score", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        repository.closeQuestion(GAME_ID, [
+            resultOf({ id: questionResultIdOf("019d9a00-0000-7000-8000-0000000000b2"), participant_order: participantOrderOf(2), answer: NO_ANSWER, time_ms: 30000, points_earned: 0, cumulative_score: 0 }),
+            resultOf(),
+            resultOf({ id: questionResultIdOf("019d9a00-0000-7000-8000-0000000000b3"), question_id: OTHER_QUESTION_ID, participant_order: participantOrderOf(3), answer: SPEED_WIN, time_ms: 4100, points_earned: 20, cumulative_score: 20 })
+        ], "2026-11-29T10:00:32.000Z");
+
+        expect(repository.answersOf(GAME_ID)).toEqual([
+            { question_id: QUESTION_ID, participant_order: 1, answer: letter("A"), time_ms: 3100, points_earned: 10, cumulative_score: 10 },
+            { question_id: QUESTION_ID, participant_order: 2, answer: NO_ANSWER, time_ms: 30000, points_earned: 0, cumulative_score: 0 },
+            { question_id: OTHER_QUESTION_ID, participant_order: 3, answer: SPEED_WIN, time_ms: 4100, points_earned: 20, cumulative_score: 20 }
+        ]);
+    });
+
+    it("should answer nothing for a game with no answer saved, and never the answers of another game", () => {
+        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        repository.closeQuestion(GAME_ID, [resultOf()], "2026-11-29T10:00:32.000Z");
+
+        expect(repository.answersOf(OTHER_GAME_ID)).toEqual([]);
+    });
+});

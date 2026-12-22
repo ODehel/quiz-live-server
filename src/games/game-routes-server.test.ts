@@ -13,7 +13,10 @@ import { SqliteGameRepository } from "./sqlite-game-repository";
 import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-checker";
 import { QuizRepositoryQuizSummaries } from "./quiz-repository-quiz-summaries";
 import { ConnectionRegistryGameStartAnnouncer } from "./connection-registry-game-start-announcer";
+import { DefaultGameResultsService } from "./default-game-results-service";
 import { DefaultGameService } from "./default-game-service";
+import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
+import { questionIdOf } from "../questions/question-id";
 import { buzzerSubOf } from "./buzzer-sub";
 import { ConnectionRegistry } from "../websocket/connection-registry";
 import { SystemSounds } from "../websocket/system-sounds";
@@ -45,6 +48,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
         gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(memoryDatabase),
             new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry), { forgetGame: () => { } },
             new QuizRepositoryQuizSummaries(new SqliteQuizRepository(memoryDatabase)), new ConnectionRegistryGameStartAnnouncer(registry, new SystemSounds(registry, { systemSoundSent: () => { }, systemSoundNoTargets: () => { }, systemSoundSendFailed: () => { }, systemSoundTargetNotConnected: () => { } }))),
+        gameResultsService: new DefaultGameResultsService(new SqliteGameRepository(memoryDatabase), new SqliteGameRepository(memoryDatabase), new SqliteQuizRepository(memoryDatabase), new UuidFormatValidator()),
         uuidValidator: new UuidFormatValidator()
     };
     return new QuizServer({ ...routesProtectedBy(adminProtection), server: serverConfiguration({ rateLimitMiddleware: rateLimitedTo(maxRequestsPerMinute) }), game: gameRouteConfiguration });
@@ -211,7 +215,8 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
     });
     it.each([
         ["PUT", "/api/v1/games", "GET, POST"], ["PATCH", "/api/v1/games", "GET, POST"], ["DELETE", "/api/v1/games", "GET, POST"],
-        ["POST", `/api/v1/games/${GAME_ID}`, "GET, PUT, PATCH, DELETE"]
+        ["POST", `/api/v1/games/${GAME_ID}`, "GET, PUT, PATCH, DELETE"], ["POST", `/api/v1/games/${GAME_ID}/results`, "GET"], ["PUT", `/api/v1/games/${GAME_ID}/results`, "GET"],
+        ["PATCH", `/api/v1/games/${GAME_ID}/results`, "GET"], ["DELETE", `/api/v1/games/${GAME_ID}/results`, "GET"]
     ] as const)("answers 405 METHOD_NOT_ALLOWED to an administrator's %s on %s, with the methods served on it in Allow (%s)", async (method, url, allow) => {
         const response = await server.inject({ method, url, headers: { authorization: "Bearer admin" } });
 
@@ -389,6 +394,7 @@ describe("US-010/CA-57 - A failure of the database is answered with the standard
 describe("US-010/CA-55 - The reading, the start, the update and the deletion of a game are counted by the rate limit, on the assembled server", () => {
     it.each([
         ["reading", getGame],
+        ["reading of the results (US-013 CA-13)", (id: string) => getResults(id)],
         ["start", (id: string) => startGame(id)],
         ["update", (id: string) => patchGame(id, COMPLETE)],
         ["replacement", (id: string) => putGame(id, COMPLETE)],
@@ -1012,5 +1018,95 @@ describe("US-010/CA-53 and CA-54 - Deleting a game is protected, before the id i
         expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
         expect(player.json()).toEqual({ status: 403, error: "FORBIDDEN", message: "You do not have permission to perform this action." });
         expect(countOf("T_GAME_GAM")).toBe(1);
+    });
+});
+
+const QUESTION_ID = "019d6cdd-0000-7000-8000-000000000001";
+const SPEED_QUESTION_ID = "019d6cdd-0000-7000-8000-000000000002";
+const NO_WINNER_QUESTION_ID = "019d6cdd-0000-7000-8000-000000000003";
+
+function getResults(id: string, headers: Record<string, string> = { authorization: "Bearer admin" }) {
+    return server.inject({ method: "GET", url: `/api/v1/games/${id}/results`, headers });
+}
+
+// A COMPLETED game of three participants on a quiz of an MCQ, a SPEED question with a winner and a SPEED question with none, written as the game leaves them.
+function completeGameWithAnswers(): void {
+    new SqliteThemeRepository(memoryDatabase).insert({ id: "019d6cdd-0000-7000-8000-0000000000a1", name: "Géographie", created_at: "2026-11-28T08:00:00.000Z", last_updated_at: null });
+    [QUESTION_ID, SPEED_QUESTION_ID, NO_WINNER_QUESTION_ID].forEach((id, position) => new SqliteQuestionRepository(memoryDatabase).insert({
+        id: questionIdOf(id), type: "MCQ", theme_id: "019d6cdd-0000-7000-8000-0000000000a1", title: `Question number ${position}`, choices: ["Paris", "Lyon", "Marseille", "Toulouse"], correct_answer: "Paris",
+        level: 1, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: "2026-11-28T08:00:00.000Z", last_updated_at: null
+    }));
+    [QUESTION_ID, SPEED_QUESTION_ID, NO_WINNER_QUESTION_ID].forEach((id, position) => memoryDatabase.prepare("INSERT INTO T_QUIZ_QUESTION_QQN (QQN_QUIZ_ID, QQN_QUESTION_ID, QQN_ORDER) VALUES (?, ?, ?)").run(QUIZ_ID, id, position));
+    memoryDatabase.prepare("INSERT INTO T_GAME_GAM (GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT) VALUES (?, ?, 'COMPLETED', ?)").run(GAME_ID, QUIZ_ID, "2026-11-28T10:00:00.000Z");
+    ["Alice", "Bob", "Charlie"].forEach((name, index) => memoryDatabase.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)").run(GAME_ID, name, index + 1));
+    const insert = memoryDatabase.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE,
+        GAA_CREATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    [["a1", QUESTION_ID, 1, "A", 3200, 10, 10], ["a2", QUESTION_ID, 2, "B", 5000, 0, 0], ["a3", QUESTION_ID, 3, "A", 4100, 10, 10], ["a4", SPEED_QUESTION_ID, 3, "SPEED_WIN", 2800, 10, 20]]
+        .forEach(([id, question, order, answer, time, points, cumulative]) => insert.run(`019d9a00-0000-7000-8000-0000000000${id}`, GAME_ID, question, order, answer, time, points, cumulative, "2026-11-28T10:05:00.000Z"));
+}
+
+describe("US-013/CA-1 to CA-6 and CA-10 - The results of a game are read from the answers saved, on the assembled server", () => {
+    it("answers 200 with the game, the final ranking and the detail of every question of the quiz, a SPEED question without winner having no answer", async () => {
+        completeGameWithAnswers();
+
+        const response = await getResults(GAME_ID);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+            game_id: GAME_ID, quiz_id: QUIZ_ID, status: "COMPLETED",
+            ranking: [
+                { rank: 1, order: 3, name: "Charlie", score: 20, total_time_ms: 6900 }, { rank: 2, order: 1, name: "Alice", score: 10, total_time_ms: 3200 },
+                { rank: 3, order: 2, name: "Bob", score: 0, total_time_ms: 5000 }
+            ],
+            questions: [
+                {
+                    question_id: QUESTION_ID, answers: [
+                        { participant_order: 1, answer: "A", time_ms: 3200, points_earned: 10, cumulative_score: 10 },
+                        { participant_order: 2, answer: "B", time_ms: 5000, points_earned: 0, cumulative_score: 0 },
+                        { participant_order: 3, answer: "A", time_ms: 4100, points_earned: 10, cumulative_score: 10 }
+                    ]
+                },
+                { question_id: SPEED_QUESTION_ID, answers: [{ participant_order: 3, answer: "SPEED_WIN", time_ms: 2800, points_earned: 10, cumulative_score: 20 }] },
+                { question_id: NO_WINNER_QUESTION_ID, answers: [] }
+            ]
+        });
+    });
+    it("answers 200 with every participant at score 0 and no question for a COMPLETED game on a quiz without question", async () => {
+        memoryDatabase.prepare("INSERT INTO T_GAME_GAM (GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CREATED_AT) VALUES (?, ?, 'COMPLETED', ?)").run(GAME_ID, QUIZ_ID, "2026-11-28T10:00:00.000Z");
+        memoryDatabase.prepare("INSERT INTO T_GAME_PARTICIPANT_GPA (GPA_GAME_ID, GPA_NAME, GPA_ORDER) VALUES (?, ?, ?)").run(GAME_ID, "Alice", 1);
+
+        const response = await getResults(GAME_ID);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({ ranking: [{ rank: 1, order: 1, name: "Alice", score: 0, total_time_ms: 0 }], questions: [] });
+    });
+});
+
+describe("US-013/CA-7 to CA-9 - The results of a game that is not completed, unknown or malformed are refused, on the assembled server", () => {
+    it("answers 409 GAME_NOT_COMPLETED to a game that is not COMPLETED", async () => {
+        await createGame(["Alice"]);
+
+        const response = await getResults(GAME_ID);
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toEqual({ status: 409, error: "GAME_NOT_COMPLETED", message: "Results are only available for completed games." });
+    });
+    it("answers 404 NOT_FOUND to an unknown game and 400 INVALID_UUID to a malformed id", async () => {
+        const unknown = await getResults("018e4f5a-0000-7000-8000-000000000000");
+        const malformed = await getResults("not-a-uuid");
+
+        expect([unknown.statusCode, malformed.statusCode]).toEqual([404, 400]);
+        expect(unknown.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested game was not found." });
+        expect(malformed.json()).toEqual({ status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." });
+    });
+});
+
+describe("US-013/CA-11 and CA-12 - Only an administrator with a valid token reads the results, on the assembled server", () => {
+    it("answers 401 to a missing or invalid token and 403 to a player", async () => {
+        const withoutToken = await getResults(GAME_ID, {});
+        const invalid = await getResults(GAME_ID, { authorization: `Bearer ${INVALID_TOKEN}` });
+        const player = await getResults(GAME_ID, { authorization: "Bearer player" });
+
+        expect([withoutToken.statusCode, invalid.statusCode, player.statusCode]).toEqual([401, 401, 403]);
     });
 });

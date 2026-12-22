@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { ACTIVE_GAME_EXISTS, GAME_ALREADY_STARTED, IMMUTABLE_FIELD, INVALID_TRANSITION, INVALID_UUID, NOT_FOUND, PARTICIPANT_NOT_FOUND, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
+import { ACTIVE_GAME_EXISTS, GAME_ALREADY_STARTED, GAME_NOT_COMPLETED, IMMUTABLE_FIELD, INVALID_TRANSITION, INVALID_UUID, NOT_FOUND, PARTICIPANT_NOT_FOUND, QUIZ_NOT_FOUND, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal, isJsonObject } from "../common/find-body-refusal";
 import { NotFoundError } from "../common/not-found-error";
 import { ignoreJsonBody, ignoreRequestBody } from "../common/ignore-request-body";
@@ -10,6 +10,7 @@ import { rejectUnsupportedContentType } from "../common/reject-unsupported-conte
 import { removeTextPlainParser } from "../common/remove-text-plain-parser";
 import { ActiveGameExistsError } from "./active-game-exists-error";
 import { GameAlreadyStartedError } from "./game-already-started-error";
+import { GameNotCompletedError } from "./game-not-completed-error";
 import { ImmutableFieldError } from "./immutable-field-error";
 import { CreateGameInput } from "./create-game-input.interface";
 import { GameRouteConfiguration } from "./game-route-configuration.interface";
@@ -39,6 +40,7 @@ const REFUSALS: Refusal[] = [
     { type: InvalidTransitionError, status: 422, error: INVALID_TRANSITION, message: error => error.message },
     { type: ActiveGameExistsError, status: 409, error: ACTIVE_GAME_EXISTS, message: 'A game is already active. Delete it before creating a new one.' },
     { type: ImmutableFieldError, status: 400, error: IMMUTABLE_FIELD, message: error => error.message },
+    { type: GameNotCompletedError, status: 409, error: GAME_NOT_COMPLETED, message: 'Results are only available for completed games.' },
     { type: GameAlreadyStartedError, status: 409, error: GAME_ALREADY_STARTED, message: 'Participants cannot be changed once the game has started.' }
 ];
 
@@ -79,6 +81,8 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
     });
 
     app.get('/api/v1/games/:id', answerOfGame(id => options.gameService.getGameById(id)));
+
+    app.get('/api/v1/games/:id/results', answerOfGame(id => options.gameResultsService.getResults(id)));
 
     // An update judges the form of the id, then its body, before the service (decision #189); the PATCH and the PUT judge the same body (CA-43 amended).
     const updateBy = (update: (id: string, fields: Record<string, unknown>) => Game) => async (request: FastifyRequest, reply: FastifyReply) => {

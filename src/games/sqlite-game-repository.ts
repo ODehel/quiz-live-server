@@ -6,7 +6,8 @@ import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, 
 import { GameRepository } from "./game-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
-import { QuestionId } from "../questions/question-id";
+import { QuestionId, questionIdOf } from "../questions/question-id";
+import { GameResultsReader, SavedAnswer } from "./game-results-reader.interface";
 import { QuizId, quizIdOf } from "../quizzes/quiz-id";
 import { ParticipantOrder, participantOrderOf } from "./participant-order";
 import { isAnswerValue } from "./question-answers";
@@ -48,12 +49,21 @@ interface ParticipantRow {
 // A participant with its score as the database gives it: the subject of its buzzer is read as a string.
 type ParticipantScoreRow = Omit<ParticipantScore, "order" | "buzzer_sub"> & { order: number, buzzer_sub: string | null };
 
+interface SavedAnswerRow {
+    GAA_QUESTION_ID: string;
+    GAA_PARTICIPANT_ORDER: number;
+    GAA_ANSWER: string | null;
+    GAA_TIME_MS: number;
+    GAA_POINTS_EARNED: number;
+    GAA_CUMULATIVE_SCORE: number;
+}
+
 interface SavedResultRow {
     GAA_ANSWER: string | null;
     GAA_POINTS_EARNED: number;
 }
 
-export class SqliteGameRepository implements GameRepository, GamePilotRepository {
+export class SqliteGameRepository implements GameRepository, GamePilotRepository, GameResultsReader {
     private db: Database;
 
     constructor(db: Database) {
@@ -164,6 +174,15 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
             LEFT JOIN T_GAME_ANSWER_GAA ON GAA_GAME_ID = GPA_GAME_ID AND GAA_PARTICIPANT_ORDER = GPA_ORDER
             WHERE GPA_GAME_ID = ? GROUP BY GPA_ORDER ORDER BY GPA_ORDER`).all(gameId) as ParticipantScoreRow[];
         return rows.map(row => ({ ...row, order: participantOrderOf(row.order), buzzer_sub: row.buzzer_sub === null ? null : buzzerSubOf(row.buzzer_sub) }));
+    }
+
+    answersOf(gameId: GameId): SavedAnswer[] {
+        const rows = this.db.prepare(`SELECT GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE FROM T_GAME_ANSWER_GAA
+            WHERE GAA_GAME_ID = ? ORDER BY GAA_PARTICIPANT_ORDER`).all(gameId) as SavedAnswerRow[];
+        return rows.map(row => ({
+            question_id: questionIdOf(row.GAA_QUESTION_ID), participant_order: participantOrderOf(row.GAA_PARTICIPANT_ORDER), answer: recordedAnswerOfColumn(row.GAA_ANSWER),
+            time_ms: row.GAA_TIME_MS, points_earned: row.GAA_POINTS_EARNED, cumulative_score: row.GAA_CUMULATIVE_SCORE
+        }));
     }
 
     savedResultOf(gameId: GameId, questionId: QuestionId, participantOrder: ParticipantOrder): SavedResult {
