@@ -1,5 +1,5 @@
 import { Game } from "./game.interface";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 
 const MIN_PARTICIPANTS = 1;
 export const MAX_PARTICIPANTS = 10;

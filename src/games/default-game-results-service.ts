@@ -6,7 +6,7 @@ import { GameResultsReader, SavedAnswer } from "./game-results-reader.interface"
 import { FinalRanking, GameResults, QuestionAnswerOutcome, QuestionOutcome } from "./game-results.interface";
 import { GameResultsService } from "./game-results-service.interface";
 import { gameIdOf } from "./game-id";
-import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { QuizQuestionOrderLookup } from "./quiz-question-order-lookup.interface";
 import { ParticipantScore } from "./game-pilot-repository.interface";
 import { placeParticipants } from "./ranking";

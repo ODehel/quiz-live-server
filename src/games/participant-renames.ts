@@ -1,7 +1,7 @@
 import { isJsonObject, isPresent } from "../common/find-body-refusal";
 import { Game } from "./game.interface";
 import { firstRepeated, isParticipant, isParticipantOrder, MAX_PARTICIPANTS, rejectBadNames } from "./participant-rules";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 
 const NOT_A_RENAME = "Participant must be an object with an order and a name.";
 

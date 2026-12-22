@@ -9,7 +9,7 @@ import { ThemeHasQuestionsError } from "./theme-has-questions-error";
 import { ThemeRepository } from "./theme-repository.interface";
 import { ThemeService } from "./theme-service.interface";
 import { Theme } from "./theme.interface";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 
 export class DefaultThemeService implements ThemeService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private themeRepository: ThemeRepository) { }

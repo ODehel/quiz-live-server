@@ -4,7 +4,7 @@ import { UuidGenerator } from "../common/uuid-generator.interface";
 import { DefaultThemeService } from "./default-theme-service";
 import { Theme } from "./theme.interface";
 import { ThemeRepository } from "./theme-repository.interface";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 import { ConflictError } from "./conflict-error";
 import { Pagination } from "../common/pagination.interface";
 import { NotFoundError } from "../common/not-found-error";

@@ -6,11 +6,11 @@ import { acceptOneFile, isFile, Part, Parts, requireMultipart, uploadRefusal } f
 import { NotFoundError } from "../common/not-found-error";
 import { useRefusingErrorHandler } from "../common/refusing-error-handler";
 import { ErrorBody } from "../common/send-error-body";
-import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { isMediaType, MediaType } from "./media-format";
 import { MediaNotFoundError } from "./media-not-found-error";
 import { QuestionRouteConfiguration } from "./question-route-configuration.interface";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 
 // The errors that the plugins of the media answer by themselves, in the same bodies as the other routes of the questions.
 const REFUSALS: { type: new () => Error, body: ErrorBody }[] = [

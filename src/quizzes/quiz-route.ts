@@ -9,13 +9,13 @@ import { sendPage } from "../common/send-page";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { removeTextPlainParser } from "../common/remove-text-plain-parser";
 import { CreateQuizInput } from "./create-quiz-input.interface";
-import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
 import { QuizId, quizIdOf } from "./quiz-id";
 import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 
 export default async function quizRoute(app: FastifyInstance, options: QuizRouteConfiguration) {
     const { quizService, tokenValidator, tokenDecoder, middleware } = options;
