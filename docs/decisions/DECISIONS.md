@@ -1758,6 +1758,7 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 - **Périmètre de la garde** : les fichiers de production ajoutés, copiés, modifiés ou renommés entre la base de la PR et `HEAD` (`git diff --diff-filter=ACMR <base>...HEAD`). Survivant ou sans couverture = échec ; `Timeout` compte comme tué.
 - **Interdit** : tout commentaire `Stryker disable` ou `Stryker restore` dans un fichier modifié, tout `ignorers`, tout seuil abaissé. Un mutant équivalent ou mort se règle en changeant le code (`refactor`, comportement observable inchangé).
 - **Sur `main`** : la base est le `before` du push ; une PR est comparée à sa base.
+- **Premier passage** : limité à 15 min (`dryRunTimeoutMinutes`, #272).
 - **Écartées** : mutation de tout `src` à chaque PR (≈ 20 min sur 2 cœurs) ; seuil à 90 % (laisse passer un mutant) ; commentaires de désactivation tolérés avec justification.
 
 **Conséquences.** La PR mesure tout `src` une fois et règle les 77 survivants relevés ; la garde est prouvée par `src/mutation-guard.test.ts` (dépôts jetables, Stryker simulé). Limites de la garde : `DEBTS.md`, zone outillage.
@@ -5116,3 +5117,16 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - Limite assumée, comme en #213 : le défaut `47000` est prouvé par le port **demandé**, pas par une écoute réelle sur 47000.
 - À challenger : (a) la règle pure rangée dans `common/` plutôt que dans un dossier propre ; (b) `DISCOVERY_PORT` égal à `PORT` dans les hubs des tests ; (c) l'envoi échoué ignoré en silence ; (d) aucune ligne de console pour la découverte ; (e) `DiscoveryResponder` n'a qu'un adaptateur de production, l'autre étant le répondeur inerte des tests : l'abstraction vient de la règle D (le réseau passe par une abstraction injectée), comme `rateLimitMiddleware` ; (f) le `red:` de `QuizServer` n'a pas de `green:` propre : son vert est le `green:` commun avec le processus réel (le champ de configuration exigeait la composition pour que `tsc` passe).
 - Revue automatique de la PR #427 : la copie `occupyUdpPort` / `heldUdpPort` est retirée (`refactor`, `src/test-support/held-udp-port.ts`) ; deux dettes ajoutées (`DISCOVERY_PORT` réglable contre 47000 fixe côté firmware ; défaut 47000 prouvé par le port demandé).
+
+---
+
+## #272 — chore(ci): allow a longer initial mutation test run
+
+*Hors US. Périmètre validé par Olivier.*
+
+**Contexte.** La CI de `main` a rougi après #427 : « Initial test run timed out! » (défaut de Stryker : 5 min). Le même premier passage avait réussi sur la PR en 4 min 23.
+
+**Décision.** `dryRunTimeoutMinutes: 15` dans `stryker.config.json`, figé par `src/mutation-guard.test.ts`. La lenteur n'est pas corrigée ici : mesure et cause dans `DEBTS.md` (`index.test.ts`).
+- **Écartées** : corriger la lenteur dans la même PR (hors périmètre) ; rejouer la CI sans rien changer (la durée reste au bord de la limite).
+
+**Conséquences.** Un premier passage réellement bloqué met 15 min à échouer au lieu de 5. La CI de cette PR ne mute aucun fichier de production : elle ne prouve pas la nouvelle limite. En local, un premier passage de 313 s a réussi avec elle.
