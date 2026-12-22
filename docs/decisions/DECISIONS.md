@@ -5124,9 +5124,14 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 
 *Hors US. Périmètre validé par Olivier.*
 
-**Contexte.** La CI de `main` a rougi après #427 : « Initial test run timed out! » (défaut de Stryker : 5 min). Le même premier passage avait réussi sur la PR en 4 min 23.
+**Contexte.** La CI de `main` a rougi après #427 : « Initial test run timed out! » (défaut de Stryker : 5 min). Le même premier passage avait réussi sur la PR en 4 min 23, après avoir déjà dépassé la limite une fois sur la PR #427 (run 50646244709, 5 min 03 avant l'arrêt).
 
-**Décision.** `dryRunTimeoutMinutes: 15` dans `stryker.config.json`, figé par `src/mutation-guard.test.ts`. La lenteur n'est pas corrigée ici : mesure et cause dans `DEBTS.md` (`index.test.ts`).
+**Décision.** `dryRunTimeoutMinutes: 15` dans `stryker.config.json`, figé par `src/mutation-guard.test.ts`. La lenteur n'est pas corrigée ici : dette dans `DEBTS.md` (`index.test.ts`).
+
+**Mesure** (2026-12-22, local, 4 cœurs, `--dryRunOnly`). Les 4 fichiers de #427 : 313 s ; `read-port.ts` seul : 276 s ; les trois autres : 39 s. Dans `vitest related` sur les 4 fichiers (1 worker, 287 s de tests), `src/index.test.ts` en prend 248 (317 tests, médiane 0,5 s).
+- `index.test.ts` est retenu pour `read-port.ts` par deux chemins : son import direct et `test-support/hub-on-free-port.ts`, qui importe `readPort`. Constaté avec `vitest related` sur une copie : sans les imports directs, il reste retenu ; sans celui du helper non plus, il ne l'est plus.
+- Supposé, non mesuré : le coût vient des processus `index.ts` lancés par ces tests, et le dépassement en CI de la variation d'un runner à l'autre.
+
 - **Écartées** : corriger la lenteur dans la même PR (hors périmètre) ; rejouer la CI sans rien changer (la durée reste au bord de la limite).
 
 **Conséquences.** Un premier passage réellement bloqué met 15 min à échouer au lieu de 5. La CI de cette PR ne mute aucun fichier de production : elle ne prouve pas la nouvelle limite. En local, un premier passage de 313 s a réussi avec elle.
