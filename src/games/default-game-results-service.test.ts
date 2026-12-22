@@ -33,10 +33,10 @@ function answerOf(questionId: typeof Q1, order: number, answer: SavedAnswer["ans
     return { question_id: questionId, participant_order: participantOrderOf(order), answer, time_ms: timeMs, points_earned: points, cumulative_score: cumulative };
 }
 
-function serviceOf(game: Game | undefined, scores: ParticipantScore[] = [], answers: SavedAnswer[] = [], questionIds = [Q1, Q2, Q3]): DefaultGameResultsService {
+function serviceOf(game: Game | undefined, scores: ParticipantScore[] = [], answers: SavedAnswer[] = [], questionIds: typeof Q1[] | undefined = [Q1, Q2, Q3]): DefaultGameResultsService {
     const games = { getById: (id: string) => id === GAME_ID ? game : undefined } as unknown as GameRepository;
     const reader: GameResultsReader = { participantScores: () => scores, answersOf: () => answers };
-    return new DefaultGameResultsService(games, reader, { getById: () => ({ question_ids: questionIds }) }, new UuidFormatValidator());
+    return new DefaultGameResultsService(games, reader, { getById: () => questionIds === undefined ? undefined : { question_ids: questionIds } }, new UuidFormatValidator());
 }
 
 describe("US-013/CA-1 and CA-2 - DefaultGameResultsService.getResults(id) answers the results of a COMPLETED game", () => {
@@ -91,6 +91,15 @@ describe("US-013/CA-10 - DefaultGameResultsService.getResults(id) answers a COMP
         const { ranking, questions } = serviceOf(gameWith("COMPLETED"), scores, [], []).getResults(GAME_ID);
 
         expect(ranking).toEqual([{ rank: 1, order: 1, name: "Alice", score: 0, total_time_ms: 0 }, { rank: 1, order: 2, name: "Bob", score: 0, total_time_ms: 0 }]);
+        expect(questions).toEqual([]);
+    });
+});
+
+describe("US-013/CA-10 - DefaultGameResultsService.getResults(id) reads a quiz that is not stored as a quiz with no question", () => {
+    it("should answer no question, the ranking staying that of the participants", () => {
+        const { ranking, questions } = serviceOf(gameWith("COMPLETED"), [scoreOf(1, "Alice", 0, 0)], [], undefined).getResults(GAME_ID);
+
+        expect(ranking).toHaveLength(1);
         expect(questions).toEqual([]);
     });
 });
