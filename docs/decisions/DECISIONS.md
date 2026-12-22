@@ -5135,3 +5135,23 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : corriger la lenteur dans la même PR (hors périmètre) ; rejouer la CI sans rien changer (la durée reste au bord de la limite).
 
 **Conséquences.** Un premier passage réellement bloqué met 15 min à échouer au lieu de 5. La CI de cette PR ne mute aucun fichier de production : elle ne prouve pas la nouvelle limite. En local, un premier passage de 313 s a réussi avec elle.
+
+---
+
+## #273 — feat(games): expose the results of a completed game
+
+*US-013, CA-1 à CA-16. Périmètre validé par Olivier (2026-12-22) : US-013 complète en une PR.*
+
+**Contexte.** US-013 était repoussée (#120) : le classement final ne passait que par `game_completed`, sans rien rejouer à un client déconnecté. Angular a besoin de relire une partie terminée après un rechargement.
+
+**Décision.** `GET /api/v1/games/:id/results` (administrateur), d'après les réponses enregistrées (`T_GAME_ANSWER_GAA`) :
+1. Contrôles dans l'ordre : identifiant mal formé (400 `INVALID_UUID`), partie inconnue (404 `NOT_FOUND`), partie qui n'est pas `COMPLETED` (409 `GAME_NOT_COMPLETED`).
+2. `ranking` : les règles de `placeParticipants` (#136), mais avec les clés d'US-013 CA-4 (`rank`, `order`, `name`, `score`, `total_time_ms`).
+3. `questions` : **toutes** les questions du quiz, dans l'ordre du quiz, chacune avec ses réponses par ordre de participant ; une question SPEED sans gagnant porte `answers: []` (exemple du CDC). Une partie terminée sur un quiz sans question donne `questions: []` (CA-10). Un quiz absent de la base est lu de même (cas inatteignable : supprimer un quiz supprime ses parties terminées) ; il n'est figé que par un test, pour tuer un mutant.
+4. `answer` : la lettre d'une QCM, `"SPEED_WIN"` pour le gagnant d'une SPEED, `null` sans réponse.
+
+**Lecture du CDC (à challenger).** Le « Points de vigilance » d'US-013 trie les réponses par `GAA_QUESTION_ID`, ce qui ne donne pas l'ordre du quiz (identifiants UUID v7 des questions, pas des positions) et ne produirait jamais la question 3 de l'exemple (`answers: []`, aucune ligne en base). L'ordre du quiz et la liste complète des questions l'emportent donc sur ce paragraphe.
+
+- **Écartées** : lister seulement les questions qui ont au moins une ligne (l'exemple du CDC n'existerait pas) ; mettre `getResults` dans `GameService` (onze dépendances pour un service qui n'en lit que quatre).
+
+**Conséquences.** `GameRouteConfiguration` porte un `gameResultsService` de plus. `SqliteGameRepository.answersOf` est nouveau. Le format de `game_completed` ne change pas (dette #120/#136 gardée, reformulée). Pas de smoke : l'écran Angular viendra dans une session suivante.

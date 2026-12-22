@@ -1,0 +1,11 @@
+import { GameId } from "./game-id";
+import { GamePilotRepository, QuestionResult } from "./game-pilot-repository.interface";
+
+// What is saved of a question closed in a game.
+export type SavedAnswer = Omit<QuestionResult, "id">;
+
+// What the results of a game read: the scores the pilot already reads, and the answers saved.
+export interface GameResultsReader extends Pick<GamePilotRepository, "participantScores"> {
+    // Every answer saved in the game, by participant order.
+    answersOf(gameId: GameId): SavedAnswer[];
+}

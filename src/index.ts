@@ -45,6 +45,7 @@ import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.inter
 import { DefaultQuizService } from './quizzes/default-quiz-service';
 import { SqliteQuizRepository } from './quizzes/sqlite-quiz-repository';
 import { QuestionRepositoryExistenceChecker } from './quizzes/question-repository-existence-checker';
+import { DefaultGameResultsService } from './games/default-game-results-service';
 import { GameRouteConfiguration } from './games/game-route-configuration.interface';
 import { DefaultGameService } from './games/default-game-service';
 import { SqliteGameRepository } from './games/sqlite-game-repository';
@@ -170,6 +171,7 @@ function createServer(): QuizServer {
         ...adminProtection,
         gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), gameUuidValidator, connectedBuzzers, gamePilot,
             new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
+        gameResultsService: new DefaultGameResultsService(gameRepository, gameRepository, quizRepository, gameUuidValidator),
         uuidValidator: gameUuidValidator
     };
     // The jingles have their own directory of the uploads, created at startup beside the one of the questions (US-017); its files are served from it.

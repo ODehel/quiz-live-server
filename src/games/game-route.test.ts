@@ -2,6 +2,9 @@ import Fastify, { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import gameRoute from "./game-route";
 import { GameService } from "./game-service.interface";
+import { GameResults } from "./game-results.interface";
+import { GameNotCompletedError } from "./game-not-completed-error";
+import { GameResultsService } from "./game-results-service.interface";
 import { Game } from "./game.interface";
 import { StartedGame } from "./started-game.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
@@ -35,15 +38,17 @@ const VALID_PAYLOAD = JSON.stringify({ quiz_id: QUIZ_ID, participants: ["Alice",
 
 let app: FastifyInstance;
 let gameService: GameService;
+let gameResultsService: GameResultsService;
 let tokenValidator: TokenValidator;
 let tokenDecoder: TokenDecoder;
 
 beforeEach(() => {
     gameService = { createGame: vi.fn().mockReturnValue(CREATED), getGameById: vi.fn(), startGame: vi.fn(), updateGame: vi.fn(), patchGame: vi.fn(), deleteGame: vi.fn(), getAll: vi.fn() };
+    gameResultsService = { getResults: vi.fn() };
     tokenValidator = { validateToken: vi.fn().mockReturnValue(true), inspectToken: vi.fn() };
     tokenDecoder = { decode: vi.fn().mockReturnValue({ role: UserRole.ADMIN }) };
     app = Fastify();
-    app.register(gameRoute, { gameService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: async () => { } });
+    app.register(gameRoute, { gameService, gameResultsService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: async () => { } });
 });
 
 function postGame(payload: string): Promise<LightMyRequestResponse> {
@@ -94,7 +99,7 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
     beforeEach(() => {
         logged = [];
         app = Fastify({ logger: { level: "error", stream: { write: (line: string) => { logged.push(line); } } } });
-        app.register(gameRoute, { gameService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: async () => { } });
+        app.register(gameRoute, { gameService, gameResultsService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: async () => { } });
     });
 
     it.each([
@@ -205,7 +210,7 @@ describe("US-010/CA-53 and CA-54 - Only an administrator with a valid token crea
 
     beforeEach(() => {
         app = Fastify();
-        app.register(gameRoute, { gameService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
+        app.register(gameRoute, { gameService, gameResultsService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
     });
 
     it.each([
@@ -481,7 +486,7 @@ describe.each([
 ] as const)("US-010/CA-53 and CA-54 - Only an administrator with a valid token updates a game by %s", (_method, update) => {
     beforeEach(() => {
         app = Fastify();
-        app.register(gameRoute, { gameService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
+        app.register(gameRoute, { gameService, gameResultsService, uuidValidator: new UuidFormatValidator(), tokenValidator, tokenDecoder, middleware: authenticationMiddleware });
     });
 
     it("should answer 401 to an update with a token that is not valid, and 403 to a user who is not an administrator", async () => {
@@ -582,5 +587,42 @@ describe("US-010/CA-38 - PATCH /api/v1/games/:id answers the refusal that only a
     it("should answer an order the game has no participant at with 404 PARTICIPANT_NOT_FOUND and the message of the service", async () => {
         await expectServiceRefusalAnswered(vi.mocked(gameService.patchGame), () => patchGame(CREATED.id, '{"participants":[{"order":9,"name":"Robert"}]}'), new ParticipantNotFoundError(9),
             { status: 404, error: "PARTICIPANT_NOT_FOUND", message: "No participant found at order 9 for this game." });
+    });
+});
+
+const RESULTS: GameResults = {
+    game_id: CREATED.id, quiz_id: QUIZ_ID, status: "COMPLETED",
+    ranking: [{ rank: 1, order: 1, name: "Alice", score: 10, total_time_ms: 3200 }],
+    questions: [{ question_id: "019d6cdd-0000-7000-8000-000000000001", answers: [{ participant_order: 1, answer: "A", time_ms: 3200, points_earned: 10, cumulative_score: 10 }] }]
+};
+
+function getResults(id: string): Promise<LightMyRequestResponse> {
+    return app.inject({ method: "GET", url: `/api/v1/games/${id}/results` });
+}
+
+describe("US-013/CA-1 and CA-2 - GET /api/v1/games/:id/results answers the results of the game", () => {
+    it("should answer 200 with the results of the service, asked for the id of the path", async () => {
+        vi.mocked(gameResultsService.getResults).mockReturnValue(RESULTS);
+
+        const response = await getResults(CREATED.id);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(RESULTS);
+        expect(gameResultsService.getResults).toHaveBeenCalledExactlyOnceWith(CREATED.id);
+    });
+});
+
+describe("US-013/CA-7, CA-8 and CA-9 - GET /api/v1/games/:id/results answers the refusals of the service with their code", () => {
+    it.each([
+        ["a game that is not completed", new GameNotCompletedError(), 409, { status: 409, error: "GAME_NOT_COMPLETED", message: "Results are only available for completed games." }],
+        ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }],
+        ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }]
+    ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
+        vi.mocked(gameResultsService.getResults).mockImplementation(() => { throw error; });
+
+        const response = await getResults(CREATED.id);
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(body);
     });
 });
