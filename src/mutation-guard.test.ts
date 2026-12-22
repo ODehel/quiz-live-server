@@ -463,6 +463,7 @@ const CONFIGURATION = {
     clearTextReporter: { allowColor: false, logTests: false, reportScoreTable: true, skipFull: true },
     thresholds: { high: 100, low: 100, break: 100 },
     timeoutMS: 30000,
+    dryRunTimeoutMinutes: 15,
     concurrency: 2
 };
 
