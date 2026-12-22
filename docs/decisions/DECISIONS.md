@@ -5147,7 +5147,7 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 **Décision.** `GET /api/v1/games/:id/results` (administrateur), d'après les réponses enregistrées (`T_GAME_ANSWER_GAA`) :
 1. Contrôles dans l'ordre : identifiant mal formé (400 `INVALID_UUID`), partie inconnue (404 `NOT_FOUND`), partie qui n'est pas `COMPLETED` (409 `GAME_NOT_COMPLETED`).
 2. `ranking` : les règles de `placeParticipants` (#136), mais avec les clés d'US-013 CA-4 (`rank`, `order`, `name`, `score`, `total_time_ms`).
-3. `questions` : **toutes** les questions du quiz, dans l'ordre du quiz, chacune avec ses réponses par ordre de participant ; une question SPEED sans gagnant porte `answers: []` (exemple du CDC). Une partie terminée sur un quiz sans question donne `questions: []` (CA-10).
+3. `questions` : **toutes** les questions du quiz, dans l'ordre du quiz, chacune avec ses réponses par ordre de participant ; une question SPEED sans gagnant porte `answers: []` (exemple du CDC). Une partie terminée sur un quiz sans question donne `questions: []` (CA-10). Un quiz absent de la base est lu de même (cas inatteignable : supprimer un quiz supprime ses parties terminées) ; il n'est figé que par un test, pour tuer un mutant.
 4. `answer` : la lettre d'une QCM, `"SPEED_WIN"` pour le gagnant d'une SPEED, `null` sans réponse.
 
 **Lecture du CDC (à challenger).** Le « Points de vigilance » d'US-013 trie les réponses par `GAA_QUESTION_ID`, ce qui ne donne pas l'ordre du quiz (identifiants UUID v7 des questions, pas des positions) et ne produirait jamais la question 3 de l'exemple (`answers: []`, aucune ligne en base). L'ordre du quiz et la liste complète des questions l'emportent donc sur ce paragraphe.
