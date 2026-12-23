@@ -27,6 +27,8 @@ import { SystemScheduler } from './infrastructure/system-scheduler';
 import { JwtSubjectExtractor } from './authentication/jwt-subject-extractor';
 import { UserRepositoryParticipantResolver } from './authentication/user-repository-participant-resolver';
 import { JwtExpirationExtractor } from './authentication/jwt-expiration-extractor';
+import { GameRecovery } from './games/game-recovery';
+import { PinoGameRecoveryReporter } from './games/pino-game-recovery-reporter';
 import { PinoWsEventReporter } from './websocket/pino-ws-event-reporter';
 import { SystemSounds } from './websocket/system-sounds';
 import pino from 'pino';
@@ -78,7 +80,7 @@ function exitWithStartupFailure(error: unknown): never {
 // Every check and every use of the database happens here, in the order of US-003/CA-21 (JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, MAX_WS_CONNECTIONS_PER_MINUTE, DISCOVERY_PORT, SQLITE_DB_PATH, then the database),
 // so that a single failure, whichever the step, leaves through exitWithStartupFailure. The first statement addressed to the database
 // is the creation of a table in a repository constructor: an error of a file that is not a SQLite database comes from there.
-function createServer(): QuizServer {
+function createServer(): { server: QuizServer, reportRecovery: () => void } {
     const jwtSettings: JwtSettings = readJwtSettings(process.env);
     const port: number = readPort(process.env);
     const maxRequestsPerMinute: number = readMaxRequestsPerMinute(process.env);
@@ -183,16 +185,19 @@ function createServer(): QuizServer {
         readerMiddleware: readerAuthenticationMiddleware,
         uuidValidator: new UuidFormatValidator()
     };
-    return new QuizServer({
+    // The game that a stop left in a question is reopened here, before the server is built and listens (US-019 CA-8); its journal waits for the hub to listen.
+    const reportRecovery = new GameRecovery(clock, gameRepository, new PinoGameRecoveryReporter(pino())).run();
+    const server = new QuizServer({
         server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
         question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration
     });
+    return { server, reportRecovery };
 }
 
-let server: QuizServer;
+let hub: { server: QuizServer, reportRecovery: () => void };
 try {
-    server = createServer();
+    hub = createServer();
 } catch (error: unknown) {
     exitWithStartupFailure(error);
 }
-server.start().catch(exitWithStartupFailure);
+hub.server.start().then(hub.reportRecovery).catch(exitWithStartupFailure);

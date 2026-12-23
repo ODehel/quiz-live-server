@@ -11,7 +11,7 @@ Une partie jouée avec les vrais clients (Angular, un ou plusieurs buzzers) tien
 - un buzzer disparaît sans fermer sa connexion : le hub le détecte et le retire du registre ;
 - le jeton d'un client expire : le client est prévenu, renouvelle sa session sans coupure ; sans renouvellement, la session est fermée en `4002`.
 
-**Tout le reste est repoussé après le jalon** (liste dans `DEBTS.md`, section `jalon`). La reprise après crash du hub (US-019 CA-1 à 9 et 21 à 23) est repoussée par décision d'Olivier du 2026-12-03.
+**Tout le reste est repoussé après le jalon** (liste dans `DEBTS.md`, section `jalon`). La reprise après crash du hub (US-019 CA-1 à 9 et 21 à 23) était repoussée par décision d'Olivier du 2026-12-03 ; elle est livrée le 2026-12-23 (décision #276).
 
 ## Règle entre l'ordre numérique et le jalon
 

@@ -4,6 +4,7 @@ import { BuzzerSub, buzzerSubOf } from "./buzzer-sub";
 import { GameId, gameIdOf } from "./game-id";
 import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, QuestionResult, SavedResult } from "./game-pilot-repository.interface";
 import { GameRepository } from "./game-repository.interface";
+import { GameRecoveryRepository, InterruptedGame } from "./game-recovery-repository.interface";
 import { Game } from "./game.interface";
 import { GameStatus } from "./game-status.interface";
 import { QuestionId, questionIdOf } from "../questions/question-id";
@@ -16,6 +17,9 @@ import { pageOffset } from "../common/page-offset";
 
 // An active game is one that is neither COMPLETED nor IN_ERROR (decision #117).
 const IS_ACTIVE = "GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')";
+
+// The statuses in which a game is in the middle of a question (US-019 CA-1).
+const IS_INTERRUPTED = "GAM_STATUS IN ('QUESTION_TITLE', 'QUESTION_OPEN', 'QUESTION_BUZZED', 'QUESTION_CLOSED')";
 
 // What GAA_ANSWER holds for the winner of a SPEED question, which has no letter to give (US-012 CA-27).
 const SPEED_WIN = "SPEED_WIN";
@@ -63,7 +67,7 @@ interface SavedResultRow {
     GAA_POINTS_EARNED: number;
 }
 
-export class SqliteGameRepository implements GameRepository, GamePilotRepository, GameResultsReader {
+export class SqliteGameRepository implements GameRepository, GamePilotRepository, GameResultsReader, GameRecoveryRepository {
     private db: Database;
 
     constructor(db: Database) {
@@ -147,6 +151,19 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
 
     getLast(): PilotedGame | undefined {
         return this.readPilotedGame("ORDER BY GAM_CREATED_AT DESC, GAM_ID DESC LIMIT 1");
+    }
+
+    getInterrupted(): InterruptedGame | undefined {
+        const row = this.db.prepare(`SELECT GAM_ID, GAM_STATUS FROM T_GAME_GAM WHERE ${IS_INTERRUPTED}`).get() as { GAM_ID: string, GAM_STATUS: GameStatus } | undefined;
+        return row === undefined ? undefined : { id: gameIdOf(row.GAM_ID), status: row.GAM_STATUS };
+    }
+
+    reopen(id: GameId, updatedAt: string): number {
+        return this.db.transaction(() => {
+            const completed = this.db.prepare("SELECT COUNT(DISTINCT GAA_QUESTION_ID) FROM T_GAME_ANSWER_GAA WHERE GAA_GAME_ID = ?").pluck().get(id) as number;
+            this.moveToQuestion(id, completed, updatedAt);
+            return completed;
+        })();
     }
 
     // The first game that the clause leaves, as the pilot reads it.

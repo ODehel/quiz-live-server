@@ -5191,3 +5191,22 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 **Mesure** (local, 4 cœurs). Les trois fichiers ensemble : 120 s au lieu de 264 s, 317 tests (307 exécutés, 10 sautés comme avant). `hub-games.test.ts` (112 s) borne désormais la durée ; le scinder encore est possible, non fait. Le premier passage de Stryker n'est pas remesuré ici. En CI (étape « Test with coverage », toute la suite avec couverture) : 3 min 50 s sur cette PR contre 4 min 07 sur `main` juste avant, soit un gain faible : le runner a peu de cœurs et la suite entière y est déjà serrée.
 
 **Conséquences.** Un test de démarrage est cherché dans `index.test.ts`, une route dans `hub-routes.test.ts`, une partie dans `hub-games.test.ts`. Un fichier de plus de test-support importe `readPort` : `vitest related` retient donc les trois fichiers pour `read-port.ts`, en parallèle. Une empreinte de l'état de duplication des tests change (bloc déplacé), le compte reste 231. La dette « `index.test.ts` domine le premier passage de Stryker » est supprimée de `DEBTS.md`.
+
+---
+
+## #276 — feat(games): recover the game left in a question at startup
+
+*US-019 CA-1 à CA-9 et CA-21 à CA-23. Cible choisie par Olivier le 2026-12-23 (carte « Reprise après crash (US-019) »), après un inventaire des CA non codés sur `main` (aucun code `GAME_RECOVER*`).*
+
+**Contexte.** Un crash laisse une partie en `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED` ou `QUESTION_CLOSED` : la partie reste active, bloque `POST /games` (#117) et seul `DELETE` (#157) en sort, en l'abandonnant.
+
+**Décision.**
+1. `GameRecovery.run()` (`src/games/game-recovery.ts`) tourne dans `createServer` (`index.ts`), avant la construction de `QuizServer` donc avant que le hub écoute (CA-8). Il lit la partie interrompue et la rouvre ; son journal est écrit une fois que le hub écoute (`server.start().then(...)`), car US-001 CA-8 veut une sortie standard vide quand le hub n'obtient pas son port (le test du port 80, sauté en root, a rougi en CI sur la première version). Journaux : `GAME_RECOVERED` (INFO, `game_id`, `old_status`, `new_question_index`), `GAME_RECOVERY_NONE` (INFO), `GAME_RECOVERY_FAILED` (ERROR, `game_id`, `error`). Il ne lève jamais, que la recherche de la partie ou sa réouverture échoue : un échec laisse la partie telle quelle et le hub démarre (CA-9). Quand c'est la recherche qui échoue, `GAME_RECOVERY_FAILED` ne porte pas de `game_id` (constat de la revue automatique, la partie est alors inconnue).
+2. `SqliteGameRepository.reopen(id, updatedAt)` compte `COUNT(DISTINCT GAA_QUESTION_ID)` et écrit `OPEN` et l'indice dans une seule transaction, par `moveToQuestion`. Les statuts `PENDING`, `OPEN`, `COMPLETED` et `IN_ERROR` ne sont pas touchés (CA-5 à CA-7).
+3. Le port est `GameRecoveryRepository` (`getInterrupted`, `reopen`), distinct de `GamePilotRepository` : le pilote n'a pas à connaître la reprise.
+
+- **Écartées** : un paramètre de démarrage dans `QuizServer.start()` (toucherait toutes les configurations de test pour un appel que `index.ts` fait avant) ; compter les lignes de `T_GAME_ANSWER_GAA` divisées par le nombre de participants (faux pour une SPEED, qui n'enregistre que le gagnant) ; un `UPDATE` à sous-requête seul (le port rendrait l'indice par une seconde lecture).
+
+**Constats d'office.** Une SPEED sans gagnant n'enregistre aucune ligne : sa question se rejoue. Une partie reprise en `QUESTION_CLOSED` sur la dernière question rouvre à un indice sans question. Les deux sont nommés dans `DEBTS.md`.
+
+**Conséquences.** Les dettes « reprise après crash » des entrées #132, #140, #150 et #157 gardent leurs autres conditions (chrono et mémoire du pilote perdus au redémarrage : la partie rouverte en `OPEN` repart d'un titre, donc sans état à rejouer). Preuve sur processus réel : `src/hub-game-recovery.test.ts`.
