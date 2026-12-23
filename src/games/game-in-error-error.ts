@@ -4,6 +4,5 @@ import { GameId } from "./game-id";
 export class GameInErrorError extends Error {
     constructor(readonly gameId: GameId, cause: unknown) {
         super(`The game ${gameId} is in error: a write failed every attempt.`, { cause });
-        this.name = "GameInErrorError";
     }
 }
