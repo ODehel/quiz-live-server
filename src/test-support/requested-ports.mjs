@@ -1,4 +1,4 @@
-// Test-only module, preloaded into the real hub (`NODE_OPTIONS=--import=<this file>`) by src/index.test.ts, alone or after loopback-only-network.mjs.
+// Test-only module, preloaded into the real hub (`NODE_OPTIONS=--import=<this file>`) by the tests that start the hub (src/test-support/hub-process.ts), alone or after loopback-only-network.mjs.
 // It lets a test observe the hub itself rather than the state of a port: every port that a listen asks for is appended, one per line,
 // to the file named by REQUESTED_PORTS_FILE, and nothing is written on the console that the tests read. A hub refused at startup
 // leaves that file absent, whatever another server of the run holds on its port.
