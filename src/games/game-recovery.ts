@@ -1,4 +1,5 @@
 import { Clock } from "../common/clock.interface";
+import { GameId } from "./game-id";
 import { GameRecoveryRepository } from "./game-recovery-repository.interface";
 import { GameRecoveryReporter } from "./game-recovery-reporter.interface";
 
@@ -7,18 +8,20 @@ export class GameRecovery {
     constructor(private clock: Clock, private games: GameRecoveryRepository, private reporter: GameRecoveryReporter) {
     }
 
-    // Never throws: a hub that cannot reopen the game starts anyway and leaves it as it was (CA-9).
+    // Never throws, whether the search of the game or its reopening fails: a hub that cannot reopen the game starts anyway and leaves it as it was (CA-9).
     run(): void {
-        const interrupted = this.games.getInterrupted();
-        if (interrupted === undefined) {
-            this.reporter.nothingToRecover();
-            return;
-        }
+        let gameId: GameId | undefined;
         try {
-            const newQuestionIndex = this.games.reopen(interrupted.id, this.clock.now().toISOString());
-            this.reporter.recovered({ gameId: interrupted.id, oldStatus: interrupted.status, newQuestionIndex });
+            const interrupted = this.games.getInterrupted();
+            if (interrupted === undefined) {
+                this.reporter.nothingToRecover();
+                return;
+            }
+            gameId = interrupted.id;
+            const newQuestionIndex = this.games.reopen(gameId, this.clock.now().toISOString());
+            this.reporter.recovered({ gameId, oldStatus: interrupted.status, newQuestionIndex });
         } catch (error: unknown) {
-            this.reporter.failed({ gameId: interrupted.id, error: error instanceof Error ? error.message : String(error) });
+            this.reporter.failed({ gameId, error: error instanceof Error ? error.message : String(error) });
         }
     }
 }

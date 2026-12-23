@@ -7,8 +7,9 @@ export interface RecoveredGame {
     newQuestionIndex: number;
 }
 
+// The game is unknown when the failure is the search of the game.
 export interface UnrecoveredGame {
-    gameId: GameId;
+    gameId: GameId | undefined;
     error: string;
 }
 
