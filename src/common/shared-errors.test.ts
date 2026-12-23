@@ -24,6 +24,7 @@ describe('shared errors', () => {
     it.each([
         ['ValidationError', 'common/validation-error.ts'],
         ['InvalidUuidError', 'common/invalid-uuid-error.ts'],
+        ['ConflictError', 'common/conflict-error.ts'],
     ])('declares %s once, in %s', (name, file) => {
         expect(declarationsOf(name)).toEqual([file]);
     });
