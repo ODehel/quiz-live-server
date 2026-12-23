@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import { QuizServer } from "../quiz-server";
+import { GameInErrorError } from "../games/game-in-error-error";
 import { rawDataToString } from "./raw-data-to-string";
 import { ThemeRouteConfiguration } from "../themes/theme-route-configuration.interface";
 import { TokenRouteConfiguration } from "../authentication/token-route-configuration.interface";
@@ -70,7 +71,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'gameStateSyncSent' | 'gameResumedSent' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected' | 'questionMediaSent' | 'soundPlayed' | 'soundNoTargets' | 'soundTargetNotConnected' | 'soundSendFailed' | 'broadcastSendFailed'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'gameStateSyncSent' | 'gameResumedSent' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected' | 'questionMediaSent' | 'soundPlayed' | 'soundNoTargets' | 'soundTargetNotConnected' | 'soundSendFailed' | 'broadcastSendFailed' | 'gameInError'>;
     const mockMiddleware: ProtectionMiddleware = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -154,7 +155,8 @@ describe("WebSocket", () => {
             soundNoTargets: vi.fn(),
             soundTargetNotConnected: vi.fn(),
             soundSendFailed: vi.fn(),
-            broadcastSendFailed: vi.fn()
+            broadcastSendFailed: vi.fn(),
+            gameInError: vi.fn()
         }
         mockThemeService = {
             createTheme: vi.fn(),
@@ -1645,6 +1647,52 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
         expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC], [QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]]);
+    });
+    it("US-011/CA-36 sends an INTERNAL_ERROR error to the admin alone, keeps every socket open and reports the game in error, when the pilot puts the game in IN_ERROR on trigger_correction", async () => {
+        vi.mocked(gamePilot.correctQuestion).mockImplementation(() => { throw new GameInErrorError(GAME_ID, new Error("SQLITE_IOERR: disk I/O error")); });
+
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "trigger_correction" });
+
+        expect(adminMessages).toEqual([INTERNAL_ERROR_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.gameInError).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, cause: "SQLITE_IOERR: disk I/O error" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("US-011/CA-36 cancels the timer of the question when the game is put in IN_ERROR, so that no timer_end follows", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        const cancels = spyOnCancels(20_000);
+        vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
+        vi.mocked(gamePilot.correctQuestion).mockImplementation(() => { throw new GameInErrorError(GAME_ID, new Error("SQLITE_IOERR")); });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const reception = receiveUntil(admin, "game_state_sync");
+
+        admin.send(JSON.stringify({ type: "trigger_choices" }));
+        admin.send(JSON.stringify({ type: "trigger_correction" }));
+        admin.send(JSON.stringify({ type: "request_game_state" }));
+        await reception;
+
+        expect(cancels[0]).toHaveBeenCalledOnce();
+        admin.close();
+    });
+    it("US-012/CA-30 sends an INTERNAL_ERROR error to the admin, and nothing to any buzzer, when the pilot puts the game in IN_ERROR on the buzz of a buzzer", async () => {
+        vi.mocked(gamePilot.buzz).mockImplementation(() => { throw new GameInErrorError(GAME_ID, new Error("SQLITE_IOERR")); });
+
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("buzzer", { type: "buzz" });
+
+        expect(adminMessages).toEqual([INTERNAL_ERROR_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("US-012/CA-30 sends an INTERNAL_ERROR error to the admin, and nothing to any buzzer, when the pilot puts the game in IN_ERROR as the timer of the SPEED question expires", async () => {
+        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN, open: OPEN_QUESTION });
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockImplementation(() => { throw new GameInErrorError(GAME_ID, new Error("SQLITE_IOERR")); });
+
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_title", 15_000);
+
+        expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, INTERNAL_ERROR_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC], [QUESTION_OPEN_MESSAGE, GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.gameInError).toHaveBeenCalledOnce();
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
     it("US-012/CA-8 sends a NO_MORE_QUESTIONS error to the admin alone, and starts no timer, when the pilot says that the quiz has no question left", async () => {
         const outcome = await triggerTitleWithTwoBuzzers({ kind: "no_more_questions" });
@@ -3503,6 +3551,7 @@ const SPEED_EXPIRED_SUMMARY_MESSAGE = { type: "question_result_summary", winner:
 const ANSWER_RECEIVED_MESSAGE = { type: "answer_received" };
 const ALL_ANSWERED_MESSAGE = { type: "all_answered" };
 const INVALID_STATE_MESSAGE = { type: "error", code: "INVALID_STATE", message: "This action is not allowed in the current game state." };
+const INTERNAL_ERROR_MESSAGE = { type: "error", code: "INTERNAL_ERROR", message: "The game is in error: its state could not be saved." };
 const NO_MORE_QUESTIONS_MESSAGE = { type: "error", code: "NO_MORE_QUESTIONS", message: "There is no more question to play." };
 const INVALID_SOUND_ID_MESSAGE = { type: "error", code: "INVALID_MESSAGE", message: "Missing or invalid field: sound_id." };
 const INVALID_TARGETS_MESSAGE = { type: "error", code: "INVALID_MESSAGE", message: "Missing or invalid field: targets." };
