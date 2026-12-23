@@ -7,6 +7,8 @@
         "scripts/duplication-guard.mjs!",
         // Run with node by `npm run mutation:changed` (it imports scripts/switch-off-comment.mjs).
         "scripts/mutation-guard.mjs!",
+        // Run with node by .github/workflows/review.yml (decision #274).
+        "scripts/review-guard.mjs!",
         // Imported by scripts/mutation-guard.mjs, and run by nothing else: kept as an entry so a reorganisation of the import does not hide it.
         "scripts/switch-off-comment.mjs!",
         // Run with tsx by `npm run seed`; it pulls in src/users/seed-users.ts and its imports.
