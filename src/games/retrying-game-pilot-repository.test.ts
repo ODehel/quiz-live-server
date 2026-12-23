@@ -73,7 +73,7 @@ describe.each(WRITES)("US-011/CA-35 and US-012/CA-29 the %s of the pilot is trie
         expect(pauses).toEqual([100, 200]);
         expect(inner.transition).toHaveBeenLastCalledWith(GAME_ID, "IN_ERROR", AT);
         expect(thrown).toBeInstanceOf(GameInErrorError);
-        expect(thrown).toMatchObject({ gameId: GAME_ID, cause: SQLITE_FAILURE });
+        expect(thrown).toMatchObject({ gameId: GAME_ID, cause: SQLITE_FAILURE, message: `The game ${GAME_ID} is in error: a write failed every attempt.` });
     });
 
     it("throws the failure of the save, and not that the game is in error, when the game cannot be put in IN_ERROR either", () => {
