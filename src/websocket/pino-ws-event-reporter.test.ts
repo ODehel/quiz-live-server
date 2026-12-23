@@ -46,6 +46,11 @@ describe("Pino websocket event reporter", () => {
         expect(mockPino.error).toHaveBeenCalledWith({ event: "WEBSOCKET_INTERNAL_ERROR", ip: clientIp });
     });
 
+    it("US-011/CA-36 reports a game put in IN_ERROR as an error, with its identifier and the technical cause of the failed save", () => {
+        reporter.gameInError({ game_id: "019d9a00-0000-7000-8000-000000000001", cause: "SQLITE_IOERR: disk I/O error" });
+        expect(mockPino.error).toHaveBeenCalledExactlyOnceWith({ event: "GAME_IN_ERROR", game_id: "019d9a00-0000-7000-8000-000000000001", cause: "SQLITE_IOERR: disk I/O error" });
+    });
+
     it("US-015/CA-8 reports a connection closed because it stopped answering pings, as a warning, with its username, role, IP and missed pings", () => {
         reporter.heartbeatTimeout({ username: "quiz_buzzer_01", role: "buzzer", ip: clientIp, missedPings: 3 });
         expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "WEBSOCKET_HEARTBEAT_TIMEOUT", username: "quiz_buzzer_01", role: "buzzer", ip: clientIp, missed_pings: 3 });
