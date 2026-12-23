@@ -5213,7 +5213,7 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 
 ---
 
-## #277 — feat(games): retry a failed save three times, then put the game in IN_ERROR
+## #277 — feat(games): retry a failed save three times, then put the game in error
 
 *US-011 CA-35 et CA-36, US-012 CA-29 et CA-30, repoussés par #154 et #166. Cible choisie par Olivier le 2026-12-23 ; les quatre choix ci-dessous sont les siens (cartes de décision du jour).*
 
