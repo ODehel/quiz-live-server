@@ -1,21 +1,22 @@
-import Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Scheduler } from "../common/scheduler.interface";
+import { questionIdOf } from "../questions/question-id";
 import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
-import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { QuizServer } from "../quiz-server";
+import { quizIdOf } from "../quizzes/quiz-id";
+import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { buildHub, connectClient, stopHub, HubClient } from "../test-support/assembled-hub";
 import { startOnFreePort } from "../test-support/hub-on-free-port";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { UserRole } from "../users/user-role";
 import { ConnectionRegistry } from "../websocket/connection-registry";
-import { quizIdOf } from "../quizzes/quiz-id";
-import { questionIdOf } from "../questions/question-id";
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // US-011/CA-35, CA-36 and US-012/CA-29, CA-30 on the assembled hub: a write that SQLite refuses is tried three times, then the game is IN_ERROR in the base and the admin is told.
 // The base refuses by a trigger, so that the real repositories fail the way SQLite makes them fail; the clock, the scheduler and the pause are the parts that are simulated.
 const THEME_ID = "019d6cdd-0000-7000-8000-0000000000a1";
 const QUIZ_ID = "019d6cdd-0000-7000-8000-000000000a01";
+const REFUSE_ANSWERS = "CREATE TRIGGER refuse_answers BEFORE INSERT ON T_GAME_ANSWER_GAA BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END";
 const ADMIN = { authorization: "Bearer admin" };
 const ROLES: Record<string, UserRole> = { admin: UserRole.ADMIN, alice: UserRole.PLAYER };
 
@@ -75,6 +76,19 @@ async function aliceAnswers(admin: HubClient, alice: HubClient): Promise<void> {
     await vi.waitFor(() => expect(admin.inbox.some(message => message.type === "all_answered")).toBe(true));
 }
 
+// An MCQ whose only player answered, in a base that refuses the answers saved: the admin is about to ask for the correction.
+async function mcqReadyToBeCorrected(): Promise<{ admin: HubClient, alice: HubClient }> {
+    insertQuiz("MCQ");
+    const admin = await connectClient(port, clients, "admin");
+    const alice = await connectClient(port, clients, "alice");
+    await startGame();
+    await typesAfter(admin, { type: "trigger_title" });
+    await typesAfter(admin, { type: "trigger_choices" });
+    await aliceAnswers(admin, alice);
+    refuseWrites(REFUSE_ANSWERS);
+    return { admin, alice };
+}
+
 // Sends the message, then asks for the state: what the client received up to the state is what the message made the hub send it.
 async function typesAfter(client: HubClient, message: object): Promise<string[]> {
     const mark = client.inbox.length;
@@ -103,14 +117,7 @@ afterEach(async () => {
 
 describe("A write that SQLite refuses puts the game in IN_ERROR after three attempts", () => {
     it("US-011/CA-35 and CA-36 tries the correction three times, waits 100 ms then 200 ms, then puts the MCQ in IN_ERROR, tells the admin alone and keeps its socket open", async () => {
-        insertQuiz("MCQ");
-        const admin = await connectClient(port, clients, "admin");
-        const alice = await connectClient(port, clients, "alice");
-        await startGame();
-        await typesAfter(admin, { type: "trigger_title" });
-        await typesAfter(admin, { type: "trigger_choices" });
-        await aliceAnswers(admin, alice);
-        refuseWrites("CREATE TRIGGER refuse_answers BEFORE INSERT ON T_GAME_ANSWER_GAA BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+        const { admin, alice } = await mcqReadyToBeCorrected();
         const aliceMark = alice.inbox.length;
 
         const received = await typesAfter(admin, { type: "trigger_correction" });
@@ -143,14 +150,7 @@ describe("A write that SQLite refuses puts the game in IN_ERROR after three atte
     });
 
     it("US-019/CA-15 leaves the game IN_ERROR for the state that the admin asks for afterwards", async () => {
-        insertQuiz("MCQ");
-        const admin = await connectClient(port, clients, "admin");
-        const alice = await connectClient(port, clients, "alice");
-        await startGame();
-        await typesAfter(admin, { type: "trigger_title" });
-        await typesAfter(admin, { type: "trigger_choices" });
-        await aliceAnswers(admin, alice);
-        refuseWrites("CREATE TRIGGER refuse_answers BEFORE INSERT ON T_GAME_ANSWER_GAA BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+        const { admin } = await mcqReadyToBeCorrected();
         await typesAfter(admin, { type: "trigger_correction" });
 
         await typesAfter(admin, { type: "request_game_state" });

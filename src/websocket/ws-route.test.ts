@@ -1661,19 +1661,10 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
     it("US-011/CA-36 cancels the timer of the question when the game is put in IN_ERROR, so that no timer_end follows", async () => {
-        acceptAnyToken({ "token-A": UserRole.ADMIN });
-        const cancels = spyOnCancels(20_000);
-        vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
-        vi.mocked(gamePilot.correctQuestion).mockImplementation(() => { throw new GameInErrorError(GAME_ID, new Error("SQLITE_IOERR")); });
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const reception = receiveUntil(admin, "game_state_sync");
+        const timerCancel = vi.fn();
+        const { admin } = await revealChoicesThenCorrect(() => { throw new GameInErrorError(GAME_ID, new Error("SQLITE_IOERR")); }, timerCancel);
 
-        admin.send(JSON.stringify({ type: "trigger_choices" }));
-        admin.send(JSON.stringify({ type: "trigger_correction" }));
-        admin.send(JSON.stringify({ type: "request_game_state" }));
-        await reception;
-
-        expect(cancels[0]).toHaveBeenCalledOnce();
+        expect(timerCancel).toHaveBeenCalledOnce();
         admin.close();
     });
     it("US-012/CA-30 sends an INTERNAL_ERROR error to the admin, and nothing to any buzzer, when the pilot puts the game in IN_ERROR on the buzz of a buzzer", async () => {
@@ -2443,7 +2434,7 @@ describe("WebSocket", () => {
     });
     it("US-011/CA-23 and the chronometer section cancels the timer of the question when the pilot corrects it, so that no timer_end follows", async () => {
         const timerCancel = vi.fn();
-        const { admin } = await revealChoicesThenCorrect(QUESTION_CORRECTED, timerCancel);
+        const { admin } = await revealChoicesThenCorrect(() => QUESTION_CORRECTED, timerCancel);
 
         expect(timerCancel).toHaveBeenCalledOnce();
         admin.close();
@@ -2453,7 +2444,7 @@ describe("WebSocket", () => {
         ["says that answers are pending", { kind: "answers_pending" }]
     ])("US-011/CA-23 keeps the timer of the question running when the pilot %s", async (_description, correction) => {
         const timerCancel = vi.fn();
-        const { admin } = await revealChoicesThenCorrect(correction, timerCancel);
+        const { admin } = await revealChoicesThenCorrect(() => correction, timerCancel);
 
         expect(timerCancel).not.toHaveBeenCalled();
         admin.close();
@@ -3306,11 +3297,11 @@ describe("WebSocket", () => {
         return await sendWithTwoBuzzers("admin", { type: "trigger_next_question" });
     }
     // The admin reveals the choices, which starts a timer whose cancellation is the spy, then asks for the correction, which the pilot answers as given.
-    async function revealChoicesThenCorrect(correction: ReturnType<GamePilot["correctQuestion"]>, timerCancel: () => void) {
+    async function revealChoicesThenCorrect(correct: GamePilot["correctQuestion"], timerCancel: () => void) {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         vi.mocked(mockScheduler.schedule).mockImplementation((_callback, delayMs) => ({ cancel: delayMs === 20_000 ? timerCancel : () => { } }));
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
-        vi.mocked(gamePilot.correctQuestion).mockReturnValue(correction);
+        vi.mocked(gamePilot.correctQuestion).mockImplementation(correct);
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const reception = receiveUntil(admin, "game_state_sync");
 
