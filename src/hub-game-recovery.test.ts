@@ -6,7 +6,8 @@ import { TEST_TIMEOUT_MS, workDirectory, useHubWorkDirectory, startHubOnFreePort
 useHubWorkDirectory()
 
 // US-019/CA-1 to CA-9 and CA-21 to CA-23 on the real process: a first hub creates the game, is stopped, then the base is left as a crash leaves it, and a second hub starts on the same base.
-// The rules are proved by the tests of src/games/; here index.ts wires the recovery to the real repository and logger, before the hub listens.
+// The rules are proved by the tests of src/games/; here index.ts wires the recovery to the real repository and logger: the game is reopened before the hub listens, and the
+// journal is written once it listens, so that a hub refused its port leaves nothing on its standard output (US-001 CA-8).
 describe('hub recovery of a game left in a question (US-019)', () => {
     const ADMIN = { username: 'admin', password: 'an-admin-password-1' }
     const databasePath = () => join(workDirectory, 'hub.db')
@@ -50,7 +51,7 @@ describe('hub recovery of a game left in a question (US-019)', () => {
         return hub.standardOutput().split('\n').filter(line => line.includes(`"event":"${event}"`)).map(line => JSON.parse(line) as Record<string, unknown>)[0]
     }
 
-    it('US-019/CA-2, CA-3, CA-8 and CA-21 reopens the game left in a question at the number of the questions answered, and logs it before the hub listens', async () => {
+    it('US-019/CA-2, CA-3 and CA-21 reopens the game left in a question at the number of the questions answered, and logs it once the hub listens', async () => {
         const { gameId, questionIds } = await stoppedHubWithGame()
         leaveGame(gameId, 'QUESTION_BUZZED', questionIds.slice(0, 2))
 
@@ -58,7 +59,6 @@ describe('hub recovery of a game left in a question (US-019)', () => {
 
         expect(gameRow(gameId)).toEqual({ status: 'OPEN', question_index: 2 })
         expect(logged(hub, 'GAME_RECOVERED')).toEqual(expect.objectContaining({ level: 30, event: 'GAME_RECOVERED', game_id: gameId, old_status: 'QUESTION_BUZZED', new_question_index: 2 }))
-        expect(hub.standardOutput().indexOf('GAME_RECOVERED')).toBeLessThan(hub.standardOutput().indexOf('Server started'))
     }, TEST_TIMEOUT_MS)
 
     it('US-019/CA-4 reopens a game whose first question is interrupted at the first question', async () => {
