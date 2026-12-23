@@ -18,7 +18,7 @@ import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
 import { ImmutableFieldError } from "./immutable-field-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
-import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { ParticipantNotFoundError } from "./participant-not-found-error";
 import { namesOnceRenamed, renamesOf } from "./participant-renames";
 import { rejectBadParticipants, rejectDuplicateNames } from "./participant-rules";

@@ -12,7 +12,7 @@ import { GameRepository } from "./game-repository.interface";
 import { GameResultsReader, SavedAnswer } from "./game-results-reader.interface";
 import { GameStatus } from "./game-status.interface";
 import { Game } from "./game.interface";
-import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { participantOrderOf } from "./participant-order";
 
 const GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000001");

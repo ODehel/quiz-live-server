@@ -8,7 +8,7 @@ import { ConflictError } from "./conflict-error";
 import { CreateMcqInput } from "./create-mcq-input.interface";
 import { CreateSpeedInput } from "./create-speed-input.interface";
 import { InvalidThemeError } from "./invalid-theme-error";
-import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { UuidValidator } from "../common/uuid-validator.interface";
 import { ThemeIdRule } from "./theme-id-rule";
 import { questionIdOf } from "./question-id";
@@ -24,7 +24,7 @@ import { Question } from "./question.interface";
 import { ThemeExistenceChecker } from "./theme-existence-checker.interface";
 import { TypeChangeNotAllowedError } from "./type-change-not-allowed-error";
 import { UnknownFieldsError } from "./unknown-fields-error";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 
 const CHOICES_COUNT = 4;
 const SHORT_TEXT_MIN_LENGTH = 1;

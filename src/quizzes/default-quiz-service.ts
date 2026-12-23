@@ -9,7 +9,7 @@ import { UuidValidator } from "../common/uuid-validator.interface";
 import { QuestionId, questionIdOf } from "../questions/question-id";
 import { CreateQuizInput } from "./create-quiz-input.interface";
 import { CreatedQuiz } from "./created-quiz.interface";
-import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuestionExistenceChecker } from "./question-existence-checker.interface";
 import { QuizId, quizIdOf } from "./quiz-id";
@@ -20,7 +20,7 @@ import { QuizListItem } from "./quiz-list-item.interface";
 import { QuizRepository } from "./quiz-repository.interface";
 import { QuizService } from "./quiz-service.interface";
 import { Quiz } from "./quiz.interface";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 
 const MIN_QUESTIONS = 10;
 

@@ -9,11 +9,11 @@ import { useRefusingErrorHandler } from "../common/refusing-error-handler";
 import { ErrorBody } from "../common/send-error-body";
 import { sendPage } from "../common/send-page";
 import { findRefusal, invalidUuidRefusal, Refusal, sendRefusal, validationRefusal } from "../common/send-refusal";
-import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { SoundAlreadyExistsError } from "./sound-already-exists-error";
 import soundFileRoute from "./sound-file-route";
 import { SoundRouteConfiguration } from "./sound-route-configuration.interface";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 
 // From 1 to 100 characters, counted as code points like the names of the themes (US-004), once normalised (US-017/CA-3 and CA-4).
 const NAME = /^.{1,100}$/u;

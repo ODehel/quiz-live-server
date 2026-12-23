@@ -16,10 +16,10 @@ import { CreateGameInput } from "./create-game-input.interface";
 import { GameRouteConfiguration } from "./game-route-configuration.interface";
 import { Game } from "./game.interface";
 import { InvalidTransitionError } from "./invalid-transition-error";
-import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { ParticipantNotFoundError } from "./participant-not-found-error";
 import { QuizNotFoundError } from "./quiz-not-found-error";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 
 const QUIZ_ID_FIELD: BodyField = { name: 'quiz_id', expected: 'a string', accepts: value => typeof value === 'string' };
 const PARTICIPANTS_FIELD: BodyField = { name: 'participants', expected: 'an array', accepts: Array.isArray };

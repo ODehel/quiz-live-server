@@ -3,9 +3,9 @@ import { QuestionRouteConfiguration } from "./question-route-configuration.inter
 import { CreateMcqInput } from "./create-mcq-input.interface";
 import { CreateSpeedInput } from "./create-speed-input.interface";
 import { InvalidThemeError } from "./invalid-theme-error";
-import { InvalidUuidError } from "./invalid-uuid-error";
+import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { InvalidFilterError } from "./invalid-filter-error";
-import { ValidationError } from "./validation-error";
+import { ValidationError } from "../common/validation-error";
 import { ConflictError } from "./conflict-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionInGameError } from "./question-in-game-error";

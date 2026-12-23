@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Theme } from './theme.interface';
 import { ThemeService } from './theme-service.interface';
 import themeRoute from './theme-route';
-import { ValidationError } from './validation-error';
+import { ValidationError } from '../common/validation-error';
 import { ConflictError } from './conflict-error';
 import { UuidValidator } from '../common/uuid-validator.interface';
 import { Pagination } from '../common/pagination.interface';
