@@ -70,4 +70,12 @@ describe("US-019/CA-9 and CA-23 - GameRecovery.run() lets the hub start when the
 
         expect(reporter.failed).toHaveBeenCalledExactlyOnceWith({ gameId: GAME_ID, error: "disk full" });
     });
+
+    it("should report the failure without a game when it is the search of the game that fails", () => {
+        vi.mocked(games.getInterrupted).mockImplementation(() => { throw new Error("database is locked"); });
+
+        expect(() => recovery.run()).not.toThrow();
+        expect(reporter.failed).toHaveBeenCalledExactlyOnceWith({ gameId: undefined, error: "database is locked" });
+        expect(games.reopen).not.toHaveBeenCalled();
+    });
 });
