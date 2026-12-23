@@ -27,6 +27,8 @@ import { SystemScheduler } from './infrastructure/system-scheduler';
 import { JwtSubjectExtractor } from './authentication/jwt-subject-extractor';
 import { UserRepositoryParticipantResolver } from './authentication/user-repository-participant-resolver';
 import { JwtExpirationExtractor } from './authentication/jwt-expiration-extractor';
+import { GameRecovery } from './games/game-recovery';
+import { PinoGameRecoveryReporter } from './games/pino-game-recovery-reporter';
 import { PinoWsEventReporter } from './websocket/pino-ws-event-reporter';
 import { SystemSounds } from './websocket/system-sounds';
 import pino from 'pino';
@@ -183,6 +185,8 @@ function createServer(): QuizServer {
         readerMiddleware: readerAuthenticationMiddleware,
         uuidValidator: new UuidFormatValidator()
     };
+    // The game that a stop left in a question is reopened here, before the server is built and listens (US-019 CA-8).
+    new GameRecovery(clock, gameRepository, new PinoGameRecoveryReporter(pino())).run();
     return new QuizServer({
         server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
         question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration

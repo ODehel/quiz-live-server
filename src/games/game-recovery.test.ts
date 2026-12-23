@@ -63,7 +63,8 @@ describe("US-019/CA-9 and CA-23 - GameRecovery.run() lets the hub start when the
         expect(reporter.nothingToRecover).not.toHaveBeenCalled();
     });
     it("should report the text of a thrown value that is not an Error", () => {
-        vi.mocked(games.reopen).mockImplementation(() => { throw "disk full"; });
+        const refusal: unknown = "disk full";
+        vi.mocked(games.reopen).mockImplementation(() => { throw refusal; });
 
         recovery.run();
 
