@@ -1653,7 +1653,9 @@ describe("WebSocket", () => {
 
         const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "trigger_correction" });
 
-        expect(adminMessages).toEqual([INTERNAL_ERROR_MESSAGE, GAME_STATE_SYNC]);
+        // The admin sends its request right behind its trigger: the error and the state may come in either order.
+        expect(adminMessages).toHaveLength(2);
+        expect(adminMessages).toEqual(expect.arrayContaining([INTERNAL_ERROR_MESSAGE, GAME_STATE_SYNC]));
         expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
         expect(mockWsEventReporter.gameInError).toHaveBeenCalledExactlyOnceWith({ game_id: GAME_ID, cause: "SQLITE_IOERR: disk I/O error" });
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();

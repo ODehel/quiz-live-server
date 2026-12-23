@@ -1,4 +1,4 @@
-import { ClientIdentity, FailedBroadcast, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, PlayedSound, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentGameResumption, SentGameStateSync, SentQuestionMedia, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
+import { ClientIdentity, FailedBroadcast, GameInErrorReport, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, PlayedSound, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentGameResumption, SentGameStateSync, SentQuestionMedia, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
 
 export class PinoWsEventReporter implements WsEventReporter {
@@ -81,6 +81,10 @@ export class PinoWsEventReporter implements WsEventReporter {
 
     buzzReceived(buzz: ReceivedBuzz): void {
         this.logger.info({ event: "GAME_BUZZ_RECEIVED", game_id: buzz.game_id, question_index: buzz.question_index, participant_order: buzz.participant_order, time_ms: buzz.time_ms });
+    }
+
+    gameInError(failure: GameInErrorReport): void {
+        this.logger.error({ event: "GAME_IN_ERROR", game_id: failure.game_id, cause: failure.cause });
     }
 
     scoresSaved(scores: SavedScores): void {

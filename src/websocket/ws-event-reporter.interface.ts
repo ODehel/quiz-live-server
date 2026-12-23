@@ -22,6 +22,12 @@ export interface ReceivedBuzz {
     time_ms: number;
 }
 
+// A game put in IN_ERROR because a write failed every attempt: the game, and the technical cause of the last failure.
+export interface GameInErrorReport {
+    game_id: string;
+    cause: string;
+}
+
 export interface SavedScores {
     game_id: string;
     question_index: number;
@@ -142,4 +148,5 @@ export interface WsEventReporter {
     soundSendFailed(failure: FailedSystemSound): void;
     broadcastSendFailed(failure: FailedBroadcast): void;
     gameResumedSent(resumption: SentGameResumption): void;
+    gameInError(failure: GameInErrorReport): void;
 }
