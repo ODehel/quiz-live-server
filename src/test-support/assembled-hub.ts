@@ -1,3 +1,5 @@
+import { Pause } from "../common/pause.interface";
+import { RetryingGamePilotRepository } from "../games/retrying-game-pilot-repository";
 import Database from "better-sqlite3";
 import { vi } from "vitest";
 import { ClientOptions, WebSocket } from "ws";
@@ -51,6 +53,8 @@ export interface HubParts {
     registry: ConnectionRegistry;
     clock: Clock;
     scheduler: Scheduler;
+    // What the hub waits with between two attempts of a write; it does not wait when it is not given.
+    pause?: Pause;
     uuids: UuidGenerator;
     // The roles of the tokens that the hub accepts; any token that holds a role of its own is a buzzer's.
     roles: Record<string, UserRole>;
@@ -81,7 +85,7 @@ export function buildHub(parts: HubParts): QuizServer {
     const { database, port, registry, clock, scheduler, uuids, roles } = parts;
     const gameRepository = new SqliteGameRepository(database);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
-    const pilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids, parts.buzzerUsernames);
+    const pilot = new DefaultGamePilot(clock, new RetryingGamePilotRepository(gameRepository, parts.pause ?? { for: () => { } }), new RepositoryQuizQuestions(new SqliteQuizRepository(database), new SqliteQuestionRepository(database)), connectedBuzzers, uuids, parts.buzzerUsernames);
     const tokens = {
         tokenValidator: { validateToken: (token: string) => token in roles, inspectToken: parts.inspectToken ?? (() => ({ valid: true, reason: "valid" })) },
         tokenDecoder: { decode: (token: string) => ({ role: roles[token] ?? UserRole.PLAYER }) }

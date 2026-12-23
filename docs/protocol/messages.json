@@ -760,6 +760,16 @@
       "to": "admin",
       "example": {
         "type": "error",
+        "code": "INTERNAL_ERROR",
+        "message": "The game is in error: its state could not be saved."
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
         "code": "NO_MORE_QUESTIONS",
         "message": "There is no more question to play."
       }

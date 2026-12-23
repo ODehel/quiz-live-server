@@ -31,7 +31,7 @@ function insertQuiz(type: "MCQ" | "SPEED"): void {
     const questionId = questionIdOf("019d6cdd-0000-7000-8000-000000000a10");
     new SqliteQuestionRepository(database).insert({
         id: questionId, type, theme_id: THEME_ID, title: "Capitale de la France ?", choices: type === "MCQ" ? ["Paris", "Lyon", "Marseille", "Toulouse"] : [],
-        correct_answer: type === "MCQ" ? "Paris" : "Paris", level: 1, time_limit: 30, points: 10, image_path: null, audio_path: null, created_at: "2026-12-23T08:00:00.000Z", last_updated_at: null
+        correct_answer: type === "MCQ" ? "Paris" : "Paris", level: 1, time_limit: 45, points: 10, image_path: null, audio_path: null, created_at: "2026-12-23T08:00:00.000Z", last_updated_at: null
     });
     new SqliteQuizRepository(database).insert({ id: quizIdOf(QUIZ_ID), name: "Quiz", question_ids: [questionId], created_at: "2026-12-23T08:00:00.000Z", last_updated_at: null });
 }
@@ -69,6 +69,12 @@ function statusOfGame(): string {
     return (database.prepare("SELECT GAM_STATUS AS status FROM T_GAME_GAM").get() as { status: string }).status;
 }
 
+// The only player answers, so that the correction is not refused for answers pending.
+async function aliceAnswers(admin: HubClient, alice: HubClient): Promise<void> {
+    alice.socket.send(JSON.stringify({ type: "answer", value: "A" }));
+    await vi.waitFor(() => expect(admin.inbox.some(message => message.type === "all_answered")).toBe(true));
+}
+
 // Sends the message, then asks for the state: what the client received up to the state is what the message made the hub send it.
 async function typesAfter(client: HubClient, message: object): Promise<string[]> {
     const mark = client.inbox.length;
@@ -98,11 +104,12 @@ afterEach(async () => {
 describe("A write that SQLite refuses puts the game in IN_ERROR after three attempts", () => {
     it("US-011/CA-35 and CA-36 tries the correction three times, waits 100 ms then 200 ms, then puts the MCQ in IN_ERROR, tells the admin alone and keeps its socket open", async () => {
         insertQuiz("MCQ");
-        await startGame();
         const admin = await connectClient(port, clients, "admin");
         const alice = await connectClient(port, clients, "alice");
+        await startGame();
         await typesAfter(admin, { type: "trigger_title" });
         await typesAfter(admin, { type: "trigger_choices" });
+        await aliceAnswers(admin, alice);
         refuseWrites("CREATE TRIGGER refuse_answers BEFORE INSERT ON T_GAME_ANSWER_GAA BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
         const aliceMark = alice.inbox.length;
 
@@ -114,14 +121,14 @@ describe("A write that SQLite refuses puts the game in IN_ERROR after three atte
         expect(statusOfGame()).toBe("IN_ERROR");
         expect(admin.socket.readyState).toBe(admin.socket.OPEN);
         expect(alice.inbox.slice(aliceMark)).toEqual([]);
-        expect(timers.filter(timer => timer.delayMs === 30_000).every(timer => timer.cancelled)).toBe(true);
+        expect(timers.filter(timer => timer.delayMs === 45_000).every(timer => timer.cancelled)).toBe(true);
     });
 
     it("US-012/CA-29 and CA-30 puts the SPEED question in IN_ERROR when the write of the buzz is refused, and tells the admin and not the buzzer that buzzed", async () => {
         insertQuiz("SPEED");
-        await startGame();
         const admin = await connectClient(port, clients, "admin");
         const alice = await connectClient(port, clients, "alice");
+        await startGame();
         await typesAfter(admin, { type: "trigger_title" });
         refuseWrites("CREATE TRIGGER refuse_buzz BEFORE UPDATE ON T_GAME_GAM WHEN NEW.GAM_STATUS = 'QUESTION_BUZZED' BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
         const aliceMark = alice.inbox.length;
@@ -137,10 +144,12 @@ describe("A write that SQLite refuses puts the game in IN_ERROR after three atte
 
     it("US-019/CA-15 leaves the game IN_ERROR for the state that the admin asks for afterwards", async () => {
         insertQuiz("MCQ");
-        await startGame();
         const admin = await connectClient(port, clients, "admin");
+        const alice = await connectClient(port, clients, "alice");
+        await startGame();
         await typesAfter(admin, { type: "trigger_title" });
         await typesAfter(admin, { type: "trigger_choices" });
+        await aliceAnswers(admin, alice);
         refuseWrites("CREATE TRIGGER refuse_answers BEFORE INSERT ON T_GAME_ANSWER_GAA BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
         await typesAfter(admin, { type: "trigger_correction" });
 
