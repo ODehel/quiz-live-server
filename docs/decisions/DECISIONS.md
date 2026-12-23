@@ -5175,7 +5175,7 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 
 ---
 
-## #275 — test(startup): split the real hub tests into three files that run in parallel
+## #275 — test(startup): split the real hub tests into files that run in parallel
 
 *Hors US. Périmètre validé par Olivier (2026-12-23, carte « Scinder en 3 fichiers »). Solde la dette de #272.*
 
