@@ -5172,3 +5172,22 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : garder la publication par Claude et seulement vérifier ensuite qu'un commentaire existe (la panne resterait, visible) ; `show_full_output: true` (journal public, sorties d'outils comprises).
 
 **Conséquences.** La synthèse est signée `github-actions[bot]` et non plus `claude[bot]` ; les commentaires en ligne ne changent pas. Une PR qui modifie `review.yml`, dont celle-ci, a désormais un job `review` rouge : l'action refuse de la relire. Les commentaires en ligne refusés ne font pas échouer le job.
+
+---
+
+## #275 — test(startup): split the real hub tests into three files that run in parallel
+
+*Hors US. Périmètre validé par Olivier (2026-12-23, carte « Scinder en 3 fichiers »). Solde la dette de #272.*
+
+**Contexte.** `index.test.ts` (317 tests, 3 800 lignes) mettait 264 s en local pour 111 s de CPU : le reste est de l'attente (délais réels des questions, 5 s au moins). Dans le premier passage de Stryker, `vitest related` le retenait pour `read-port.ts` et il y pesait 248 s sur 287 (#272). Mesure par bloc (local, 4 cœurs) : `hub games` 112 s, les blocs de démarrage environ 80 s, le reste (jetons, limites, routes, médias) environ 70 s.
+
+**Décision.** Les tests ne changent pas, ils changent de fichier :
+1. `src/test-support/hub-process.ts` : le lancement d'un hub réel (processus enfant, répertoire de travail jetable, attentes, ports demandés, graine de comptes, requêtes d'administrateur). `useHubWorkDirectory()` pose le `beforeEach` et l'`afterEach` dans le fichier appelant.
+2. `index.test.ts` (démarrage : variables d'environnement, ports, base, permissions, plus les tests du support), `hub-routes.test.ts` (jetons, limites de débit, découverte, thèmes, quiz, médias, jingles) et `hub-games.test.ts` (parties).
+3. Vitest lance les trois fichiers dans des workers séparés : chaque test a déjà son propre hub, sa base et son port libre.
+
+- **Écartées** : deux fichiers (gain moindre) ; `describe.concurrent` dans un seul fichier (`workDirectory` et `hubs` sont partagés, il faut les rendre propres à chaque test sur 3 800 lignes) ; rien faire (la limite de 15 min suffit, mais la CI reste lente).
+
+**Mesure** (local, 4 cœurs). Les trois fichiers ensemble : 120 s au lieu de 264 s, 317 tests (307 exécutés, 10 sautés comme avant). `hub-games.test.ts` (112 s) borne désormais la durée ; le scinder encore est possible, non fait. Le premier passage de Stryker n'est pas remesuré ici.
+
+**Conséquences.** Un test de démarrage est cherché dans `index.test.ts`, une route dans `hub-routes.test.ts`, une partie dans `hub-games.test.ts`. Un fichier de plus de test-support importe `readPort` : `vitest related` retient donc les trois fichiers pour `read-port.ts`, en parallèle. Une empreinte de l'état de duplication des tests change (bloc déplacé), le compte reste 231. La dette « `index.test.ts` domine le premier passage de Stryker » est supprimée de `DEBTS.md`.

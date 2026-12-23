@@ -1,4 +1,4 @@
-// Test-only module, preloaded into the real hub (`NODE_OPTIONS=--import=<this file>`) by src/index.test.ts.
+// Test-only module, preloaded into the real hub (`NODE_OPTIONS=--import=<this file>`) by the tests that start the hub (src/test-support/hub-process.ts).
 // It changes no behaviour of the hub but one observation: `os.networkInterfaces()` answers a machine that has only a loopback IPv4 interface
 // and a non-loopback IPv6 one, whatever the real machine has, so that the fallback of the startup message (US-001 CA-4) is reached on any machine.
 // It is inert without LOOPBACK_ONLY_NETWORK=1, and it is never loaded by production code.
