@@ -69,7 +69,7 @@ describe.each(WRITES)("US-011/CA-35 and US-012/CA-29 the %s of the pilot is trie
         failing(write, 3);
         let thrown: unknown;
         try { call(repository); } catch (error) { thrown = error; }
-        expect(inner[write]).toHaveBeenCalledTimes(3);
+        expect(inner[write]).toHaveBeenCalledTimes(write === "transition" ? 4 : 3);
         expect(pauses).toEqual([100, 200]);
         expect(inner.transition).toHaveBeenLastCalledWith(GAME_ID, "IN_ERROR", AT);
         expect(thrown).toBeInstanceOf(GameInErrorError);
