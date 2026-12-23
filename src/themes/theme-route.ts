@@ -1,6 +1,6 @@
 import { FastifyInstance, FastifyReply } from "fastify";
 import { ValidationError } from "../common/validation-error";
-import { ConflictError } from "./conflict-error";
+import { ConflictError } from "../common/conflict-error";
 import { INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, THEME_ALREADY_EXISTS, THEME_HAS_QUESTIONS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
 import { ThemeHasQuestionsError } from "./theme-has-questions-error";

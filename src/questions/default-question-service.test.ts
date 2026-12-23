@@ -8,7 +8,7 @@ import { CreateMcqInput } from "./create-mcq-input.interface";
 import { CreateSpeedInput } from "./create-speed-input.interface";
 import { Question } from "./question.interface";
 import { ValidationError } from "../common/validation-error";
-import { ConflictError } from "./conflict-error";
+import { ConflictError } from "../common/conflict-error";
 import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { InvalidFilterError } from "./invalid-filter-error";

@@ -4,7 +4,7 @@ import { normalizeName } from "../common/normalize-name";
 import { NotFoundError } from "../common/not-found-error";
 import { Pagination } from "../common/pagination.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
-import { ConflictError } from "./conflict-error";
+import { ConflictError } from "../common/conflict-error";
 import { ThemeHasQuestionsError } from "./theme-has-questions-error";
 import { ThemeRepository } from "./theme-repository.interface";
 import { ThemeService } from "./theme-service.interface";

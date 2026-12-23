@@ -1,4 +1,4 @@
-import { CONFLICT_ERROR } from "../common/error-codes";
+import { CONFLICT_ERROR } from "./error-codes";
 
 export class ConflictError extends Error {
     constructor() {
