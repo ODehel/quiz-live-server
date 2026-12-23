@@ -18,6 +18,6 @@ export interface GameRecoveryReporter {
     recovered(game: RecoveredGame): void;
     // No game was left in a question (CA-22).
     nothingToRecover(): void;
-    // The write that reopens the game failed; the hub starts anyway (CA-23).
+    // The search of the game or the write that reopens it failed; the hub starts anyway (CA-23).
     failed(game: UnrecoveredGame): void;
 }
