@@ -85,8 +85,11 @@ describe('hub recovery of a game left in a question (US-019)', () => {
         const { gameId, questionIds } = await stoppedHubWithGame()
         leaveGame(gameId, 'QUESTION_OPEN', questionIds.slice(0, 2))
         const database = new Database(databasePath())
-        database.prepare("CREATE TRIGGER REFUSE_REOPEN BEFORE UPDATE ON T_GAME_GAM BEGIN SELECT RAISE(ABORT, 'disk full'); END").run()
-        database.close()
+        try {
+            database.prepare("CREATE TRIGGER REFUSE_REOPEN BEFORE UPDATE ON T_GAME_GAM BEGIN SELECT RAISE(ABORT, 'disk full'); END").run()
+        } finally {
+            database.close()
+        }
 
         const { hub } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath() })
 
