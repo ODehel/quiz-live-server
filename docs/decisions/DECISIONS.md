@@ -5155,3 +5155,20 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : lister seulement les questions qui ont au moins une ligne (l'exemple du CDC n'existerait pas) ; mettre `getResults` dans `GameService` (onze dépendances pour un service qui n'en lit que quatre).
 
 **Conséquences.** `GameRouteConfiguration` porte un `gameResultsService` de plus. `SqliteGameRepository.answersOf` est nouveau. Le format de `game_completed` ne change pas (dette #120/#136 gardée, reformulée). Pas de smoke : l'écran Angular viendra dans une session suivante.
+
+---
+
+## #274 — chore(ci): fail the review job when no review is published
+
+*Hors US. Précise #261.*
+
+**Contexte.** Sur la PR #431, le job `review` a réussi sans publier de synthèse (10 tours, 4 appels refusés, exécution 51282221692). Les appels refusés ne sont pas lisibles dans le journal (`show_full_output: false`). Des refus existent aussi sur des passages qui ont publié (PR #430 : 4) : ils ne suffisent pas à expliquer l'absence. Supposé, non vérifié : le corps de `gh pr comment --body "…"`, multi-ligne et plein d'accents graves (lus par le shell comme une substitution de commande), a été refusé.
+
+**Décision.**
+1. Claude écrit la synthèse dans `revue-synthese.md` (seul fichier qu'il peut écrire) ; **le workflow la publie** avec `gh pr comment --body-file`. Plus aucun texte libre ne passe par le shell de Claude.
+2. `scripts/review-guard.mjs` fait échouer le job si le fichier manque, n'ouvre pas par le titre de la revue ou ne nomme pas le commit relu.
+3. Il écrit au journal les outils refusés (nom, et trois premiers mots d'une commande).
+
+- **Écartées** : garder la publication par Claude et seulement vérifier ensuite qu'un commentaire existe (la panne resterait, visible) ; `show_full_output: true` (journal public, sorties d'outils comprises).
+
+**Conséquences.** La synthèse est signée `github-actions[bot]` et non plus `claude[bot]` ; les commentaires en ligne ne changent pas. Une PR qui modifie `review.yml`, dont celle-ci, a désormais un job `review` rouge : l'action refuse de la relire. Les commentaires en ligne refusés ne font pas échouer le job.

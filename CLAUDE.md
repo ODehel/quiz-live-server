@@ -93,7 +93,8 @@ Deux étapes de `ci.yml` après `npm run test:coverage` ; elles se sautent sans 
 
 ## Revue automatique des PR
 Informative, hub seul pour l'essai (décision #261) : `.github/workflows/review.yml` lance Claude (Sonnet 5.5) sur chaque PR non brouillon vers `main`,
-avec la grille de `.claude/REVIEW.md`. Il publie une synthèse (une ligne par principe) et des commentaires en ligne ; il n'approuve ni ne bloque.
+avec la grille de `.claude/REVIEW.md`. Il écrit une synthèse (une ligne par principe), que le workflow publie, et des commentaires en ligne ; il n'approuve ni ne bloque.
+- Sans synthèse publiée, le job échoue (décision #274). C'est le cas attendu d'une PR qui modifie `review.yml` : l'action ne la relit pas.
 - Exigence permanente : le secret `CLAUDE_CODE_OAUTH_TOKEN` du dépôt (abonnement Claude d'Olivier, `claude setup-token`) et l'application GitHub Claude installée.
 - La grille est lue sur la branche de base : une PR qui la modifie est relue avec l'ancienne. La changer est une décision (`docs/decisions/DECISIONS.md`).
 - Pour l'essai, elle tient lieu de revue indépendante : la session lit la synthèse publiée sur sa PR et règle chaque constat dans la même PR (correction, dette nommée ou désaccord argumenté), jamais en affaiblissant la grille.
