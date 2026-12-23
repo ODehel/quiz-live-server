@@ -149,6 +149,18 @@ describe("A write that SQLite refuses puts the game in IN_ERROR after three atte
         expect(alice.socket.readyState).toBe(alice.socket.OPEN);
     });
 
+    it("US-011/CA-36 closes the socket of the admin in 1011, and leaves the game as it was, when the write of IN_ERROR is refused as well", async () => {
+        const { admin } = await mcqReadyToBeCorrected();
+        refuseWrites("CREATE TRIGGER refuse_in_error BEFORE UPDATE ON T_GAME_GAM WHEN NEW.GAM_STATUS = 'IN_ERROR' BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+        const closing = new Promise<number>(resolve => admin.socket.on("close", code => resolve(code)));
+
+        admin.socket.send(JSON.stringify({ type: "trigger_correction" }));
+
+        await expect(closing).resolves.toBe(1011);
+        expect(statusOfGame()).toBe("QUESTION_OPEN");
+        expect(admin.inbox.filter(message => message.type === "error")).toEqual([]);
+    });
+
     it("US-019/CA-15 leaves the game IN_ERROR for the state that the admin asks for afterwards", async () => {
         const { admin } = await mcqReadyToBeCorrected();
         await typesAfter(admin, { type: "trigger_correction" });
