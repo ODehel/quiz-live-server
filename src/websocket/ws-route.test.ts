@@ -1667,6 +1667,29 @@ describe("WebSocket", () => {
         expect(timerCancel).toHaveBeenCalledOnce();
         admin.close();
     });
+    it("US-011/CA-36 reports the admin that it could not tell the game in error to, and closes nothing, when the socket of the admin throws", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.correctQuestion).mockImplementation(() => { throw new GameInErrorError(GAME_ID, new Error("SQLITE_IOERR")); });
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        const hubSocket = (registry.admin() as { ws: WebSocket }).ws;
+        const send = hubSocket.send.bind(hubSocket) as (data: string) => void;
+        vi.spyOn(hubSocket, "send").mockImplementation((data: unknown) => {
+            if (String(data).includes("INTERNAL_ERROR")) {
+                throw new Error("socket broken");
+            }
+            send(String(data));
+        });
+        const reception = receiveUntil(admin, "game_state_sync");
+
+        admin.send(JSON.stringify({ type: "trigger_correction" }));
+        admin.send(JSON.stringify({ type: "request_game_state" }));
+        await reception;
+
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "error", username: "user of token-A", error: "socket broken" });
+        expect(mockWsEventReporter.gameInError).toHaveBeenCalledOnce();
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+        admin.close();
+    });
     it("US-012/CA-30 sends an INTERNAL_ERROR error to the admin, and nothing to any buzzer, when the pilot puts the game in IN_ERROR on the buzz of a buzzer", async () => {
         vi.mocked(gamePilot.buzz).mockImplementation(() => { throw new GameInErrorError(GAME_ID, new Error("SQLITE_IOERR")); });
 
