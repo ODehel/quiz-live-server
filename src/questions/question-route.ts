@@ -6,7 +6,7 @@ import { InvalidThemeError } from "./invalid-theme-error";
 import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { InvalidFilterError } from "./invalid-filter-error";
 import { ValidationError } from "../common/validation-error";
-import { ConflictError } from "./conflict-error";
+import { ConflictError } from "../common/conflict-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionInGameError } from "./question-in-game-error";
 import { TypeChangeNotAllowedError } from "./type-change-not-allowed-error";

@@ -4,7 +4,7 @@ import { paginate } from "../common/paginate";
 import { Pagination } from "../common/pagination.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { BaseQuestion } from "./base-question.interface";
-import { ConflictError } from "./conflict-error";
+import { ConflictError } from "../common/conflict-error";
 import { CreateMcqInput } from "./create-mcq-input.interface";
 import { CreateSpeedInput } from "./create-speed-input.interface";
 import { InvalidThemeError } from "./invalid-theme-error";

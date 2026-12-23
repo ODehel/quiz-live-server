@@ -4,7 +4,7 @@ import { Theme } from './theme.interface';
 import { ThemeService } from './theme-service.interface';
 import themeRoute from './theme-route';
 import { ValidationError } from '../common/validation-error';
-import { ConflictError } from './conflict-error';
+import { ConflictError } from '../common/conflict-error';
 import { UuidValidator } from '../common/uuid-validator.interface';
 import { Pagination } from '../common/pagination.interface';
 import { NotFoundError } from '../common/not-found-error';

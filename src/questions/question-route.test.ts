@@ -7,7 +7,7 @@ import { InvalidThemeError } from './invalid-theme-error';
 import { InvalidUuidError } from '../common/invalid-uuid-error';
 import { InvalidFilterError } from './invalid-filter-error';
 import { ValidationError } from '../common/validation-error';
-import { ConflictError } from './conflict-error';
+import { ConflictError } from '../common/conflict-error';
 import { TypeChangeNotAllowedError } from './type-change-not-allowed-error';
 import { UnknownFieldsError } from './unknown-fields-error';
 import { NotFoundError } from '../common/not-found-error';
