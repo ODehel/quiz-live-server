@@ -833,3 +833,78 @@ describe("US-013/CA-5 and CA-6 - SqliteGameRepository.answersOf(gameId) reads th
         expect(repository.answersOf(OTHER_GAME_ID)).toEqual([]);
     });
 });
+
+// A saved answer written for the participant of the question, without going through the repository under test.
+function insertAnswer(gameId: string, questionId: string, participantOrder: number): void {
+    database.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_TIME_MS, GAA_CREATED_AT)
+        VALUES (?, ?, ?, ?, 1000, '2026-11-28T10:05:00.000Z')`).run(`${gameId}-${questionId}-${participantOrder}`, gameId, questionId, participantOrder);
+}
+
+function rowOf(gameId: string): unknown {
+    return database.prepare("SELECT GAM_STATUS, GAM_CURRENT_QUESTION_INDEX, GAM_LAST_UPDATED_AT FROM T_GAME_GAM WHERE GAM_ID = ?").get(gameId);
+}
+
+describe("US-019/CA-1 and CA-2 - SqliteGameRepository.getInterrupted() finds the game left in a question status", () => {
+    it.each(["QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should find the game left in %s, with its status", (status) => {
+        insertRowWithStatus(GAME_ID, status);
+
+        expect(repository.getInterrupted()).toEqual({ id: GAME_ID, status });
+    });
+    it.each(["PENDING", "OPEN", "COMPLETED", "IN_ERROR"])("should find nothing when the only game is %s (CA-5, CA-6, CA-7)", (status) => {
+        insertRowWithStatus(GAME_ID, status);
+
+        expect(repository.getInterrupted()).toBeUndefined();
+    });
+    it("should find nothing when the hub has no game", () => {
+        expect(repository.getInterrupted()).toBeUndefined();
+    });
+});
+
+describe("US-019/CA-2 to CA-4 - SqliteGameRepository.reopen(id, updatedAt) reopens the game at the first question that is not complete", () => {
+    it("should reopen the game at the number of the questions that have saved answers, whatever the number of participants who answered them, and answer that index", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_OPEN", ["Alice", "Bob"]);
+        insertAnswer(GAME_ID, QUESTION_ID, 1);
+        insertAnswer(GAME_ID, QUESTION_ID, 2);
+
+        const index = repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z");
+
+        expect([index, rowOf(GAME_ID)]).toEqual([1, { GAM_STATUS: "OPEN", GAM_CURRENT_QUESTION_INDEX: 1, GAM_LAST_UPDATED_AT: "2026-11-28T11:00:00.000Z" }]);
+    });
+    it("should count the question whose answers are saved when the game was left in QUESTION_CLOSED, to start at the next one", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_CLOSED", ["Alice"]);
+        insertAnswer(GAME_ID, QUESTION_ID, 1);
+        insertAnswer(GAME_ID, OTHER_QUESTION_ID, 1);
+
+        expect(repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z")).toBe(2);
+    });
+    it("should reopen the game at 0 when no question has saved answers (CA-4)", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_TITLE", ["Alice"]);
+
+        expect([repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z"), rowOf(GAME_ID)]).toEqual([0, expect.objectContaining({ GAM_STATUS: "OPEN", GAM_CURRENT_QUESTION_INDEX: 0 })]);
+    });
+    it("should not count the answers of another game", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_OPEN", ["Alice"]);
+        insertGame(OTHER_GAME_ID, "2026-11-28T09:00:00.000Z", "COMPLETED", ["Alice"]);
+        insertAnswer(OTHER_GAME_ID, QUESTION_ID, 1);
+
+        expect(repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z")).toBe(0);
+    });
+    it("should leave the other games as they are", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_OPEN", ["Alice"]);
+        insertGame(OTHER_GAME_ID, "2026-11-28T09:00:00.000Z", "COMPLETED", ["Alice"]);
+
+        repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z");
+
+        expect(rowOf(OTHER_GAME_ID)).toEqual({ GAM_STATUS: "COMPLETED", GAM_CURRENT_QUESTION_INDEX: 0, GAM_LAST_UPDATED_AT: null });
+    });
+});
+
+describe("US-019/CA-9 - SqliteGameRepository.reopen(id, updatedAt) writes all or nothing", () => {
+    it("should leave the game in its status and at its index when the write fails, and let the error out", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_OPEN", ["Alice"]);
+        database.prepare("CREATE TRIGGER REFUSE_REOPEN BEFORE UPDATE ON T_GAME_GAM BEGIN SELECT RAISE(ABORT, 'disk full'); END").run();
+
+        expect(() => repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z")).toThrow("disk full");
+        expect(rowOf(GAME_ID)).toEqual({ GAM_STATUS: "QUESTION_OPEN", GAM_CURRENT_QUESTION_INDEX: 0, GAM_LAST_UPDATED_AT: null });
+    });
+});
