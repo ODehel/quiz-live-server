@@ -31,7 +31,7 @@ Comme pour le premier jalon : les US sont livrées par **tranches** (une session
 | US-021 refresh du jeton | **Nécessaire** | CA-1 à 12, 14, 15, 18 (voir constat), 19, 20, 21 | CA-13, 16, 17 | Une session WebSocket ne s'arrête aujourd'hui jamais, jeton expiré ou non ; Angular et le firmware sont prêts (jamais observés sur un vrai hub). |
 | US-021 couverture | Méthode (#54) | | CA-22 | |
 | US-010 CA-61 | Repoussé | | CA-61 (émission de `game_state_sync` à `/start`) | Angular lit la réponse de `/start`, le firmware n'attend aucun message de démarrage. Réouverture : un client qui doit être prévenu du démarrage sans l'avoir demandé. |
-| US-011 CA-35, 36 ; US-012 CA-29, 30 | Repoussés (#154) | | `IN_ERROR` et retry x3 | Aucun émetteur d'`IN_ERROR` dans le jalon ; le sync sait le lire. Réouverture : une sauvegarde qui échoue en jeu réel. |
+| US-011 CA-35, 36 ; US-012 CA-29, 30 | Repoussés (#154) | | `IN_ERROR` et retry x3 | Aucun émetteur d'`IN_ERROR` dans le jalon ; le sync sait le lire. **Livrés ensuite par la décision #277.** |
 
 CA déjà couverts par le code : US-019 CA-10 et CA-16 (aucun sync n'est envoyé aujourd'hui), CA-20 ; US-015 CA-9, 10, 11 (le handler `close` retire du registre et recompte, une fois l'événement émis) ; US-021 CA-8 (le handler `close` libère le slot), CA-20, CA-21 pour un message.
 

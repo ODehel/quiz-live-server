@@ -310,6 +310,14 @@ async function speedQuestion(table: Table): Promise<void> {
     await askState(master);
 }
 
+// A game whose write of the title SQLite refuses, three times: it is in error, and the admin is told, alone.
+async function gameInError({ master }: Table): Promise<void> {
+    await startGame(QUIZ_ID, ["Alice"]);
+    database.exec("CREATE TRIGGER refuse_title BEFORE UPDATE ON T_GAME_GAM WHEN NEW.GAM_STATUS = 'QUESTION_TITLE' BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+    await exchange(master, example("admin", "trigger_title"), [[master, "error"]]);
+    database.exec("DROP TRIGGER refuse_title");
+}
+
 // A game with no question refuses its title; the hub refuses three renewals of a token, each client renews its own, then the hub warns and closes on expiry.
 async function tokens(table: Table): Promise<void> {
     const { master, alice } = table;
@@ -340,6 +348,7 @@ async function playTheGame(): Promise<void> {
     await beforeTheMcq(table);
     await mcqQuestion(table);
     await speedQuestion(table);
+    await gameInError(table);
     await tokens(table);
     await Promise.all(parties.map(party => {
         party.client.socket.close();

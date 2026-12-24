@@ -4,7 +4,7 @@ import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 import { RawData, WebSocket } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
-import { ANSWERS_PENDING, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, SOUND_NOT_FOUND, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
+import { ANSWERS_PENDING, INTERNAL_ERROR, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, SOUND_NOT_FOUND, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
 import { BuzzerSub } from "../games/buzzer-sub";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "../games/question-result";
@@ -19,12 +19,15 @@ import { readSoundFields } from "./sound-request";
 import { WS_CLOSE_INTERNAL_ERROR } from "./ws-close-codes";
 import { questionMediaOf } from "./question-media";
 import { TimeLimit } from "../games/time-limit";
+import { GameInErrorError } from "../games/game-in-error-error";
 
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
 
 const WS_ERROR_INVALID_STATE = { type: "error", code: INVALID_STATE, message: "This action is not allowed in the current game state." } as const;
 const WS_ERROR_NO_MORE_QUESTIONS = { type: "error", code: NO_MORE_QUESTIONS, message: "There is no more question to play." } as const;
 const WS_ERROR_ANSWERS_PENDING = { type: "error", code: ANSWERS_PENDING, message: "Some players have not answered yet." } as const;
+
+const WS_ERROR_INTERNAL_ERROR = { type: "error", code: INTERNAL_ERROR, message: "The game is in error: its state could not be saved." } as const;
 
 const WS_ERROR_INVALID_SOUND_ID = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: sound_id." } as const;
 const WS_ERROR_INVALID_TARGETS = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: targets." } as const;
@@ -72,6 +75,26 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
             return reached.length;
         };
+        // A write of the pilot failed every attempt and the game is in IN_ERROR (US-011 CA-36): the timer of the question is cancelled, the failure is reported with its
+        // technical cause, and the admin connected is told, alone, whoever sent the message that failed. Nothing is closed. False when that is not what failed.
+        const tellGameInError = (failure: unknown): boolean => {
+            if (!(failure instanceof GameInErrorError)) {
+                return false;
+            }
+            questionTimer?.cancel();
+            config.wsEventReporter.gameInError({ game_id: failure.gameId, cause: failure.cause instanceof Error ? failure.cause.message : String(failure.cause) });
+            const admin = registry.admin();
+            if (admin !== undefined) {
+                sendTo(admin, JSON.stringify(WS_ERROR_INTERNAL_ERROR), { sendFailed: (username, error) => config.wsEventReporter.broadcastSendFailed({ message_type: "error", username, error }) });
+            }
+            return true;
+        };
+        // What a timer, which has no message to answer and no connection to close, does with what the pilot throws: the admin is told when the game is in error, else the failure is reported.
+        const reportTimerFailure = (failure: unknown) => {
+            if (!tellGameInError(failure)) {
+                config.wsEventReporter.internalError(request.ip);
+            }
+        };
         // The buzzer with that subject is sent the message when it is connected; nothing is sent, and nothing is replayed later, when it is not or when no buzzer is assigned.
         const sendToBuzzerOf = (sub: BuzzerSub | null, message: object) => {
             if (sub !== null) {
@@ -92,8 +115,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                     sendToBuzzersAnd(registry.admin(), { type: "timer_end" });
                     systemSounds.toBuzzers("TIMER_END");
                 }
-            } catch {
-                config.wsEventReporter.internalError(request.ip);
+            } catch (failure) {
+                reportTimerFailure(failure);
             }
         };
         // The SPEED question nobody buzzed on is closed, then every buzzer and the admin then connected are told that its timer is over. The timer has no message to
@@ -107,8 +130,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                     systemSounds.toBuzzers("TIMER_END");
                     sendSpeedResults(closing.question, admin?.ws);
                 }
-            } catch {
-                config.wsEventReporter.internalError(request.ip);
+            } catch (failure) {
+                reportTimerFailure(failure);
             }
         };
         const refuseControl = () => {
@@ -367,9 +390,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                     return;
                 }
                 await session.authenticate(data);
-            } catch {
-                config.wsEventReporter.internalError(request.ip);
-                socket.close(WS_CLOSE_INTERNAL_ERROR.code, WS_CLOSE_INTERNAL_ERROR.reason);
+            } catch (failure) {
+                if (!tellGameInError(failure)) {
+                    config.wsEventReporter.internalError(request.ip);
+                    socket.close(WS_CLOSE_INTERNAL_ERROR.code, WS_CLOSE_INTERNAL_ERROR.reason);
+                }
             }
         };
         socket.on('message', (data) => { void handleMessage(data); });

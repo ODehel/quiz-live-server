@@ -143,7 +143,8 @@ const mockWsEventReporter: WsEventReporter = {
 	soundNoTargets: vi.fn(),
 	soundTargetNotConnected: vi.fn(),
 	soundSendFailed: vi.fn(),
-	broadcastSendFailed: vi.fn()
+	broadcastSendFailed: vi.fn(),
+	gameInError: vi.fn()
 };
 const mockMiddleware: ProtectionMiddleware = async () => { };
 

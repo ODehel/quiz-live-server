@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import { RetryingGamePilotRepository } from "./games/retrying-game-pilot-repository";
+import { SystemPause } from "./infrastructure/system-pause";
 import { JwtAuthenticationService } from "./authentication/jwt-authentication-service";
 import { JwtGenerator } from "./authentication/jwt-generator";
 import { BcryptHasher } from "./infrastructure/bcrypt-hasher";
@@ -127,7 +129,7 @@ function createServer(): { server: QuizServer, reportRecovery: () => void } {
         uuidValidator: new UuidFormatValidator()
     };
     // One pilot for the whole hub: the WebSocket route drives it, and the deletion of a game has it forget the question.
-    const gamePilot = new DefaultGamePilot(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers, new Uuidv7Generator(), new UserRepositoryBuzzerUsernames(userRepository));
+    const gamePilot = new DefaultGamePilot(clock, new RetryingGamePilotRepository(gameRepository, new SystemPause()), new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers, new Uuidv7Generator(), new UserRepositoryBuzzerUsernames(userRepository));
     // The jingles are read by the WebSocket route and by the routes of the jingles in the same table.
     const soundRepository = new SqliteSoundRepository(database);
     const wsRouteConfiguration: WsRouteConfiguration = {

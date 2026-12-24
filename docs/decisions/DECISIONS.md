@@ -5210,3 +5210,23 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 **Constats d'office.** Une SPEED sans gagnant n'enregistre aucune ligne : sa question se rejoue. Une partie reprise en `QUESTION_CLOSED` sur la dernière question rouvre à un indice sans question. Les deux sont nommés dans `DEBTS.md`.
 
 **Conséquences.** Les dettes « reprise après crash » des entrées #132, #140, #150 et #157 gardent leurs autres conditions (chrono et mémoire du pilote perdus au redémarrage : la partie rouverte en `OPEN` repart d'un titre, donc sans état à rejouer). Preuve sur processus réel : `src/hub-game-recovery.test.ts`.
+
+---
+
+## #277 — feat(games): retry a failed save three times, then put the game in error
+
+*US-011 CA-35 et CA-36, US-012 CA-29 et CA-30, repoussés par #154 et #166. Cible choisie par Olivier le 2026-12-23 ; les quatre choix ci-dessous sont les siens (cartes de décision du jour).*
+
+**Contexte.** Une écriture SQLite qui échouait fermait la socket de l'admin en `1011` et laissait la partie dans son état ; rien ne posait `IN_ERROR`.
+
+**Décision.**
+1. **Périmètre : toutes les écritures du pilote, par un point unique.** `RetryingGamePilotRepository` (`src/games/`) enveloppe `GamePilotRepository` ; `transition`, `moveToQuestion` et `closeQuestion` sont tentées jusqu'à 3 fois, MCQ et SPEED d'un coup. Les lectures passent telles quelles. `DefaultGamePilot` ne change pas.
+2. **Après trois échecs.** La partie passe en `IN_ERROR` (avec la date de l'écriture) puis `GameInErrorError` est levée. `ws-route.ts` l'attrape (message, chrono ou événement) : le chrono de la question est annulé, `GAME_IN_ERROR` est journalisé en `ERROR` (`game_id`, `cause`), et l'admin connecté reçoit seul `error` `INTERNAL_ERROR`, sans fermeture. Les buzzers ne reçoivent rien (le CDC ne cite qu'Angular).
+3. **Délais : 100 ms puis 200 ms**, par une abstraction `Pause` (`common/`), injectée depuis la racine de composition ; `SystemPause` attend par `Atomics.wait` (écritures synchrones, voir `DEBTS.md`).
+4. **L'écriture d'`IN_ERROR` échoue aussi :** l'échec de la sauvegarde est levé tel quel, donc la fermeture `1011` existante (US-009 CA-24).
+
+- **Écartées** : la correction seule (laisse SPEED et les transitions sur `1011`) ; rendre le pilote asynchrone pour attendre sans bloquer (gros remaniement de `GamePilot` et de `ws-route.ts`, nommé en dette) ; un message aux buzzers (protocole à inventer) ; rejouer aussi l'écriture d'`IN_ERROR`.
+
+**Constats d'office.** Un échec qui survient au chrono (aucun émetteur) est annoncé à l'admin connecté, ce que le CDC ne disait pas ; l'admin absent ne reçoit rien et lira `IN_ERROR` à sa reconnexion (US-019 CA-15). La lecture des scores de `trigger_next_question` n'est pas rejouée (une lecture n'écrit rien). **Quand l'écriture d'`IN_ERROR` échoue aussi (choix 4)** : l'échec d'origine suit le chemin de son émetteur, sans que le CDC ne l'ait décidé pour les deux derniers cas : un message de l'admin ferme sa socket en `1011` (prouvé sur le hub assemblé) ; un message d'un buzzer ferme la socket de ce buzzer en `1011`, pas celle de l'admin (US-009 CA-24) ; un échec au chrono, sans émetteur, est seulement journalisé (`internalError`) et rien n'est fermé ni envoyé. Constat reporté d'office, dette nommée.
+
+**Conséquences.** `INTERNAL_ERROR` est dans `docs/protocol/messages.json` (partie scriptée de `protocol-messages.test.ts`) : Angular doit afficher l'erreur et l'état `IN_ERROR`. La dette « aucun émetteur d'`IN_ERROR` » (#166) et les mentions de retry de #154 sont retirées de `DEBTS.md`. Preuve sur le hub assemblé : `src/games/game-in-error-hub.test.ts`, la base refusant l'écriture par un déclencheur SQLite.
