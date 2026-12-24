@@ -299,7 +299,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify({ type: "buzz_accepted" }));
                 systemSounds.toBuzzer(sub, "BUZZ_PRESSED");
                 sendToBuzzersAnd(registry.admin(), {
-                    type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name
+                    type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name, remaining_seconds: buzz.remaining_seconds
                 }, [sub]);
                 systemSounds.toBuzzers("BUZZ_LOCKED", [sub]);
             } else {

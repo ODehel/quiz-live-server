@@ -210,7 +210,7 @@ describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED quest
         aSpeedQuestionOpenAt();
 
         expect(pilot.buzz(buzzerOf("sub-C"))).toEqual({
-            kind: "locked", game_id: GAME_ID, question_index: 2, participant_order: 3, participant_name: "Charlie", time_ms: 4100
+            kind: "locked", game_id: GAME_ID, question_index: 2, participant_order: 3, participant_name: "Charlie", time_ms: 4100, remaining_seconds: 11
         });
         expect(games.participantOfBuzzer).toHaveBeenCalledExactlyOnceWith(GAME_ID, "sub-C");
     });
@@ -1874,7 +1874,7 @@ describe("US-019/CA-33 and CA-36 - DefaultGamePilot.replayOf(sub) of a SPEED que
     });
 });
 
-const REPLAYED_LOCK_ON_CHARLIE = { type: "buzz_locked", buzzer_username: "user of sub-C", participant_order: 3, participant_name: "Charlie" };
+const REPLAYED_LOCK_ON_CHARLIE = { type: "buzz_locked", buzzer_username: "user of sub-C", participant_order: 3, participant_name: "Charlie", remaining_seconds: 11 };
 
 describe("US-019/CA-32, CA-33, CA-36 and CA-37 - DefaultGamePilot.replayOf(sub) of a SPEED question that a buzzer holds", () => {
     beforeEach(() => {

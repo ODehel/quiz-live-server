@@ -770,7 +770,7 @@ describe('hub games (US-010, US-011)', () => {
         ranking: [{ rank: 1, participant_name: 'Alice', cumulative_score: 10, total_time_ms: expect.any(Number) as unknown }, { rank: 2, participant_name: 'Bob', cumulative_score: 0, total_time_ms: 0 }]
     }
     const BUZZ_ACCEPTED = { type: 'buzz_accepted' }
-    const ALICE_LOCKED = { type: 'buzz_locked', buzzer_username: 'quiz_buzzer_01', participant_order: 1, participant_name: 'Alice' }
+    const ALICE_LOCKED = { type: 'buzz_locked', buzzer_username: 'quiz_buzzer_01', participant_order: 1, participant_name: 'Alice', remaining_seconds: expect.any(Number) as unknown }
 
     // The questions of the quiz are all SPEED: Alice and Bob are seated, then the admin opens the first one.
     async function openFirstSpeedQuestion(timeLimit = 30) {
@@ -1048,7 +1048,7 @@ describe('hub games (US-010, US-011)', () => {
         // What a viewer (null for the admin) receives when a buzzer buzzes and the admin judges it: the buzzer is accepted, the other buzzers are told it is locked, each followed by its sound,
         // the admin is told it is locked without a sound; invalidated, the buzzer is told so, then hears BUZZ_INVALIDATED, and the others that the buzzers are open again.
         function buzzEvents(viewer: string | null, buzzer: string, verdict: Verdict): object[] {
-            const lockedForOthers = { type: 'buzz_locked', buzzer_username: buzzerNameOf(buzzer), participant_order: orderOf(buzzer), participant_name: buzzer }
+            const lockedForOthers = { type: 'buzz_locked', buzzer_username: buzzerNameOf(buzzer), participant_order: orderOf(buzzer), participant_name: buzzer, remaining_seconds: expect.any(Number) as unknown }
             const locked = viewer === buzzer ? [BUZZ_ACCEPTED, playSound('BUZZ_PRESSED')] : [lockedForOthers, ...(viewer === null ? [] : [playSound('BUZZ_LOCKED')])]
             if (verdict === 'validate') return locked
             return [...locked, ...(viewer === buzzer ? [{ type: 'buzz_invalidated' }, playSound('BUZZ_INVALIDATED')] : [{ type: 'buzz_unlocked', remaining_seconds: expect.any(Number) as unknown }])]
