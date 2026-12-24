@@ -23,7 +23,7 @@ export class QuizServer {
     constructor(configurations: QuizServerConfigurations) {
         const { logStream, requestIds } = configurations.server;
         this.app = Fastify({
-            logger: logStream === undefined ? true : { stream: logStream },
+            logger: { stream: logStream },
             // The journal writes HTTP_REQUEST and HTTP_RESPONSE (US-022 CA-20, CA-21): the native lines of Fastify would double them.
             // The id of a request is its correlation id (US-022 CA-16), written as such on every line of its journal (CA-10).
             logController: new LogController({ disableRequestLogging: true, requestIdLogLabel: 'correlation_id' }),
