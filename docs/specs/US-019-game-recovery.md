@@ -33,7 +33,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-1 | Au démarrage, aucune partie n'est en statut intermédiaire (`QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`) | Le serveur démarre normalement sans modification en base — log `INFO GAME_RECOVERY_NONE` |
 | CA-2 | Au démarrage, une partie est trouvée en statut intermédiaire | Le serveur calcule le nombre de questions complètement terminées (COUNT dans `T_GAME_ANSWER_GAA`), met à jour `GAM_STATUS = 'OPEN'` et `GAM_CURRENT_QUESTION_INDEX` = ce count, puis log `INFO GAME_RECOVERED` |
-| CA-3 | La question interrompue (celle dont les scores ne sont pas persistés) est toujours rejouée depuis le début | `GAM_CURRENT_QUESTION_INDEX` pointe sur la question suivant la dernière complètement terminée |
+| CA-3 | La question interrompue (celle dont les scores ne sont pas persistés) est toujours rejouée depuis le début | `GAM_CURRENT_QUESTION_INDEX` pointe sur la question suivant la dernière complètement terminée. **Précisé (décision #279)** : une question est terminée quand la partie est en `QUESTION_CLOSED`, qu'elle ait enregistré des réponses ou non (une SPEED sans gagnant n'en enregistre aucune). La partie rouvre donc à son indice courant, plus un en `QUESTION_CLOSED` ; en `QUESTION_TITLE`, `QUESTION_OPEN` ou `QUESTION_BUZZED`, la question courante est rejouée |
 | CA-4 | Aucune question n'a encore été terminée au moment du crash (première question interrompue, `T_GAME_ANSWER_GAA` vide pour cette partie) | `GAM_CURRENT_QUESTION_INDEX = 0`, `GAM_STATUS = 'OPEN'` — la première question sera rejouée |
 | CA-5 | Une partie est trouvée en statut `IN_ERROR` au démarrage | Le serveur ne tente aucune restauration — la partie reste en `IN_ERROR`, aucun log de reprise |
 | CA-6 | Une partie est trouvée en statut `PENDING` au démarrage | Le serveur ne la modifie pas — elle reste `PENDING`, le maître du jeu reprend normalement |
@@ -551,3 +551,4 @@ Cette US ne rejoue pas les messages WebSocket manqués pendant la déconnexion (
 | 1.4 | 2026-12-14 | Décision #233 : rejeu du média de la question à un buzzer qui s'authentifie en `OPEN` (CA-28, CA-38 et CA-40 amendés, CA-41 à CA-48 ajoutés). Spécifié, code à venir |
 | 1.5 | 2026-12-14 | Décision #234 : CA-41 à CA-48 et la part média de CA-27, CA-28, CA-38 et CA-40 livrés par `feat(websocket): replay the question media to a reconnecting buzzer` |
 | 1.6 | 2026-12-17 | Décision #263 : CA-25 livré par `fix(websocket): log each game resumption sent` (journal `GAME_RESUMED_SENT`) |
+| 1.7 | 2026-12-24 | Décision #279 : CA-3 précisé, la reprise lit le statut et l'indice de la partie au lieu de compter les questions qui ont des réponses ; une SPEED sans gagnant n'est plus rejouée |

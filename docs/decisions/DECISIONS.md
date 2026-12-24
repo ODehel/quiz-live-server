@@ -5248,3 +5248,17 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 **Constats d'office.** Le body n'est pas journalisé (CA-22) : le token porte un mot de passe (CA-32) et le niveau `DEBUG` n'existe pas. Un `500` hors route garde le corps natif. Le format des lignes reste celui de pino. Trois dettes dans `DEBTS.md`. La route `/ws` est dans le journal (la requête d'upgrade) ; le journal des messages WebSocket (CA-23 à CA-26) reste à faire.
 
 **Écartées** : un `X-Correlation-Id` repris du client (identifiant forgeable) ; un middleware `correlationId` séparé du `genReqId` (deux identifiants par requête).
+
+---
+
+## #279 — fix(games): do not play again a closed SPEED question after a crash
+
+*US-019 CA-3, dette « une SPEED sans gagnant se rejoue » (#276). Choix d'Olivier le 2026-12-24 (carte de décision).*
+
+**Contexte.** `reopen` comptait `COUNT(DISTINCT GAA_QUESTION_ID)`. Une SPEED que personne ne gagne n'enregistre aucune ligne : la question terminée était rejouée, et l'indice était décalé dès qu'une telle SPEED précédait la question interrompue, pas seulement quand elle était la dernière.
+
+**Décision.** `SqliteGameRepository.reopen` lit le statut et `GAM_CURRENT_QUESTION_INDEX` de la partie : `QUESTION_CLOSED` rouvre à l'indice + 1, `QUESTION_TITLE`, `QUESTION_OPEN` et `QUESTION_BUZZED` rouvrent à l'indice courant (la question est rejouée, ses réponses n'étant pas enregistrées). La lecture et l'écriture restent une transaction. Aucun changement de schéma.
+
+- **Écartées** : une ligne enregistrée par question fermée, même sans gagnant (migration, temps et scores à neutraliser, `hasAnswerFor` modifié) ; laisser la dette.
+
+**Conséquences.** CA-3 précisé. La dette « la dernière question fermée rouvre sans question » (#276) reste : l'indice dépasse le quiz. Preuve : `sqlite-game-repository.test.ts` (trois rouges sur assertion) et `hub-game-recovery.test.ts` sur processus réel ; mutation 100 %.
