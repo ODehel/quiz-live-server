@@ -3263,8 +3263,12 @@ describe("WebSocket", () => {
         await expectAdminClosedOnInternalError("invalidate_answer");
     });
     // The buzzer of token-B leaves while the admin and the buzzer of token-C stay: what each of them is sent, until the admin has been told that B left.
-    async function leaveWithTwoOthersConnected(leaver: "token-B" | "token-A", invalidation: ReturnType<GamePilot["invalidateAnswer"]>) {
-        vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(invalidation);
+    async function leaveWithTwoOthersConnected(leaver: "token-B" | "token-A", invalidation: ReturnType<GamePilot["invalidateAnswer"]> | Error) {
+        if (invalidation instanceof Error) {
+            vi.mocked(gamePilot.invalidateAnswer).mockImplementation(() => { throw invalidation; });
+        } else {
+            vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(invalidation);
+        }
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
         const { client: other } = await connectAuthenticated(port, "token-C");
@@ -3274,6 +3278,7 @@ describe("WebSocket", () => {
         const leaving = leaver === "token-B" ? buzzer : admin;
         const closed = new Promise<void>(resolve => leaving.once("close", () => resolve()));
 
+        const answeredBeforeLeaving = vi.mocked(gamePilot.announceAllAnswered).mock.calls.length;
         leaving.close();
         await closed;
         await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledOnce());
@@ -3283,7 +3288,7 @@ describe("WebSocket", () => {
         await Promise.all(staying.map(({ messages }) => vi.waitFor(() => expect(messages).toContain("game_state_sync"))));
 
         [buzzer, other, admin].forEach(client => client.close());
-        return { adminMessages, otherMessages };
+        return { adminMessages, otherMessages, answeredBeforeLeaving };
     }
     const REOPENED_WITHOUT_BOB = { ...REOPENED_WITHOUT_CHARLIE, invalidated_sub: buzzerSubOf("token-B"), invalidated_subs: [buzzerSubOf("token-B")] };
     it("US-012/CA-26a invalidates the answer of the buzzer that leaves, and sends buzz_unlocked to the admin and to the buzzers left, when the pilot puts the question back in play", async () => {
@@ -3307,6 +3312,12 @@ describe("WebSocket", () => {
         expect(adminMessages).not.toContain("error");
         expect(otherMessages).not.toContain("buzz_unlocked");
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("US-012/CA-26a reports an internal error, and still asks the pilot whether everyone answered, when the pilot throws while freeing the question of the buzzer that leaves", async () => {
+        const { answeredBeforeLeaving } = await leaveWithTwoOthersConnected("token-B", new Error("the game cannot be written"));
+
+        expect(mockWsEventReporter.internalError).toHaveBeenCalledOnce();
+        expect(vi.mocked(gamePilot.announceAllAnswered).mock.calls.length).toBe(answeredBeforeLeaving + 1);
     });
     it("US-012/CA-26a does not invalidate anything when the admin leaves", async () => {
         await leaveWithTwoOthersConnected("token-A", REOPENED_WITHOUT_BOB);
