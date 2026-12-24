@@ -5294,3 +5294,13 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : terminer la partie au démarrage (le hub inventerait une fin sans le maître) ; rouvrir la dernière question (scores déjà enregistrés, doublons) ; un événement de journal dédié.
 
 **Conséquences.** CA-3 précisé (spec v1.8). Dette retirée de `DEBTS.md`. Preuve : `game-recovery.test.ts`, `sqlite-game-repository.test.ts`, `hub-game-recovery.test.ts` sur processus réel ; mutation 100 %. Un quiz supprimé ou réduit entre le crash et la reprise est traité comme « pas de question après » (partie laissée fermée).
+
+## #282 — feat(games): free the SPEED question when the buzzer holding it disconnects
+
+**Contexte.** En `QUESTION_BUZZED` le chrono est suspendu (#143) et seul `validate_answer` ou `invalidate_answer` du maître en sort. Si le buzzer détenteur se déconnecte (batterie, Wi-Fi), la question reste verrouillée : aucun autre joueur ne peut buzzer, et le maître doit invalider un joueur absent (DEBTS.md, « Surplus du relevé SPEED »).
+
+**Décision.** Choix d'Olivier (carte du 2026-12-24) : la fermeture de la connexion du détenteur vaut `invalidate_answer` du maître (US-012 CA-26a). Le détenteur est invalidé, la question rouvre avec le temps restant ou se clôt faute de joueur disponible (CA-25). Le pilote reçoit le sujet du buzzer parti (`invalidateAnswer(heldBy)`) : un autre buzzer, ou un buzzer qui ne détient pas la question, ne change rien. Une connexion remplacée (`4004`) ne libère rien.
+
+- **Écartées** : un délai de grâce avant de libérer (aucune horloge de plus à prouver, la reconnexion rejoue `buzz_invalidated`) ; laisser le maître décider seul (le verrou sans issue est le problème).
+
+**Conséquences.** US-012 CA-26a. Dette « buzzer déconnecté en `QUESTION_BUZZED` » soldée dans `DEBTS.md`.
