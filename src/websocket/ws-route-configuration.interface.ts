@@ -9,6 +9,7 @@ import { ConnectionRegistry } from "./connection-registry";
 import { GamePilot } from "../games/game-pilot.interface";
 import { WsEventReporter } from "./ws-event-reporter.interface";
 import { JinglePaths } from "./jingle-paths.interface";
+import { UuidGenerator } from "../common/uuid-generator.interface";
 import { UuidValidator } from "../common/uuid-validator.interface";
 
 export interface WsRouteConfiguration {
@@ -28,4 +29,6 @@ export interface WsRouteConfiguration {
     jinglePaths: JinglePaths;
     // The form of the sound_id of a jingle is judged as the ids of the routes are (US-017/CA-28, decision #1).
     uuidValidator: UuidValidator;
+    // The correlation id of each message received (US-022 CA-23), as requestIds is the one of each HTTP request.
+    messageIds: UuidGenerator;
 }
