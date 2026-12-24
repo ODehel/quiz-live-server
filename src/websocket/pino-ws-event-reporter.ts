@@ -15,7 +15,7 @@ function journalOf(logger: Journal): Journal {
         info: (line: object) => logger.info(withMessageId(line)),
         warn: (line: object) => logger.warn(withMessageId(line)),
         error: (line: object) => logger.error(withMessageId(line))
-    } as Journal;
+    };
 }
 
 export class PinoWsEventReporter implements WsEventReporter {
