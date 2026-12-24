@@ -12,3 +12,8 @@ export function withCorrelationId<Result>(correlationId: string, treatment: () =
 export function currentCorrelationId(): string | undefined {
     return messageContext.getStore();
 }
+
+// Runs work outside any message: a timer set while a message is treated would otherwise inherit its id.
+export function outsideAnyMessage<Result>(work: () => Result): Result {
+    return messageContext.exit(work);
+}
