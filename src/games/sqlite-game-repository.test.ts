@@ -864,7 +864,7 @@ function setIndex(gameId: string, index: number): void {
     database.prepare("UPDATE T_GAME_GAM SET GAM_CURRENT_QUESTION_INDEX = ? WHERE GAM_ID = ?").run(index, gameId);
 }
 
-describe("US-019/CA-2 to CA-4 - SqliteGameRepository.reopen(id, updatedAt) reopens the game at the first question that is not complete", () => {
+describe("US-019/CA-2 to CA-4 - SqliteGameRepository.reopen(id, updatedAt) reopens the game at its current question, or at the next one when it was closed", () => {
     it.each(["QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED"])("should reopen the game left in %s at its current index, the question being played again, and answer that index", (status) => {
         insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status, ["Alice", "Bob"]);
         setIndex(GAME_ID, 1);
