@@ -11,13 +11,13 @@ const QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695222");
 const NOW = "2026-12-23T21:00:00.000Z";
 
 let games: GameRecoveryRepository;
-let quizQuestions: QuizQuestions;
+let quizQuestions: Pick<QuizQuestions, "hasQuestionAt">;
 let reporter: GameRecoveryReporter;
 let recovery: GameRecovery;
 
 beforeEach(() => {
     games = { getInterrupted: vi.fn().mockReturnValue(undefined), reopen: vi.fn().mockReturnValue(2) };
-    quizQuestions = { hasQuestionAt: vi.fn().mockReturnValue(true), questionAt: vi.fn() };
+    quizQuestions = { hasQuestionAt: vi.fn().mockReturnValue(true) };
     reporter = { recovered: vi.fn(), nothingToRecover: vi.fn(), failed: vi.fn() };
     recovery = new GameRecovery({ now: () => new Date(NOW) }, games, quizQuestions, reporter);
 });
@@ -72,14 +72,19 @@ describe("US-019/CA-3 - GameRecovery.run() leaves closed the game whose last que
 
         expect(reporter.recovered).toHaveBeenCalledExactlyOnceWith({ gameId: GAME_ID, oldStatus: "QUESTION_CLOSED", newQuestionIndex: 4 });
     });
-    it("should still reopen a closed game that has a question after, and a game in another status without asking", () => {
+    it("should still reopen a closed game that has a question after the current one", () => {
         vi.mocked(quizQuestions.hasQuestionAt).mockReturnValue(true);
-        recovery.run()();
-        vi.mocked(games.getInterrupted).mockReturnValue({ id: GAME_ID, status: "QUESTION_OPEN", quiz_id: QUIZ_ID, current_question_index: 4 });
-        vi.mocked(quizQuestions.hasQuestionAt).mockClear();
+
         recovery.run()();
 
-        expect(games.reopen).toHaveBeenCalledTimes(2);
+        expect(games.reopen).toHaveBeenCalledExactlyOnceWith(GAME_ID, NOW);
+    });
+    it("should reopen a game in another status without asking whether the quiz has a question after", () => {
+        vi.mocked(games.getInterrupted).mockReturnValue({ id: GAME_ID, status: "QUESTION_OPEN", quiz_id: QUIZ_ID, current_question_index: 4 });
+
+        recovery.run()();
+
+        expect(games.reopen).toHaveBeenCalledExactlyOnceWith(GAME_ID, NOW);
         expect(quizQuestions.hasQuestionAt).not.toHaveBeenCalled();
     });
 });

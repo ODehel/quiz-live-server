@@ -547,5 +547,5 @@ Cette US ne rejoue pas les messages WebSocket manqués pendant la déconnexion (
 | 1.4 | 2026-12-14 | Décision #233 : rejeu du média de la question à un buzzer qui s'authentifie en `OPEN` (CA-28, CA-38 et CA-40 amendés, CA-41 à CA-48 ajoutés). Spécifié, code à venir |
 | 1.5 | 2026-12-14 | Décision #234 : CA-41 à CA-48 et la part média de CA-27, CA-28, CA-38 et CA-40 livrés par `feat(websocket): replay the question media to a reconnecting buzzer` |
 | 1.6 | 2026-12-17 | Décision #263 : CA-25 livré par `fix(websocket): log each game resumption sent` (journal `GAME_RESUMED_SENT`) |
-| 1.8 | 2026-12-24 | Décision #281 : CA-3 précisé, une partie fermée sur sa dernière question reste `QUESTION_CLOSED` à la reprise (au lieu de rouvrir sans question) |
 | 1.7 | 2026-12-24 | Décision #279 : CA-3 précisé, la reprise lit le statut et l'indice de la partie au lieu de compter les questions qui ont des réponses ; une SPEED sans gagnant n'est plus rejouée |
+| 1.8 | 2026-12-24 | Décision #281 : CA-3 précisé, une partie fermée sur sa dernière question reste `QUESTION_CLOSED` à la reprise (au lieu de rouvrir sans question) |

@@ -6,7 +6,7 @@ import { GameRecoveryReporter } from "./game-recovery-reporter.interface";
 
 // At startup, reopens the game that a stop left in the middle of a question, so that the master can play it again (US-019 CA-1 to CA-9).
 export class GameRecovery {
-    constructor(private clock: Clock, private games: GameRecoveryRepository, private quizQuestions: QuizQuestions, private reporter: GameRecoveryReporter) {
+    constructor(private clock: Clock, private games: GameRecoveryRepository, private quizQuestions: Pick<QuizQuestions, "hasQuestionAt">, private reporter: GameRecoveryReporter) {
     }
 
     // Reopens the game now and answers the function that reports what happened: the journal is written when the hub listens, so that a hub refused its port leaves nothing on its
