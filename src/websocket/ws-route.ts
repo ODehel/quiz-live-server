@@ -51,7 +51,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
     // The timer of the question open now belongs to the game, not to the connection that revealed the choices: any admin connection may close the question.
     // Each timer is started for a question, which the pilot is given when it ends: a timer that outlives its question (a game deleted meanwhile) acts on nothing.
     let questionTimer: CancelHandle | undefined;
-    // The delay of grace of each buzzer that left, which may be the one that holds the SPEED question: it is theirs to come back, until the delay is over or the admin decides.
+    // The latest delay of grace of each buzzer that left, which may be the one that holds the SPEED question: it is theirs to come back, until the delay is over or the admin
+    // decides. A delay over or cancelled stays here until the buzzer's next one replaces it: cancelling it again does nothing.
     const holderGraces = new Map<BuzzerSub, CancelHandle>();
     app.get('/ws', { websocket: true }, (socket, request) => {
         if (!config.wsConnectionPolicy.admit(request.ip, config.clock.now())) {
@@ -242,7 +243,6 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const startHolderGrace = (sub: BuzzerSub) => {
             holderGraces.get(sub)?.cancel();
             holderGraces.set(sub, config.scheduler.schedule(() => {
-                holderGraces.delete(sub);
                 try {
                     if (registry.buzzer(sub) === undefined) {
                         freeQuestionHeldBy(sub);
@@ -254,7 +254,6 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         const cancelHolderGraces = () => {
             holderGraces.forEach(grace => grace.cancel());
-            holderGraces.clear();
         };
         // The next question opens without any message. After the last question the game is completed, and every buzzer connected, whether or not it has a participant,
         // and the admin whose message it answers are sent the final ranking; the admin is refused when the question is not closed.
