@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
+import { INTERNAL_ERROR_BODY } from './test-support/internal-error-body'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -1034,7 +1035,7 @@ describe('hub startup: database file permissions', () => {
         expect(tokenResponse.status).toBe(200)
         expect(read.status).toBe(200)
         expect(write.status).toBe(500)
-        expect(await write.json()).toEqual({ status: 500, error: 'INTERNAL_SERVER_ERROR', message: 'An unexpected error occurred. Please try again later.' })
+        expect(await write.json()).toEqual(INTERNAL_ERROR_BODY)
         expect(hub.child.exitCode).toBeNull()
     }, TEST_TIMEOUT_MS)
 
