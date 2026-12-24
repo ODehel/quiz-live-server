@@ -3270,12 +3270,7 @@ describe("WebSocket", () => {
         } else {
             vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(invalidation);
         }
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
-        const { client: buzzer } = await connectAuthenticated(port, "token-B");
-        const { client: other } = await connectAuthenticated(port, "token-C");
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const adminMessages = collectTypes(admin);
-        const otherMessages = collectTypes(other);
+        const { buzzer, other, admin, adminMessages, otherMessages } = await connectBuzzerBesideTwoOthers();
         const leaving = leaver === "token-B" ? buzzer : admin;
         const closed = new Promise<void>(resolve => leaving.once("close", () => resolve()));
 
@@ -3298,6 +3293,14 @@ describe("WebSocket", () => {
         const closed = new Promise<void>(resolve => client.once("close", () => resolve()));
         client.close();
         await closed;
+    }
+    // The buzzer of token-B connects, then the buzzer of token-C and the admin: the types of what the last two are sent from then on.
+    async function connectBuzzerBesideTwoOthers() {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const { client: other } = await connectAuthenticated(port, "token-C");
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        return { buzzer, other, admin, adminMessages: collectTypes(admin), otherMessages: collectTypes(other) };
     }
     // The callbacks of the delays of grace handed to the scheduler so far, in the order of the calls.
     function holderGraceCallbacks(): (() => void)[] {
@@ -3357,6 +3360,22 @@ describe("WebSocket", () => {
         expect(gamePilot.invalidateAnswer).not.toHaveBeenCalled();
         second.close();
     });
+    it("US-012/CA-26b sends nothing more to the admin and to the other buzzers than the departure and the return of the buzzer that left when its delay of grace is over", async () => {
+        vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(REOPENED_WITHOUT_BOB);
+        const { buzzer: first, other, admin, adminMessages, otherMessages } = await connectBuzzerBesideTwoOthers();
+        await closeAndWait(first);
+        await vi.waitFor(() => expect(adminMessages).toContain("buzzer_disconnected"));
+        const { client: second } = await connectAuthenticated(port, "token-B");
+        await vi.waitFor(() => expect(adminMessages).toContain("buzzer_connected"));
+
+        expireHolderGrace();
+        [admin, other].forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
+        await Promise.all([adminMessages, otherMessages].map(messages => vi.waitFor(() => expect(messages).toContain("game_state_sync"))));
+
+        expect(adminMessages).toEqual(["buzzer_disconnected", "buzzer_connected", "game_state_sync"]);
+        expect(otherMessages).toEqual(["game_state_sync"]);
+        [second, other, admin].forEach(client => client.close());
+    });
     it("US-012/CA-26b starts a new delay of grace of 5 seconds, and cancels the first, when the buzzer that came back leaves again", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const cancels = spyOnCancels(HOLDER_GRACE_MS);
@@ -3372,7 +3391,7 @@ describe("WebSocket", () => {
         expect(cancels[0]).toHaveBeenCalledOnce();
         expect(cancels[1]).not.toHaveBeenCalled();
     });
-    it.each<[string, ReturnType<GamePilot["validateAnswer"]> | ReturnType<GamePilot["invalidateAnswer"]>, string]>([
+    it.each<[AdminDecision, ReturnType<GamePilot["validateAnswer"]> | ReturnType<GamePilot["invalidateAnswer"]>, "validateAnswer" | "invalidateAnswer"]>([
         ["validate_answer", { kind: "validated", question: SPEED_WON_BY_CHARLIE }, "validateAnswer"],
         ["invalidate_answer", REOPENED_WITHOUT_CHARLIE, "invalidateAnswer"]
     ])("US-012/CA-26c cancels the delay of grace of the buzzer that left when the admin sends %s and the pilot accepts it", async (type, outcome, method) => {
@@ -3383,7 +3402,7 @@ describe("WebSocket", () => {
         expect(cancels).toHaveLength(1);
         expect(cancels[0]).toHaveBeenCalledOnce();
     });
-    it.each<[string, string]>([["validate_answer", "validateAnswer"], ["invalidate_answer", "invalidateAnswer"]])(
+    it.each<[AdminDecision, "validateAnswer" | "invalidateAnswer"]>([["validate_answer", "validateAnswer"], ["invalidate_answer", "invalidateAnswer"]])(
         "US-012/CA-26c keeps the delay of grace of the buzzer that left when the pilot refuses %s", async (type, method) => {
         const cancels = spyOnCancels(HOLDER_GRACE_MS);
 
@@ -3392,13 +3411,14 @@ describe("WebSocket", () => {
         expect(cancels).toHaveLength(1);
         expect(cancels[0]).not.toHaveBeenCalled();
     });
-    async function adminDecidesWhileBuzzerIsAway(type: string, outcome: object, method: string) {
+    type AdminDecision = "validate_answer" | "invalidate_answer";
+    async function adminDecidesWhileBuzzerIsAway(type: AdminDecision, outcome: object, method: "validateAnswer" | "invalidateAnswer") {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
         const { client: admin } = await connectAuthenticated(port, "token-A");
         await closeAndWait(buzzer);
         await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledOnce());
-        vi.mocked(gamePilot[method as "validateAnswer" | "invalidateAnswer"] as ReturnType<typeof vi.fn>).mockReturnValue(outcome);
+        (gamePilot[method] as ReturnType<typeof vi.fn>).mockReturnValue(outcome);
 
         await sendThenRequestGameState(admin, JSON.stringify({ type }));
         admin.close();
