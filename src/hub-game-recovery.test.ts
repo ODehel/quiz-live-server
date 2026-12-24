@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { TEST_TIMEOUT_MS, workDirectory, useHubWorkDirectory, startHubOnFreePort, seedAccounts, requestAs, createTenQuestions, killProcessTree, type Hub } from './test-support/hub-process'
+import { TEST_TIMEOUT_MS, workDirectory, useHubWorkDirectory, startHubOnFreePort, seedAccounts, requestAs, createTenQuestions, killProcessTree, waitForStandardOutput, type Hub } from './test-support/hub-process'
 
 useHubWorkDirectory()
 
@@ -58,6 +58,7 @@ describe('hub recovery of a game left in a question (US-019)', () => {
         const { hub } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath() })
 
         expect(gameRow(gameId)).toEqual({ status: 'OPEN', question_index: 2 })
+        await waitForStandardOutput(hub, '"event":"GAME_RECOVERED"')
         expect(logged(hub, 'GAME_RECOVERED')).toEqual(expect.objectContaining({ level: 30, event: 'GAME_RECOVERED', game_id: gameId, old_status: 'QUESTION_BUZZED', new_question_index: 2 }))
     }, TEST_TIMEOUT_MS)
 
@@ -86,6 +87,7 @@ describe('hub recovery of a game left in a question (US-019)', () => {
         const { hub } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath() })
 
         expect(gameRow(gameId)).toEqual({ status, question_index: 4 })
+        await waitForStandardOutput(hub, '"event":"GAME_RECOVERY_NONE"')
         expect(logged(hub, 'GAME_RECOVERY_NONE')).toEqual(expect.objectContaining({ level: 30, event: 'GAME_RECOVERY_NONE' }))
         expect(logged(hub, 'GAME_RECOVERED')).toBeUndefined()
     }, TEST_TIMEOUT_MS)
@@ -102,6 +104,7 @@ describe('hub recovery of a game left in a question (US-019)', () => {
 
         const { hub } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath() })
 
+        await waitForStandardOutput(hub, '"event":"GAME_RECOVERY_FAILED"')
         expect(logged(hub, 'GAME_RECOVERY_FAILED')).toEqual(expect.objectContaining({ level: 50, event: 'GAME_RECOVERY_FAILED', game_id: gameId, error: 'disk full' }))
         expect(gameRow(gameId)).toEqual({ status: 'QUESTION_OPEN', question_index: 4 })
     }, TEST_TIMEOUT_MS)
