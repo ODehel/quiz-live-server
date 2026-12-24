@@ -129,8 +129,10 @@ function createServer(): { server: QuizServer, reportRecovery: () => void } {
         themeService: new DefaultThemeService(clock, new Uuidv7Generator(), themeRepository),
         uuidValidator: new UuidFormatValidator()
     };
+    // The questions of a quiz, as the pilot plays them and as the recovery of a game reads whether one follows.
+    const quizQuestions = new RepositoryQuizQuestions(quizRepository, questionRepository);
     // One pilot for the whole hub: the WebSocket route drives it, and the deletion of a game has it forget the question.
-    const gamePilot = new DefaultGamePilot(clock, new RetryingGamePilotRepository(gameRepository, new SystemPause()), new RepositoryQuizQuestions(quizRepository, questionRepository), connectedBuzzers, new Uuidv7Generator(), new UserRepositoryBuzzerUsernames(userRepository));
+    const gamePilot = new DefaultGamePilot(clock, new RetryingGamePilotRepository(gameRepository, new SystemPause()), quizQuestions, connectedBuzzers, new Uuidv7Generator(), new UserRepositoryBuzzerUsernames(userRepository));
     // The jingles are read by the WebSocket route and by the routes of the jingles in the same table.
     const soundRepository = new SqliteSoundRepository(database);
     const wsRouteConfiguration: WsRouteConfiguration = {
@@ -190,7 +192,7 @@ function createServer(): { server: QuizServer, reportRecovery: () => void } {
         uuidValidator: new UuidFormatValidator()
     };
     // The game that a stop left in a question is reopened here, before the server is built and listens (US-019 CA-8); its journal waits for the hub to listen.
-    const reportRecovery = new GameRecovery(clock, gameRepository, new PinoGameRecoveryReporter(pino())).run();
+    const reportRecovery = new GameRecovery(clock, gameRepository, quizQuestions, new PinoGameRecoveryReporter(pino())).run();
     const server = new QuizServer({
         server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
         question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration

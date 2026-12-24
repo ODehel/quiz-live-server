@@ -1,10 +1,13 @@
 import { GameId } from "./game-id";
+import { QuizId } from "../quizzes/quiz-id";
 import { GameStatus } from "./game-status.interface";
 
 // The game that a stop left in the middle of a question.
 export interface InterruptedGame {
     id: GameId;
     status: GameStatus;
+    quiz_id: QuizId;
+    current_question_index: number;
 }
 
 export interface GameRecoveryRepository {

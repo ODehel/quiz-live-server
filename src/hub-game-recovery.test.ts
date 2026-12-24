@@ -71,6 +71,17 @@ describe('hub recovery of a game left in a question (US-019)', () => {
         expect(gameRow(gameId)).toEqual({ status: 'OPEN', question_index: 3 })
     }, TEST_TIMEOUT_MS)
 
+    it('US-019/CA-3 leaves closed the game whose last question was corrected, and logs it recovered at that question (#276)', async () => {
+        const { gameId, questionIds } = await stoppedHubWithGame()
+        leaveGame(gameId, 'QUESTION_CLOSED', questionIds, 9)
+
+        const { hub } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath() })
+
+        expect(gameRow(gameId)).toEqual({ status: 'QUESTION_CLOSED', question_index: 9 })
+        await waitForStandardOutput(hub, '"event":"GAME_RECOVERED"')
+        expect(logged(hub, 'GAME_RECOVERED')).toEqual(expect.objectContaining({ game_id: gameId, old_status: 'QUESTION_CLOSED', new_question_index: 9 }))
+    }, TEST_TIMEOUT_MS)
+
     it('US-019/CA-4 reopens a game whose first question is interrupted at the first question', async () => {
         const { gameId } = await stoppedHubWithGame()
         leaveGame(gameId, 'QUESTION_OPEN', [], 0)
