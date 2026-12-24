@@ -55,7 +55,7 @@ export class ConnectionSession {
         private readonly ip: string,
         private readonly config: WsRouteConfiguration,
         private readonly announceAllAnswered: () => void,
-        private readonly freeQuestionHeldBy: (sub: BuzzerSub) => void,
+        private readonly startHolderGrace: (sub: BuzzerSub) => void,
         private readonly sendGameState: (state: GameState) => void
     ) {
         config.wsEventReporter.connected(ip);
@@ -284,7 +284,7 @@ export class ConnectionSession {
         wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: maxConnections });
         // The handler of an event has no caller to catch what the pilot throws: each failure is reported, the connections stay up, and what follows is still done.
         if (identity.role === UserRole.PLAYER) {
-            this.reportingFailure(() => this.freeQuestionHeldBy(identity.sub));
+            this.reportingFailure(() => this.startHolderGrace(identity.sub));
         }
         this.reportingFailure(this.announceAllAnswered);
     }

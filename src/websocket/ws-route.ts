@@ -37,6 +37,9 @@ const WS_ERROR_INVALID_MEDIA = { type: "error", code: INVALID_MESSAGE, message: 
 const WS_ERROR_SOUND_NOT_FOUND = { type: "error", code: SOUND_NOT_FOUND, message: "The requested sound was not found." } as const;
 const WS_ERROR_UNKNOWN_SYSTEM_SOUND = { type: "error", code: UNKNOWN_SYSTEM_SOUND, message: "Unknown system sound identifier." } as const;
 
+// How long a buzzer that left keeps the SPEED question it holds (US-012 CA-26a, decision #283).
+const HOLDER_GRACE_MS = 5_000;
+
 // A treatment of a message of the admin: the fields of the message, and the admin that sent it, as a recipient of a broadcast.
 type AdminTreatment = (message: AcceptedFields, admin: Recipient) => void | Promise<void>;
 
@@ -48,6 +51,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
     // The timer of the question open now belongs to the game, not to the connection that revealed the choices: any admin connection may close the question.
     // Each timer is started for a question, which the pilot is given when it ends: a timer that outlives its question (a game deleted meanwhile) acts on nothing.
     let questionTimer: CancelHandle | undefined;
+    // The latest delay of grace of each buzzer that left, which may be the one that holds the SPEED question: it is theirs to come back, until the delay is over or the admin
+    // decides. A delay over or cancelled stays here until the buzzer's next one replaces it: cancelling it again does nothing.
+    const holderGraces = new Map<BuzzerSub, CancelHandle>();
     app.get('/ws', { websocket: true }, (socket, request) => {
         if (!config.wsConnectionPolicy.admit(request.ip, config.clock.now())) {
             config.wsEventReporter.rateLimited(request.ip);
@@ -197,6 +203,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const validateAnswer = () => {
             const validation = config.gamePilot.validateAnswer();
             if (validation.kind === "validated") {
+                cancelHolderGraces();
                 config.wsEventReporter.scoresSaved({ game_id: validation.question.game_id, question_index: validation.question.question_index, participants_count: 1 });
                 sendSpeedResults(validation.question, socket);
             } else {
@@ -221,14 +228,32 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
                 return;
             }
+            cancelHolderGraces();
             sendInvalidation(invalidation, admin);
         };
-        // The buzzer that holds the question leaves: as if the admin had invalidated its answer, and nobody is refused. A buzzer that does not hold it changes nothing.
+        // The buzzer that holds the question left and did not come back: as if the admin had invalidated its answer, and nobody is refused. A buzzer that does not hold it changes nothing.
         const freeQuestionHeldBy = (sub: BuzzerSub) => {
             const invalidation = config.gamePilot.invalidateAnswer(sub);
             if (invalidation.kind !== "invalid_state") {
                 sendInvalidation(invalidation, registry.admin());
             }
+        };
+        // The buzzer left: its question is kept for it during the delay of grace, with nobody told. A buzzer back by then, or an admin who decided meanwhile, ends the wait for good;
+        // the timer has no message to answer and no connection to close, so what the pilot throws is reported like the throw of any timer.
+        const startHolderGrace = (sub: BuzzerSub) => {
+            holderGraces.get(sub)?.cancel();
+            holderGraces.set(sub, config.scheduler.schedule(() => {
+                try {
+                    if (registry.buzzer(sub) === undefined) {
+                        freeQuestionHeldBy(sub);
+                    }
+                } catch (failure) {
+                    reportTimerFailure(failure);
+                }
+            }, HOLDER_GRACE_MS));
+        };
+        const cancelHolderGraces = () => {
+            holderGraces.forEach(grace => grace.cancel());
         };
         // The next question opens without any message. After the last question the game is completed, and every buzzer connected, whether or not it has a participant,
         // and the admin whose message it answers are sent the final ranking; the admin is refused when the question is not closed.
@@ -289,7 +314,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 admin.ws.send(JSON.stringify({ type: "all_answered" }));
             }
         };
-        const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, freeQuestionHeldBy, sendGameState);
+        const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, startHolderGrace, sendGameState);
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = ({ value }: AcceptedFields, { sub }: BuzzerIdentity) => {
             const recording = config.gamePilot.recordAnswer(sub, value);

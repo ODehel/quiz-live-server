@@ -5304,3 +5304,13 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : un délai de grâce avant de libérer (aucune horloge de plus à prouver, la reconnexion rejoue `buzz_invalidated`) ; laisser le maître décider seul (le verrou sans issue est le problème).
 
 **Conséquences.** US-012 CA-26a. Dette « buzzer déconnecté en `QUESTION_BUZZED` » soldée dans `DEBTS.md`.
+
+## #283 — feat(games): tolerate a brief disconnection of the buzzer holding the SPEED question
+
+**Contexte.** La décision #282 invalide le détenteur dès la fermeture de sa connexion. Une coupure de quelques secondes (Wi-Fi, veille) lui fait perdre la question alors qu'il revient aussitôt ; #282 avait écarté un délai de grâce faute d'horloge à prouver, et la limite a été relevée sur la PR #440.
+
+**Décision.** Choix d'Olivier (quatre cartes du 2026-12-24) : (1) délai de grâce de 5 secondes, constante, sans variable d'environnement ; (2) le chrono reste suspendu pendant le délai, comme en `QUESTION_BUZZED` (#143), aucune horloge de jeu ne repart ; (3) le détenteur qui revient dans le délai garde la question, sans nouveau message de protocole ; (4) `validate_answer` ou `invalidate_answer` du maître pendant le délai s'appliquent et l'annulent. À l'échéance, un détenteur toujours déconnecté est invalidé comme au CA-26a de #282.
+
+- **Écartées** : délai configurable (YAGNI) ; chrono qui repart pendant le délai (réouverture partielle puis reverrouillage) ; message d'absence au maître (protocole à aligner côté Angular et firmware) ; décision du maître refusée pendant le délai.
+
+**Conséquences.** US-012 CA-26a modifié, CA-26b et CA-26c ajoutés. Le délai est armé pour tout buzzer qui se déconnecte ; son échéance ne change rien si ce buzzer ne détient pas la question. Un départ de l'admin ne touche pas au délai.
