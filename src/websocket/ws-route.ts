@@ -6,7 +6,7 @@ import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INTERNAL_ERROR, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, SOUND_NOT_FOUND, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
 import { BuzzerSub } from "../games/buzzer-sub";
-import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion } from "../games/game-pilot.interface";
+import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion, SpeedAnswerInvalidation } from "../games/game-pilot.interface";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "../games/question-result";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
@@ -205,20 +205,30 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         // The answer of the buzzer that holds the question is invalidated: that buzzer is told, then either the question closes and the results go out, with no
         // buzz_unlocked, or it is put back in play: its timer runs again with the time left and every buzzer not invalidated, and the admin, are told they may buzz.
+        const sendInvalidation = (invalidation: Exclude<SpeedAnswerInvalidation, { kind: "invalid_state" }>, admin: Recipient | undefined) => {
+            registry.buzzer(invalidation.invalidated_sub)?.ws.send(JSON.stringify({ type: "buzz_invalidated" }));
+            systemSounds.toBuzzer(invalidation.invalidated_sub, "BUZZ_INVALIDATED");
+            if (invalidation.kind === "closed") {
+                sendSpeedResults(invalidation.question, admin?.ws);
+                return;
+            }
+            questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(invalidation.open), invalidation.remaining_ms);
+            sendToBuzzersAnd(admin, { type: "buzz_unlocked", remaining_seconds: invalidation.remaining_seconds }, invalidation.invalidated_subs);
+        };
         const invalidateAnswer: AdminTreatment = (_message, admin) => {
             const invalidation = config.gamePilot.invalidateAnswer();
             if (invalidation.kind === "invalid_state") {
                 refuseControl();
                 return;
             }
-            registry.buzzer(invalidation.invalidated_sub)?.ws.send(JSON.stringify({ type: "buzz_invalidated" }));
-            systemSounds.toBuzzer(invalidation.invalidated_sub, "BUZZ_INVALIDATED");
-            if (invalidation.kind === "closed") {
-                sendSpeedResults(invalidation.question, socket);
-                return;
+            sendInvalidation(invalidation, admin);
+        };
+        // The buzzer that holds the question leaves: as if the admin had invalidated its answer, and nobody is refused. A buzzer that does not hold it changes nothing.
+        const freeQuestionHeldBy = (sub: BuzzerSub) => {
+            const invalidation = config.gamePilot.invalidateAnswer(sub);
+            if (invalidation.kind !== "invalid_state") {
+                sendInvalidation(invalidation, registry.admin());
             }
-            questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(invalidation.open), invalidation.remaining_ms);
-            sendToBuzzersAnd(admin, { type: "buzz_unlocked", remaining_seconds: invalidation.remaining_seconds }, invalidation.invalidated_subs);
         };
         // The next question opens without any message. After the last question the game is completed, and every buzzer connected, whether or not it has a participant,
         // and the admin whose message it answers are sent the final ranking; the admin is refused when the question is not closed.
@@ -279,7 +289,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 admin.ws.send(JSON.stringify({ type: "all_answered" }));
             }
         };
-        const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, sendGameState);
+        const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, freeQuestionHeldBy, sendGameState);
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
         const recordAnswer = ({ value }: AcceptedFields, { sub }: BuzzerIdentity) => {
             const recording = config.gamePilot.recordAnswer(sub, value);

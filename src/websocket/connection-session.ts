@@ -2,6 +2,7 @@ import { RawData, WebSocket } from "ws";
 import { CancelHandle } from "../common/scheduler.interface";
 import { GameState, ReplayedMessage, ResumedGame } from "../games/game-pilot.interface";
 import { toRoleLabel } from "../users/role-label";
+import { BuzzerSub } from "../games/buzzer-sub";
 import { UserRole } from "../users/user-role";
 import { AdminIdentity, BuzzerIdentity, identityOf, SessionIdentity } from "./session-identity";
 import { startHeartbeat } from "./heartbeat";
@@ -54,6 +55,7 @@ export class ConnectionSession {
         private readonly ip: string,
         private readonly config: WsRouteConfiguration,
         private readonly announceAllAnswered: () => void,
+        private readonly freeQuestionHeldBy: (sub: BuzzerSub) => void,
         private readonly sendGameState: (state: GameState) => void
     ) {
         config.wsEventReporter.connected(ip);
@@ -282,6 +284,9 @@ export class ConnectionSession {
         wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: maxConnections });
         // The handler of an event has no caller to catch what the pilot throws: the failure is reported, the connections stay up.
         try {
+            if (identity.role === UserRole.PLAYER) {
+                this.freeQuestionHeldBy(identity.sub);
+            }
             this.announceAllAnswered();
         } catch {
             wsEventReporter.internalError(this.ip);

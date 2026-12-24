@@ -239,7 +239,8 @@ export interface GamePilot {
     // The admin validates the answer of the buzzer that holds the SPEED question: it wins the points, the only row saved, and the question is closed.
     validateAnswer(): SpeedAnswerValidation;
     // The admin invalidates the answer of the buzzer that holds the SPEED question: it is out of the question, which is open again with the time that was left.
-    invalidateAnswer(): SpeedAnswerInvalidation;
+    // Given heldBy, the buzzer that left, it is done only when that buzzer is the one that holds the question: any other buzzer changes nothing (invalid_state).
+    invalidateAnswer(heldBy?: BuzzerSub): SpeedAnswerInvalidation;
     // The timer of the SPEED question open now is over and nobody has buzzed: closes it, no point given. A timer that is not the one of the question open now
     // closes nothing (invalid_state).
     closeExpiredSpeedQuestion(open: OpenQuestion): SpeedQuestionClosing;

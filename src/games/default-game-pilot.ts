@@ -245,9 +245,9 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { kind: "validated", question: this.closeSpeedQuestion(game, speed.invalidatedBuzzes(), buzz) };
     }
 
-    invalidateAnswer(): SpeedAnswerInvalidation {
+    invalidateAnswer(heldBy?: BuzzerSub): SpeedAnswerInvalidation {
         const locked = this.lockedSpeedQuestion();
-        if (locked === undefined) {
+        if (locked === undefined || (heldBy !== undefined && locked.buzz.sub !== heldBy)) {
             return { kind: "invalid_state" };
         }
         const { game, speed, buzz } = locked;
