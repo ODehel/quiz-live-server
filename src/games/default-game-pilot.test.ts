@@ -214,6 +214,12 @@ describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED quest
         });
         expect(games.participantOfBuzzer).toHaveBeenCalledExactlyOnceWith(GAME_ID, "sub-C");
     });
+    it.each([["10:00:05.000", 10], ["10:00:04.999", 11]])("should tell the time left on the timer rounded up to the second: a buzz at %s leaves %s seconds of the 15 of the question", (time, seconds) => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(3), name: "Charlie" });
+        aSpeedQuestionOpenAt(new Date(`2026-11-29T${time}Z`));
+
+        expect(pilot.buzz(buzzerOf("sub-C"))).toMatchObject({ kind: "locked", remaining_seconds: seconds });
+    });
     it("should write the QUESTION_BUZZED status of the active game with the date of the buzz", () => {
         vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(3), name: "Charlie" });
         aSpeedQuestionOpenAt();
