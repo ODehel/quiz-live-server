@@ -51,7 +51,7 @@ describe('hub recovery of a game left in a question (US-019)', () => {
         return hub.standardOutput().split('\n').filter(line => line.includes(`"event":"${event}"`)).map(line => JSON.parse(line) as Record<string, unknown>)[0]
     }
 
-    it('US-019/CA-2, CA-3 and CA-21 reopens the game left in a question at the number of the questions answered, and logs it once the hub listens', async () => {
+    it('US-019/CA-2, CA-3 and CA-21 reopens the game left in a question at the question that was being played, and logs it once the hub listens', async () => {
         const { gameId, questionIds } = await stoppedHubWithGame()
         leaveGame(gameId, 'QUESTION_BUZZED', questionIds.slice(0, 2), 2)
 
