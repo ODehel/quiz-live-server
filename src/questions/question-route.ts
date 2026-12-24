@@ -1,3 +1,4 @@
+import { sendInternalError } from "../common/send-internal-error";
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { QuestionRouteConfiguration } from "./question-route-configuration.interface";
 import { CreateMcqInput } from "./create-mcq-input.interface";
@@ -298,11 +299,7 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
             sendErrorBody(reply, { status: 409, ...conflict.body });
         } else {
             reply.log.error(error);
-            sendErrorBody(reply, {
-                status: 500,
-                error: 'INTERNAL_SERVER_ERROR',
-                message: 'An unexpected error occurred. Please try again later.'
-            });
+            sendInternalError(reply);
         }
     }
 

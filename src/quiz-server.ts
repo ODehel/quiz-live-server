@@ -1,4 +1,4 @@
-import Fastify, { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
+import Fastify, { FastifyInstance, LogController, InjectOptions, LightMyRequestResponse } from 'fastify';
 import fastifyWebsocket from '@fastify/websocket';
 import { QuizServerConfigurations } from './quiz-server-configuration.interface';
 import healthRoute from './routes/health-route';
@@ -12,6 +12,7 @@ import gameRoute from './games/game-route';
 import notFoundRoute from './routes/not-found-route';
 import soundRoute from './sounds/sound-route';
 import { RouteCatalog } from './routes/route-catalog';
+import { journalHttpRequests } from './common/http-journal';
 import { firstExternalIpv4 } from './common/first-external-ipv4';
 
 export class QuizServer {
@@ -20,7 +21,15 @@ export class QuizServer {
     private routeCatalog: RouteCatalog = new RouteCatalog();
 
     constructor(configurations: QuizServerConfigurations) {
-        this.app = Fastify({ logger: true, exposeHeadRoutes: false });
+        const { logStream, requestIds } = configurations.server;
+        this.app = Fastify({
+            logger: { stream: logStream },
+            // The journal writes HTTP_REQUEST and HTTP_RESPONSE (US-022 CA-20, CA-21): the native lines of Fastify would double them.
+            // The id of a request is its correlation id (US-022 CA-16), written as such on every line of its journal (CA-10).
+            logController: new LogController({ disableRequestLogging: true, requestIdLogLabel: 'correlation_id' }),
+            genReqId: () => requestIds.generate(),
+            exposeHeadRoutes: false
+        });
         this.configurations = configurations;
     }
 
@@ -48,6 +57,7 @@ export class QuizServer {
                 [routeOptions.method].flat().forEach(method => this.routeCatalog.add(method, routeOptions.url));
             }
         });
+        journalHttpRequests(this.app);
         this.app.register(fastifyWebsocket);
         this.app.register(healthRoute, { clock: this.configurations.server.clock, uptime: this.configurations.server.uptime, version: this.configurations.server.version });
         this.app.register(wsRoute, this.configurations.ws);

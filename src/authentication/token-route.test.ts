@@ -1,3 +1,4 @@
+import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
 import Fastify, { FastifyInstance } from "fastify";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthenticationService } from "./authentication-service.interface";
@@ -462,11 +463,7 @@ describe('US-003/CA-11: Without body', () => {
 });
 
 describe('US-003/CA-17: When an unexpected error occurs', () => {
-    const standardBody = {
-        status: 500,
-        error: 'INTERNAL_SERVER_ERROR',
-        message: 'An unexpected error occurred. Please try again later.'
-    };
+    const standardBody = INTERNAL_ERROR_BODY;
 
     async function postValidCredentials() {
         return app.inject({

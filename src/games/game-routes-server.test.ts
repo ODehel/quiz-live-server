@@ -1,3 +1,4 @@
+import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
 import { QuizServer } from "../quiz-server";
 import { routesProtectedBy } from "../test-support/routes-protected-by";
 import { rateLimitedTo, serverConfiguration } from "../test-support/server-configuration";
@@ -387,7 +388,7 @@ describe("US-010/CA-57 - A failure of the database is answered with the standard
         const response = await ask(GAME_ID);
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
     });
 });
 

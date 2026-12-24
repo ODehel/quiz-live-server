@@ -5230,3 +5230,21 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 **Constats d'office.** Un échec qui survient au chrono (aucun émetteur) est annoncé à l'admin connecté, ce que le CDC ne disait pas ; l'admin absent ne reçoit rien et lira `IN_ERROR` à sa reconnexion (US-019 CA-15). La lecture des scores de `trigger_next_question` n'est pas rejouée (une lecture n'écrit rien). **Quand l'écriture d'`IN_ERROR` échoue aussi (choix 4)** : l'échec d'origine suit le chemin de son émetteur, sans que le CDC ne l'ait décidé pour les deux derniers cas : un message de l'admin ferme sa socket en `1011` (prouvé sur le hub assemblé) ; un message d'un buzzer ferme la socket de ce buzzer en `1011`, pas celle de l'admin (US-009 CA-24) ; un échec au chrono, sans émetteur, est seulement journalisé (`internalError`) et rien n'est fermé ni envoyé. Constat reporté d'office, dette nommée.
 
 **Conséquences.** `INTERNAL_ERROR` est dans `docs/protocol/messages.json` (partie scriptée de `protocol-messages.test.ts`) : Angular doit afficher l'erreur et l'état `IN_ERROR`. La dette « aucun émetteur d'`IN_ERROR` » (#166) et les mentions de retry de #154 sont retirées de `DEBTS.md`. Preuve sur le hub assemblé : `src/games/game-in-error-hub.test.ts`, la base refusant l'écriture par un déclencheur SQLite.
+
+---
+
+## #278 — feat(http): trace every HTTP request with a correlation id
+
+*US-022 CA-16 à CA-21 et CA-19, cible acceptée par Olivier le 2026-12-24. Les deux choix ci-dessous sont les siens (cartes de décision du jour).*
+
+**Contexte.** US-022 est écrite pour Express (`middleware/correlationId.js`) ; le hub est en Fastify avec `logger: true` : ses lignes natives (« incoming request », « request completed ») portent `reqId` (`req-1`), pas de `correlation_id`.
+
+**Décision.**
+1. **L'identifiant de la requête est le `correlation_id`.** `genReqId` de Fastify appelle `UuidGenerator` (UUIDv7, `Uuidv7Generator`, injecté par `QuizServerConfiguration.requestIds`) ; `requestIdLogLabel: 'correlation_id'` l'écrit sur chaque ligne du journal de la requête (CA-10). Le header `X-Correlation-Id` d'un client est ignoré.
+2. **Un hook `onRequest` et un hook `onResponse` (`src/common/http-journal.ts`)** posent le header (CA-18, sur toute réponse, 404 compris) et écrivent `HTTP_REQUEST` (méthode, URL, IP) et `HTTP_RESPONSE` (statut, `duration_ms`) en `INFO` (CA-20, CA-21).
+3. **Choix d'Olivier : les lignes natives de Fastify sont remplacées** (`LogController` avec `disableRequestLogging`), pas gardées en doublon.
+4. **Choix d'Olivier : le `500` porte `correlation_id` dans cette PR** (CA-19, #34) : `sendInternalError` (`src/common/`) écrit le corps aux six endroits qui l'écrivaient ; les tests du `500` partagent `INTERNAL_ERROR_BODY`.
+
+**Constats d'office.** Le body n'est pas journalisé (CA-22) : le token porte un mot de passe (CA-32) et le niveau `DEBUG` n'existe pas. Un `500` hors route garde le corps natif. Le format des lignes reste celui de pino. Trois dettes dans `DEBTS.md`. La route `/ws` est dans le journal (la requête d'upgrade) ; le journal des messages WebSocket (CA-23 à CA-26) reste à faire.
+
+**Écartées** : un `X-Correlation-Id` repris du client (identifiant forgeable) ; un middleware `correlationId` séparé du `genReqId` (deux identifiants par requête).

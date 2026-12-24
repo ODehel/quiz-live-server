@@ -1,3 +1,4 @@
+import { INTERNAL_ERROR_BODY } from "./internal-error-body";
 import Database from "better-sqlite3";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -82,7 +83,7 @@ export const standardError = (status: number, error: string, message: string) =>
 const UNAUTHORIZED = standardError(401, "UNAUTHORIZED", "Authentication token is missing or invalid.");
 const FORBIDDEN = standardError(403, "FORBIDDEN", "You do not have permission to perform this action.");
 export const RATE_LIMITED = standardError(429, "RATE_LIMIT_EXCEEDED", "Too many requests. Please retry in 60 seconds.");
-export const INTERNAL_ERROR = standardError(500, "INTERNAL_SERVER_ERROR", "An unexpected error occurred. Please try again later.");
+export const INTERNAL_ERROR = INTERNAL_ERROR_BODY;
 export const UNSUPPORTED_MEDIA_TYPE = { code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", error: "Unsupported Media Type", message: "Unsupported Media Type", statusCode: 415 };
 const methodNotAllowed = (method: string) => standardError(405, "METHOD_NOT_ALLOWED", `HTTP method ${method} is not allowed on this resource.`);
 

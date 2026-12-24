@@ -1,6 +1,7 @@
+import { sendInternalError } from "../common/send-internal-error";
 import Ajv from "ajv";
 import { FastifyError, FastifyInstance } from "fastify";
-import { INTERNAL_SERVER_ERROR, INVALID_CREDENTIALS, INVALID_JSON, VALIDATION_ERROR } from "../common/error-codes";
+import { INVALID_CREDENTIALS, INVALID_JSON, VALIDATION_ERROR } from "../common/error-codes";
 import { isClientError } from "../common/is-client-error";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { removeTextPlainParser } from "../common/remove-text-plain-parser";
@@ -51,11 +52,7 @@ export default function tokenRoute(app: FastifyInstance, options: TokenRouteConf
         }
         if (!isClientError(error)) {
             request.log.error(error);
-            return reply.status(500).send({
-                status: 500,
-                error: INTERNAL_SERVER_ERROR,
-                message: 'An unexpected error occurred. Please try again later.'
-            });
+            return sendInternalError(reply);
         }
         return inheritedErrorHandler.call(app, error, request, reply);
     });

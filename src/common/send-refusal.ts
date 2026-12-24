@@ -1,5 +1,6 @@
+import { sendInternalError } from "./send-internal-error";
 import { FastifyReply } from "fastify";
-import { INTERNAL_SERVER_ERROR, INVALID_UUID, VALIDATION_ERROR } from "./error-codes";
+import { INVALID_UUID, VALIDATION_ERROR } from "./error-codes";
 import { ErrorBody, sendErrorBody } from "./send-error-body";
 
 export interface Refusal {
@@ -31,5 +32,5 @@ export function sendRefusal(reply: FastifyReply, error: unknown, refusals: Refus
         return;
     }
     reply.log.error(error);
-    sendErrorBody(reply, { status: 500, error: INTERNAL_SERVER_ERROR, message: 'An unexpected error occurred. Please try again later.' });
+    sendInternalError(reply);
 }

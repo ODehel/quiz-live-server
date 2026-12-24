@@ -1,5 +1,6 @@
+import { sendInternalError } from "../common/send-internal-error";
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { ID_MISMATCH, INTERNAL_SERVER_ERROR, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, QUIZ_IN_USE, VALIDATION_ERROR } from "../common/error-codes";
+import { ID_MISMATCH, INVALID_UUID, NOT_FOUND, QUESTION_NOT_FOUND, QUIZ_ALREADY_EXISTS, QUIZ_IN_USE, VALIDATION_ERROR } from "../common/error-codes";
 import { BodyField, findBodyRefusal, isJsonObject } from "../common/find-body-refusal";
 import { ignoreRequestBody } from "../common/ignore-request-body";
 import { NotFoundError } from "../common/not-found-error";
@@ -103,7 +104,7 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             sendErrorBody(reply, { status: 404, error: NOT_FOUND, message: 'The requested quiz was not found.' });
         } else {
             reply.log.error(error);
-            sendErrorBody(reply, { status: 500, error: INTERNAL_SERVER_ERROR, message: 'An unexpected error occurred. Please try again later.' });
+            sendInternalError(reply);
         }
     }
 }

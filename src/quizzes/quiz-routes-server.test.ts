@@ -1,3 +1,4 @@
+import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unusedQuestionUsage } from "../test-support/question-usage-stub";
 import Database from "better-sqlite3";
@@ -613,7 +614,7 @@ describe("US-008/decision 175 - A deletion that fails removes nothing on the ass
         const response = await deleteQuiz(QUIZ_ID);
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
         expect(storedRows()).toEqual(before);
     });
 });
