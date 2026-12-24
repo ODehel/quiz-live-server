@@ -1,3 +1,4 @@
+import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
 import Fastify, { FastifyInstance } from "fastify";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Refusal, sendRefusal } from "./send-refusal";
@@ -51,7 +52,7 @@ describe("sendRefusal(reply, error, refusals)", () => {
         const response = await app.inject({ method: "GET", url: "/refuse" });
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
         expect(logged.map(line => JSON.parse(line) as Record<string, unknown>)).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
     });
 });

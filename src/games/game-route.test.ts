@@ -1,3 +1,4 @@
+import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
 import Fastify, { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import gameRoute from "./game-route";
@@ -115,7 +116,7 @@ describe("US-010/CA-57 - An unexpected error is answered with the standard 500 a
         const response = await ask();
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
         const logs = logged.map(line => JSON.parse(line) as Record<string, unknown>);
         expect(logs).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
     });

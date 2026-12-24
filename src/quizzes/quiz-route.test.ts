@@ -1,3 +1,4 @@
+import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
 import Fastify, { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import quizRoute from "./quiz-route";
@@ -86,7 +87,7 @@ describe("US-008/CA-49 - An unexpected error is answered with the standard 500 a
         const response = await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
     });
     it("should log the technical message at error level", async () => {
         await postQuiz(JSON.stringify({ name: "Culture générale", question_ids: QUESTION_IDS }));
@@ -104,7 +105,7 @@ describe("US-008/CA-49 - An unexpected error is answered with the standard 500 a
         const response = await app.inject({ method: "GET", url });
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({ status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
         expect(logLines.map(line => JSON.parse(line) as Record<string, unknown>)).toContainEqual(expect.objectContaining({ level: 50, err: expect.objectContaining({ message: "SQLITE_BUSY: database is locked" }) as unknown }));
     });
     it("should not log a refusal of the service", async () => {
@@ -541,7 +542,7 @@ describe("US-008/CA-49 - An unexpected error of an update is answered with the s
 
         const response = await putQuiz(VALID_UPDATE);
 
-        expect([response.statusCode, response.json()]).toEqual([500, { status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." }]);
+        expect([response.statusCode, response.json()]).toEqual([500, INTERNAL_ERROR_BODY]);
         expect(logged.map(entry => [entry.level, (entry.err as { message?: string } | undefined)?.message])).toContainEqual([50, "SQLITE_BUSY: database is locked"]);
     });
 });
@@ -600,7 +601,7 @@ function serveLoggingTo(lines: Record<string, unknown>[]): void {
 }
 
 function expectStandard500(response: LightMyRequestResponse): void {
-    expect([response.statusCode, response.json()]).toEqual([500, { status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." }]);
+    expect([response.statusCode, response.json()]).toEqual([500, INTERNAL_ERROR_BODY]);
 }
 
 // The level and the message of the error of each line logged.

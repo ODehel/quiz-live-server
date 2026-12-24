@@ -1,6 +1,7 @@
 import { Clock } from './common/clock.interface'
 import { Network } from './common/network.interface'
 import { Uptime } from './common/uptime.interface'
+import { UuidGenerator } from './common/uuid-generator.interface'
 import { DiscoveryResponder } from './common/discovery-responder.interface'
 import { FastifyInstance } from 'fastify'
 import { TokenRouteConfiguration } from './authentication/token-route-configuration.interface'
@@ -20,6 +21,10 @@ export interface QuizServerConfiguration {
     port : number
     rateLimitMiddleware : (app: FastifyInstance) => Promise<void>
     discovery : DiscoveryResponder
+    // The correlation id of each HTTP request (US-022 CA-16).
+    requestIds : UuidGenerator
+    // Where the lines of the journal go: the standard output when absent.
+    logStream? : { write(line: string): void }
 }
 
 // What QuizServer is built from: its own configuration, then the one of each of its routes, by name.

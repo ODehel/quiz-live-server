@@ -1,3 +1,4 @@
+import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
 import Fastify, { FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import questionRoute from './question-route';
@@ -912,11 +913,7 @@ describe('US-005/CA-54 - Hide technical details of an unexpected error', () => {
         });
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({
-            status: 500,
-            error: 'INTERNAL_SERVER_ERROR',
-            message: 'An unexpected error occurred. Please try again later.'
-        });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
     });
 });
 
@@ -1033,11 +1030,7 @@ describe('US-005/CA-54 - Hide technical details of an unexpected error on GET /:
         const response = await app.inject({ method: 'GET', url: '/api/v1/questions/018e4f5a-0000-0000-0000-000000000000' });
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({
-            status: 500,
-            error: 'INTERNAL_SERVER_ERROR',
-            message: 'An unexpected error occurred. Please try again later.'
-        });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
     });
 });
 
@@ -1452,11 +1445,7 @@ describe('US-005/CA-54 - Hide technical details of an unexpected error on GET /'
         const response = await app.inject({ method: 'GET', url: '/api/v1/questions' });
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({
-            status: 500,
-            error: 'INTERNAL_SERVER_ERROR',
-            message: 'An unexpected error occurred. Please try again later.'
-        });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
     });
 });
 
@@ -2288,11 +2277,7 @@ describe('US-005/CA-54 - Hide technical details of an unexpected error on PUT /:
         });
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({
-            status: 500,
-            error: 'INTERNAL_SERVER_ERROR',
-            message: 'An unexpected error occurred. Please try again later.'
-        });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
     });
 });
 
@@ -2305,11 +2290,7 @@ describe('US-005/CA-54 - Hide technical details of an unexpected error on DELETE
         const response = await app.inject({ method: 'DELETE', url: '/api/v1/questions/019d92d2-e1f6-7d05-9803-3948dbc4c416' });
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({
-            status: 500,
-            error: 'INTERNAL_SERVER_ERROR',
-            message: 'An unexpected error occurred. Please try again later.'
-        });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
     });
 });
 
@@ -2399,7 +2380,7 @@ describe('US-007 - PATCH /api/v1/questions/:id updates the fields of a question 
         const response = await patch('{"level":4}');
 
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual(errorBody(500, 'INTERNAL_SERVER_ERROR', 'An unexpected error occurred. Please try again later.'));
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
     });
 
     it('should reply 400 INVALID_UUID to a malformed id in the path, without asking the service', async () => {

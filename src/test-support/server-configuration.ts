@@ -1,4 +1,5 @@
 import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
+import { Uuidv7Generator } from "../infrastructure/uuidv7-generator";
 import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
 
 // The configuration of QuizServer itself for a test: no network interface, no uptime, a port chosen by the system, no rate limit and no answer to the buzzers looking for the hub,
@@ -8,6 +9,7 @@ export function serverConfiguration(overrides: Partial<QuizServerConfiguration> 
         clock: { now: () => new Date() }, network: { networkInterfaces: () => ({}) }, uptime: { seconds: () => 0 }, version: "test", port: 0,
         rateLimitMiddleware: async () => { },
         discovery: { start: async () => { }, stop: async () => { } },
+        requestIds: new Uuidv7Generator(),
         ...overrides
     };
 }

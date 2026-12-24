@@ -110,7 +110,8 @@ function createServer(): { server: QuizServer, reportRecovery: () => void } {
         version: readPackageVersion(resolve(__dirname, '..', 'package.json'), pino()),
         port: port,
         rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) },
-        discovery: new UdpDiscoveryResponder(discoveryPort, datagram => answerToDiscovery(datagram, port))
+        discovery: new UdpDiscoveryResponder(discoveryPort, datagram => answerToDiscovery(datagram, port)),
+        requestIds: new Uuidv7Generator()
     };
 
     const hasher = new BcryptHasher();

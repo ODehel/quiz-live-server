@@ -1,3 +1,4 @@
+import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
 import Fastify, { FastifyInstance, FastifyServerOptions } from "fastify";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "../common/not-found-error";
@@ -24,7 +25,7 @@ const question: Question = {
 const validationError = (message: string) => ({ status: 400, error: "VALIDATION_ERROR", message });
 const unsupportedMediaType = { code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", error: "Unsupported Media Type", message: "Unsupported Media Type", statusCode: 415 };
 const invalidUuid = { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." };
-const internalError = { status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." };
+const internalError = INTERNAL_ERROR_BODY;
 
 let app: FastifyInstance;
 let mediaService: MediaService;

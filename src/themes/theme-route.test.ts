@@ -1,3 +1,4 @@
+import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
 import Fastify, { FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Theme } from './theme.interface';
@@ -1103,20 +1104,12 @@ describe("US-004/CA-36 - Unexpected error", () => {
             body: JSON.stringify({ id: '019d92d2-e1f6-7d05-9803-3948dbc4c416', name: 'Inconnu' })
         });
         expect(response.statusCode).toBe(500);
-        expect(response.json()).toEqual({
-            status: 500,
-            error: 'INTERNAL_SERVER_ERROR',
-            message: 'An unexpected error occurred. Please try again later.'
-        });
+        expect(response.json()).toEqual(INTERNAL_ERROR_BODY);
     });
 });
 
 describe("US-004/CA-36 - Unexpected error on a read", () => {
-    const standardBody = {
-        status: 500,
-        error: 'INTERNAL_SERVER_ERROR',
-        message: 'An unexpected error occurred. Please try again later.'
-    };
+    const standardBody = INTERNAL_ERROR_BODY;
 
     it("should return the standard 500 body when reading a theme by its id fails", async () => {
         mockThemeService.getById = vi.fn().mockImplementation(() => { throw new Error('no such table: T_THEME_THM'); });

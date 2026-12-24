@@ -1,7 +1,8 @@
+import { sendInternalError } from "../common/send-internal-error";
 import { FastifyInstance, FastifyReply } from "fastify";
 import { ValidationError } from "../common/validation-error";
 import { ConflictError } from "../common/conflict-error";
-import { INTERNAL_SERVER_ERROR, INVALID_BODY, INVALID_UUID, THEME_ALREADY_EXISTS, THEME_HAS_QUESTIONS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
+import { INVALID_BODY, INVALID_UUID, THEME_ALREADY_EXISTS, THEME_HAS_QUESTIONS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
 import { ThemeHasQuestionsError } from "./theme-has-questions-error";
 import { rejectInvalidBodyId } from "../common/reject-invalid-body-id";
@@ -129,7 +130,7 @@ export default async function themeRoute(app: FastifyInstance, options: ThemeRou
             reply.status(409).send({ status: 409, error: THEME_HAS_QUESTIONS, message: "Cannot delete this theme: questions are still associated with it." });
         } else {
             reply.log.error(error);
-            reply.status(500).send({ status: 500, error: INTERNAL_SERVER_ERROR, message: 'An unexpected error occurred. Please try again later.' });
+            sendInternalError(reply);
         }
     }
 

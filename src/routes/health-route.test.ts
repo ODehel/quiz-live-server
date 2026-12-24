@@ -1,10 +1,11 @@
+import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
 import Fastify, { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import healthRoute from "./health-route";
 
 // US-020, points de vigilance: an unexpected error of the handler exposes no technical detail and is logged.
 const TECHNICAL_MESSAGE = "clock failure at /etc/secret-path";
-const STANDARD_BODY = { status: 500, error: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred. Please try again later." };
+const STANDARD_BODY = INTERNAL_ERROR_BODY;
 
 describe("US-020 - an unexpected error of the health check", () => {
     let app: FastifyInstance;
