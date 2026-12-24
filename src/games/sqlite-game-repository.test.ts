@@ -860,9 +860,14 @@ describe("US-019/CA-1 and CA-2 - SqliteGameRepository.getInterrupted() finds the
     });
 });
 
-describe("US-019/CA-2 to CA-4 - SqliteGameRepository.reopen(id, updatedAt) reopens the game at the first question that is not complete", () => {
-    it("should reopen the game at the number of the questions that have saved answers, whatever the number of participants who answered them, and answer that index", () => {
-        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_OPEN", ["Alice", "Bob"]);
+function setIndex(gameId: string, index: number): void {
+    database.prepare("UPDATE T_GAME_GAM SET GAM_CURRENT_QUESTION_INDEX = ? WHERE GAM_ID = ?").run(index, gameId);
+}
+
+describe("US-019/CA-2 to CA-4 - SqliteGameRepository.reopen(id, updatedAt) reopens the game at its current question, or at the next one when it was closed", () => {
+    it.each(["QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED"])("should reopen the game left in %s at its current index, the question being played again, and answer that index", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status, ["Alice", "Bob"]);
+        setIndex(GAME_ID, 1);
         insertAnswer(GAME_ID, QUESTION_ID, 1);
         insertAnswer(GAME_ID, QUESTION_ID, 2);
 
@@ -870,24 +875,29 @@ describe("US-019/CA-2 to CA-4 - SqliteGameRepository.reopen(id, updatedAt) reope
 
         expect([index, rowOf(GAME_ID)]).toEqual([1, { GAM_STATUS: "OPEN", GAM_CURRENT_QUESTION_INDEX: 1, GAM_LAST_UPDATED_AT: "2026-11-28T11:00:00.000Z" }]);
     });
-    it("should count the question whose answers are saved when the game was left in QUESTION_CLOSED, to start at the next one", () => {
+    it("should reopen the game left in QUESTION_CLOSED at the question after the current one, whether or not it saved answers", () => {
         insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_CLOSED", ["Alice"]);
+        setIndex(GAME_ID, 2);
         insertAnswer(GAME_ID, QUESTION_ID, 1);
-        insertAnswer(GAME_ID, OTHER_QUESTION_ID, 1);
 
-        expect(repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z")).toBe(2);
+        expect([repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z"), rowOf(GAME_ID)]).toEqual([3, expect.objectContaining({ GAM_STATUS: "OPEN", GAM_CURRENT_QUESTION_INDEX: 3 })]);
     });
-    it("should reopen the game at 0 when no question has saved answers (CA-4)", () => {
+    it("should not replay a SPEED question that nobody won and that saved no answer, left in QUESTION_CLOSED (#276)", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_CLOSED", ["Alice"]);
+
+        expect(repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z")).toBe(1);
+    });
+    it("should not replay a question that nobody won and that saved no answer, when a later question is interrupted (#276)", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_OPEN", ["Alice"]);
+        setIndex(GAME_ID, 3);
+        insertAnswer(GAME_ID, QUESTION_ID, 1);
+
+        expect(repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z")).toBe(3);
+    });
+    it("should reopen the game at 0 when the first question is interrupted (CA-4)", () => {
         insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_TITLE", ["Alice"]);
 
         expect([repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z"), rowOf(GAME_ID)]).toEqual([0, expect.objectContaining({ GAM_STATUS: "OPEN", GAM_CURRENT_QUESTION_INDEX: 0 })]);
-    });
-    it("should not count the answers of another game", () => {
-        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_OPEN", ["Alice"]);
-        insertGame(OTHER_GAME_ID, "2026-11-28T09:00:00.000Z", "COMPLETED", ["Alice"]);
-        insertAnswer(OTHER_GAME_ID, QUESTION_ID, 1);
-
-        expect(repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z")).toBe(0);
     });
     it("should leave the other games as they are", () => {
         insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_OPEN", ["Alice"]);

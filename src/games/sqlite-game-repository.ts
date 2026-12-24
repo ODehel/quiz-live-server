@@ -158,11 +158,14 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return row === undefined ? undefined : { id: gameIdOf(row.GAM_ID), status: row.GAM_STATUS };
     }
 
+    // The game keeps the index of its current question: a question that was being played is played again, and a closed one is not, whether or not it saved answers
+    // (a SPEED question that nobody won saves none).
     reopen(id: GameId, updatedAt: string): number {
         return this.db.transaction(() => {
-            const completed = this.db.prepare("SELECT COUNT(DISTINCT GAA_QUESTION_ID) FROM T_GAME_ANSWER_GAA WHERE GAA_GAME_ID = ?").pluck().get(id) as number;
-            this.moveToQuestion(id, completed, updatedAt);
-            return completed;
+            const row = this.db.prepare("SELECT GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE GAM_ID = ?").get(id) as { GAM_STATUS: GameStatus, GAM_CURRENT_QUESTION_INDEX: number };
+            const index = row.GAM_CURRENT_QUESTION_INDEX + (row.GAM_STATUS === "QUESTION_CLOSED" ? 1 : 0);
+            this.moveToQuestion(id, index, updatedAt);
+            return index;
         })();
     }
 

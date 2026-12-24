@@ -21,7 +21,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 > 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
 
 > **Jalon « partie réelle fiable » ([JALON-partie-reelle-fiable.md](JALON-partie-reelle-fiable.md), décisions #161 à #166).** Aucun CA n'est supprimé ni renuméroté.
-> - **Livrés le 2026-12-23 (décision #276) par `feat(games): recover the game left in a question at startup`** : CA-1 à CA-9 et CA-21 à CA-23 (reprise au démarrage après un crash). Constats d'office dans la décision #276 et `DEBTS.md` : le décompte compte les questions dont des réponses sont enregistrées (`COUNT(DISTINCT GAA_QUESTION_ID)`), une SPEED sans gagnant n'en laisse aucune et se rejoue ; une partie reprise en `QUESTION_CLOSED` sur la dernière question rouvre à un indice sans question (`NO_MORE_QUESTIONS` au titre).
+> - **Livrés le 2026-12-23 (décision #276) par `feat(games): recover the game left in a question at startup`** : CA-1 à CA-9 et CA-21 à CA-23 (reprise au démarrage après un crash). Constats d'office dans la décision #276 et `DEBTS.md` : le décompte comptait les questions dont des réponses sont enregistrées (`COUNT(DISTINCT GAA_QUESTION_ID)`), si bien qu'une SPEED sans gagnant, qui n'en laisse aucune, se rejouait ; **corrigé le 2026-12-24 (décision #279)** : la reprise lit le statut et l'indice de la partie ; une partie reprise en `QUESTION_CLOSED` sur la dernière question rouvre à un indice sans question (`NO_MORE_QUESTIONS` au titre).
 > - **Autres** : CA-24 (journal de `game_state_sync`) et CA-25 (journal de `game_resumed`) sont livrés (décisions #262 et #263) ; CA-26 est un critère de couverture (décision #54).
 > - **Livrés par le jalon** : CA-10 à CA-20, amendés ci-dessous (voir « Précisions du jalon »).
 >
@@ -32,9 +32,9 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-1 | Au démarrage, aucune partie n'est en statut intermédiaire (`QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`) | Le serveur démarre normalement sans modification en base — log `INFO GAME_RECOVERY_NONE` |
-| CA-2 | Au démarrage, une partie est trouvée en statut intermédiaire | Le serveur calcule le nombre de questions complètement terminées (COUNT dans `T_GAME_ANSWER_GAA`), met à jour `GAM_STATUS = 'OPEN'` et `GAM_CURRENT_QUESTION_INDEX` = ce count, puis log `INFO GAME_RECOVERED` |
-| CA-3 | La question interrompue (celle dont les scores ne sont pas persistés) est toujours rejouée depuis le début | `GAM_CURRENT_QUESTION_INDEX` pointe sur la question suivant la dernière complètement terminée |
-| CA-4 | Aucune question n'a encore été terminée au moment du crash (première question interrompue, `T_GAME_ANSWER_GAA` vide pour cette partie) | `GAM_CURRENT_QUESTION_INDEX = 0`, `GAM_STATUS = 'OPEN'` — la première question sera rejouée |
+| CA-2 | Au démarrage, une partie est trouvée en statut intermédiaire | Le serveur calcule l'indice de la première question non terminée (CA-3 : indice courant de la partie, plus un en `QUESTION_CLOSED` ; **réécrit, décision #279** : plus de COUNT dans `T_GAME_ANSWER_GAA`), met à jour `GAM_STATUS = 'OPEN'` et `GAM_CURRENT_QUESTION_INDEX` = cet indice, puis log `INFO GAME_RECOVERED` |
+| CA-3 | La question interrompue (celle dont les scores ne sont pas persistés) est toujours rejouée depuis le début | `GAM_CURRENT_QUESTION_INDEX` pointe sur la question suivant la dernière complètement terminée. **Précisé (décision #279)** : une question est terminée quand la partie est en `QUESTION_CLOSED`, qu'elle ait enregistré des réponses ou non (une SPEED sans gagnant n'en enregistre aucune). La partie rouvre donc à son indice courant, plus un en `QUESTION_CLOSED` ; en `QUESTION_TITLE`, `QUESTION_OPEN` ou `QUESTION_BUZZED`, la question courante est rejouée |
+| CA-4 | Aucune question n'a encore été terminée au moment du crash (première question interrompue : indice courant à 0, partie hors `QUESTION_CLOSED` ; **réécrit, décision #279**) | `GAM_CURRENT_QUESTION_INDEX = 0`, `GAM_STATUS = 'OPEN'` — la première question sera rejouée |
 | CA-5 | Une partie est trouvée en statut `IN_ERROR` au démarrage | Le serveur ne tente aucune restauration — la partie reste en `IN_ERROR`, aucun log de reprise |
 | CA-6 | Une partie est trouvée en statut `PENDING` au démarrage | Le serveur ne la modifie pas — elle reste `PENDING`, le maître du jeu reprend normalement |
 | CA-7 | Une partie est trouvée en statut `COMPLETED` au démarrage | Le serveur ne la modifie pas |
@@ -138,8 +138,8 @@ flowchart TD
     A([Démarrage serveur]) --> B[recoverInterruptedGame]
     B --> C{Partie avec statut\nintermédiaire ?}
     C -- Non --> D[Log GAME_RECOVERY_NONE]
-    C -- Oui --> E[COUNT questions terminées\ndans T_GAME_ANSWER_GAA]
-    E --> F[UPDATE GAM_STATUS = OPEN\nGAM_CURRENT_QUESTION_INDEX = count]
+    C -- Oui --> E[Indice = GAM_CURRENT_QUESTION_INDEX\n+ 1 si QUESTION_CLOSED]
+    E --> F[UPDATE GAM_STATUS = OPEN\nGAM_CURRENT_QUESTION_INDEX = indice]
     F --> G{Succès ?}
     G -- Oui --> H[Log GAME_RECOVERED]
     G -- Non --> I[Log GAME_RECOVERY_FAILED\nServeur démarre quand même]
@@ -177,8 +177,8 @@ sequenceDiagram
     SRV->>DB: SELECT * FROM T_GAME_GAM WHERE GAM_STATUS IN (...)
     DB-->>SRV: partie interrompue trouvée (ex: QUESTION_OPEN)
 
-    SRV->>DB: COUNT(*) FROM T_GAME_ANSWER_GAA WHERE GAA_GAME_ID = ?
-    DB-->>SRV: 2 (2 questions terminées)
+    SRV->>DB: lecture de GAM_STATUS et GAM_CURRENT_QUESTION_INDEX
+    DB-->>SRV: QUESTION_OPEN, indice 2 (2 questions terminées)
 
     SRV->>DB: BEGIN TRANSACTION
     SRV->>DB: UPDATE T_GAME_GAM SET GAM_STATUS='OPEN', GAM_CURRENT_QUESTION_INDEX=2
@@ -234,15 +234,11 @@ LIMIT 1;
 
 ### Requête de calcul du nouvel index
 
-```sql
-SELECT COUNT(DISTINCT GAA_QUESTION_ID) AS questions_terminées
-FROM T_GAME_ANSWER_GAA
-WHERE GAA_GAME_ID = ?;
+```
+SELECT GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE GAM_ID = ?;
 ```
 
-> Une question est considérée complètement terminée si au moins une ligne la référence dans `T_GAME_ANSWER_GAA`. Pour les questions SPEED sans gagnant, aucune ligne n'est insérée (US-012 CA-27) — elles ne sont donc **pas** comptabilisées ici.
-
-> ⚠️ **Point de vigilance** — Pour les questions SPEED sans gagnant (aucune ligne dans `T_GAME_ANSWER_GAA`), cette requête sous-compte le nombre de questions terminées. Voir la section **Points de vigilance** pour la résolution.
+> **Réécrit (décision #279).** Le nouvel indice se lit sur la partie : `GAM_CURRENT_QUESTION_INDEX`, plus un si le statut est `QUESTION_CLOSED` (voir « Points de vigilance »). `T_GAME_ANSWER_GAA` n'est plus consultée : une SPEED sans gagnant n'y laisse aucune ligne (US-012 CA-27), un compte la rejouerait.
 
 ### Mise à jour atomique
 
@@ -499,7 +495,7 @@ Statut `QUESTION_OPEN` ou `QUESTION_BUZZED` — avec `started_at` et `time_limit
 
 Les questions SPEED terminées sans gagnant n'insèrent **aucune ligne** dans `T_GAME_ANSWER_GAA` (US-012, CA-27). Un `COUNT(DISTINCT GAA_QUESTION_ID)` sous-compte donc ces questions.
 
-**Solution** : stocker `GAM_CURRENT_QUESTION_INDEX` en base à chaque transition `QUESTION_CLOSED → OPEN` (déjà fait dans US-011 et US-012, CA-2). La reprise doit utiliser la valeur de `GAM_CURRENT_QUESTION_INDEX` **telle qu'elle est en base** si la partie est en `QUESTION_CLOSED`, et revenir à `GAM_CURRENT_QUESTION_INDEX` (sans incrément) pour tous les autres états intermédiaires — la question en cours est à rejouer.
+**Solution (codée par la décision #279)** : `GAM_CURRENT_QUESTION_INDEX` est stocké en base à chaque transition vers une nouvelle question (US-011 et US-012, CA-2). La reprise lit l'indice et le statut : en `QUESTION_CLOSED`, la question courante est terminée et la partie rouvre à l'indice **plus un** ; pour tous les autres états intermédiaires, elle rouvre à l'indice courant (sans incrément), la question en cours étant à rejouer.
 
 La logique exacte dans `recoverInterruptedGame` est donc :
 
@@ -551,3 +547,4 @@ Cette US ne rejoue pas les messages WebSocket manqués pendant la déconnexion (
 | 1.4 | 2026-12-14 | Décision #233 : rejeu du média de la question à un buzzer qui s'authentifie en `OPEN` (CA-28, CA-38 et CA-40 amendés, CA-41 à CA-48 ajoutés). Spécifié, code à venir |
 | 1.5 | 2026-12-14 | Décision #234 : CA-41 à CA-48 et la part média de CA-27, CA-28, CA-38 et CA-40 livrés par `feat(websocket): replay the question media to a reconnecting buzzer` |
 | 1.6 | 2026-12-17 | Décision #263 : CA-25 livré par `fix(websocket): log each game resumption sent` (journal `GAME_RESUMED_SENT`) |
+| 1.7 | 2026-12-24 | Décision #279 : CA-3 précisé, la reprise lit le statut et l'indice de la partie au lieu de compter les questions qui ont des réponses ; une SPEED sans gagnant n'est plus rejouée |
