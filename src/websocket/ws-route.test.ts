@@ -3262,8 +3262,9 @@ describe("WebSocket", () => {
 
         await expectAdminClosedOnInternalError("invalidate_answer");
     });
-    // The buzzer of token-B leaves while the admin and the buzzer of token-C stay: what each of them is sent, until the admin has been told that B left.
-    async function leaveWithTwoOthersConnected(leaver: "token-B" | "token-A", invalidation: ReturnType<GamePilot["invalidateAnswer"]> | Error) {
+    // The buzzer of token-B leaves while the admin and the buzzer of token-C stay: what each of them is sent, until the admin has been told that B left and, unless the
+    // delay of grace of the buzzer is kept running, until that delay is over.
+    async function leaveWithTwoOthersConnected(leaver: "token-B" | "token-A", invalidation: ReturnType<GamePilot["invalidateAnswer"]> | Error, graceOver = true) {
         if (invalidation instanceof Error) {
             vi.mocked(gamePilot.invalidateAnswer).mockImplementation(() => { throw invalidation; });
         } else {
@@ -3282,6 +3283,9 @@ describe("WebSocket", () => {
         leaving.close();
         await closed;
         await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledOnce());
+        if (graceOver) {
+            expireHolderGrace();
+        }
         // What the hub sent while the connection closed comes before the answer to a request made after it.
         const staying = leaver === "token-B" ? [{ client: other, messages: otherMessages }, { client: admin, messages: adminMessages }] : [{ client: other, messages: otherMessages }];
         staying.forEach(({ client }) => client.send(JSON.stringify({ type: "request_game_state" })));
@@ -3289,6 +3293,19 @@ describe("WebSocket", () => {
 
         [buzzer, other, admin].forEach(client => client.close());
         return { adminMessages, otherMessages, answeredBeforeLeaving };
+    }
+    async function closeAndWait(client: WebSocket) {
+        const closed = new Promise<void>(resolve => client.once("close", () => resolve()));
+        client.close();
+        await closed;
+    }
+    // The callbacks of the delays of grace handed to the scheduler so far, in the order of the calls.
+    function holderGraceCallbacks(): (() => void)[] {
+        return vi.mocked(mockScheduler.schedule).mock.calls.filter(([, delayMs]) => delayMs === HOLDER_GRACE_MS).map(([callback]) => callback);
+    }
+    // The latest delay of grace is over.
+    function expireHolderGrace() {
+        holderGraceCallbacks().at(-1)?.();
     }
     const REOPENED_WITHOUT_BOB = { ...REOPENED_WITHOUT_CHARLIE, invalidated_sub: buzzerSubOf("token-B"), invalidated_subs: [buzzerSubOf("token-B")] };
     it("US-012/CA-26a invalidates the answer of the buzzer that leaves, and sends buzz_unlocked to the admin and to the buzzers left, when the pilot puts the question back in play", async () => {
@@ -3319,6 +3336,73 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.internalError).toHaveBeenCalledOnce();
         expect(vi.mocked(gamePilot.announceAllAnswered).mock.calls.length).toBe(answeredBeforeLeaving + 1);
     });
+    it("US-012/CA-26a invalidates nothing and sends nothing to anyone, and starts a delay of grace of 5 seconds, while the buzzer that left has not been away for 5 seconds", async () => {
+        const { adminMessages, otherMessages } = await leaveWithTwoOthersConnected("token-B", REOPENED_WITHOUT_BOB, false);
+
+        expect(gamePilot.invalidateAnswer).not.toHaveBeenCalled();
+        expect(allDelaysScheduled().filter(delayMs => delayMs === HOLDER_GRACE_MS)).toHaveLength(1);
+        expect(adminMessages).not.toContain("buzz_unlocked");
+        expect(otherMessages).not.toContain("buzz_unlocked");
+    });
+    it("US-012/CA-26b invalidates nothing when the buzzer that left connects again before its delay of grace is over", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(REOPENED_WITHOUT_BOB);
+        const { client: first } = await connectAuthenticated(port, "token-B");
+        await closeAndWait(first);
+        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledOnce());
+
+        const { client: second } = await connectAuthenticated(port, "token-B");
+        expireHolderGrace();
+
+        expect(gamePilot.invalidateAnswer).not.toHaveBeenCalled();
+        second.close();
+    });
+    it("US-012/CA-26b starts a new delay of grace of 5 seconds, and cancels the first, when the buzzer that came back leaves again", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        const cancels = spyOnCancels(HOLDER_GRACE_MS);
+        const { client: first } = await connectAuthenticated(port, "token-B");
+        await closeAndWait(first);
+        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledTimes(1));
+        const { client: second } = await connectAuthenticated(port, "token-B");
+
+        await closeAndWait(second);
+        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledTimes(2));
+
+        expect(cancels).toHaveLength(2);
+        expect(cancels[0]).toHaveBeenCalledOnce();
+        expect(cancels[1]).not.toHaveBeenCalled();
+    });
+    it.each<[string, ReturnType<GamePilot["validateAnswer"]> | ReturnType<GamePilot["invalidateAnswer"]>, string]>([
+        ["validate_answer", { kind: "validated", question: SPEED_WON_BY_CHARLIE }, "validateAnswer"],
+        ["invalidate_answer", REOPENED_WITHOUT_CHARLIE, "invalidateAnswer"]
+    ])("US-012/CA-26c cancels the delay of grace of the buzzer that left when the admin sends %s and the pilot accepts it", async (type, outcome, method) => {
+        const cancels = spyOnCancels(HOLDER_GRACE_MS);
+
+        await adminDecidesWhileBuzzerIsAway(type, outcome, method);
+
+        expect(cancels).toHaveLength(1);
+        expect(cancels[0]).toHaveBeenCalledOnce();
+    });
+    it.each<[string, string]>([["validate_answer", "validateAnswer"], ["invalidate_answer", "invalidateAnswer"]])(
+        "US-012/CA-26c keeps the delay of grace of the buzzer that left when the pilot refuses %s", async (type, method) => {
+        const cancels = spyOnCancels(HOLDER_GRACE_MS);
+
+        await adminDecidesWhileBuzzerIsAway(type, { kind: "invalid_state" }, method);
+
+        expect(cancels).toHaveLength(1);
+        expect(cancels[0]).not.toHaveBeenCalled();
+    });
+    async function adminDecidesWhileBuzzerIsAway(type: string, outcome: object, method: string) {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        const { client: buzzer } = await connectAuthenticated(port, "token-B");
+        const { client: admin } = await connectAuthenticated(port, "token-A");
+        await closeAndWait(buzzer);
+        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledOnce());
+        vi.mocked(gamePilot[method as "validateAnswer" | "invalidateAnswer"] as ReturnType<typeof vi.fn>).mockReturnValue(outcome);
+
+        await sendThenRequestGameState(admin, JSON.stringify({ type }));
+        admin.close();
+    }
     it("US-012/CA-26a does not invalidate anything when the admin leaves", async () => {
         await leaveWithTwoOthersConnected("token-A", REOPENED_WITHOUT_BOB);
 
@@ -3600,6 +3684,7 @@ const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
 const QUESTION_OPEN = { question_index: 2, question_type: "SPEED" as const, title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15 };
 const QUESTION_OPEN_MESSAGE = { type: "question_open", ...QUESTION_OPEN };
 const AUTH_TIMEOUT_MS = 60_000;
+const HOLDER_GRACE_MS = 5_000;
 const FROZEN_NOW_SECONDS = new Date("2026-04-02T14:32:07").getTime() / 1000;
 const TOKEN_LIFETIME_SECONDS = 3600;
 const RENEWED_LIFETIME_SECONDS = 7200;
