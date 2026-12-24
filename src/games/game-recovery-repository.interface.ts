@@ -10,6 +10,6 @@ export interface InterruptedGame {
 export interface GameRecoveryRepository {
     // The game in QUESTION_TITLE, QUESTION_OPEN, QUESTION_BUZZED or QUESTION_CLOSED; undefined when there is none.
     getInterrupted(): InterruptedGame | undefined;
-    // Moves the game to OPEN at the first question that has no saved answers, and answers that index; the count and the write are one transaction.
+    // Moves the game to OPEN at its current question, or at the next one when it was closed, and answers that index; the read and the write are one transaction.
     reopen(id: GameId, updatedAt: string): number;
 }
