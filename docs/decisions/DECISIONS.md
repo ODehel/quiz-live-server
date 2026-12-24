@@ -5314,3 +5314,13 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : délai configurable (YAGNI) ; chrono qui repart pendant le délai (réouverture partielle puis reverrouillage) ; message d'absence au maître (protocole à aligner côté Angular et firmware) ; décision du maître refusée pendant le délai.
 
 **Conséquences.** US-012 CA-26a modifié, CA-26b et CA-26c ajoutés. Le délai est armé pour tout buzzer qui se déconnecte ; son échéance ne change rien si ce buzzer ne détient pas la question. Un départ de l'admin ne touche pas au délai.
+
+## #284 — feat(websocket): announce the time left on buzz_locked
+
+**Contexte.** Le chrono SPEED est suspendu au buzz (#143) et reprend à `buzz_unlocked`, qui porte `remaining_seconds` (#152). `buzz_locked` ne portait aucun temps : les autres buzzers et Angular ne le connaissaient qu'à la réouverture (dette du « surplus du relevé SPEED »).
+
+**Décision.** Choix d'Olivier (deux cartes du 2026-12-24) : (1) `buzz_locked` porte `remaining_seconds`, temps restant au buzz arrondi au supérieur, même champ et même arrondi que `buzz_unlocked` ; pas de `remaining_ms` ; (2) le `buzz_locked` rejoué à une reconnexion (US-019 CA-36) porte la même valeur que l'original, le chrono étant figé pendant le verrou.
+
+- **Écartées** : `remaining_ms` seul ou en plus (second format de temps) ; ne pas l'ajouter au rejeu (écart entre original et rejeu).
+
+**Conséquences.** US-012 CA-16 et US-019 CA-36 modifiés ; champ additif, les clients actuels l'ignorent. Angular et firmware recopient `messages.json` (gardes CI) et affichent le temps dans des sessions à eux. La dette « `buzz_locked` sans temps restant » est retirée de DEBTS.md.
