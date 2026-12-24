@@ -154,8 +154,10 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     getInterrupted(): InterruptedGame | undefined {
-        const row = this.db.prepare(`SELECT GAM_ID, GAM_STATUS FROM T_GAME_GAM WHERE ${IS_INTERRUPTED}`).get() as { GAM_ID: string, GAM_STATUS: GameStatus } | undefined;
-        return row === undefined ? undefined : { id: gameIdOf(row.GAM_ID), status: row.GAM_STATUS };
+        const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE ${IS_INTERRUPTED}`)
+            .get() as { GAM_ID: string, GAM_QUIZ_ID: string, GAM_STATUS: GameStatus, GAM_CURRENT_QUESTION_INDEX: number } | undefined;
+        return row === undefined ? undefined
+            : { id: gameIdOf(row.GAM_ID), status: row.GAM_STATUS, quiz_id: quizIdOf(row.GAM_QUIZ_ID), current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
     // The game keeps the index of its current question: a question that was being played is played again, and a closed one is not, whether or not it saved answers

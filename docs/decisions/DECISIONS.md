@@ -5280,3 +5280,17 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 **Écartées** : passer l'identifiant en paramètre du reporter (une trentaine de méthodes, et leurs appelants, modifiées) ; un reporter par message (un objet de plus par message, constructeurs modifiés) ; un `mixin` pino (le reporter reçoit un logger déjà construit, et le contexte est un détail du hub, pas du logger) ; laisser les minuteurs hériter (un `WEBSOCKET_HEARTBEAT_TIMEOUT` porterait l'identifiant du message qui l'a planifié, contre CA-10).
 
 **Constats d'office.** Le contexte ne couvre que le reporter WebSocket : un journal écrit par un autre logger pendant un message (`pino()` des services, `PinoSoundReporter`) n'a pas d'identifiant ; ce n'est pas demandé par CA-24, qui parle des logs produits par le traitement du message, mais c'est une dette. CA-25 et CA-26 (contenu brut en `DEBUG`), CA-1 à CA-5, la rotation et le SQL restent à faire.
+
+---
+
+## #281 — fix(games): resume the last closed question after a crash
+
+*US-019 CA-3, dette « la dernière question fermée rouvre sans question » (#276, #279). Choix d'Olivier le 2026-12-24 (cartes de décision).*
+
+**Contexte.** `reopen` rouvre une partie `QUESTION_CLOSED` à l'indice + 1 sans regarder le quiz : sur la dernière question, l'indice dépassait le quiz et le titre répondait `NO_MORE_QUESTIONS` sans passer en `COMPLETED`.
+
+**Décision.** `GameRecovery` demande à `QuizQuestions.hasQuestionAt(quiz, indice + 1)` : quand la partie est `QUESTION_CLOSED` et qu'il n'y a pas de question après, elle n'est pas rouverte. Elle reste `QUESTION_CLOSED` à son indice (le buzzer reconnecté reçoit son `question_result`, CA-34) et le maître passe à la suite, ce qui la termine par le chemin existant (`moveToNextQuestion`). Le journal reste `GAME_RECOVERED`, avec `old_status` `QUESTION_CLOSED` et l'indice de la dernière question. `InterruptedGame` porte `quiz_id` et `current_question_index`.
+
+- **Écartées** : terminer la partie au démarrage (le hub inventerait une fin sans le maître) ; rouvrir la dernière question (scores déjà enregistrés, doublons) ; un événement de journal dédié.
+
+**Conséquences.** CA-3 précisé (spec v1.8). Dette retirée de `DEBTS.md`. Preuve : `game-recovery.test.ts`, `sqlite-game-repository.test.ts`, `hub-game-recovery.test.ts` sur processus réel ; mutation 100 %. Un quiz supprimé ou réduit entre le crash et la reprise est traité comme « pas de question après » (partie laissée fermée).

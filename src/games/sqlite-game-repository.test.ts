@@ -848,7 +848,13 @@ describe("US-019/CA-1 and CA-2 - SqliteGameRepository.getInterrupted() finds the
     it.each(["QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("should find the game left in %s, with its status", (status) => {
         insertRowWithStatus(GAME_ID, status);
 
-        expect(repository.getInterrupted()).toEqual({ id: GAME_ID, status });
+        expect(repository.getInterrupted()).toEqual({ id: GAME_ID, status, quiz_id: QUIZ_ID, current_question_index: 0 });
+    });
+    it("should find the game with its quiz and its current question index (#276)", () => {
+        insertRowWithStatus(GAME_ID, "QUESTION_CLOSED");
+        setIndex(GAME_ID, 4);
+
+        expect(repository.getInterrupted()).toEqual(expect.objectContaining({ quiz_id: QUIZ_ID, current_question_index: 4 }));
     });
     it.each(["PENDING", "OPEN", "COMPLETED", "IN_ERROR"])("should find nothing when the only game is %s (CA-5, CA-6, CA-7)", (status) => {
         insertRowWithStatus(GAME_ID, status);

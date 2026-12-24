@@ -190,7 +190,7 @@ function createServer(): { server: QuizServer, reportRecovery: () => void } {
         uuidValidator: new UuidFormatValidator()
     };
     // The game that a stop left in a question is reopened here, before the server is built and listens (US-019 CA-8); its journal waits for the hub to listen.
-    const reportRecovery = new GameRecovery(clock, gameRepository, new PinoGameRecoveryReporter(pino())).run();
+    const reportRecovery = new GameRecovery(clock, gameRepository, new RepositoryQuizQuestions(quizRepository, questionRepository), new PinoGameRecoveryReporter(pino())).run();
     const server = new QuizServer({
         server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
         question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration
