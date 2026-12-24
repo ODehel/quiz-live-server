@@ -382,6 +382,33 @@ describe("US-012/CA-13, CA-22 and CA-24 - DefaultGamePilot.invalidateAnswer() pu
     });
 });
 
+describe("US-012/CA-26a - DefaultGamePilot.invalidateAnswer(heldBy) frees the question for the buzzer that holds it, and for no other", () => {
+    it("should put the question back in play with the time that was left, as the master's invalidation does, for the buzzer that holds it", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        vi.mocked(clock.now).mockReturnValue(new Date("2026-11-29T10:00:30.000Z"));
+
+        expect(pilot.invalidateAnswer(buzzerSubOf("sub-C"))).toEqual({ kind: "reopened", invalidated_sub: "sub-C", invalidated_subs: ["sub-C"], remaining_ms: 10900, remaining_seconds: 11, open: OPEN_QUESTION });
+        expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "QUESTION_OPEN", "2026-11-29T10:00:30.000Z");
+    });
+    it("should close the question when the buzzer that holds it was the last player available", () => {
+        connectSpeedPlayers("sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+
+        expect(pilot.invalidateAnswer(buzzerSubOf("sub-C"))).toMatchObject({ kind: "closed", invalidated_sub: "sub-C" });
+        expect(games.closeQuestion).toHaveBeenCalledOnce();
+    });
+    it("should change nothing, and keep the question locked, for a buzzer that does not hold it", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+
+        expect(pilot.invalidateAnswer(buzzerSubOf("sub-A"))).toEqual({ kind: "invalid_state" });
+        expect(games.transition).not.toHaveBeenCalled();
+        expect(games.closeQuestion).not.toHaveBeenCalled();
+        expect(pilot.buzz(buzzerOf("sub-A"))).toMatchObject({ kind: "ignored" });
+    });
+});
+
 describe("US-012/CA-22 and CA-25 - DefaultGamePilot.invalidateAnswer() closes the question when no player is available", () => {
     it("should close the question at the date of the invalidation, writing no QUESTION_OPEN, when the buzzer invalidated is the only one connected: a participant who is not connected holds nothing", () => {
         connectSpeedPlayers("sub-C");
