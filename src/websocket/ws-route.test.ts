@@ -39,6 +39,7 @@ import { buzzerSubOf } from "../games/buzzer-sub";
 import { participantOrderOf } from "../games/participant-order";
 import { gameIdOf } from "../games/game-id";
 import { quizIdOf } from "../quizzes/quiz-id";
+import { currentCorrelationId } from "../common/correlation-context";
 import { AnswerIgnoredReason, GamePilot, GameState, ParticipantOutcome } from "../games/game-pilot.interface";
 
 /** Runs `scenario` while recording every message that a ws socket sends, then says whether the first message of `type` went out before the first call of `report`. */
@@ -208,7 +209,8 @@ describe("WebSocket", () => {
             maxConnections: maxConnections,
             mediaBaseUrl: MEDIA_BASE_URL,
             jinglePaths,
-            uuidValidator: new UuidFormatValidator()
+            uuidValidator: new UuidFormatValidator(),
+            messageIds: { generate: vi.fn().mockReturnValueOnce("first-message").mockReturnValue("later-message") }
         };
         mockQuestionRouteConfiguration = {
             uuidValidator: new UuidFormatValidator(),
@@ -1783,6 +1785,19 @@ describe("WebSocket", () => {
         await expect(requestGameState(buzzer)).resolves.toEqual({ type: "game_state_sync", connected_buzzers: ["user of token-B"] });
         expect(gamePilot.adminGameState).not.toHaveBeenCalled();
         buzzer.close();
+    });
+    it("US-022/CA-24 gives the same correlation id to the lines written before and after an await of the treatment of one message", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN });
+        vi.mocked(gamePilot.adminGameState).mockResolvedValue({ game_id: gameIdOf("g1"), status: "OPEN", question_index: 0, quiz_id: quizIdOf("q1"), participants: [] });
+        const ids: Record<string, string | undefined> = {};
+        vi.mocked(mockWsEventReporter.connected).mockImplementation(() => { ids.connected = currentCorrelationId(); });
+        vi.mocked(mockWsEventReporter.gameStateSyncSent).mockImplementation(() => { ids.gameStateSyncSent = currentCorrelationId(); });
+        vi.mocked(mockWsEventReporter.authenticated).mockImplementation(() => { ids.authenticated = currentCorrelationId(); });
+        const admin = new WebSocket(`ws://localhost:${port}/ws`);
+        admin.once('open', () => admin.send(JSON.stringify({ type: "auth", token: "token-A" })));
+        await vi.waitFor(() => expect(mockWsEventReporter.gameStateSyncSent).toHaveBeenCalled());
+        expect(ids).toEqual({ connected: undefined, authenticated: "first-message", gameStateSyncSent: "first-message" });
+        admin.close();
     });
     it("US-019/CA-15 sends the admin that authenticates the state that adminGameState gives, right after auth_success", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });

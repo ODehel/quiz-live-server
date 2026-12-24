@@ -147,7 +147,8 @@ function createServer(): { server: QuizServer, reportRecovery: () => void } {
         maxConnections: 10,
         mediaBaseUrl,
         jinglePaths: new SoundRepositoryJinglePaths(soundRepository),
-        uuidValidator: new UuidFormatValidator()
+        uuidValidator: new UuidFormatValidator(),
+        messageIds: new Uuidv7Generator()
     };
     // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database; its files are served from it.
     const mediaStorage = new DiskMediaStorage(resolve('uploads', 'questions'));

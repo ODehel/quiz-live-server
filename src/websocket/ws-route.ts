@@ -20,6 +20,7 @@ import { WS_CLOSE_INTERNAL_ERROR } from "./ws-close-codes";
 import { questionMediaOf } from "./question-media";
 import { TimeLimit } from "../games/time-limit";
 import { GameInErrorError } from "../games/game-in-error-error";
+import { withCorrelationId } from "../common/correlation-context";
 
 const WS_CLOSE_RATE_LIMITED = { code: 4006, reason: "Rate limit exceeded." } as const;
 
@@ -383,7 +384,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 await treat(verdict);
             }
         };
-        const handleMessage = async (data: RawData) => {
+        const treatMessage = async (data: RawData) => {
             try {
                 if (session.authenticated) {
                     await routeMessage(data);
@@ -397,6 +398,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 }
             }
         };
+        // Each message received is given its correlation id before anything else is done with it: every line written while it is treated, awaited work included, carries it (US-022 CA-23, CA-24).
+        const handleMessage = (data: RawData) => withCorrelationId(config.messageIds.generate(), () => treatMessage(data));
         socket.on('message', (data) => { void handleMessage(data); });
         socket.on('close', () => { session.close(); });
     });
