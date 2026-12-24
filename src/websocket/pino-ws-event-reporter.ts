@@ -1,8 +1,28 @@
 import { ClientIdentity, FailedBroadcast, GameInErrorReport, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, PlayedSound, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentGameResumption, SentGameStateSync, SentQuestionMedia, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
+import { currentCorrelationId } from "../common/correlation-context";
+
+type Journal = Pick<pino.Logger, 'info' | 'warn' | 'error'>;
+
+// A line written while a message is treated carries the correlation id of that message; any other line is written as it is.
+function withMessageId(line: object): object {
+    const correlationId = currentCorrelationId();
+    return correlationId === undefined ? line : { ...line, correlation_id: correlationId };
+}
+
+function journalOf(logger: Journal): Journal {
+    return {
+        info: (line: object) => logger.info(withMessageId(line)),
+        warn: (line: object) => logger.warn(withMessageId(line)),
+        error: (line: object) => logger.error(withMessageId(line))
+    };
+}
 
 export class PinoWsEventReporter implements WsEventReporter {
-    constructor(private logger: Pick<pino.Logger, 'info' | 'warn' | 'error'>) {
+    private logger: Journal;
+
+    constructor(logger: Journal) {
+        this.logger = journalOf(logger);
     }
 
     connected(clientIp: string): void {

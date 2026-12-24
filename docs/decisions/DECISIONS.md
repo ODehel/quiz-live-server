@@ -5262,3 +5262,21 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : une ligne enregistrée par question fermée, même sans gagnant (migration, temps et scores à neutraliser, `hasAnswerFor` modifié) ; laisser la dette.
 
 **Conséquences.** CA-3 précisé. La dette « la dernière question fermée rouvre sans question » (#276) reste : l'indice dépasse le quiz. Preuve : `sqlite-game-repository.test.ts` (trois rouges sur assertion) et `hub-game-recovery.test.ts` sur processus réel ; mutation 100 %.
+
+---
+
+## #280 — feat(websocket): trace each WebSocket message with a correlation id
+
+*US-022 CA-23, CA-24 et CA-10 côté WebSocket. Périmètre (CA-23 et CA-24 seulement) et mécanisme (contexte asynchrone) choisis par Olivier le 2026-12-24 (cartes de décision).*
+
+**Contexte.** US-022 écrit la propagation par un objet `context` passé de fonction en fonction (`{ ...context, correlationId }`). Le journal WebSocket est écrit par `PinoWsEventReporter`, une trentaine de méthodes appelées depuis la route, la session, le battement et les minuteurs : y passer un identifiant changerait chacune de leurs signatures.
+
+**Décision.**
+1. **Chaque message reçu reçoit un UUIDv7** (CA-23) : `handleMessage` de `ws-route.ts` le demande à `WsRouteConfiguration.messageIds` (`UuidGenerator`, injecté comme `requestIds` côté HTTP, `Uuidv7Generator` à la composition) avant tout traitement, le message d'authentification, `auth_refresh` et la demande de `game_state` compris.
+2. **Un contexte asynchrone porte l'identifiant** (CA-24) : `src/common/correlation-context.ts` (`AsyncLocalStorage`) entoure le traitement du message, `await` compris ; `PinoWsEventReporter` lit le contexte et ajoute `correlation_id` à chaque ligne quand il existe. Ni la signature du reporter ni les constructeurs ne changent.
+3. **Hors message, pas d'identifiant** (CA-10) : `WEBSOCKET_CONNECTED`, `WEBSOCKET_RATE_LIMITED`, `WEBSOCKET_DISCONNECTED` ne sont pas écrits dans un message. Un minuteur planifié pendant un message hériterait du contexte avec `setTimeout` : `SystemScheduler` exécute ses callbacks hors contexte (`storage.exit`), donc le battement, l'expiration du jeton et le minuteur de question n'ont pas d'identifiant.
+4. **Seul l'identifiant est ajouté** : aucun jeton, mot de passe ni contenu brut (CA-32) ; un test sur le hub assemblé prouve que le jeton du message d'authentification n'est sur aucune ligne.
+
+**Écartées** : passer l'identifiant en paramètre du reporter (une trentaine de méthodes, et leurs appelants, modifiées) ; un reporter par message (un objet de plus par message, constructeurs modifiés) ; un `mixin` pino (le reporter reçoit un logger déjà construit, et le contexte est un détail du hub, pas du logger) ; laisser les minuteurs hériter (un `WEBSOCKET_HEARTBEAT_TIMEOUT` porterait l'identifiant du message qui l'a planifié, contre CA-10).
+
+**Constats d'office.** Le contexte ne couvre que le reporter WebSocket : un journal écrit par un autre logger pendant un message (`pino()` des services, `PinoSoundReporter`) n'a pas d'identifiant ; ce n'est pas demandé par CA-24, qui parle des logs produits par le traitement du message, mais c'est une dette. CA-25 et CA-26 (contenu brut en `DEBUG`), CA-1 à CA-5, la rotation et le SQL restent à faire.

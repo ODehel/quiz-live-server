@@ -175,7 +175,8 @@ const mockWsRouteConfiguration: WsRouteConfiguration = {
 	maxConnections: 10,
 	mediaBaseUrl: '',
 	jinglePaths: { pathOf: vi.fn() },
-	uuidValidator: new UuidFormatValidator()
+	uuidValidator: new UuidFormatValidator(),
+	messageIds: { generate: () => 'a-message' }
 };
 
 const mockQuestionRouteConfiguration: QuestionRouteConfiguration = {

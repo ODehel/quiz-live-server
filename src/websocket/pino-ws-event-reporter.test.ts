@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import pino from 'pino';
 import { PinoWsEventReporter } from "./pino-ws-event-reporter";
+import { withCorrelationId } from "../common/correlation-context";
 
 describe("Pino websocket event reporter", () => {
     let mockPino: Pick<pino.Logger, 'info' | 'warn' | 'error'>;
@@ -212,5 +213,20 @@ describe("Pino websocket event reporter", () => {
     it.each([["image", 2], ["sound", 0]] as const)("US-016/CA-52 reports the %s of a question sent with its index and the number of buzzers reached (%i), as information", (media, targetsReached) => {
         reporter.questionMediaSent({ question_index: 3, media, targets_reached: targetsReached });
         expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "QUESTION_MEDIA_SENT", question_index: 3, media, targets_reached: targetsReached });
+    });
+
+    describe("the correlation id of the message being treated (US-022 CA-24)", () => {
+        it.each([
+            ["info", () => reporter.tokenRefreshed({ username: "alice", role: "PLAYER" }), { event: "WEBSOCKET_TOKEN_REFRESHED", username: "alice", role: "PLAYER" }],
+            ["warn", () => reporter.tokenExpired(clientIp), { event: "WEBSOCKET_AUTH_FAILED", reason: "Token expired.", ip: clientIp }],
+            ["error", () => reporter.internalError(clientIp), { event: "WEBSOCKET_INTERNAL_ERROR", ip: clientIp }]
+        ] as const)("adds it to a line of level %s written while the message is treated", (level, report, line) => {
+            withCorrelationId("message-1", report);
+            expect(mockPino[level]).toHaveBeenCalledWith({ ...line, correlation_id: "message-1" });
+        });
+        it("adds nothing to a line written outside a message (CA-10)", () => {
+            reporter.connected(clientIp);
+            expect(vi.mocked(mockPino.info).mock.calls[0]?.[0]).not.toHaveProperty("correlation_id");
+        });
     });
 });

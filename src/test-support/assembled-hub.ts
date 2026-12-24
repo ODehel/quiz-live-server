@@ -18,6 +18,7 @@ import { QuizRepositoryExistenceChecker } from "../games/quiz-repository-existen
 import { QuizRepositoryQuizSummaries } from "../games/quiz-repository-quiz-summaries";
 import { RepositoryQuizQuestions } from "../games/repository-quiz-questions";
 import { SqliteGameRepository } from "../games/sqlite-game-repository";
+import { Uuidv7Generator } from "../infrastructure/uuidv7-generator";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { MediaFileRouteConfiguration } from "../questions/media-file-route-configuration.interface";
 import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
@@ -74,6 +75,10 @@ export interface HubParts {
     mediaBaseUrl?: string;
     // How the hub judges a token that a client sends over the WebSocket; every token is valid when it is not given.
     inspectToken?: (token: string) => { valid: boolean, reason: string };
+    // Where the events of the WebSocket are reported; each one is a spy that reports nothing when it is not given.
+    wsEventReporter?: WsEventReporter;
+    // The correlation id given to each message received; real UUIDv7, apart from the ids of the games, when it is not given.
+    messageIds?: UuidGenerator;
 }
 
 function limitOf(maxRequestsPerMinute: number | undefined): Partial<QuizServerConfiguration> {
@@ -91,7 +96,7 @@ export function buildHub(parts: HubParts): QuizServer {
         tokenDecoder: { decode: (token: string) => ({ role: roles[token] ?? UserRole.PLAYER }) }
     };
     const adminProtection = { ...tokens, middleware: authenticationMiddleware };
-    const wsEventReporter = Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "tokenRefreshed", "connectionExpired", "authenticated", "disconnected",
+    const wsEventReporter = parts.wsEventReporter ?? Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "tokenRefreshed", "connectionExpired", "authenticated", "disconnected",
         "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved", "intermediateRankingRequested", "gameStateSyncSent", "gameResumedSent", "systemSoundSent", "systemSoundNoTargets", "systemSoundSendFailed", "systemSoundTargetNotConnected", "questionMediaSent", "soundPlayed", "soundNoTargets", "soundTargetNotConnected", "soundSendFailed", "broadcastSendFailed", "gameInError"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
     const systemSounds = new SystemSounds(registry, wsEventReporter);
     return new QuizServer({
@@ -101,7 +106,7 @@ export function buildHub(parts: HubParts): QuizServer {
             registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
             participantResolver: parts.participantResolver, expirationExtractor: { extract: () => clock.now().getTime() / 1000 + 3600 },
             clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(15), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: parts.mediaBaseUrl ?? '',
-            jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator()
+            jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator(), messageIds: parts.messageIds ?? new Uuidv7Generator()
         },
         question: { ...adminProtection, ...parts.questionRoute } as unknown as QuestionRouteConfiguration,
         mediaFile: { ...tokens, readerMiddleware: readerAuthenticationMiddleware, ...parts.mediaFileRoute } as unknown as MediaFileRouteConfiguration,

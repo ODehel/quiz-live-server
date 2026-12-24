@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SystemScheduler } from "./system-scheduler";
+import { currentCorrelationId, withCorrelationId } from "../common/correlation-context";
 
 describe("System scheduler", () => {
     let scheduler: SystemScheduler;
@@ -24,5 +25,13 @@ describe("System scheduler", () => {
         handle.cancel();
         vi.advanceTimersByTime(1000);
         expect(callback).not.toHaveBeenCalled();
+    });
+    // Fake timers run their callbacks from the test, outside any context: only a real timer inherits the context of its scheduling.
+    it("runs the callback outside the message that scheduled it, so that its lines carry no correlation id (US-022 CA-10)", async () => {
+        vi.useRealTimers();
+        const seen = new Promise<string | undefined>(resolve => {
+            withCorrelationId("message-1", () => scheduler.schedule(() => { resolve(currentCorrelationId()); }, 1));
+        });
+        expect(await seen).toBeUndefined();
     });
 });
