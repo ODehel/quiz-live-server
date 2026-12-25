@@ -16,7 +16,8 @@ export type IncomingMessageVerdict =
     | { kind: "request_game_state" }
     | { kind: "auth_refresh", token: string, identity: SessionIdentity }
     | ({ kind: "accepted", type: string, identity: SessionIdentity } & AcceptedFields)
-    | { kind: "ignored", reason: IgnoredMessageReason };
+    | { kind: "ignored", reason: IgnoredMessageReason }
+    | { kind: "malformed_token" };
 
 // The role that may send each message of an authenticated client; request_game_state is open to both and answered apart.
 const SENDER_BY_TYPE = new Map<string, UserRole>([
@@ -37,7 +38,7 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
 // An auth_refresh is open to both roles, but only to a connection that is registered: its identity is known.
 function classifyAuthRefresh(token: unknown, identity: SessionIdentity | undefined): IncomingMessageVerdict {
     if (typeof token !== "string") {
-        return { kind: "ignored", reason: "invalid_message" };
+        return { kind: "malformed_token" };
     }
     return identity === undefined ? { kind: "ignored", reason: "not_permitted_for_role" } : { kind: "auth_refresh", token, identity };
 }
