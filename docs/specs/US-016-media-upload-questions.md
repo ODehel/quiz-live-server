@@ -124,7 +124,7 @@ Le maître du jeu fait afficher la photo, ou jouer le son, de la question à ven
 
 > **Variables** à définir avant d'exécuter les commandes :
 > ```bash
-> BASE_URL=http://localhost:3000
+> BASE_URL=https://localhost:3000
 > TOKEN=<votre_token_JWT_admin>           # Obtenu via POST /api/v1/token (US-002)
 > QUESTION_ID=<uuid_question_existante>   # UUID d'une question créée via US-005
 > ```
@@ -356,7 +356,7 @@ La route lit le corps avec `@fastify/multipart` (le CDC disait `multer`, qui est
   "type": "question_media",
   "question_index": 2,
   "media": "image",
-  "url": "http://192.168.1.10:3000/uploads/questions/018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a-image.jpg"
+  "url": "https://192.168.1.10:3000/uploads/questions/018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a-image.jpg"
 }
 ```
 

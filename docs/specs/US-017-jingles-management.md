@@ -128,7 +128,7 @@ Calqué sur US-016 CA-31 à 40 (décision #199). La route sert en lecture les fi
 
 > **Variables** à définir avant d'exécuter les commandes :
 > ```bash
-> BASE_URL=http://localhost:3000
+> BASE_URL=https://localhost:3000
 > TOKEN=<votre_token_JWT_admin>   # Obtenu via POST /api/v1/token (US-003)
 > BUZZER_TOKEN=<token_JWT_buzzer> # Obtenu via POST /api/v1/token avec un compte quiz_buzzer_XX
 > SOUND_ID=<uuid_jingle_créé>     # UUID retourné après un POST /api/v1/sounds réussi
@@ -391,7 +391,7 @@ Calqué sur le service des médias des questions (US-016, décisions #199 et #20
 {
   "type": "play_sound_url",
   "sound_id": "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
-  "url": "http://192.168.1.10:3000/uploads/sounds/018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a.wav"
+  "url": "https://192.168.1.10:3000/uploads/sounds/018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a.wav"
 }
 ```
 
@@ -407,10 +407,10 @@ Calqué sur le service des médias des questions (US-016, décisions #199 et #20
 
 ### Résolution de l'URL absolue
 
-`SERVER_BASE_URL` est **facultative** ([tableau des variables](../shared/CONVENTIONS-TECHNIQUES.md#-variables-denvironnement)) : même base que `question_media` (US-016 CA-50, CA-51), lue une fois au démarrage (décision #200). Définie et non vide, elle est écrite telle quelle devant `/uploads/sounds/<sound_uuid>.wav` ; absente ou vide, la base vaut `http://<première IPv4 non interne>:<PORT>`, repli `http://localhost:<PORT>`.
+`SERVER_BASE_URL` est **facultative** ([tableau des variables](../shared/CONVENTIONS-TECHNIQUES.md#-variables-denvironnement)) : même base que `question_media` (US-016 CA-50, CA-51), lue une fois au démarrage (décision #200). Définie et non vide, elle est écrite telle quelle devant `/uploads/sounds/<sound_uuid>.wav` ; absente ou vide, la base vaut `https://<première IPv4 non interne>:<PORT>`, repli `https://localhost:<PORT>`.
 
 ```
-SERVER_BASE_URL=http://192.168.1.10:3000
+SERVER_BASE_URL=https://192.168.1.10:3000
 ```
 
 ---

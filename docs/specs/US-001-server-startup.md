@@ -190,4 +190,4 @@ Si la machine possède plusieurs interfaces IPv4 non-loopback (ex : Ethernet + W
 
 ### Lignes de journalisation de Fastify
 
-Au démarrage normal, Fastify écrit aussi ses propres lignes JSON sur la sortie standard (par exemple `Server listening at http://…`). Le CDC ne les prescrit pas et ne les interdit pas : elles ne font partie d'aucun CA (décision #50).
+Au démarrage normal, Fastify écrit aussi ses propres lignes JSON sur la sortie standard (par exemple `Server listening at https://…` depuis [US-024](US-024-https-serving.md)). Le CDC ne les prescrit pas et ne les interdit pas : elles ne font partie d'aucun CA (décision #50).
