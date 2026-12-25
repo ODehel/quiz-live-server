@@ -35,10 +35,10 @@ sequenceDiagram
                 S->>NET: Chercher la première IPv4 non-loopback
                 alt Interface réseau trouvée
                     NET-->>S: Adresse IP (ex. 192.168.1.42)
-                    S->>U: Sortie standard : heure de lancement HH:mm:ss<br/>puis IPv4 et PORT (ex. non normatif : 🚀 Server started at HH:mm:ss,<br/>📡 Listening on http://192.168.1.42:PORT)
+                    S->>U: Sortie standard : heure de lancement HH:mm:ss<br/>puis IPv4 et PORT (ex. non normatif : 🚀 Server started at HH:mm:ss,<br/>📡 Listening on https://192.168.1.42:PORT)
                 else Aucune interface réseau
                     NET-->>S: Aucune interface
-                    S->>U: Sortie standard : heure de lancement HH:mm:ss<br/>puis localhost:PORT, le PORT configuré (ex. non normatif :<br/>🚀 Server started at HH:mm:ss,<br/>⚠️ No network interface found, listening on http://localhost:PORT)
+                    S->>U: Sortie standard : heure de lancement HH:mm:ss<br/>puis localhost:PORT, le PORT configuré (ex. non normatif :<br/>🚀 Server started at HH:mm:ss,<br/>⚠️ No network interface found, listening on https://localhost:PORT)
                 end
             end
         end

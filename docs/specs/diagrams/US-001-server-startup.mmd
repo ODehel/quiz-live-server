@@ -19,8 +19,8 @@ flowchart TD
     LISTEN -->|"✅ Oui"| TIME["Heure de lancement<br/>locale <b>HH:mm:ss</b>"]
     TIME --> FOUND{"Première IPv4<br/>non-loopback<br/>trouvée ?"}
 
-    FOUND -->|"✅ Oui"| LOG_OK["Sortie standard :<br/>heure de lancement + IPv4 : PORT<br/>(ex. non normatif :<br/>🚀 Server started at HH:mm:ss<br/>📡 Listening on http://&lt;IP&gt;:PORT)"]
-    FOUND -->|"❌ Non"| LOG_FB["Sortie standard :<br/>heure de lancement + localhost:PORT<br/>(ex. non normatif :<br/>🚀 Server started at HH:mm:ss<br/>⚠️ No network interface found,<br/>listening on http://localhost:PORT)"]
+    FOUND -->|"✅ Oui"| LOG_OK["Sortie standard :<br/>heure de lancement + IPv4 : PORT<br/>(ex. non normatif :<br/>🚀 Server started at HH:mm:ss<br/>📡 Listening on https://&lt;IP&gt;:PORT)"]
+    FOUND -->|"❌ Non"| LOG_FB["Sortie standard :<br/>heure de lancement + localhost:PORT<br/>(ex. non normatif :<br/>🚀 Server started at HH:mm:ss<br/>⚠️ No network interface found,<br/>listening on https://localhost:PORT)"]
 
     LOG_OK --> ACTIVE(["Serveur actif<br/>en écoute"])
     LOG_FB --> ACTIVE
