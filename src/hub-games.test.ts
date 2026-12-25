@@ -769,7 +769,7 @@ describe('hub games (US-010, US-011)', () => {
         buzzers: [{ participant_order: 1, participant_name: 'Alice', status: 'winner', time_ms: expect.any(Number) as unknown, points_earned: 10, cumulative_score: 10 }],
         ranking: [{ rank: 1, participant_name: 'Alice', cumulative_score: 10, total_time_ms: expect.any(Number) as unknown }, { rank: 2, participant_name: 'Bob', cumulative_score: 0, total_time_ms: 0 }]
     }
-    const BUZZ_ACCEPTED = { type: 'buzz_accepted' }
+    const BUZZ_ACCEPTED = { type: 'buzz_accepted', remaining_seconds: expect.any(Number) as unknown }
     const ALICE_LOCKED = { type: 'buzz_locked', buzzer_username: 'quiz_buzzer_01', participant_order: 1, participant_name: 'Alice', remaining_seconds: expect.any(Number) as unknown }
 
     // The questions of the quiz are all SPEED: Alice and Bob are seated, then the admin opens the first one.

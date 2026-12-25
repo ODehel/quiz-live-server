@@ -12,7 +12,7 @@ Un objet JSON à une clé, `messages` : un tableau d'entrées, toutes de la mêm
 {
   "messages": [
     { "type": "buzz", "from": "buzzer", "to": "hub", "example": { "type": "buzz" } },
-    { "type": "buzz_accepted", "from": "hub", "to": "buzzer", "example": { "type": "buzz_accepted" } }
+    { "type": "buzz_accepted", "from": "hub", "to": "buzzer", "example": { "type": "buzz_accepted", "remaining_seconds": 13 } }
   ]
 }
 ```

@@ -1065,7 +1065,8 @@
       "from": "hub",
       "to": "buzzer",
       "example": {
-        "type": "buzz_accepted"
+        "type": "buzz_accepted",
+        "remaining_seconds": 13
       }
     },
     {

@@ -1890,7 +1890,7 @@ describe("US-019/CA-32, CA-33, CA-36 and CA-37 - DefaultGamePilot.replayOf(sub) 
     });
 
     it("should be the question_open with the time left when the buzzer buzzed, then buzz_accepted, for the buzzer that holds the question", () => {
-        expect(pilot.replayOf(buzzerSubOf("sub-C"))).toEqual([{ ...REPLAYED_SPEED_OPEN, remaining_seconds: 11 }, { type: "buzz_accepted" }]);
+        expect(pilot.replayOf(buzzerSubOf("sub-C"))).toEqual([{ ...REPLAYED_SPEED_OPEN, remaining_seconds: 11 }, { type: "buzz_accepted", remaining_seconds: 11 }]);
     });
     it.each([["sub-A", "a participant"], ["sub-Z", "no seat in the game"]])("should be the question_open, then buzz_locked with the username and the participant of the holder, for the buzzer %s, which has %s", (sub) => {
         expect(pilot.replayOf(buzzerSubOf(sub))).toEqual([{ ...REPLAYED_SPEED_OPEN, remaining_seconds: 11 }, REPLAYED_LOCK_ON_CHARLIE]);
