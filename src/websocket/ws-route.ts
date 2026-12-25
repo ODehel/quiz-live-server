@@ -439,7 +439,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             if (verdict.kind === "ignored") {
                 config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
             } else if (verdict.kind === "malformed_token") {
-                config.wsEventReporter.messageIgnored(request.ip, "invalid_message");
+                config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
                 socket.send(JSON.stringify(WS_ERROR_INVALID_TOKEN));
             } else if (verdict.kind === "request_game_state") {
                 await answerGameStateRequest();
