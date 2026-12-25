@@ -3487,7 +3487,8 @@ describe("WebSocket", () => {
 
         await adminDecidesWhileBuzzerIsAway(type, outcome, method);
 
-        expect(cancels).toHaveLength(1);
+        // The delay of grace is the first timer of 5 s; the question put back in play by an invalidation starts its ticks, which are 5 s too, after it.
+        expect(cancels).toHaveLength(type === "invalidate_answer" ? 2 : 1);
         expect(cancels[0]).toHaveBeenCalledOnce();
     });
     it.each<[AdminDecision, "validateAnswer" | "invalidateAnswer"]>([["validate_answer", "validateAnswer"], ["invalidate_answer", "invalidateAnswer"]])(

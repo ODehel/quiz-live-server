@@ -278,6 +278,10 @@ async function mcqQuestion(table: Table): Promise<void> {
     nowMs += 3000;
     table.bob = await reconnect(table.bob, "buzzer-02-token", "question_choices");
     nowMs += 2500;
+    const tickMark = master.client.inbox.length;
+    // The first tick is the timer scheduled just before the end of the question: the delay of grace of a buzzer that left is of the same 5 s.
+    expire(lastTimerOf(MCQ_TIME_LIMIT_MS) - 1, nowMs);
+    await arrival(master.client, "timer_tick", tickMark);
     await exchange(alice, example("buzzer", "answer"), [[alice, "answer_received"], [master, "player_answered"]]);
     await exchange(master, example("admin", "trigger_correction"), [[master, "error"]]);
     nowMs += 1500;

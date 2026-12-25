@@ -428,6 +428,15 @@
       }
     },
     {
+      "type": "timer_tick",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "timer_tick",
+        "remaining_seconds": 15
+      }
+    },
+    {
       "type": "player_answered",
       "from": "hub",
       "to": "admin",
@@ -933,6 +942,15 @@
           "quiz_buzzer_02",
           "quiz_buzzer_03"
         ]
+      }
+    },
+    {
+      "type": "timer_tick",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "timer_tick",
+        "remaining_seconds": 15
       }
     },
     {
