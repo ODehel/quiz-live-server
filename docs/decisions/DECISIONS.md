@@ -5324,3 +5324,16 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : `remaining_ms` seul ou en plus (second format de temps) ; ne pas l'ajouter au rejeu (écart entre original et rejeu).
 
 **Conséquences.** US-012 CA-16 et US-019 CA-36 modifiés ; champ additif, les clients actuels l'ignorent. Angular et firmware recopient `messages.json` (gardes CI) et affichent le temps dans des sessions à eux. La dette « `buzz_locked` sans temps restant » est retirée de DEBTS.md.
+
+## #285 — feat(websocket): send timer_tick every five seconds while a question timer runs
+
+**Contexte.** US-011 CA-11 et US-012 CA-9 prévoient un `timer_tick { remaining_seconds }` toutes les 5 s ; le hub ne l'émettait pas (décision #132, dette « `timer_tick` »). Les clients (Angular, firmware) comptent le temps depuis `started_at` et `time_limit`, et reçoivent `remaining_seconds` sur `buzz_locked` (#284), `buzz_unlocked` (#152) et le rejeu.
+
+**Décision.** Choix d'Olivier (trois cartes du 2026-12-25) : (1) destinataires : tous les buzzers connectés et l'admin connecté, comme `timer_end` ; (2) cadence : le premier tick part 5 s après l'ouverture (`question_choices` ou `question_open`) ou après la reprise d'une SPEED (`buzz_unlocked`), puis toutes les 5 s ; aucun tick quand il ne reste aucun temps, `timer_end` ou la clôture le disent ; arrondi au supérieur (#152) ; (3) périmètre : MCQ et SPEED ensemble.
+
+- Les ticks appartiennent au chrono de la question : ils s'arrêtent avec lui (correction, buzz, `IN_ERROR`) et au premier tick pour lequel le pilote n'a pas de temps à dire (chrono fini, suspendu par un buzz, ou d'une autre question). `GamePilot.secondsLeft(open)` répond.
+- Aucun rejeu à une reconnexion (US-019 CA-40) : le rejeu porte déjà `remaining_seconds`.
+- **Écartées** : un tick immédiat à l'ouverture (redondant avec `time_limit`) ; des ticks calés sur les multiples de 5 s après une reprise (intervalle irrégulier) ; un tick à 0 (`timer_end` le dit).
+
+**Conséquences.** CDC : US-011 CA-11, US-012 CA-9 et CA-13, US-019 CA-40 modifiés. `docs/protocol/messages.json` reçoit `timer_tick` (hub vers admin et vers buzzer) : les gardes CI d'Angular et du firmware sont rouges jusqu'à la recopie du fichier. Les dettes `timer_tick` de DEBTS.md sont retirées.
+- À challenger : la dérive des ticks, chacun étant programmé 5 s après le précédent, de quelques ms par tick ; sans effet à l'arrondi supérieur sur 60 s au plus.

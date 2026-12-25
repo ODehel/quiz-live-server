@@ -46,7 +46,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-9 | Le maître du jeu envoie `trigger_choices` depuis Angular | La partie passe en `QUESTION_OPEN`, le serveur diffuse `question_choices` à tous les buzzers et à Angular, le chronomètre démarre |
 | CA-10 | Le message `question_choices` contient les 4 propositions A/B/C/D, l'horodatage de démarrage du chrono (`started_at`) et la durée (`time_limit`) | Données conformes à la question en base |
-| CA-11 | Le serveur envoie un tick de resynchronisation `timer_tick` toutes les 5 secondes avec le temps restant | Format : `{ "type": "timer_tick", "remaining_seconds": N }` |
+| CA-11 | Le serveur envoie un tick de resynchronisation `timer_tick` toutes les 5 secondes avec le temps restant, à tous les buzzers connectés et à l'admin connecté (décision #285) | Format : `{ "type": "timer_tick", "remaining_seconds": N }` ; `N` arrondi au supérieur (décision #152). Le premier tick part 5 s après `question_choices` ; aucun tick n'est envoyé quand il ne reste aucun temps (`timer_end` le dit), après `timer_end`, à la correction ni en `IN_ERROR`. Le tick n'est pas rejoué à une reconnexion (US-019 CA-40) |
 | CA-12 | À expiration du chrono, le serveur envoie automatiquement `timer_end` à tous les buzzers et à Angular | **Informatif uniquement** : le message indique que le temps est écoulé, et rien d'autre (il n'enregistre personne : les joueurs sans réponse sont enregistrés à la correction, CA-34, décision #135). La transition vers `QUESTION_CLOSED` n'est pas automatique — le maître doit envoyer `trigger_correction` |
 | CA-13 | `trigger_choices` reçu alors que l'état n'est pas `QUESTION_TITLE` | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 

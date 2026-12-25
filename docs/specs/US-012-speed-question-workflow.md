@@ -40,11 +40,11 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-9 | Le serveur envoie un tick de resynchronisation `timer_tick` toutes les 5 secondes en état `QUESTION_OPEN` | Format : `{ "type": "timer_tick", "remaining_seconds": N }` |
+| CA-9 | Le serveur envoie un tick de resynchronisation `timer_tick` toutes les 5 secondes en état `QUESTION_OPEN`, à tous les buzzers connectés et à l'admin connecté (décision #285) | Format : `{ "type": "timer_tick", "remaining_seconds": N }` ; `N` arrondi au supérieur (décision #152). Le premier tick part 5 s après `question_open` ; aucun tick quand il ne reste aucun temps (la question se clôt alors, CA-10) |
 | CA-10 | À expiration du chrono en état `QUESTION_OPEN` (aucun buzze en cours), le serveur clôt la question comme en CA-25 : il écrit `QUESTION_CLOSED` (CA-1), puis envoie `timer_end` à tous les buzzers et à Angular, puis les résultats (CA-31, CA-32) (décision #155) | Aucun point n'est attribué et aucune ligne n'est écrite (CA-28) : le résultat de chaque participant est calculé depuis ses scores, sans enregistrement en mémoire des joueurs sans réponse, que rien ne lit. Si l'écriture échoue, rien n'est envoyé et la question reste `QUESTION_OPEN` (décision #150, point 6) |
 | CA-11 | **Retiré** (décision #143) — le numéro est conservé. Le chrono est entièrement suspendu en `QUESTION_BUZZED` (CA-12) : il n'y expire jamais, aucun `timer_end` n'y part | Voir CA-12 et CA-25 (temps restant nul) |
 | CA-12 | Les `timer_tick` s'arrêtent dès la réception d'un buzze (transition vers `QUESTION_BUZZED`) | Le chrono est entièrement suspendu pendant l'état `QUESTION_BUZZED` : aucune expiration n'y est possible ; le temps restant est mémorisé |
-| CA-13 | Les `timer_tick` reprennent après invalidation (retour en `QUESTION_OPEN`) avec le temps restant au moment du buzze | Le temps consommé pendant `QUESTION_BUZZED` n'est pas décompté. Un temps restant nul à l'invalidation ne rouvre pas la question : elle est close aussitôt (CA-25) |
+| CA-13 | Les `timer_tick` reprennent après invalidation (retour en `QUESTION_OPEN`) avec le temps restant au moment du buzze : le premier part 5 s après `buzz_unlocked` (décision #285) | Le temps consommé pendant `QUESTION_BUZZED` n'est pas décompté. Un temps restant nul à l'invalidation ne rouvre pas la question : elle est close aussitôt (CA-25) |
 
 ### Buzze d'un joueur — `buzz`
 

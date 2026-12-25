@@ -37,6 +37,9 @@ const WS_ERROR_INVALID_MEDIA = { type: "error", code: INVALID_MESSAGE, message: 
 const WS_ERROR_SOUND_NOT_FOUND = { type: "error", code: SOUND_NOT_FOUND, message: "The requested sound was not found." } as const;
 const WS_ERROR_UNKNOWN_SYSTEM_SOUND = { type: "error", code: UNKNOWN_SYSTEM_SOUND, message: "Unknown system sound identifier." } as const;
 
+// How often the clients are told the time left on the timer of the open question (US-011 CA-11, US-012 CA-9).
+const TICK_INTERVAL_MS = 5_000;
+
 // How long a buzzer that left keeps the SPEED question it holds (US-012 CA-26a, decision #283).
 const HOLDER_GRACE_MS = 5_000;
 
@@ -126,6 +129,29 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 reportTimerFailure(failure);
             }
         };
+        // The seconds left on the timer of the question go to every buzzer and to the admin connected every five seconds, so that a client corrects its own count. The ticks
+        // stop at the first one for which the pilot has no time to tell (the timer is over, suspended by a buzz, or of another question), and with the timer they belong to.
+        const startTicks = (open: OpenQuestion): CancelHandle => {
+            const scheduleTick = (): CancelHandle => config.scheduler.schedule(() => {
+                try {
+                    const secondsLeft = config.gamePilot.secondsLeft(open);
+                    if (secondsLeft !== undefined) {
+                        sendToBuzzersAnd(registry.admin(), { type: "timer_tick", remaining_seconds: secondsLeft });
+                        next = scheduleTick();
+                    }
+                } catch (failure) {
+                    reportTimerFailure(failure);
+                }
+            }, TICK_INTERVAL_MS);
+            let next = scheduleTick();
+            return { cancel: () => next.cancel() };
+        };
+        // The timer of the question that is open: its end after the delay, and its ticks. Cancelling it cancels both.
+        const startQuestionTimer = (open: OpenQuestion, delayMs: number, onEnd: () => void): CancelHandle => {
+            const ticks = startTicks(open);
+            const end = config.scheduler.schedule(onEnd, delayMs);
+            return { cancel: () => { ticks.cancel(); end.cancel(); } };
+        };
         // The SPEED question nobody buzzed on is closed, then every buzzer and the admin then connected are told that its timer is over. The timer has no message to
         // answer and no connection to close: what the pilot throws is reported, and nothing is sent (the game stays QUESTION_OPEN).
         const closeSpeedQuestion = (open: OpenQuestion) => {
@@ -151,7 +177,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 sendToBuzzersAnd(admin, { type: "question_title", ...announcement.question });
             } else if (announcement.kind === "opened") {
                 sendToBuzzersAnd(admin, { type: "question_open", ...announcement.question });
-                questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(announcement.open), TimeLimit.ofSeconds(announcement.question.time_limit).milliseconds);
+                questionTimer = startQuestionTimer(announcement.open, TimeLimit.ofSeconds(announcement.question.time_limit).milliseconds, () => closeSpeedQuestion(announcement.open));
             } else if (announcement.kind === "no_more_questions") {
                 socket.send(JSON.stringify(WS_ERROR_NO_MORE_QUESTIONS));
             } else {
@@ -163,7 +189,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const revelation = config.gamePilot.revealChoices();
             if (revelation.kind === "revealed") {
                 sendToBuzzersAnd(admin, { type: "question_choices", ...revelation.question });
-                questionTimer = config.scheduler.schedule(() => announceTimerEnd(revelation.open), TimeLimit.ofSeconds(revelation.question.time_limit).milliseconds);
+                questionTimer = startQuestionTimer(revelation.open, TimeLimit.ofSeconds(revelation.question.time_limit).milliseconds, () => announceTimerEnd(revelation.open));
             } else {
                 refuseControl();
             }
@@ -219,7 +245,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 sendSpeedResults(invalidation.question, admin?.ws);
                 return;
             }
-            questionTimer = config.scheduler.schedule(() => closeSpeedQuestion(invalidation.open), invalidation.remaining_ms);
+            questionTimer = startQuestionTimer(invalidation.open, invalidation.remaining_ms, () => closeSpeedQuestion(invalidation.open));
             sendToBuzzersAnd(admin, { type: "buzz_unlocked", remaining_seconds: invalidation.remaining_seconds }, invalidation.invalidated_subs);
         };
         const invalidateAnswer: AdminTreatment = (_message, admin) => {

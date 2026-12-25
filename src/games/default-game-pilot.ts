@@ -283,6 +283,21 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return true;
     }
 
+    secondsLeft(open: OpenQuestion): number | undefined {
+        const game = this.gameOpenAt(open);
+        const remainingMs = game === undefined ? undefined : this.remainingMsOfOpenQuestion(game);
+        return remainingMs === undefined || remainingMs <= 0 ? undefined : secondsLeftOf(remainingMs);
+    }
+
+    // What is left on the timer of the question open now, whichever its type; undefined when the hub did not open it, or when its timer is over (MCQ).
+    private remainingMsOfOpenQuestion(game: PilotedGame): number | undefined {
+        if (this.question !== undefined) {
+            const limit = TimeLimit.ofSeconds(this.quizQuestions.questionAt(game.quiz_id, game.current_question_index).time_limit);
+            return this.question.isExpired() ? undefined : limit.milliseconds - this.question.elapsedAt(this.clock.now());
+        }
+        return this.speed?.remainingMs(this.clock.now());
+    }
+
     announceAllAnswered(): boolean {
         const game = this.activeGameIn("QUESTION_OPEN");
         const question = this.question;
