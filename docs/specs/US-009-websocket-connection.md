@@ -25,7 +25,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-1 | Le serveur WebSocket est attaché au serveur HTTP existant (même port) | L'upgrade WebSocket se fait sur le même serveur que l'API REST |
-| CA-2 | Le endpoint WebSocket est accessible sur `/ws` | `ws://<ip>:<port>/ws` |
+| CA-2 | Le endpoint WebSocket est accessible sur `/ws` | `wss://<ip>:<port>/ws` (TLS seulement, [US-024](US-024-https-serving.md) CA-8, décision #286) |
 | CA-3 | Une requête d'upgrade sur un chemin différent de `/ws` est refusée | La connexion WebSocket est détruite (pas d'upgrade) |
 
 ### Authentification post-connexion
@@ -116,7 +116,7 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 
 | URL | Protocole | Description | Auth |
 |---|---|---|---|
-| `/ws` | `ws://` | Connexion WebSocket (buzzers + admin) | Token JWT post-connexion (premier message) |
+| `/ws` | `wss://` (décision #286) | Connexion WebSocket (buzzers + admin) | Token JWT post-connexion (premier message) |
 
 ### Format des messages — Client → Serveur
 
@@ -199,7 +199,7 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 ### Flux de connexion
 
 ```
-Client (buzzer ou Angular) → Upgrade HTTP → ws://<ip>:<port>/ws
+Client (buzzer ou Angular) → Upgrade HTTP sur TLS → wss://<ip>:<port>/ws
   → 1. Le serveur accepte l'upgrade sur /ws uniquement
   → 2. Log WEBSOCKET_CONNECTED (IP du client)
   → 3. Démarrage du timer d'authentification (60 secondes)

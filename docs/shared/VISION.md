@@ -103,6 +103,7 @@ Voir [CONVENTIONS-TECHNIQUES.md](CONVENTIONS-TECHNIQUES.md) pour les détails d'
 | US-020 | Health check | ✅ Documentée |
 | US-021 | Refresh du token JWT (WebSocket) | ✅ Documentée |
 | US-022 | Logging et observabilité | ✅ Documentée |
+| US-024 | Servir le hub en HTTPS avec un certificat épinglé | 📝 Cadrée, à implémenter |
 
 ---
 

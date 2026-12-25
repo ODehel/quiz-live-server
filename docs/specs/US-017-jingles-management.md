@@ -96,7 +96,7 @@ Calqué sur US-016 CA-31 à 40 (décision #199). La route sert en lecture les fi
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-37 | URL de `play_sound_url` | Base suivie de `/uploads/sounds/<sound_uuid>.wav`. Base = `SERVER_BASE_URL` si elle est définie et non vide, écrite telle quelle ; sinon `http://<première IPv4 non interne>:<PORT>`, repli `http://localhost:<PORT>` : même base que `question_media` (US-016 CA-50, CA-51), lue une fois au démarrage du hub (décision #200). Les réponses REST portent l'`url` relative (CA-1, CA-11, CA-15) |
+| CA-37 | URL de `play_sound_url` | Base suivie de `/uploads/sounds/<sound_uuid>.wav`. Base = `SERVER_BASE_URL` si elle est définie et non vide, écrite telle quelle ; sinon `https://<première IPv4 non interne>:<PORT>`, repli `https://localhost:<PORT>` (décision #286, [US-024](US-024-https-serving.md) CA-13) : même base que `question_media` (US-016 CA-50, CA-51), lue une fois au démarrage du hub (décision #200). Les réponses REST portent l'`url` relative (CA-1, CA-11, CA-15) |
 | CA-38 | Un client au jeton `buzzer` valide demande un jingle qui existe sur le disque (`GET /uploads/sounds/<sound_uuid>.wav`, `Authorization: Bearer <token>`) | `200 OK` — le corps est le fichier tel qu'il est stocké, `Content-Type: audio/wav`, `Content-Length` égal à sa taille en octets |
 | CA-39 | Même cas avec un jeton `admin` valide | Même réponse que CA-38 : la route accepte les deux rôles |
 | CA-40 | `:filename` suit le motif, mais aucun fichier de ce nom n'est sur le disque (jamais uploadé, supprimé par CA-18, retiré à la main) | `404 NOT_FOUND` |
