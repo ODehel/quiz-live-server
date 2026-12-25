@@ -1363,8 +1363,19 @@ describe("WebSocket", () => {
         [UserRole.ADMIN, '{"type":"auth_refresh","token":null}'],
         [UserRole.PLAYER, '{"type":"auth_refresh","token":["token-B"]}'],
         [UserRole.ADMIN, '{"type":"auth_refresh","value":"token-A"}']
-    ])("US-021/CA-16 and CA-17 (deferred, #165) ignores as a malformed message, and keeps the connection, an auth_refresh sent by the role %s as %s", async (role, raw) => {
-        await expectIgnored(role, raw, "invalid_message");
+    ])("US-021/CA-16 and CA-17 answers with an INVALID_MESSAGE error naming token, to the sender alone, and keeps the connection, an auth_refresh sent by the role %s as %s", async (role, raw) => {
+        acceptAnyToken({ "token-X": role });
+        const { client } = await connectAuthenticated(port, "token-X");
+        const pending = receiveUntil(client, "game_state_sync");
+        client.send(raw);
+        client.send(JSON.stringify({ type: "request_game_state" }));
+        const received = await pending;
+        client.close();
+
+        expect(received).toHaveLength(2);
+        expect(received[0]).toEqual({ type: "error", code: "INVALID_MESSAGE", message: "Missing or invalid field: token." });
+        expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "invalid_message");
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
     it.each([
         "trigger_title", "trigger_choices", "trigger_correction", "trigger_next_question", "validate_answer", "invalidate_answer", "trigger_intermediate_ranking", "trigger_media"
