@@ -322,7 +322,7 @@ async function gameInError({ master }: Table): Promise<void> {
     database.exec("DROP TRIGGER refuse_title");
 }
 
-// A game with no question refuses its title; the hub refuses three renewals of a token, each client renews its own, then the hub warns and closes on expiry.
+// A game with no question refuses its title; the hub refuses three renewals of a token and a renewal without a token, each client renews its own, then the hub warns and closes on expiry.
 async function tokens(table: Table): Promise<void> {
     const { master, alice } = table;
     await startGame(EMPTY_QUIZ_ID, ["Alice"]);
@@ -332,6 +332,8 @@ async function tokens(table: Table): Promise<void> {
         await leave(refused, () => refused.client.socket.send(JSON.stringify({ ...example("buzzer", "auth_refresh"), token })));
         table.carl = await connect("buzzer", "buzzer-03-token");
     }
+    await exchange(table.alice, { ...example("buzzer", "auth_refresh"), token: 42 }, [[table.alice, "error"]]);
+    await exchange(master, { ...example("admin", "auth_refresh"), token: 42 }, [[master, "error"]]);
     const expirationMs = nowMs + TOKEN_LIFETIME_MS;
     const adminTimers = scheduler.timers.length;
     await exchange(master, example("admin", "auth_refresh"), [[master, "auth_success"]]);

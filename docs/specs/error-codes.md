@@ -128,7 +128,7 @@ Spécifiés par la décision #201 (tranches 6 et 7 de `JALON-images-et-sons.md`)
 | `TOKEN_MISMATCH` | `4001` | `"Token identity does not match the current session."` | `sub` ou `role` du nouveau token ≠ session courante lors d'un `auth_refresh` |
 | `TOKEN_EXPIRED` | `4002` | `"The provided token has already expired."` | Nouveau token déjà expiré lors d'un `auth_refresh` |
 | `TOKEN_INVALID` | `4001` | `"The provided token is invalid."` | Signature invalide ou format incorrect lors d'un `auth_refresh` |
-| `INVALID_MESSAGE` | _(connexion maintenue)_ | `"Missing or invalid 'token' field."` | Champ `token` absent ou non-string dans `auth_refresh`. **Repoussé** (décision #165, avec US-011 CA-43) : un `auth_refresh` mal formé est ignoré comme tout message mal formé |
+| `INVALID_MESSAGE` | _(connexion maintenue)_ | `"Missing or invalid field: token."` | Champ `token` absent ou non-string dans `auth_refresh` (US-021 CA-16, CA-17, décision #287) ; l'émetteur seul, le `WARN` `invalid_message` est aussi écrit |
 
 > Jalon « partie réelle fiable » (décisions #165 et #172) : `TOKEN_MISMATCH`, `TOKEN_EXPIRED` et `TOKEN_INVALID` entrent dans `src/common/error-codes.ts` avec la tranche `auth_refresh` (tranche 9, livrée) ; un jeton illisible ou de signature invalide est refusé en `TOKEN_INVALID` avant un jeton expiré en `TOKEN_EXPIRED`, avant un `sub` différent en `TOKEN_MISMATCH` ; `TOKEN_MISMATCH` pour un `role` différent est repoussé (US-021 CA-13), seul un `sub` différent le produit.
 

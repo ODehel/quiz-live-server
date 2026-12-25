@@ -21,7 +21,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 > 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
 
 > **Jalon « partie réelle fiable » ([JALON-partie-reelle-fiable.md](JALON-partie-reelle-fiable.md), décisions #163 et #165).** Aucun CA n'est supprimé ni renuméroté.
-> - **Repoussés** : CA-13 (le `role` du jeton n'est jamais lu à l'authentification et ne change pas pour un même `sub` sans modifier la base ; réouverture : une route qui change le rôle d'un utilisateur), CA-16 et CA-17 (`INVALID_MESSAGE`, avec US-011 CA-43 ; un `auth_refresh` mal formé est ignoré comme tout message mal formé, `WARN` ; réouverture : un client qui en envoie un). CA-22 est un critère de couverture (décision #54).
+> - **Repoussés** : CA-13 (le `role` du jeton n'est jamais lu à l'authentification et ne change pas pour un même `sub` sans modifier la base ; réouverture : une route qui change le rôle d'un utilisateur), CA-22 est un critère de couverture (décision #54).
 > - **Livrés** : CA-1 à CA-12, CA-14, CA-15, CA-18 (voir ci-dessous), CA-19 à CA-21. CA-1 à CA-4, CA-10 à CA-12, CA-14, CA-15, CA-19 et CA-21 (pour `auth_refresh`) sont livrés par les tranches 8 et 9 ; CA-5 à CA-9 par la tranche 10 (décision #173).
 
 ### Avertissement d'expiration — `token_expiring_soon`
@@ -277,7 +277,7 @@ Format identique à l'`auth_success` de l'US-009 :
 | `TOKEN_MISMATCH` | `sub` ou `role` du nouveau token ≠ session courante — fermeture `4001` |
 | `TOKEN_EXPIRED` | Nouveau token déjà expiré lors du `auth_refresh` — fermeture `4002` |
 | `TOKEN_INVALID` | Signature invalide ou format incorrect lors du `auth_refresh` — fermeture `4001` |
-| `INVALID_MESSAGE` | Champ `token` absent ou non-string dans `auth_refresh` — connexion maintenue |
+| `INVALID_MESSAGE` | Champ `token` absent ou non-string dans `auth_refresh` — connexion maintenue, message `Missing or invalid field: token.` (décision #287) |
 
 ---
 

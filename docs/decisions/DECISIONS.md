@@ -5348,3 +5348,23 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 
 **Conséquences.** CDC : US-024 créée ; US-001 CA-3 et CA-4, US-009 CA-2, US-016 CA-50 et CA-51, US-017 CA-37, US-023 CA-2, `CONVENTIONS-TECHNIQUES.md` (`SERVER_BASE_URL`) et `VISION.md` modifiés. DEBTS.md : quatre dettes ajoutées (dont les .png non régénérés des diagrammes d'US-001 et d'US-009) (l'état « cadrée, non codée » est suivi par US-024 et VISION, pas par une dette). Le code reste à faire : tranche 2 du découpage. Les tranches 2 (hub) et 3 (Angular) se déploient ensemble. À reporter : Angular (confiance au certificat, `https`/`wss`, lecture de l'empreinte), firmware (route et casse de l'empreinte, section « Impact sur les clients » d'US-024).
 - À challenger : un port unique casse tout client resté en HTTP, y compris les scripts de smoke déjà écrits ; la première confiance du certificat reste manuelle ; le choix RSA 2048 n'est pas mesuré.
+
+---
+
+## #287 — feat(websocket): answer a malformed token renewal with an INVALID_MESSAGE error
+
+*US-021 CA-16 et CA-17 ; US-011 CA-43 reste repoussé hors `auth_refresh`. Prolonge #165 point 5 et #172 point 1.*
+
+**Contexte.** Un `auth_refresh` sans `token`, ou au `token` non chaîne, était ignoré (`WARN`, #172) ; le CDC demande `error` `INVALID_MESSAGE`, connexion maintenue. Aucun client du projet n'en envoie un.
+
+**Décision.** Choix d'Olivier (cartes du 2026-12-25).
+1. **Périmètre : `auth_refresh` seul.** `answer` sans valeur reste ignoré (`INVALID_VALUE`, CA-20 prime, #138) ; un type absent ou inconnu (CA-41) et un JSON invalide (CA-42) restent ignorés au `WARN`.
+2. **Texte : `Missing or invalid field: token.`**, même forme que `sound_id`, `targets` et `media` ; `error-codes.md` est aligné (il disait `Missing or invalid 'token' field.`).
+3. **Destinataire et rôles.** L'émetteur seul, admin ou buzzer ; le champ mal typé est vu avant le rôle et avant la fin de l'authentification (#10, #172). La connexion reste ouverte.
+4. **Journal.** Le `WARN` `invalid_message` (`messageIgnored`) est conservé en plus de l'`error` : un message mal formé reste visible dans le journal.
+5. **Mise en oeuvre.** `classifyIncomingMessage` rend le verdict `malformed_token` (au lieu de `ignored`) ; `ws-route.ts` envoie l'erreur.
+
+- **Écartées** : étendre à `answer` (change CA-20, #138) ; un `INVALID_MESSAGE` générique pour tout message mal formé (change CA-41 et CA-42, session `docs(specs)`).
+
+**Conséquences.** `docs/protocol/messages.json` reçoit l'`error` `INVALID_MESSAGE` « token » (hub vers buzzer) : les gardes CI d'Angular et du firmware sont rouges jusqu'à la recopie du fichier. Dette US-021 CA-16 et CA-17 soldée ; US-011 CA-43 raccourcie.
+- À challenger : (a) le `WARN` gardé en plus de l'`error` ; (b) l'exemple du protocole n'est joué qu'avec un buzzer (l'admin reçoit la même erreur, prouvée à `ws-route.test.ts`).

@@ -33,6 +33,7 @@ const WS_ERROR_INTERNAL_ERROR = { type: "error", code: INTERNAL_ERROR, message: 
 const WS_ERROR_INVALID_SOUND_ID = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: sound_id." } as const;
 const WS_ERROR_INVALID_TARGETS = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: targets." } as const;
 const WS_ERROR_MEDIA_NOT_FOUND = { type: "error", code: MEDIA_NOT_FOUND, message: "The question has no media of this type." } as const;
+const WS_ERROR_INVALID_TOKEN = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: token." } as const;
 const WS_ERROR_INVALID_MEDIA = { type: "error", code: INVALID_MESSAGE, message: "Missing or invalid field: media." } as const;
 const WS_ERROR_SOUND_NOT_FOUND = { type: "error", code: SOUND_NOT_FOUND, message: "The requested sound was not found." } as const;
 const WS_ERROR_UNKNOWN_SYSTEM_SOUND = { type: "error", code: UNKNOWN_SYSTEM_SOUND, message: "Unknown system sound identifier." } as const;
@@ -437,6 +438,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const verdict = classifyIncomingMessage(rawDataToString(data), session.identity);
             if (verdict.kind === "ignored") {
                 config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
+            } else if (verdict.kind === "malformed_token") {
+                config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
+                socket.send(JSON.stringify(WS_ERROR_INVALID_TOKEN));
             } else if (verdict.kind === "request_game_state") {
                 await answerGameStateRequest();
             } else if (verdict.kind === "auth_refresh") {

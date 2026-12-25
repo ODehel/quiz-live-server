@@ -785,6 +785,16 @@
       }
     },
     {
+      "type": "error",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "error",
+        "code": "INVALID_MESSAGE",
+        "message": "Missing or invalid field: token."
+      }
+    },
+    {
       "type": "token_expiring_soon",
       "from": "hub",
       "to": "admin",
@@ -1090,6 +1100,16 @@
             "total_time_ms": 7000
           }
         ]
+      }
+    },
+    {
+      "type": "error",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "error",
+        "code": "INVALID_MESSAGE",
+        "message": "Missing or invalid field: token."
       }
     },
     {

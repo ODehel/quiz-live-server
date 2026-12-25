@@ -417,7 +417,7 @@ Invalidé ou non buzzé :
 |---|---|
 | `INVALID_STATE` | Transition d'état non autorisée depuis l'état courant |
 | `NO_MORE_QUESTIONS` | `trigger_title` reçu alors que toutes les questions ont été jouées |
-| `INVALID_MESSAGE` | Message avec champs manquants ou invalides (non émis tant que US-011 CA-43 est repoussé : un message mal formé est ignoré, `DEBTS.md`) |
+| `INVALID_MESSAGE` | Message avec champs manquants ou invalides (émis pour le seul `auth_refresh` sans `token` chaîne, décision #287 ; les autres messages mal formés restent ignorés, US-011 CA-43 repoussé, `DEBTS.md`) |
 | `INTERNAL_ERROR` | Erreur SQLite après 3 tentatives — partie passée en `IN_ERROR` |
 
 ### Structure des fichiers
