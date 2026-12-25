@@ -594,7 +594,8 @@
         "type": "buzz_locked",
         "buzzer_username": "quiz_buzzer_02",
         "participant_order": 2,
-        "participant_name": "Bob"
+        "participant_name": "Bob",
+        "remaining_seconds": 14
       }
     },
     {
@@ -984,7 +985,8 @@
         "type": "buzz_locked",
         "buzzer_username": "quiz_buzzer_02",
         "participant_order": 2,
-        "participant_name": "Bob"
+        "participant_name": "Bob",
+        "remaining_seconds": 14
       }
     },
     {

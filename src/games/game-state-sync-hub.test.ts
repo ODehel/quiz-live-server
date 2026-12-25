@@ -606,7 +606,7 @@ describe("US-019/CA-32, CA-33, CA-36 and CA-37 - A buzzer that reconnects while 
         expect(open).toMatchObject({ type: "question_open", question_type: "SPEED", started_at: new Date(T0 + 1_000).toISOString(), time_limit: 15 });
         expect(await replayOf(alice)).toEqual([open, { type: "buzz_accepted" }]);
         expect(await replayOf(bob)).toEqual([open, firstOf(first, "buzz_locked")]);
-        expect(await replayOf(carl)).toEqual([open, { type: "buzz_locked", buzzer_username: "quiz_buzzer_01", participant_order: 1, participant_name: "Alice" }]);
+        expect(await replayOf(carl)).toEqual([open, { type: "buzz_locked", buzzer_username: "quiz_buzzer_01", participant_order: 1, participant_name: "Alice", remaining_seconds: 12 }]);
     });
 
     it("sends Alice, invalidated, buzz_invalidated then the buzz_locked of Bob, who holds the question now, and the time left counted without the judgement", async () => {
@@ -624,7 +624,7 @@ describe("US-019/CA-32, CA-33, CA-36 and CA-37 - A buzzer that reconnects while 
 
         expect(await replayOf(alice)).toEqual([
             expect.objectContaining({ type: "question_open", remaining_seconds: 10 }), { type: "buzz_invalidated" },
-            { type: "buzz_locked", buzzer_username: "quiz_buzzer_02", participant_order: 2, participant_name: "Bob" }
+            { type: "buzz_locked", buzzer_username: "quiz_buzzer_02", participant_order: 2, participant_name: "Bob", remaining_seconds: 10 }
         ]);
     });
 });

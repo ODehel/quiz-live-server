@@ -3725,10 +3725,10 @@ const TIMER_END_MESSAGE = { type: "timer_end" };
 const playSound = (soundId: string) => ({ type: "play_system_sound", sound_id: soundId });
 const RECORDED_ANSWER = { kind: "recorded" as const, participant_order: participantOrderOf(2), participant_name: "Bob", answer: "A" as const, time_ms: 4230 };
 const PLAYER_ANSWERED_MESSAGE = { type: "player_answered", participant_order: participantOrderOf(2), participant_name: "Bob", answer: "A", time_ms: 4230 };
-const LOCKED_ON_CHARLIE = { kind: "locked" as const, game_id: GAME_ID, question_index: 2, participant_order: participantOrderOf(3), participant_name: "Charlie", time_ms: 4100 };
+const LOCKED_ON_CHARLIE = { kind: "locked" as const, game_id: GAME_ID, question_index: 2, participant_order: participantOrderOf(3), participant_name: "Charlie", time_ms: 4100, remaining_seconds: 11 };
 const IGNORED_BUZZ = { kind: "ignored" as const, reason: "UNKNOWN_PARTICIPANT" as const, game_id: GAME_ID, participant_order: null };
 const BUZZ_ACCEPTED_MESSAGE = { type: "buzz_accepted" };
-const BUZZ_LOCKED_MESSAGE = { type: "buzz_locked", buzzer_username: "user of token-B", participant_order: participantOrderOf(3), participant_name: "Charlie" };
+const BUZZ_LOCKED_MESSAGE = { type: "buzz_locked", buzzer_username: "user of token-B", participant_order: participantOrderOf(3), participant_name: "Charlie", remaining_seconds: 11 };
 const SPEED_CLOSED_WITHOUT_WINNER = { game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique", winner: null, buzzers: [], results: [], ranking: [] };
 const SPEED_WON_BY_CHARLIE = {
     game_id: GAME_ID, question_index: 2, correct_answer: "Pacifique",

@@ -55,9 +55,9 @@ export type AnswerRecording =
 
 export type BuzzIgnoredReason = "INVALID_STATE" | "UNKNOWN_PARTICIPANT" | "ALREADY_INVALIDATED";
 
-// time_ms is the time of the timer that had run when the buzzer buzzed.
+// time_ms is the time of the timer that had run when the buzzer buzzed; remaining_seconds is what was left on it, rounded up (decision #152), which is stopped until the question is open again (decision #284).
 export type BuzzOutcome =
-    | { kind: "locked", game_id: GameId, question_index: number, participant_order: ParticipantOrder, participant_name: string, time_ms: number }
+    | { kind: "locked", game_id: GameId, question_index: number, participant_order: ParticipantOrder, participant_name: string, time_ms: number, remaining_seconds: number }
     | IgnoredMessage<BuzzIgnoredReason>;
 
 // What a buzzer that buzzed on a SPEED question got: its time is the one of its timer for the winner, the time limit for an invalidated buzzer (decision #149).
@@ -188,7 +188,7 @@ export type ReplayedMessage =
     | { type: "answer_received" }
     | { type: "buzz_invalidated" }
     | { type: "buzz_accepted" }
-    | { type: "buzz_locked", buzzer_username: string, participant_order: ParticipantOrder, participant_name: string }
+    | { type: "buzz_locked", buzzer_username: string, participant_order: ParticipantOrder, participant_name: string, remaining_seconds: number }
     | { type: "question_open", remaining_seconds: number } & QuestionOpen
     | McqQuestionResult
     | SpeedQuestionResult;

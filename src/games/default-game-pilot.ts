@@ -120,7 +120,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const { title } = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         const open: ReplayedMessage = { type: "question_open", ...speedOpenOf(game, title, speed), remaining_seconds: this.remainingSecondsOf(speed) };
         const invalidated: ReplayedMessage[] = speed.hasInvalidated(sub) ? [{ type: "buzz_invalidated" }] : [];
-        return [open, ...invalidated, ...lockReplayedTo(sub, speed.lockedOn())];
+        return [open, ...invalidated, ...lockReplayedTo(sub, speed.lockedOn(), this.remainingSecondsOf(speed))];
     }
 
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
@@ -232,8 +232,11 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         const now = this.clock.now();
         this.games.transition(game.id, "QUESTION_BUZZED", now.toISOString());
-        const { time_ms } = speed.lock(buzzer, participant, now);
-        return { kind: "locked", game_id: game.id, question_index: game.current_question_index, participant_order: participant.order, participant_name: participant.name, time_ms };
+        const lock = speed.lock(buzzer, participant, now);
+        return {
+            kind: "locked", game_id: game.id, question_index: game.current_question_index, participant_order: participant.order, participant_name: participant.name,
+            time_ms: lock.time_ms, remaining_seconds: secondsLeftOf(speed.remainingMsAt(lock))
+        };
     }
 
     validateAnswer(): SpeedAnswerValidation {
@@ -458,14 +461,14 @@ function speedOpenOf(game: PilotedGame, title: string, speed: SpeedQuestion): Qu
 }
 
 // Who holds the SPEED question, as the buzzer was told when it was locked: buzz_accepted for the holder, buzz_locked for any other buzzer; nothing while nobody holds it.
-function lockReplayedTo(sub: BuzzerSub, holder: Buzz | undefined): ReplayedMessage[] {
+function lockReplayedTo(sub: BuzzerSub, holder: Buzz | undefined, remainingSeconds: number): ReplayedMessage[] {
     if (holder === undefined) {
         return [];
     }
     if (holder.sub === sub) {
         return [{ type: "buzz_accepted" }];
     }
-    return [{ type: "buzz_locked", buzzer_username: holder.username, participant_order: holder.participant_order, participant_name: holder.participant_name }];
+    return [{ type: "buzz_locked", buzzer_username: holder.username, participant_order: holder.participant_order, participant_name: holder.participant_name, remaining_seconds: remainingSeconds }];
 }
 
 // The path of the file of the image or of the sound of the question, as stored; null when the question has none.

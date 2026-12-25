@@ -210,9 +210,15 @@ describe("US-012/CA-14 and CA-16 - DefaultGamePilot.buzz() locks the SPEED quest
         aSpeedQuestionOpenAt();
 
         expect(pilot.buzz(buzzerOf("sub-C"))).toEqual({
-            kind: "locked", game_id: GAME_ID, question_index: 2, participant_order: 3, participant_name: "Charlie", time_ms: 4100
+            kind: "locked", game_id: GAME_ID, question_index: 2, participant_order: 3, participant_name: "Charlie", time_ms: 4100, remaining_seconds: 11
         });
         expect(games.participantOfBuzzer).toHaveBeenCalledExactlyOnceWith(GAME_ID, "sub-C");
+    });
+    it.each([["10:00:05.000", 10], ["10:00:04.999", 11]])("should tell the time left on the timer rounded up to the second: a buzz at %s leaves %s seconds of the 15 of the question", (time, seconds) => {
+        vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(3), name: "Charlie" });
+        aSpeedQuestionOpenAt(new Date(`2026-11-29T${time}Z`));
+
+        expect(pilot.buzz(buzzerOf("sub-C"))).toMatchObject({ kind: "locked", remaining_seconds: seconds });
     });
     it("should write the QUESTION_BUZZED status of the active game with the date of the buzz", () => {
         vi.mocked(games.participantOfBuzzer).mockReturnValue({ order: participantOrderOf(3), name: "Charlie" });
@@ -1874,7 +1880,7 @@ describe("US-019/CA-33 and CA-36 - DefaultGamePilot.replayOf(sub) of a SPEED que
     });
 });
 
-const REPLAYED_LOCK_ON_CHARLIE = { type: "buzz_locked", buzzer_username: "user of sub-C", participant_order: 3, participant_name: "Charlie" };
+const REPLAYED_LOCK_ON_CHARLIE = { type: "buzz_locked", buzzer_username: "user of sub-C", participant_order: 3, participant_name: "Charlie", remaining_seconds: 11 };
 
 describe("US-019/CA-32, CA-33, CA-36 and CA-37 - DefaultGamePilot.replayOf(sub) of a SPEED question that a buzzer holds", () => {
     beforeEach(() => {
