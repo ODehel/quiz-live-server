@@ -93,7 +93,8 @@ Voir [VISION.md](../shared/VISION.md). Le hub tourne sur le PC de l'emprunteur, 
 3. **Pas de renouvellement** : 10 ans de validité, aucun renouvellement. Si `tls/` est supprimé ou le hub change de PC, toutes les empreintes sont fausses : il faut réappairer chaque buzzer (US-FW-025 CA-9). La **sauvegarde de `tls/`** est la seule parade : à écrire dans la notice de l'emprunteur. Choix du type de clé : **RSA 2048** (compat. ESP32) ; une courbe elliptique serait plus légère pour le Basic, mais la prise en charge de `selfsigned` et de mbedTLS n'a pas été vérifiée : à mesurer à la tranche 1 du firmware.
 4. **Pas de variable `TLS_DIRECTORY`** : le dossier est fixe. En ajouter une est une décision de conception si les tests d'un hub jetable l'exigent ; ils lancent le hub dans un dossier de travail à eux.
 5. **Impact sur les tests non chiffré** : 118 lignes de `src/**/*.test.ts` contiennent `http://` ou `ws://` (`grep -rn` du 2026-12-25 ; 16 fichiers de `src` au total, production et `test-support` compris) : un ordre de grandeur, pas un recensement. Le lot ne se découpe pas ici ; le recensement ouvre la session de code.
-6. **`messages.json`** : son exemple d'URL de base (`http://192.168.1.10:3000`) est changé en `https` **par la tranche 2 (hub)**, dans la PR de code ; aucun message n'est ajouté ni modifié, les gardes CI d'Angular et du firmware ne bougent pas.
+6. **Non sondé au cadrage** : les sorties de `selfsigned` (CA-5 : noms alternatifs, SHA-256, RSA 2048), `X509Certificate.raw` (CA-9) et la fermeture d'une connexion HTTP en clair (CA-6) sont **à prouver au `red:` de la tranche 2** ; si l'une est infirmée, le CA change dans cette tranche, avec une décision.
+7. **`messages.json`** : son exemple d'URL de base (`http://192.168.1.10:3000`) est changé en `https` **par la tranche 2 (hub)**, dans la PR de code ; aucun message n'est ajouté ni modifié, les gardes CI d'Angular et du firmware ne bougent pas.
 
 ---
 
