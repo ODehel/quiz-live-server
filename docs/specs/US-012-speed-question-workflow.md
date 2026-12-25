@@ -51,7 +51,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-14 | Un buzzer envoie `buzz` en état `QUESTION_OPEN` | Le serveur enregistre le buzze en mémoire (participant, temps de chrono écoulé), passe en `QUESTION_BUZZED`, suspend le chrono. Le temps de chrono écoulé est `time_limit * 1000` moins le temps restant, **hors suspensions** (décision #145). Le premier buzze est le premier message traité par le hub, sans compensation de latence ; des messages simultanés se départagent par l'ordre de traitement de la boucle d'événements (décision #146) |
-| CA-15 | Le serveur envoie `buzz_accepted` au buzzer qui a buzzé | Format : `{ "type": "buzz_accepted" }` |
+| CA-15 | Le serveur envoie `buzz_accepted` au buzzer qui a buzzé | Format : `{ "type": "buzz_accepted", "remaining_seconds": 8 }` — `remaining_seconds` est le même temps que celui de `buzz_locked` (CA-16) : restant au moment du buzz, arrondi **au supérieur**, suspendu jusqu'à `buzz_unlocked` (décision #288, qui solde la dette de #284) |
 | CA-16 | Le serveur envoie `buzz_locked` à tous les autres buzzers et à Angular | Format : `{ "type": "buzz_locked", "buzzer_username": "quiz_buzzer_03", "participant_order": 3, "participant_name": "Charlie", "remaining_seconds": 8 }` — le participant qui a buzzé s'ajoute au `buzzer_username` (décision #148) ; `remaining_seconds` est le temps restant au moment du buzz, arrondi **au supérieur** comme `buzz_unlocked` (CA-24, décisions #152 et #284) : le chrono est suspendu (#143), c'est le temps qui reprendra à `buzz_unlocked` |
 | CA-17 | Buzze reçu alors que l'état n'est pas `QUESTION_OPEN` | Serveur ignore silencieusement, log `WARN` |
 | CA-18 | Buzze reçu d'un buzzer dont le participant n'appartient pas à la partie | Serveur ignore silencieusement, log `WARN` |
@@ -314,7 +314,7 @@ socket.on('question_open', (msg) => {
 **Accusé buzze — Serveur → Buzzer buzzeur uniquement**
 
 ```json
-{ "type": "buzz_accepted" }
+{ "type": "buzz_accepted", "remaining_seconds": 8 }
 ```
 
 **Blocage — Serveur → Autres buzzers + Angular**
