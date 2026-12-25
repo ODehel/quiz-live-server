@@ -162,7 +162,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 
 > **Variables** à définir avant d'exécuter les commandes :
 > ```bash
-> BASE_URL=http://localhost:3000
+> BASE_URL=https://localhost:3000
 > TOKEN=<votre_token_JWT_admin>                              # Obtenu via POST /api/v1/token (US-003)
 > THEME_ID=018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a            # UUID d'un thème existant en base
 > THEME_EMPTY_ID=018e4f5b-1a2b-7c3d-8e4f-5a6b7c8d9e0f      # UUID d'un thème sans question liée

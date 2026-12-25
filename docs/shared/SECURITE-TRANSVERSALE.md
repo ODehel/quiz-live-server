@@ -244,7 +244,7 @@ Corps standard à trois champs, comme toute autre erreur de l'API (décision #34
 ### Prérequis pour tous les tests
 
 ```bash
-BASE_URL=http://localhost:3000
+BASE_URL=https://localhost:3000
 TOKEN=<votre_token_JWT_admin>          # Obtenu via POST /api/v1/token (US-003)
 TOKEN_BUZZER=<token_JWT_buzzer>        # Token avec rôle buzzer
 TOKEN_INVALID="invalid.token.here"

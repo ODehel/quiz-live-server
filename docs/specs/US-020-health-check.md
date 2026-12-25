@@ -70,7 +70,7 @@ sequenceDiagram
 ## 🧪 Cas de tests — requêtes cURL
 
 ```bash
-BASE_URL="http://192.168.1.10:3000"
+BASE_URL="https://192.168.1.10:3000"
 
 # CA-1 à CA-5 — Appel nominal sans token
 curl -s -w "\n→ HTTP %{http_code}\n" "$BASE_URL/api/v1/health"
