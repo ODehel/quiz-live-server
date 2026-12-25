@@ -88,12 +88,12 @@ Voir [VISION.md](../shared/VISION.md). Le hub tourne sur le PC de l'emprunteur, 
 
 ## 📝 Constats reportés d'office
 
-1. **HTTP en clair sur le port TLS** : la connexion est fermée par la couche TLS, sans redirection. Aucun client du projet n'envoie de HTTP en clair après cette US.
+1. **HTTP en clair sur le port TLS** : la connexion est fermée par la couche TLS, sans redirection ; comportement de Node, figé par un test à la tranche 2 (CA-6). Aucun client du projet n'envoie de HTTP en clair après cette US.
 2. **Première confiance** : le premier `POST /api/v1/token` d'Angular passe avant que l'emprunteur ait comparé l'empreinte ; un faux hub présent à ce moment verrait le mot de passe admin. Acceptable sur le Wi-Fi d'une maison (cible « soirée entre proches », comme le constat 5 d'US-023). La comparaison avec la console (CA-11) la réduit ; elle ne l'empêche pas. Dette nommée.
 3. **Pas de renouvellement** : 10 ans de validité, aucun renouvellement. Si `tls/` est supprimé ou le hub change de PC, toutes les empreintes sont fausses : il faut réappairer chaque buzzer (US-FW-025 CA-9). La **sauvegarde de `tls/`** est la seule parade : à écrire dans la notice de l'emprunteur. Choix du type de clé : **RSA 2048** (compat. ESP32) ; une courbe elliptique serait plus légère pour le Basic, mais la prise en charge de `selfsigned` et de mbedTLS n'a pas été vérifiée : à mesurer à la tranche 1 du firmware.
 4. **Pas de variable `TLS_DIRECTORY`** : le dossier est fixe. En ajouter une est une décision de conception si les tests d'un hub jetable l'exigent ; ils lancent le hub dans un dossier de travail à eux.
 5. **Impact sur les tests non chiffré** : environ 118 occurrences de `http://` ou `ws://` dans les tests du hub. Le lot ne se découpe pas ici ; le recensement ouvre la session de code.
-6. **`messages.json`** : son exemple d'URL de base (`http://192.168.1.10:3000`) reste en `http` tant que le code ne l'a pas changé ; aucun message n'est ajouté ni modifié, les gardes CI d'Angular et du firmware ne bougent pas.
+6. **`messages.json`** : son exemple d'URL de base (`http://192.168.1.10:3000`) est changé en `https` **par la tranche 2 (hub)**, dans la PR de code ; aucun message n'est ajouté ni modifié, les gardes CI d'Angular et du firmware ne bougent pas.
 
 ---
 
