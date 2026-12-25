@@ -130,6 +130,7 @@ Source de vérité unique des dettes assumées. Une dette **soldée est supprim�
 - **Retry : seules les écritures du pilote sont rejouées (#277)** — création, démarrage et `PUT` d'une partie gardent leur `500` direct. Réouverture : l'une d'elles échoue en jeu réel.
 - **`IN_ERROR` : buzzers et admin absent non prévenus (#277)** — seul l'admin connecté reçoit `INTERNAL_ERROR` ; un admin qui revient lit `IN_ERROR` au sync (US-019 CA-15). Réouverture : un écran de buzzer figé en partie jouée.
 - **`IN_ERROR` : si son écriture échoue aussi, la fermeture `1011` suit l'émetteur (#277)** — admin : sa socket ; buzzer : la socket du buzzer, pas celle de l'admin ; chrono : journal seul, rien de fermé. Le CDC n'a tranché que le cas admin. Réouverture : une partie figée par ce cas en jeu réel.
+- **`timer_tick` : dérive et relectures du chrono (#285)** — chaque tick est programmé 5 s après le précédent (quelques ms de dérive par tick, sans effet à l'arrondi supérieur sur 60 s au plus) ; `GamePilot.secondsLeft` relit `time_limit` du quiz à chaque tick, et son calcul du temps restant d'un MCQ répète celui du rejeu (`replayedMcq`). Réouverture : un client qui voit un tick de travers, ou un troisième site qui calcule ce temps. *Pas séparé* : `refactor(games)`, une horloge de départ (`startedAt + n·5 s`) et un temps restant écrit une fois.
 
 ## authentication/
 
