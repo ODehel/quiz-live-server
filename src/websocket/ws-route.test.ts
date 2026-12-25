@@ -3536,32 +3536,36 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         return await sendWithTwoBuzzers("admin", { type: "trigger_title" });
     }
-    // The admin sends the trigger, which starts a timer of the given delay; the timer expires; then each client asks for the game state.
-    // The pilot answers the trigger and the closing as the test set it before.
-    // The sockets of the subjects given throw on the next message they are sent: the one of the timer.
-    async function expireTimerWithTwoBuzzers(trigger: string, delayMs: number, failing: string[] = []) {
+    // The admin and two buzzers are connected; the admin sends the trigger; the timers go off as the given step does it; then each client asks for the game state.
+    // The pilot answers the trigger as the test set it before.
+    async function triggerThenFireTimers(trigger: string, fireTimers: () => Promise<void>) {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const receptions = [admin, ...buzzers].map(client => receiveUntil(client, "game_state_sync"));
 
         admin.send(JSON.stringify({ type: trigger }));
-        await vi.waitFor(() => expect(delaysScheduled()).toContain(delayMs));
-        failNextSend(failing);
-        vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
+        await fireTimers();
         [admin, ...buzzers].forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
         const [adminMessages, ...buzzerMessages] = await Promise.all(receptions);
 
         [admin, ...buzzers].forEach(client => client.close());
         return { adminMessages, buzzerMessages };
     }
+    // The timer of the given delay expires. The sockets of the subjects given throw on the next message they are sent: the one of the timer.
+    async function expireTimerWithTwoBuzzers(trigger: string, delayMs: number, failing: string[] = []) {
+        return await triggerThenFireTimers(trigger, async () => {
+            await vi.waitFor(() => expect(delaysScheduled()).toContain(delayMs));
+            failNextSend(failing);
+            vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
+        });
+    }
     // The callbacks of the ticks handed to the scheduler so far, in the order of the calls, the delays of grace of the holders of a SPEED question left out when a tick is read.
     function tickCallbacks(): Array<() => void> {
         return vi.mocked(mockScheduler.schedule).mock.calls.filter(([, delayMs]) => delayMs === TICK_INTERVAL_MS).map(([callback]) => callback);
     }
-    // The admin sends the trigger, which the pilot answers as given and which starts the ticks; the given number of ticks go off one after the other, each scheduled by the one before; then each client asks for the game state.
+    // The pilot answers the trigger as given; the given number of ticks go off one after the other, each scheduled by the one before.
     async function tickWithTwoBuzzers(trigger: string, announcement?: ReturnType<GamePilot["announceTitle"]>, revelation?: ReturnType<GamePilot["revealChoices"]>, ticks = 1, invalidation?: ReturnType<GamePilot["invalidateAnswer"]>) {
-        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         if (announcement !== undefined) {
             vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
         }
@@ -3571,20 +3575,12 @@ describe("WebSocket", () => {
         if (invalidation !== undefined) {
             vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(invalidation);
         }
-        const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
-        const { client: admin } = await connectAuthenticated(port, "token-A");
-        const receptions = [admin, ...buzzers].map(client => receiveUntil(client, "game_state_sync"));
-
-        admin.send(JSON.stringify({ type: trigger }));
-        for (let tick = 0; tick < ticks; tick++) {
-            await vi.waitFor(() => expect(tickCallbacks()).toHaveLength(tick + 1));
-            tickCallbacks().at(tick)?.();
-        }
-        [admin, ...buzzers].forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
-        const [adminMessages, ...buzzerMessages] = await Promise.all(receptions);
-
-        [admin, ...buzzers].forEach(client => client.close());
-        return { adminMessages, buzzerMessages };
+        return await triggerThenFireTimers(trigger, async () => {
+            for (let tick = 0; tick < ticks; tick++) {
+                await vi.waitFor(() => expect(tickCallbacks()).toHaveLength(tick + 1));
+                tickCallbacks().at(tick)?.();
+            }
+        });
     }
     // A buzzer and the admin are connected; the admin sends the trigger, which starts a timer of the given delay, and leaves; the timer expires; resolves with what
     // the buzzer received up to a message of the given type.
