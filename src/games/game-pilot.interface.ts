@@ -247,6 +247,9 @@ export interface GamePilot {
     // The timer of the question open now is over: no answer is recorded for it any more, and the status of the game does not change.
     // True when the timer is the one of the question open now.
     expireQuestion(open: OpenQuestion): boolean;
+    // The seconds left on the timer of the question open now, rounded up (decision #152), for the tick that tells the clients; undefined when that timer is not the one
+    // of the question open now, is suspended (a buzzer holds the SPEED question), is over or has no time left: no tick is due then.
+    secondsLeft(open: OpenQuestion): number | undefined;
     // True, once per question, when every player required by the question open now has answered it before its timer is over; false at any other time.
     announceAllAnswered(): boolean;
     // Closes the question open now: scores it, saves the result of every participant and moves the game to QUESTION_CLOSED.
