@@ -333,6 +333,7 @@ async function tokens(table: Table): Promise<void> {
         table.carl = await connect("buzzer", "buzzer-03-token");
     }
     await exchange(table.alice, { ...example("buzzer", "auth_refresh"), token: 42 }, [[table.alice, "error"]]);
+    await exchange(master, { ...example("admin", "auth_refresh"), token: 42 }, [[master, "error"]]);
     const expirationMs = nowMs + TOKEN_LIFETIME_MS;
     const adminTimers = scheduler.timers.length;
     await exchange(master, example("admin", "auth_refresh"), [[master, "auth_success"]]);
