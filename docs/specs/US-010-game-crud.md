@@ -357,7 +357,7 @@ PENDING ──► OPEN ──► COMPLETED          IN_ERROR (statut final)
 
 > **Variables** à définir avant d'exécuter les commandes :
 > ```bash
-> BASE_URL=http://localhost:3000
+> BASE_URL=https://localhost:3000
 > TOKEN=<votre_token_JWT_admin>       # Obtenu via POST /api/v1/token (US-003)
 > TOKEN_BUZZER=<token_JWT_buzzer>     # Token avec rôle buzzer (pour CA-54)
 > QUIZ_ID=<uuid_quiz_existant>        # UUID d'un quiz créé via US-008

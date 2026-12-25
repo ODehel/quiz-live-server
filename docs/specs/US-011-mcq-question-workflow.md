@@ -404,7 +404,7 @@ Les réponses des buzzers et l'expiration du chrono sont traitées de manière a
 
 ### Versioning API
 
-Voir [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour le versioning API. Base URL WebSocket : `ws://<ip>:<port>/ws`
+Voir [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour le versioning API. Base URL WebSocket : `wss://<ip>:<port>/ws`
 
 ### Structure des fichiers
 

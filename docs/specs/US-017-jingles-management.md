@@ -96,7 +96,7 @@ Calqué sur US-016 CA-31 à 40 (décision #199). La route sert en lecture les fi
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-37 | URL de `play_sound_url` | Base suivie de `/uploads/sounds/<sound_uuid>.wav`. Base = `SERVER_BASE_URL` si elle est définie et non vide, écrite telle quelle ; sinon `http://<première IPv4 non interne>:<PORT>`, repli `http://localhost:<PORT>` : même base que `question_media` (US-016 CA-50, CA-51), lue une fois au démarrage du hub (décision #200). Les réponses REST portent l'`url` relative (CA-1, CA-11, CA-15) |
+| CA-37 | URL de `play_sound_url` | Base suivie de `/uploads/sounds/<sound_uuid>.wav`. Base = `SERVER_BASE_URL` si elle est définie et non vide, écrite telle quelle ; sinon `https://<première IPv4 non interne>:<PORT>`, repli `https://localhost:<PORT>` (décision #286, [US-024](US-024-https-serving.md) CA-13) : même base que `question_media` (US-016 CA-50, CA-51), lue une fois au démarrage du hub (décision #200). Les réponses REST portent l'`url` relative (CA-1, CA-11, CA-15) |
 | CA-38 | Un client au jeton `buzzer` valide demande un jingle qui existe sur le disque (`GET /uploads/sounds/<sound_uuid>.wav`, `Authorization: Bearer <token>`) | `200 OK` — le corps est le fichier tel qu'il est stocké, `Content-Type: audio/wav`, `Content-Length` égal à sa taille en octets |
 | CA-39 | Même cas avec un jeton `admin` valide | Même réponse que CA-38 : la route accepte les deux rôles |
 | CA-40 | `:filename` suit le motif, mais aucun fichier de ce nom n'est sur le disque (jamais uploadé, supprimé par CA-18, retiré à la main) | `404 NOT_FOUND` |
@@ -128,7 +128,7 @@ Calqué sur US-016 CA-31 à 40 (décision #199). La route sert en lecture les fi
 
 > **Variables** à définir avant d'exécuter les commandes :
 > ```bash
-> BASE_URL=http://localhost:3000
+> BASE_URL=https://localhost:3000
 > TOKEN=<votre_token_JWT_admin>   # Obtenu via POST /api/v1/token (US-003)
 > BUZZER_TOKEN=<token_JWT_buzzer> # Obtenu via POST /api/v1/token avec un compte quiz_buzzer_XX
 > SOUND_ID=<uuid_jingle_créé>     # UUID retourné après un POST /api/v1/sounds réussi
@@ -391,7 +391,7 @@ Calqué sur le service des médias des questions (US-016, décisions #199 et #20
 {
   "type": "play_sound_url",
   "sound_id": "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a",
-  "url": "http://192.168.1.10:3000/uploads/sounds/018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a.wav"
+  "url": "https://192.168.1.10:3000/uploads/sounds/018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a.wav"
 }
 ```
 
@@ -407,10 +407,10 @@ Calqué sur le service des médias des questions (US-016, décisions #199 et #20
 
 ### Résolution de l'URL absolue
 
-`SERVER_BASE_URL` est **facultative** ([tableau des variables](../shared/CONVENTIONS-TECHNIQUES.md#-variables-denvironnement)) : même base que `question_media` (US-016 CA-50, CA-51), lue une fois au démarrage (décision #200). Définie et non vide, elle est écrite telle quelle devant `/uploads/sounds/<sound_uuid>.wav` ; absente ou vide, la base vaut `http://<première IPv4 non interne>:<PORT>`, repli `http://localhost:<PORT>`.
+`SERVER_BASE_URL` est **facultative** ([tableau des variables](../shared/CONVENTIONS-TECHNIQUES.md#-variables-denvironnement)) : même base que `question_media` (US-016 CA-50, CA-51), lue une fois au démarrage (décision #200). Définie et non vide, elle est écrite telle quelle devant `/uploads/sounds/<sound_uuid>.wav` ; absente ou vide, la base vaut `https://<première IPv4 non interne>:<PORT>`, repli `https://localhost:<PORT>`.
 
 ```
-SERVER_BASE_URL=http://192.168.1.10:3000
+SERVER_BASE_URL=https://192.168.1.10:3000
 ```
 
 ---

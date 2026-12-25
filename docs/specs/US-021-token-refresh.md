@@ -277,7 +277,7 @@ Format identique à l'`auth_success` de l'US-009 :
 | `TOKEN_MISMATCH` | `sub` ou `role` du nouveau token ≠ session courante — fermeture `4001` |
 | `TOKEN_EXPIRED` | Nouveau token déjà expiré lors du `auth_refresh` — fermeture `4002` |
 | `TOKEN_INVALID` | Signature invalide ou format incorrect lors du `auth_refresh` — fermeture `4001` |
-| `INVALID_MESSAGE` | Champ `token` absent ou non-string dans `auth_refresh` — connexion maintenue, message `Missing or invalid field: token.` (décision #286) |
+| `INVALID_MESSAGE` | Champ `token` absent ou non-string dans `auth_refresh` — connexion maintenue, message `Missing or invalid field: token.` (décision #287) |
 
 ---
 

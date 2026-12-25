@@ -4,7 +4,7 @@ sequenceDiagram
     participant S as Serveur WebSocket
     participant DB as SQLite
 
-    C->>S: HTTP Upgrade → ws://host:port/ws
+    C->>S: HTTP Upgrade → wss://host:port/ws
 
     alt Chemin différent de /ws
         S-->>C: Connexion détruite
