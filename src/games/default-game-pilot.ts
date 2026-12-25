@@ -475,13 +475,13 @@ function speedOpenOf(game: PilotedGame, title: string, speed: SpeedQuestion): Qu
     return { question_index: game.current_question_index, question_type: "SPEED", title, started_at: speed.startedAt.toISOString(), time_limit: speed.timeLimit.seconds };
 }
 
-// Who holds the SPEED question, as the buzzer was told when it was locked: buzz_accepted for the holder, buzz_locked for any other buzzer; nothing while nobody holds it.
+// Who holds the SPEED question, as the buzzer was told when it was locked: buzz_accepted for the holder, buzz_locked for any other buzzer, both with the time left at the buzz; nothing while nobody holds it.
 function lockReplayedTo(sub: BuzzerSub, holder: Buzz | undefined, remainingSeconds: number): ReplayedMessage[] {
     if (holder === undefined) {
         return [];
     }
     if (holder.sub === sub) {
-        return [{ type: "buzz_accepted" }];
+        return [{ type: "buzz_accepted", remaining_seconds: remainingSeconds }];
     }
     return [{ type: "buzz_locked", buzzer_username: holder.username, participant_order: holder.participant_order, participant_name: holder.participant_name, remaining_seconds: remainingSeconds }];
 }

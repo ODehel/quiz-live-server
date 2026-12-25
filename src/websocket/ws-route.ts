@@ -323,7 +323,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 config.wsEventReporter.buzzReceived({
                     game_id: buzz.game_id, question_index: buzz.question_index, participant_order: buzz.participant_order, time_ms: buzz.time_ms
                 });
-                socket.send(JSON.stringify({ type: "buzz_accepted" }));
+                socket.send(JSON.stringify({ type: "buzz_accepted", remaining_seconds: buzz.remaining_seconds }));
                 systemSounds.toBuzzer(sub, "BUZZ_PRESSED");
                 sendToBuzzersAnd(registry.admin(), {
                     type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name, remaining_seconds: buzz.remaining_seconds

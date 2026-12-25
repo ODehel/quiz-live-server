@@ -5368,3 +5368,16 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 
 **Conséquences.** `docs/protocol/messages.json` reçoit l'`error` `INVALID_MESSAGE` « token » (hub vers buzzer) : les gardes CI d'Angular et du firmware sont rouges jusqu'à la recopie du fichier. Dette US-021 CA-16 et CA-17 soldée ; US-011 CA-43 raccourcie.
 - À challenger : (a) le `WARN` gardé en plus de l'`error` ; (b) l'exemple du protocole n'est joué qu'avec un buzzer (l'admin reçoit la même erreur, prouvée à `ws-route.test.ts`).
+
+## #288 — feat(websocket): tell the buzzer that holds a SPEED question the time left
+
+*US-012 CA-15 ; US-019 CA-36. Solde la dette de #284 (« `buzz_accepted` ne porte pas le temps restant »).*
+
+**Contexte.** `buzz_locked` porte `remaining_seconds` (#284) pour les autres buzzers et Angular ; le détenteur, lui, recevait `buzz_accepted` nu. Le firmware affiche le temps restant sur les écrans SPEED (PR #327, #328) et ne peut pas le montrer sur « À toi ! » sans cette valeur.
+
+**Décision.** Choix d'Olivier (carte « Temps restant sur À toi ! » du 2026-12-25).
+1. `buzz_accepted` porte `remaining_seconds`, **le même nombre que `buzz_locked`** : temps restant au buzz, arrondi au supérieur (#152), suspendu jusqu'à `buzz_unlocked` (#143).
+2. Le **rejeu** de `buzz_accepted` à la reconnexion du détenteur (US-019 CA-36) porte le même champ, recalculé comme celui de `buzz_locked`.
+3. Champ **obligatoire** côté hub : un client qui l'ignore (firmware ou Angular plus anciens) n'est pas gêné.
+
+**Conséquences.** `docs/protocol/messages.json` change (`buzz_accepted` reçoit `remaining_seconds`) : les gardes CI d'Angular et du firmware sont rouges jusqu'à la recopie. Suite : firmware affiche le temps sur « À toi ! ».

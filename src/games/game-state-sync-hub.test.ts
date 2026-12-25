@@ -604,7 +604,7 @@ describe("US-019/CA-32, CA-33, CA-36 and CA-37 - A buzzer that reconnects while 
 
         const open = { ...firstOf(first, "question_open"), remaining_seconds: 12 };
         expect(open).toMatchObject({ type: "question_open", question_type: "SPEED", started_at: new Date(T0 + 1_000).toISOString(), time_limit: 15 });
-        expect(await replayOf(alice)).toEqual([open, { type: "buzz_accepted" }]);
+        expect(await replayOf(alice)).toEqual([open, { type: "buzz_accepted", remaining_seconds: 12 }]);
         expect(await replayOf(bob)).toEqual([open, firstOf(first, "buzz_locked")]);
         expect(await replayOf(carl)).toEqual([open, { type: "buzz_locked", buzzer_username: "quiz_buzzer_01", participant_order: 1, participant_name: "Alice", remaining_seconds: 12 }]);
     });

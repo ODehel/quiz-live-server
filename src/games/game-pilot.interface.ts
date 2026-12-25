@@ -187,7 +187,7 @@ export type ReplayedMessage =
     | { type: "question_choices", remaining_seconds: number } & QuestionChoices
     | { type: "answer_received" }
     | { type: "buzz_invalidated" }
-    | { type: "buzz_accepted" }
+    | { type: "buzz_accepted", remaining_seconds: number }
     | { type: "buzz_locked", buzzer_username: string, participant_order: ParticipantOrder, participant_name: string, remaining_seconds: number }
     | { type: "question_open", remaining_seconds: number } & QuestionOpen
     | McqQuestionResult
