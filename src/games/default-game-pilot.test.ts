@@ -2150,3 +2150,83 @@ describe("US-019/CA-45 - DefaultGamePilot.mediaToReplay() is nothing once the ga
         expect(pilot.mediaToReplay()).toBeUndefined();
     });
 });
+
+function clockSays(time: string): void {
+    vi.mocked(clock.now).mockReturnValue(new Date(`2026-11-29T${time}Z`));
+}
+
+describe("US-011/CA-11 - DefaultGamePilot.secondsLeft(open) gives the seconds left on the timer of the MCQ open now, rounded up (decision #152)", () => {
+    it.each([
+        ["10:00:05.000", 25],
+        ["10:00:05.200", 25],
+        ["10:00:10.000", 20],
+        ["10:00:29.999", 1]
+    ])("should give, at %s, the %i seconds left of the 30 of the MCQ revealed at 10:00:00", (time, seconds) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", `2026-11-29T${time}Z`);
+
+        expect(pilot.secondsLeft(OPEN_QUESTION)).toBe(seconds);
+    });
+    it("should give nothing when no time is left: no tick is sent at 0, timer_end says the timer is over", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:30.000Z");
+
+        expect(pilot.secondsLeft(OPEN_QUESTION)).toBeUndefined();
+    });
+    it("should give nothing once the timer of the question is over", () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:05.000Z");
+        pilot.expireQuestion(OPEN_QUESTION);
+
+        expect(pilot.secondsLeft(OPEN_QUESTION)).toBeUndefined();
+    });
+});
+
+describe("US-012/CA-9, CA-12 and CA-13 - DefaultGamePilot.secondsLeft(open) gives the seconds left on the timer of the SPEED question open now", () => {
+    it("should give the seconds left of the 15 of the SPEED question opened at 10:00:00", () => {
+        aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:05.000Z"));
+
+        expect(pilot.secondsLeft(OPEN_QUESTION)).toBe(10);
+    });
+    it("should give nothing while a buzzer holds the question: its timer is suspended", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+
+        expect(pilot.secondsLeft(OPEN_QUESTION)).toBeUndefined();
+    });
+    it("should give the time that was left at the buzz, running again from the invalidation", () => {
+        connectSpeedPlayers("sub-A", "sub-C");
+        aBuzzAt("sub-C", "10:00:04.100");
+        clockSays("10:00:30.000");
+        pilot.invalidateAnswer();
+        reopenedAt("10:00:38.000");
+
+        expect(pilot.secondsLeft(OPEN_QUESTION)).toBe(3);
+    });
+    it("should give nothing when no time is left", () => {
+        aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:15.000Z"));
+
+        expect(pilot.secondsLeft(OPEN_QUESTION)).toBeUndefined();
+    });
+});
+
+describe("US-011/CA-11 and US-012/CA-9 - DefaultGamePilot.secondsLeft(open) gives nothing for a timer that is not the one of the question open now", () => {
+    it.each([
+        ["the game deleted, whose game is gone", { game_id: OTHER_GAME_ID, question_index: 2 }],
+        ["another question of the game", { game_id: GAME_ID, question_index: 1 }]
+    ])("should give nothing for the ticks of %s", (_label, open) => {
+        aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:05.000Z"));
+
+        expect(pilot.secondsLeft(open)).toBeUndefined();
+    });
+    it.each<GameStatus>(["OPEN", "QUESTION_TITLE", "QUESTION_CLOSED", "COMPLETED"])("should give nothing when the game is %s", (status) => {
+        aSpeedQuestionOpenAt(new Date("2026-11-29T10:00:05.000Z"));
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+
+        expect(pilot.secondsLeft(OPEN_QUESTION)).toBeUndefined();
+    });
+    it("should give nothing without any active game, or when no question was opened", () => {
+        vi.mocked(games.getActive).mockReturnValue(undefined);
+        expect(pilot.secondsLeft(OPEN_QUESTION)).toBeUndefined();
+
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+        expect(pilot.secondsLeft(OPEN_QUESTION)).toBeUndefined();
+    });
+});
