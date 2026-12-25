@@ -41,7 +41,7 @@ Un objet JSON à une clé, `messages` : un tableau d'entrées, toutes de la mêm
 - Le fichier ne contient que des exemples : les valeurs permises d'un champ (`media` : `image` ou `sound`, les sons système…) sont dans les CDC
   (`docs/specs`, US-009 à US-021), qui font foi. Les formes que la partie scriptée ne joue pas (valeurs `null`, statuts non atteints) sont listées
   dans `DEBTS.md` (« formes des chemins non joués »).
-- Les messages que le CDC décrit mais que le hub n'émet pas encore (par exemple `timer_tick`, US-011 CA-11 et US-012 CA-9, hors cible depuis la décision #132)
+- Les messages que le CDC décrit mais que le hub n'émet pas encore
   sont absents du fichier : il ne tient que ce que le hub envoie réellement.
 - `buzzer_connected` a pour référence l'arrivée d'un buzzer (US-009 CA-27) : le hub ne l'envoie pas à l'admin pour sa propre connexion.
 - Les jetons des exemples (`admin-token`, `buzzer-01-token`) sont ceux de la partie scriptée ; un vrai client envoie son JWT. L'URL de base des médias
