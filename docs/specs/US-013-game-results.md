@@ -150,7 +150,7 @@ Les criteres suivants s'appliquent a cette route :
 
 > **Variables** a definir avant d'executer les commandes :
 > ```bash
-> BASE_URL=http://localhost:3000
+> BASE_URL=https://localhost:3000
 > TOKEN=<votre_token_JWT_admin>       # Obtenu via POST /api/v1/token (US-003)
 > TOKEN_BUZZER=<token_JWT_buzzer>     # Token avec role buzzer (pour CA-12)
 > GAME_ID=<uuid_partie_completed>    # UUID d'une partie en statut COMPLETED
