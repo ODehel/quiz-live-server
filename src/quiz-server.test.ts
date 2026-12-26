@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, Mock, vi } from "vitest";
+import { AddressInfo, connect as connectInClear } from "node:net";
+import { connect, ConnectionOptions, TLSSocket } from "node:tls";
+import { afterEach, beforeEach, describe, expect, inject, it, Mock, vi } from "vitest";
 import { QuizServer } from "./quiz-server";
 import { routesProtectedBy } from "./test-support/routes-protected-by";
 import { serverConfiguration } from "./test-support/server-configuration";
@@ -63,5 +65,76 @@ describe("The assembled hub and the buzzers looking for it (US-023)", () => {
         await server.stop();
 
         expect(discovery.stop).toHaveBeenCalled();
+    });
+});
+
+describe("The assembled hub in TLS (US-024)", () => {
+    let server: QuizServer;
+    let port: number;
+    beforeEach(async () => {
+        vi.spyOn(console, "log").mockImplementation(() => { });
+        server = new QuizServer({
+            ...routesProtectedBy({ middleware: async () => { } }),
+            server: serverConfiguration()
+        });
+        await server.start();
+        port = (server["app"].server.address() as AddressInfo).port;
+    });
+    afterEach(async () => {
+        await server.stop();
+        vi.restoreAllMocks();
+    });
+
+    // Resolves once the handshake is done, rejects with its failure.
+    function handshake(options: ConnectionOptions): Promise<TLSSocket> {
+        return new Promise((resolve, reject) => {
+            const socket: TLSSocket = connect({ host: "127.0.0.1", port, ...options }, () => {
+                socket.destroy();
+                resolve(socket);
+            });
+            socket.once("error", reject);
+        });
+    }
+
+    it("US-024/CA-6 answers in HTTPS, with the certificate that it is given", async () => {
+        const response = await fetch(`https://127.0.0.1:${port}/api/v1/health`);
+
+        expect(response.status).toBe(200);
+    });
+
+    it("US-024/CA-9 presents the certificate whose fingerprint a client computes as the hub does", async () => {
+        const fingerprint = await new Promise<string>((resolve, reject) => {
+            const socket = connect({ host: "127.0.0.1", port }, () => {
+                resolve(socket.getPeerCertificate().fingerprint256);
+                socket.destroy();
+            });
+            socket.once("error", reject);
+        });
+
+        expect(fingerprint.replaceAll(":", "").toLowerCase()).toBe(inject("hubCertificate").fingerprint);
+    });
+
+    it("US-024/CA-6 closes the connection of a client that speaks HTTP in clear, without any HTTP answer", async () => {
+        const received = await new Promise<string>((resolve) => {
+            let answer = "";
+            const socket = connectInClear({ host: "127.0.0.1", port }, () => socket.write("GET /api/v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"));
+            socket.on("data", chunk => { answer += chunk.toString("latin1"); });
+            // A connection reset is a close too: "close" follows it.
+            socket.on("error", () => { });
+            socket.on("close", () => resolve(answer));
+        });
+
+        expect(received).not.toContain("HTTP/");
+    });
+
+    // The security level 0 lets the client itself offer TLS 1.0 and 1.1: the refusal observed is the alert of the hub.
+    it.each(["TLSv1", "TLSv1.1"] as const)("US-024/CA-7 refuses %s at the handshake", async (version) => {
+        const refused = handshake({ minVersion: version, maxVersion: version, ciphers: "DEFAULT@SECLEVEL=0" });
+
+        await expect(refused).rejects.toMatchObject({ code: "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION" });
+    });
+
+    it.each(["TLSv1.2", "TLSv1.3"] as const)("US-024/CA-7 accepts %s", async (version) => {
+        await expect(handshake({ minVersion: version, maxVersion: version })).resolves.toBeDefined();
     });
 });
