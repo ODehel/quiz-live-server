@@ -70,6 +70,7 @@ export class QuizServer {
         this.app.register(async (api) => {
             await this.configurations.server.rateLimitMiddleware(api);
             api.register(tokenRoute, this.configurations.token);
+            api.register(certificateRoute, this.configurations.certificate);
             this.registerResourceRoutes(api);
             api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.configurations.theme.tokenValidator, tokenDecoder: this.configurations.theme.tokenDecoder, publicUrls: ['/api/v1/token', '/api/v1/health'] });
         });
@@ -83,7 +84,6 @@ export class QuizServer {
         api.register(quizRoute, this.configurations.quiz);
         api.register(gameRoute, this.configurations.game);
         api.register(soundRoute, this.configurations.sound);
-        api.register(certificateRoute, this.configurations.certificate);
     }
 
     private formatDateNow() {
