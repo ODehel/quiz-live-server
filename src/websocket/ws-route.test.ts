@@ -3916,7 +3916,7 @@ const INTERMEDIATE_RANKING = [
     { rank: 1, participant_name: "Alice", participant_order: participantOrderOf(1), buzzer_username: "user of token-B", cumulative_score: 10, total_time_ms: 4000 },
     { rank: 2, participant_name: "Bob", participant_order: participantOrderOf(2), buzzer_username: null, cumulative_score: 0, total_time_ms: 20000 }
 ];
-const MEDIA_BASE_URL = "http://192.168.1.10:3000";
+const MEDIA_BASE_URL = "https://192.168.1.10:3000";
 const IMAGE_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-image.jpg";
 const AUDIO_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-audio.wav";
 const JINGLE_ID = "019d9a00-0000-7000-8000-000000000001";
