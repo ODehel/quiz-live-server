@@ -41,6 +41,8 @@ export class QuizServer {
         await this.app.listen({ port: this.configurations.server.port, host: '0.0.0.0' });
         console.log("🚀 Server started at " + this.formatDateNow());
         console.log(this.formatMessageWithIpAndPort());
+        // To compare with the one that the application shows (US-024/CA-11).
+        console.log(`🔒 Certificate SHA-256: ${this.configurations.server.certificate.fingerprint}`);
     }
 
     async inject(options: InjectOptions | string): Promise<LightMyRequestResponse> {
@@ -93,8 +95,8 @@ export class QuizServer {
 
     private formatMessageWithIpAndPort() {
         const address = firstExternalIpv4(this.configurations.server.network);
-        if (address === undefined) return `⚠️ No network interface found, listening on http://localhost:${this.configurations.server.port}`;
+        if (address === undefined) return `⚠️ No network interface found, listening on https://localhost:${this.configurations.server.port}`;
 
-        return `📡 Listening on http://${address}:${this.configurations.server.port}`;
+        return `📡 Listening on https://${address}:${this.configurations.server.port}`;
     }
 }

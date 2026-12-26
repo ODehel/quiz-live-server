@@ -6,5 +6,5 @@ export function readServerBaseUrl(source: Record<string, string | undefined>, po
     if (source.SERVER_BASE_URL) {
         return source.SERVER_BASE_URL;
     }
-    return `http://${firstExternalIpv4(network) ?? 'localhost'}:${port}`;
+    return `https://${firstExternalIpv4(network) ?? 'localhost'}:${port}`;
 }
