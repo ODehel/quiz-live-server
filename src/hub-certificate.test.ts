@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, inject, it } from 'vitest'
-import { CERTIFICATE_DIRECTORY, CERTIFICATE_FILE, exitOf, filesOfWorkDirectory, KEY_FILE, killProcessTree, refusedHub, startHubOnFreePort, TEST_TIMEOUT_MS, startupLines, useHubWorkDirectory, waitForStandardOutput, workDirectory } from './test-support/hub-process'
+import { CERTIFICATE_DIRECTORY, CERTIFICATE_FILE, exitOf, filesOfWorkDirectory, JWT_SECRET, KEY_FILE, killProcessTree, refusedHub, requestAs, startHubOnFreePort, TEST_TIMEOUT_MS, startupLines, useHubWorkDirectory, waitForStandardOutput, workDirectory } from './test-support/hub-process'
+import { signedToken } from './test-support/signed-token'
 
 // US-024 on the real process: `npm start` makes the certificate of the hub, or reuses it, or refuses to start. The rules of the files are
 // proved by src/infrastructure/disk-hub-certificate.test.ts, and what the hub does in TLS by src/quiz-server.test.ts.
@@ -83,5 +84,14 @@ describe('the certificate of the hub at startup', () => {
         const listening = lines.findIndex(line => line.includes('istening on https://'))
         expect(listening).toBeGreaterThanOrEqual(0)
         expect(lines.findIndex(line => line.includes(inject('hubCertificate').fingerprint))).toBeGreaterThan(listening)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-024/CA-9 answers the admin, on the real process, with the fingerprint of the certificate of its directory', async () => {
+        const { port } = await startHubOnFreePort()
+
+        const response = await requestAs(port, signedToken(JWT_SECRET, 'admin'))('GET', '/api/v1/certificate/fingerprint')
+
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({ fingerprint: inject('hubCertificate').fingerprint })
     }, TEST_TIMEOUT_MS)
 })
