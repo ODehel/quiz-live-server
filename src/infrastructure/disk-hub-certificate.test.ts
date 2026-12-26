@@ -140,7 +140,9 @@ describe("US-024/CA-4 - With a directory or a file that cannot be used", () => {
         rmSync(join(directory, name));
         mkdirSync(join(directory, name));
 
-        await expect(read()).rejects.toThrow(`Cannot read ${join(directory, name)}: EISDIR`);
+        const failure: unknown = await read().catch((error: unknown) => error);
+        expect((failure as Error).message).toContain(`Cannot read ${join(directory, name)}: EISDIR`);
+        expect((failure as Error).cause).toMatchObject({ code: "EISDIR" });
         expect(make).not.toHaveBeenCalled();
     });
 

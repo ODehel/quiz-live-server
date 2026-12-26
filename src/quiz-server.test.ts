@@ -1,5 +1,5 @@
 import { AddressInfo, connect as connectInClear } from "node:net";
-import { connect, ConnectionOptions, TLSSocket } from "node:tls";
+import tls, { connect, ConnectionOptions, TLSSocket } from "node:tls";
 import { afterEach, beforeEach, describe, expect, inject, it, Mock, vi } from "vitest";
 import { QuizServer } from "./quiz-server";
 import { routesProtectedBy } from "./test-support/routes-protected-by";
@@ -71,8 +71,12 @@ describe("The assembled hub and the buzzers looking for it (US-023)", () => {
 describe("The assembled hub in TLS (US-024)", () => {
     let server: QuizServer;
     let port: number;
+    // Node refuses TLS 1.0 and 1.1 of itself today: its defaults are lowered, so that the refusal observed is the one that the hub asks for.
+    const { DEFAULT_MIN_VERSION, DEFAULT_CIPHERS } = tls;
     beforeEach(async () => {
         vi.spyOn(console, "log").mockImplementation(() => { });
+        tls.DEFAULT_MIN_VERSION = "TLSv1";
+        tls.DEFAULT_CIPHERS = "DEFAULT@SECLEVEL=0";
         server = new QuizServer({
             ...routesProtectedBy({ middleware: async () => { } }),
             server: serverConfiguration()
@@ -81,6 +85,8 @@ describe("The assembled hub in TLS (US-024)", () => {
         port = (server["app"].server.address() as AddressInfo).port;
     });
     afterEach(async () => {
+        tls.DEFAULT_MIN_VERSION = DEFAULT_MIN_VERSION;
+        tls.DEFAULT_CIPHERS = DEFAULT_CIPHERS;
         await server.stop();
         vi.restoreAllMocks();
     });
@@ -96,7 +102,7 @@ describe("The assembled hub in TLS (US-024)", () => {
         });
     }
 
-    it("US-024/CA-6 answers in HTTPS, with the certificate that it is given", async () => {
+    it("US-024/CA-6 answers in HTTPS", async () => {
         const response = await fetch(`https://127.0.0.1:${port}/api/v1/health`);
 
         expect(response.status).toBe(200);

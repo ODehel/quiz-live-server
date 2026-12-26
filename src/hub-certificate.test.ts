@@ -51,7 +51,8 @@ describe('the certificate of the hub at startup', () => {
 
         const hub = await refusedHub({})
 
-        expect(hub.errors()).toContain(KEY_FILE)
+        // Windows names the directory that it cannot create, Linux the key that it cannot read in it.
+        expect(hub.errors()).toContain(CERTIFICATE_DIRECTORY)
         expect(filesOfWorkDirectory()).toEqual([])
     }, TEST_TIMEOUT_MS)
 
