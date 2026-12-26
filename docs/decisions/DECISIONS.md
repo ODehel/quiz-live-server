@@ -5381,3 +5381,20 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 3. Champ **obligatoire** côté hub : un client qui l'ignore (firmware ou Angular plus anciens) n'est pas gêné.
 
 **Conséquences.** `docs/protocol/messages.json` change (`buzz_accepted` reçoit `remaining_seconds`) : les gardes CI d'Angular et du firmware sont rouges jusqu'à la recopie. Suite : firmware affiche le temps sur « À toi ! ».
+
+## #289 — feat(tls): serve the hub over HTTPS with a pinned certificate
+
+*US-024 CA-1 à CA-16, code de #286 (tranche 2 d'US-FW-025).*
+
+**Contexte.** #286 a cadré le hub en TLS seul, sans code, et laissé à prouver les sorties de `selfsigned`, `X509Certificate.raw` et la fermeture d'une connexion HTTP en clair. Les trois sont confirmées.
+
+**Décision.**
+1. **Angular n'affiche pas l'empreinte** (choix d'Olivier, carte du 2026-12-26) : US-024 supposait l'inverse (CA-11, impact Angular, constat 2). La console du hub la donne toujours, pour le diagnostic.
+2. **Certificat** (choix de l'agent) : `DiskHubCertificate` lit, crée ou refuse ; `selfSignedCertificate` génère. Écriture qui ne remplace jamais un fichier, clé lisible par son seul propriétaire (`0600`, sans effet sous Windows). Un arrêt entre l'écriture de la clé et celle du certificat laisse une clé seule : refus au démarrage suivant, dont le message dit quoi faire (CA-3).
+3. **Place du contrôle** : après `DISCOVERY_PORT` et avant `SQLITE_DB_PATH` (CA-16 à la lettre). Un premier démarrage refusé pour la base laisse donc un certificat, réutilisé ensuite.
+4. **Tests** : un certificat jetable par exécution (`globalSetup` de Vitest), auquel les clients de test font confiance (`tls.setDefaultCACertificates`). Le TLS n'est désactivé nulle part, aucune clé n'est versionnée.
+
+- **Écartées** : `NODE_TLS_REJECT_UNAUTHORIZED=0` dans les tests (ne verrait pas un mauvais certificat) ; une clé de test versionnée (secret dans le dépôt) ; un certificat par hub de test (une clé RSA à chaque démarrage).
+
+**Conséquences.** Un client resté en `http://` ou `ws://` ne joint plus le hub : Angular (tranche 3) se fusionne juste après. `docs/protocol/messages.json` change (URL en `https`) : à recopier côté Angular et firmware. US-001 : ordre des contrôles complété.
+- À challenger : la clé en `0600` et l'écriture sans remplacement, que le CDC ne demande pas.

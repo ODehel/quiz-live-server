@@ -12,7 +12,7 @@
              sauf avec -Strict. Un GAP qui devient conforme s'affiche PASS.
     Le compte rendu est aussi ecrit dans -OutFile (par defaut smoke-test-summary.txt, dans le dossier courant).
 .PARAMETER BaseUrl
-    Adresse du hub. Defaut : http://localhost:3000
+    Adresse du hub. Defaut : https://localhost:3000
 .PARAMETER Username
     Compte admin. Defaut : admin
 .PARAMETER Password
@@ -35,7 +35,7 @@
     powershell -ExecutionPolicy Bypass -File .\scripts\smoke-themes.ps1 -Password 'MonMotDePasseAdmin' -PlayerPassword 'MonMotDePasseJoueur'
 #>
 param(
-    [string]$BaseUrl = 'http://localhost:3000',
+    [string]$BaseUrl = 'https://localhost:3000',
     [string]$Username = 'admin',
     [string]$Password = $(if ($env:ADMIN_PASSWORD) { $env:ADMIN_PASSWORD } else { 'admin123' }),
     [string]$PlayerUsername = 'quiz_buzzer_01',
@@ -113,7 +113,8 @@ function Invoke-Api {
     $bodyOut = Join-Path $tmp "smoke-$uid.out"
     $bodyIn = Join-Path $tmp "smoke-$uid.in"
 
-    $curlArgs = @('-s', '-S', '-X', $Method, ($BaseUrl + $Path), '-o', $bodyOut, '-w', '%{http_code}')
+    # -k : le certificat du hub est auto-signe (US-024).
+    $curlArgs = @('-k', '-s', '-S', '-X', $Method, ($BaseUrl + $Path), '-o', $bodyOut, '-w', '%{http_code}')
     if ($Token) { $curlArgs += @('-H', "Authorization: Bearer $Token") }
     $hasBody = $PSBoundParameters.ContainsKey('Body')
     $ct = $ContentType

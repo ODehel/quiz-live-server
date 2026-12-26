@@ -1,6 +1,6 @@
 # US-024 — Servir le hub en HTTPS avec un certificat épinglé
 
-> **Statut : À implémenter.** Cadrée le 2026-12-25 par `docs(specs): serve the hub over HTTPS with a pinned certificate` (décision #286). **Aucun code.**
+> **Statut : Implémentée** (CA-1 à CA-16) le 2026-12-26 par `feat(tls): serve the hub over HTTPS with a pinned certificate` (décision #289). Cadrée le 2026-12-25 (décision #286).
 >
 > **Sources** : US-FW-025 du firmware (dépôt `quiz-live-buzzer`, PR #330, décision firmware #260, section « À reporter dans quiz-live-server », écrite sans lire le code du hub) et la décision #260 d'Olivier : certificat auto-signé du hub, **épinglé** par le buzzer, dont l'empreinte lui est donnée à l'appairage Bluetooth par Angular (US-FW-024). Cette US fait foi côté hub ; elle reprend le contrat du firmware et le corrige là où le code du hub l'impose.
 
@@ -40,12 +40,12 @@ Voir [VISION.md](../shared/VISION.md). Le hub tourne sur le PC de l'emprunteur, 
 | CA-8 | Un client ouvre `/ws` (US-009) | En `wss://<ip>:<PORT>/ws` : mêmes messages, mêmes codes de fermeture, même limite par minute et par IP (US-009 CA-26) qu'avec `ws://` avant cette US |
 | CA-9 | `GET /api/v1/certificate/fingerprint` avec un jeton `admin` valide | `200` et `{ "fingerprint": "<64 chiffres hexadécimaux en minuscules, sans séparateur>" }` : le SHA-256 du certificat **en DER** que le hub présente en TLS. Même empreinte que celle que calcule un client TLS sur le certificat reçu, c'est ce que le buzzer compare (US-FW-025 CA-7) |
 | CA-10 | La même route sans jeton valide, ou avec un jeton `buzzer` | `401 UNAUTHORIZED`, ou `403 FORBIDDEN`, comme toute route protégée ([SECURITE-TRANSVERSALE](../shared/SECURITE-TRANSVERSALE.md)) ; elle compte dans le compteur commun de requêtes (décision #96). Une méthode autre que `GET` : `405` du gestionnaire de l'API |
-| CA-11 | Au démarrage, une fois le hub à l'écoute | La console affiche, **sur la sortie standard**, l'empreinte, après la ligne d'écoute (CA-12). Ex, non normatif : `🔒 Certificate SHA-256: 3f…9a`. Normatif : l'empreinte, telle que CA-9 la donne. Elle permet à l'emprunteur de **comparer** avec celle qu'Angular affiche (constat 2) |
+| CA-11 | Au démarrage, une fois le hub à l'écoute | La console affiche, **sur la sortie standard**, l'empreinte, après la ligne d'écoute (CA-12). Ex, non normatif : `🔒 Certificate SHA-256: 3f…9a`. Normatif : l'empreinte, telle que CA-9 la donne. Angular ne l'affiche pas (choix d'Olivier, décision #289) : elle sert à diagnostiquer un buzzer qui refuse le hub (constat 2) |
 | CA-12 | Ligne d'écoute du démarrage (US-001 CA-3, CA-4) | Le schéma est `https` : ex, non normatif, `📡 Listening on https://192.168.1.42:3000` et `⚠️ No network interface found, listening on https://localhost:3000` |
 | CA-13 | `SERVER_BASE_URL` (US-016 CA-50, CA-51 ; US-017 CA-37) | **Définie** : inchangée, écrite telle quelle (une valeur `http://…` n'est pas vérifiée, #199 : les buzzers la refuseraient, US-FW-025 CA-3). **Absente** : `https://<première IPv4 non interne>:<PORT>`, repli `https://localhost:<PORT>` |
 | CA-14 | Réponse à la découverte UDP (US-023 CA-2) | **Inchangée** : `{"service":"buzzolive-hub","port":<PORT>}` ; `<PORT>` est désormais le port **TLS** (le seul). Le firmware n'a rien à lire de plus |
 | CA-15 | Le dossier `tls/` | **Jamais versionné** : `/tls` est dans `.gitignore`, un test le fige, sur le modèle de celui de `.env` (`src/env-git.test.ts` ; `/uploads` n'a pas de test équivalent). La clé privée ne sort ni dans un journal ni dans une réponse ; l'empreinte, elle, est publique et peut figurer dans un journal |
-| CA-16 | Plusieurs contrôles du démarrage échouent ensemble | Une seule erreur est rapportée. Ordre : `JWT_*`, `PORT`, `MAX_REQUESTS_PER_MINUTE`, `MAX_WS_CONNECTIONS_PER_MINUTE`, `DISCOVERY_PORT`, **le certificat (CA-3, CA-4)**, puis la base. Le certificat passe **avant** la base : un refus n'y laisse pas un fichier de base créé (US-001 CA-8, décision #65) |
+| CA-16 | Plusieurs contrôles du démarrage échouent ensemble | Une seule erreur est rapportée. Ordre : `JWT_*`, `PORT`, `MAX_REQUESTS_PER_MINUTE`, `MAX_WS_CONNECTIONS_PER_MINUTE`, `DISCOVERY_PORT`, **le certificat (CA-3, CA-4)**, puis la base (`SQLITE_DB_PATH`, US-001 CA-10, puis l'ouverture). Le certificat passe **avant** la base : un refus n'y laisse pas un fichier de base créé (US-001 CA-8, décision #65) |
 
 ---
 
@@ -67,7 +67,7 @@ Voir [VISION.md](../shared/VISION.md). Le hub tourne sur le PC de l'emprunteur, 
 | Inclus | Exclu |
 |---|---|
 | TLS sur `PORT`, plus aucun HTTP (CA-6, CA-7) | Le client TLS du buzzer, la comparaison d'empreinte, le refus sans empreinte (firmware, US-FW-025) |
-| Génération, réutilisation et refus du certificat (CA-1 à CA-5, CA-15, CA-16) | Lecture et affichage de l'empreinte, confiance au certificat dans le navigateur, écriture au buzzer par Bluetooth (Angular, section ci-dessous) |
+| Génération, réutilisation et refus du certificat (CA-1 à CA-5, CA-15, CA-16) | Lecture de l'empreinte, confiance au certificat dans le navigateur, écriture au buzzer par Bluetooth (Angular, section ci-dessous) |
 | Publication de l'empreinte : route et console (CA-9 à CA-11) | Renouvellement du certificat (constat 3) |
 | URL absolues et ligne d'écoute en `https` (CA-12, CA-13) | Authentification des utilisateurs et des jetons (inchangées) |
 
@@ -78,23 +78,23 @@ Voir [VISION.md](../shared/VISION.md). Le hub tourne sur le PC de l'emprunteur, 
 **Application Angular** (session Angular parallèle du 2026-12-25) :
 - Le navigateur refuse un certificat auto-signé tant que l'emprunteur n'a pas fait l'**exception** : ouvrir une fois `https://<ip>:<PORT>` et accepter, avant d'ouvrir Angular. Sans elle, `fetch` et `WebSocket` échouent **sans message utile** : l'écran de connexion devra le dire (cadrage Angular).
 - `https://` et `wss://` partout ; l'URL du hub en dev et en e2e change. Les e2e Playwright doivent ignorer l'erreur de certificat (`ignoreHTTPSErrors`) ou épingler le certificat de leur hub jetable.
-- À l'appairage (US-FW-024), Angular lit l'empreinte par CA-9 et l'écrit dans `hubFingerprint` (US-FW-025 CA-4 à CA-6). Il l'**affiche** aussi, pour la comparer à la console du hub (CA-11).
+- À l'appairage (US-FW-024), Angular lit l'empreinte par CA-9 et l'écrit dans `hubFingerprint` (US-FW-025 CA-4 à CA-6). Il ne l'**affiche pas** (choix d'Olivier du 2026-12-26, décision #289).
 
 **Firmware** : US-FW-025 telle quelle. Deux points à lui reporter : (a) l'empreinte est publiée **en minuscules** (la comparer sans tenir compte de la casse reste prudent) ; (b) la route est `GET /api/v1/certificate/fingerprint`, **admin seulement** (c'est Angular qui la lit, jamais le buzzer).
 
-**Tests et scripts du hub** : les tests qui démarrent le vrai hub (`src/index.test.ts`, `src/test-support/hub-process.ts`, `hub-on-free-port`, `ws-route.test.ts`) et les scripts de smoke passent en `https`/`wss` avec un certificat jetable dans leur dossier de travail ; ceux qui passent par `inject` ne changent pas. **Le recensement exact et la méthode sont le travail du code** (constat 5).
+**Tests et scripts du hub** : les tests qui démarrent le vrai hub (`src/index.test.ts`, `src/test-support/hub-process.ts`, `hub-on-free-port`, `ws-route.test.ts`) et les scripts de smoke passent en `https`/`wss` avec un certificat jetable dans leur dossier de travail (constat 5) ; ceux qui passent par `inject` ne changent pas.
 
 ---
 
 ## 📝 Constats reportés d'office
 
-1. **HTTP en clair sur le port TLS** : la connexion est fermée par la couche TLS, sans redirection ; comportement de Node, figé par un test à la tranche 2 (CA-6). Aucun client du projet n'envoie de HTTP en clair après cette US.
-2. **Première confiance** : le premier `POST /api/v1/token` d'Angular passe avant que l'emprunteur ait comparé l'empreinte ; un faux hub présent à ce moment verrait le mot de passe admin. Acceptable sur le Wi-Fi d'une maison (cible « soirée entre proches », comme le constat 5 d'US-023). La comparaison avec la console (CA-11) la réduit ; elle ne l'empêche pas. Dette nommée.
+1. **HTTP en clair sur le port TLS** : la connexion est fermée par la couche TLS, sans redirection ; comportement de Node, figé par un test (CA-6). Aucun client du projet n'envoie de HTTP en clair après cette US.
+2. **Première confiance** : le premier `POST /api/v1/token` d'Angular passe sans que l'emprunteur ait pu vérifier l'empreinte ; un faux hub présent à ce moment verrait le mot de passe admin. Acceptable sur le Wi-Fi d'une maison (cible « soirée entre proches », comme le constat 5 d'US-023). Rien ne la réduit dans l'application : Angular n'affiche pas l'empreinte (décision #289). Dette nommée.
 3. **Pas de renouvellement** : 10 ans de validité, aucun renouvellement. Si `tls/` est supprimé ou le hub change de PC, toutes les empreintes sont fausses : il faut réappairer chaque buzzer (US-FW-025 CA-9). La **sauvegarde de `tls/`** est la seule parade : à écrire dans la notice de l'emprunteur. Choix du type de clé : **RSA 2048** (compat. ESP32) ; une courbe elliptique serait plus légère pour le Basic, mais la prise en charge de `selfsigned` et de mbedTLS n'a pas été vérifiée : à mesurer à la tranche 1 du firmware.
 4. **Pas de variable `TLS_DIRECTORY`** : le dossier est fixe. En ajouter une est une décision de conception si les tests d'un hub jetable l'exigent ; ils lancent le hub dans un dossier de travail à eux.
-5. **Impact sur les tests non chiffré** : 118 lignes de `src/**/*.test.ts` contiennent `http://` ou `ws://` (`grep -rn` du 2026-12-25 ; 16 fichiers de `src` au total, production et `test-support` compris) : un ordre de grandeur, pas un recensement. Le lot ne se découpe pas ici ; le recensement ouvre la session de code.
-6. **Non sondé au cadrage** : les sorties de `selfsigned` (CA-5 : noms alternatifs, SHA-256, RSA 2048), `X509Certificate.raw` (CA-9) et la fermeture d'une connexion HTTP en clair (CA-6) sont **à prouver au `red:` de la tranche 2** ; si l'une est infirmée, le CA change dans cette tranche, avec une décision.
-7. **`messages.json`** : son exemple d'URL de base (`http://192.168.1.10:3000`) est changé en `https` **par la tranche 2 (hub)**, dans la PR de code ; aucun message n'est ajouté ni modifié, les gardes CI d'Angular et du firmware ne bougent pas.
+5. **Tests du hub** : un seul certificat jetable par exécution de Vitest (`globalSetup`), généré par le code du hub ; les clients de test (`fetch`, `ws`) lui font confiance et vérifient le TLS. Aucune clé privée n'est versionnée.
+6. **Sondé à la tranche 2** : les sorties de `selfsigned` (CA-5), `X509Certificate.raw` (CA-9), la fermeture d'une connexion HTTP en clair (CA-6) et le refus de TLS 1.0 et 1.1 (CA-7) sont confirmés, aucun CA ne change.
+7. **`messages.json`** : son exemple d'URL de base (`http://192.168.1.10:3000`) est en `https` depuis la tranche 2 ; aucun message n'est ajouté ni modifié, mais le fichier change : les gardes CI d'Angular et du firmware sont rouges jusqu'à sa recopie.
 
 ---
 
