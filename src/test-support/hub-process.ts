@@ -127,7 +127,7 @@ export function canConnect(port: number, host = '127.0.0.1'): Promise<boolean> {
 // Fastify logs each address that the server is bound to, with the port that the system gave it, once listen has succeeded.
 // Unlike a connection to the port, which another server of the run may accept, this line can only come from this hub.
 function saysListeningOn(hub: Hub, port: number): boolean {
-    return hub.standardOutput().includes('"Server listening at http://127.0.0.1:' + port + '"')
+    return hub.standardOutput().includes('"Server listening at https://127.0.0.1:' + port + '"')
 }
 
 export async function waitUntilListening(hub: Hub, port: number): Promise<void> {
@@ -202,7 +202,7 @@ function requestedLines(): string[] {
 }
 
 // The port that the system gave the hub, read in the log that Fastify writes once listen has succeeded (see saysListeningOn).
-const LISTENING_ON_LOOPBACK = /"Server listening at http:\/\/127\.0\.0\.1:(\d+)"/
+const LISTENING_ON_LOOPBACK = /"Server listening at https:\/\/127\.0\.0\.1:(\d+)"/
 
 export async function waitForBoundPort(hub: Hub): Promise<number> {
     await waitUntil(() => LISTENING_ON_LOOPBACK.test(hub.standardOutput()), 'the hub did not say that it listens', hub)
@@ -217,7 +217,7 @@ export const NO_NON_LOOPBACK_IPV4 = FIRST_NON_LOOPBACK_IPV4 === undefined
 const SECONDS_PER_DAY = 86_400
 
 // The startup messages are the standard output lines that are not Fastify's JSON log lines (not prescribed, see US-001):
-// those say "Server listening at http://127.0.0.1:<port>" too, which the messages themselves must not.
+// those say "Server listening at https://127.0.0.1:<port>" too, which the messages themselves must not.
 export function startupLines(hub: Hub): string[] {
     return hub.standardOutput().split(/\r?\n/).filter(line => line.trim() !== '' && !line.startsWith('{'))
 }
@@ -287,7 +287,7 @@ export async function freeUdpPort(): Promise<number> {
 export type HubRequest = (method: string, path: string, body?: unknown) => Promise<Response>
 
 export function requestAs(port: number, token: string): HubRequest {
-    return (method, path, body) => fetch('http://127.0.0.1:' + port + path, {
+    return (method, path, body) => fetch('https://127.0.0.1:' + port + path, {
         method,
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body)
@@ -321,7 +321,7 @@ export function uploadAs(port: number, token: string, questionId: string, type: 
     const form = new FormData()
     form.append('type', type)
     form.append('file', new Blob([new Uint8Array(file)], { type: mimeType }), 'media')
-    return fetch('http://127.0.0.1:' + port + '/api/v1/questions/' + questionId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
+    return fetch('https://127.0.0.1:' + port + '/api/v1/questions/' + questionId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
 }
 
 export const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])

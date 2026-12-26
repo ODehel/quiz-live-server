@@ -1024,7 +1024,7 @@ describe('hub startup: database file permissions', () => {
     it.skipIf(FILE_PERMISSIONS_SKIP !== undefined).each(['read-only file', 'read-only directory'] as const)('US-001/CA-9 answers a write on a %s with the standard 500 and not the SQLite message, after reads that succeed (finding of decision #69)' + SKIPPED_PERMISSIONS, async (kind) => {
         const databasePath = await databaseWithTheThreeTables(kind)
         const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath })
-        const url = (path: string) => 'http://127.0.0.1:' + port + path
+        const url = (path: string) => 'https://127.0.0.1:' + port + path
         const tokenResponse = await fetch(url('/api/v1/token'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'an-admin-password-1' }) })
         const { token } = await tokenResponse.json() as { token: string }
         const authorization = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
@@ -1110,7 +1110,7 @@ describe('real hub test support: each test talks to its own hub', () => {
         expect(port).not.toBe(takenPort)
         expect(hubs.map(started => started.errors().includes('EADDRINUSE'))).toEqual([true, false])
         expect(hubs[1]).toBe(hub)
-        expect((await fetch('http://127.0.0.1:' + port + '/api/v1/health')).status).toBe(200)
+        expect((await fetch('https://127.0.0.1:' + port + '/api/v1/health')).status).toBe(200)
     }, TEST_TIMEOUT_MS)
 
     it('startHubOnFreePort calls its beforeEachAttempt with the port of each attempt, before the hub of that attempt is started', async () => {

@@ -16,7 +16,7 @@ describe('hub recovery of a game left in a question (US-019)', () => {
     async function stoppedHubWithGame(): Promise<{ gameId: string, questionIds: string[] }> {
         seedAccounts(databasePath())
         const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath() })
-        const login = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
+        const login = await fetch('https://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
         const request = requestAs(port, (await login.json() as { token: string }).token)
         const questionIds = await createTenQuestions(request, 'MCQ')
         const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: questionIds })).json() as { id: string }

@@ -57,7 +57,7 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
         const { server, port } = await startOnFreePort(hubOn);
 
         expect(built).toEqual([server]);
-        expect((await fetch(`http://127.0.0.1:${port}/api/v1/health`)).status).toBe(200);
+        expect((await fetch(`https://127.0.0.1:${port}/api/v1/health`)).status).toBe(200);
     });
 
     it("builds the hub on the port that the given probe finds", async () => {
@@ -66,7 +66,7 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
         const { port } = await startOnFreePort(hubOn, probeFinding(probed));
 
         expect(port).toBe(probed);
-        expect((await fetch(`http://127.0.0.1:${probed}/api/v1/health`)).status).toBe(200);
+        expect((await fetch(`https://127.0.0.1:${probed}/api/v1/health`)).status).toBe(200);
     });
 
     it("builds and starts a new hub on another free port when the port probed was taken before the hub could listen there", async () => {
@@ -78,7 +78,7 @@ describe("startOnFreePort: each hub started in the process of the tests listens 
         expect(built).toHaveLength(2);
         expect(built[1]).toBe(server);
         expect(built[0]?.stop).toHaveBeenCalledOnce();
-        expect((await fetch(`http://127.0.0.1:${port}/api/v1/health`)).status).toBe(200);
+        expect((await fetch(`https://127.0.0.1:${port}/api/v1/health`)).status).toBe(200);
     });
 
     it("does not build another hub when the start fails for another cause than a taken port, and gives that failure as it is", async () => {

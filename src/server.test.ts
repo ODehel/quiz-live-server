@@ -1,3 +1,4 @@
+import { get } from 'node:https'
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { QuizServer } from './quiz-server'
@@ -276,12 +277,15 @@ describe('CA-1 - Le serveur démarre sans erreur', () => {
 		configuredPort = started.port
 	})
 	it('should start and answer a real request on the configured port', async () => {
-		const response = await fetch(`http://127.0.0.1:${configuredPort}/api/v1/health`)
+		const response = await fetch(`https://127.0.0.1:${configuredPort}/api/v1/health`)
 		expect(response.status).toBe(200)
 	})
 	it.skipIf(firstExternalIPv4Address === undefined)('should answer on the network address of the machine, not only on loopback', async () => {
-		const response = await fetch(`http://${firstExternalIPv4Address}:${configuredPort}/api/v1/health`)
-		expect(response.status).toBe(200)
+		// The certificate names no address of the network (US-024/CA-5): the client compares it with the name localhost, which is in it.
+		const status = await new Promise((resolve, reject) => {
+			get(`https://${firstExternalIPv4Address}:${configuredPort}/api/v1/health`, { servername: 'localhost' }, response => { response.resume(); resolve(response.statusCode) }).once('error', reject)
+		})
+		expect(status).toBe(200)
 	})
 	afterEach(async () => {
 		await server.stop()

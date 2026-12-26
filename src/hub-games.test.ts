@@ -21,7 +21,7 @@ describe('hub games (US-010, US-011)', () => {
     }
 
     async function loginAs(port: number, credentials: { username: string, password: string }): Promise<string> {
-        const login = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials) })
+        const login = await fetch('https://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials) })
         return (await login.json() as { token: string }).token
     }
 
@@ -113,7 +113,7 @@ describe('hub games (US-010, US-011)', () => {
         const port = await startSeededHub()
         const request = requestAs(port, await loginAs(port, ADMIN))
 
-        const withoutToken = await fetch('http://127.0.0.1:' + port + '/api/v1/games')
+        const withoutToken = await fetch('https://127.0.0.1:' + port + '/api/v1/games')
         const put = await request('PUT', '/api/v1/games')
 
         expect([withoutToken.status, (await withoutToken.json() as { error: string }).error]).toEqual([401, 'UNAUTHORIZED'])
@@ -123,7 +123,7 @@ describe('hub games (US-010, US-011)', () => {
     // A client connected as the hub's WebSocket route sees it: the authentication is the first message, the answer says it is registered.
     async function connectAs(port: number, credentials: { username: string, password: string }): Promise<WebSocket> {
         const token = await loginAs(port, credentials)
-        const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+        const socket = new WebSocket('wss://127.0.0.1:' + port + '/ws')
         await new Promise<void>((done, fail) => {
             socket.once('error', fail)
             socket.once('message', () => done())
@@ -173,7 +173,7 @@ describe('hub games (US-010, US-011)', () => {
         try {
             for (let number = 1; number <= 10; number++) buzzers.push(await connectBuzzer(port, 'quiz_buzzer_' + String(number).padStart(2, '0'), number))
             const token = await loginAs(port, ADMIN)
-            const admin = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+            const admin = new WebSocket('wss://127.0.0.1:' + port + '/ws')
             buzzers.push(admin)
             const answer = await new Promise<{ type: string, role: string }>((done, fail) => {
                 admin.once('error', fail)
@@ -272,7 +272,7 @@ describe('hub games (US-010, US-011)', () => {
             const status = (await (await request('GET', '/api/v1/games/' + created.id)).json() as { status: string }).status
             admin.socket.send(JSON.stringify({ type: 'trigger_title' }))
             const titled = [await drain(admin), ...await Promise.all(buzzers.map(drain))]
-            const file = await fetch('http://127.0.0.1:' + port + path, { headers: { Authorization: 'Bearer ' + await loginAs(port, { username: 'quiz_buzzer_01', password: 'a-buzzer-password-1' }) } })
+            const file = await fetch('https://127.0.0.1:' + port + path, { headers: { Authorization: 'Bearer ' + await loginAs(port, { username: 'quiz_buzzer_01', password: 'a-buzzer-password-1' }) } })
 
             const image = { type: 'question_media', question_index: 0, media: 'image', url: baseOf(port) + path }
             const sound = { type: 'question_media', question_index: 0, media: 'sound', url: baseOf(port) + '/uploads/questions/' + ids[0] + '-audio.wav' }
@@ -468,7 +468,7 @@ describe('hub games (US-010, US-011)', () => {
     // What the hub pushes to it while a game is in progress (the type given) is taken out of its inbox.
     async function connectListening(port: number, credentials: { username: string, password: string }, pushed = 'game_state_sync'): Promise<Inbox> {
         const token = await loginAs(port, credentials)
-        const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+        const socket = new WebSocket('wss://127.0.0.1:' + port + '/ws')
         const inbox = listenTo(socket)
         await new Promise<void>((done, fail) => {
             socket.once('error', fail)
