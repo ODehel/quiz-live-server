@@ -73,13 +73,13 @@ describe("US-024/CA-1 - Without a certificate nor a key", () => {
 describe("US-024/CA-2 - With a certificate and its key", () => {
     it("gives them again without making any nor writing the files", async () => {
         const first = await read();
-        const writtenAt = [statSync(keyFile).mtimeNs, statSync(certFile).mtimeNs];
+        const writtenAt = [statSync(keyFile).mtimeMs, statSync(certFile).mtimeMs];
 
         const second = await read();
 
         expect(second).toEqual(first);
         expect(make).toHaveBeenCalledOnce();
-        expect([statSync(keyFile).mtimeNs, statSync(certFile).mtimeNs]).toEqual(writtenAt);
+        expect([statSync(keyFile).mtimeMs, statSync(certFile).mtimeMs]).toEqual(writtenAt);
     });
 });
 
