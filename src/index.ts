@@ -69,6 +69,8 @@ import Database from 'better-sqlite3';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readDiscoveryPort, readPort } from './common/read-port';
 import { answerToDiscovery } from './common/discovery-answer';
+import { DiskHubCertificate } from './infrastructure/disk-hub-certificate';
+import { selfSignedCertificate } from './infrastructure/selfsigned-certificate';
 import { UdpDiscoveryResponder } from './infrastructure/udp-discovery-responder';
 import { readMaxRequestsPerMinute } from './common/read-max-requests-per-minute';
 import { readMaxWsConnectionsPerMinute } from './common/read-max-ws-connections-per-minute';
@@ -79,10 +81,10 @@ function exitWithStartupFailure(error: unknown): never {
     process.exit(1);
 }
 
-// Every check and every use of the database happens here, in the order of US-003/CA-21 (JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, MAX_WS_CONNECTIONS_PER_MINUTE, DISCOVERY_PORT, SQLITE_DB_PATH, then the database),
+// Every check and every use of the database happens here, in the order of US-003/CA-21 (JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, MAX_WS_CONNECTIONS_PER_MINUTE, DISCOVERY_PORT, the certificate (US-024/CA-16), SQLITE_DB_PATH, then the database),
 // so that a single failure, whichever the step, leaves through exitWithStartupFailure. The first statement addressed to the database
 // is the creation of a table in a repository constructor: an error of a file that is not a SQLite database comes from there.
-function createServer(): { server: QuizServer, reportRecovery: () => void } {
+async function createServer(): Promise<{ server: QuizServer, reportRecovery: () => void }> {
     const jwtSettings: JwtSettings = readJwtSettings(process.env);
     const port: number = readPort(process.env);
     const maxRequestsPerMinute: number = readMaxRequestsPerMinute(process.env);
@@ -90,6 +92,9 @@ function createServer(): { server: QuizServer, reportRecovery: () => void } {
     const discoveryPort: number = readDiscoveryPort(process.env);
     const network = new OsNetwork();
     const mediaBaseUrl: string = readServerBaseUrl(process.env, port, network);
+    const clock = new SystemClock();
+    // Made on the first start, in the working directory of the hub like the database and the uploads, then reused (US-024/CA-1 and CA-2).
+    const certificate = await new DiskHubCertificate(resolve('tls'), () => selfSignedCertificate(clock)).read();
     const processEnvironment: ProcessEnvironment = new ProcessEnvironment();
     const database = new Database(processEnvironment.sqliteDbPath);
     const userRepository = new SqliteUserRepository(database);
@@ -97,7 +102,6 @@ function createServer(): { server: QuizServer, reportRecovery: () => void } {
     const questionRepository = new SqliteQuestionRepository(database);
     const quizRepository = new SqliteQuizRepository(database);
     const gameRepository = new SqliteGameRepository(database);
-    const clock = new SystemClock();
     const registry = new ConnectionRegistry(clock);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
     const wsEventReporter = new PinoWsEventReporter(pino());
@@ -109,6 +113,7 @@ function createServer(): { server: QuizServer, reportRecovery: () => void } {
         uptime: new ProcessUptime(),
         version: readPackageVersion(resolve(__dirname, '..', 'package.json'), pino()),
         port: port,
+        certificate,
         rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) },
         discovery: new UdpDiscoveryResponder(discoveryPort, datagram => answerToDiscovery(datagram, port)),
         requestIds: new Uuidv7Generator()
@@ -195,15 +200,16 @@ function createServer(): { server: QuizServer, reportRecovery: () => void } {
     const reportRecovery = new GameRecovery(clock, gameRepository, quizQuestions, new PinoGameRecoveryReporter(pino())).run();
     const server = new QuizServer({
         server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
-        question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration
+        question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration,
+        certificate: { ...adminProtection, fingerprint: certificate.fingerprint }
     });
     return { server, reportRecovery };
 }
 
-let hub: { server: QuizServer, reportRecovery: () => void };
-try {
-    hub = createServer();
-} catch (error: unknown) {
-    exitWithStartupFailure(error);
+async function startHub(): Promise<void> {
+    const { server, reportRecovery } = await createServer();
+    await server.start();
+    reportRecovery();
 }
-hub.server.start().then(hub.reportRecovery).catch(exitWithStartupFailure);
+
+startHub().catch(exitWithStartupFailure);

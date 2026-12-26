@@ -9,6 +9,7 @@ import questionRoute from './questions/question-route';
 import mediaFileRoute from './questions/media-file-route';
 import quizRoute from './quizzes/quiz-route';
 import gameRoute from './games/game-route';
+import certificateRoute from './routes/certificate-route';
 import notFoundRoute from './routes/not-found-route';
 import soundRoute from './sounds/sound-route';
 import { RouteCatalog } from './routes/route-catalog';
@@ -21,8 +22,9 @@ export class QuizServer {
     private routeCatalog: RouteCatalog = new RouteCatalog();
 
     constructor(configurations: QuizServerConfigurations) {
-        const { logStream, requestIds } = configurations.server;
+        const { logStream, requestIds, certificate } = configurations.server;
         this.app = Fastify({
+            https: { key: certificate.key, cert: certificate.cert, minVersion: 'TLSv1.2' },
             logger: { stream: logStream },
             // The journal writes HTTP_REQUEST and HTTP_RESPONSE (US-022 CA-20, CA-21): the native lines of Fastify would double them.
             // The id of a request is its correlation id (US-022 CA-16), written as such on every line of its journal (CA-10).
@@ -40,6 +42,8 @@ export class QuizServer {
         await this.app.listen({ port: this.configurations.server.port, host: '0.0.0.0' });
         console.log("🚀 Server started at " + this.formatDateNow());
         console.log(this.formatMessageWithIpAndPort());
+        // What the buzzers pin, for the one who looks for why a buzzer refuses this hub (US-024/CA-11).
+        console.log(`🔒 Certificate SHA-256: ${this.configurations.server.certificate.fingerprint}`);
     }
 
     async inject(options: InjectOptions | string): Promise<LightMyRequestResponse> {
@@ -66,6 +70,7 @@ export class QuizServer {
         this.app.register(async (api) => {
             await this.configurations.server.rateLimitMiddleware(api);
             api.register(tokenRoute, this.configurations.token);
+            api.register(certificateRoute, this.configurations.certificate);
             this.registerResourceRoutes(api);
             api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.configurations.theme.tokenValidator, tokenDecoder: this.configurations.theme.tokenDecoder, publicUrls: ['/api/v1/token', '/api/v1/health'] });
         });
@@ -92,8 +97,8 @@ export class QuizServer {
 
     private formatMessageWithIpAndPort() {
         const address = firstExternalIpv4(this.configurations.server.network);
-        if (address === undefined) return `⚠️ No network interface found, listening on http://localhost:${this.configurations.server.port}`;
+        if (address === undefined) return `⚠️ No network interface found, listening on https://localhost:${this.configurations.server.port}`;
 
-        return `📡 Listening on http://${address}:${this.configurations.server.port}`;
+        return `📡 Listening on https://${address}:${this.configurations.server.port}`;
     }
 }

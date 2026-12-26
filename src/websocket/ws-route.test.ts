@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, Mock, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, inject, it, Mock, vi } from "vitest";
 import { QuizServer } from "../quiz-server";
 import { GameInErrorError } from "../games/game-in-error-error";
 import { rawDataToString } from "./raw-data-to-string";
@@ -253,11 +253,12 @@ describe("WebSocket", () => {
         };
         ({ server, port } = await startOnFreePort(free => new QuizServer({
             server: serverConfiguration({ clock: mockClock, network: mockNetwork, port: free, rateLimitMiddleware: rateLimitedTo(1000) }), token: mockTokenRouteConfiguration, theme: mockThemeRouteConfiguration, ws: mockWsRouteConfiguration,
-            question: mockQuestionRouteConfiguration, mediaFile: mockMediaFileRouteConfiguration, quiz: mockQuizRouteConfiguration, game: mockGameRouteConfiguration, sound: mockSoundRouteConfiguration
+            question: mockQuestionRouteConfiguration, mediaFile: mockMediaFileRouteConfiguration, quiz: mockQuizRouteConfiguration, game: mockGameRouteConfiguration, sound: mockSoundRouteConfiguration,
+            certificate: { fingerprint: inject("hubCertificate").fingerprint, tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, middleware: mockMiddleware }
         })));
     });
     it("can connect to web socket", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.close();
@@ -269,7 +270,7 @@ describe("WebSocket", () => {
 
     it("rejects a message carrying an invalid token", async () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "invalid" });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -285,7 +286,7 @@ describe("WebSocket", () => {
     });
 
     it("closes the connection with code and reason when message is not Json-typed", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
             client.on('open', () => {
                 client.send("not json-typed at all");
@@ -300,7 +301,7 @@ describe("WebSocket", () => {
         expect(received.reason).toBe("Invalid token.");
     });
     it("rejects a message without a token", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth" }));
@@ -315,7 +316,7 @@ describe("WebSocket", () => {
         expect(received.reason).toBe("Invalid token.");
     });
     it("rejects a message without a type", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ token: "X" }));
@@ -330,7 +331,7 @@ describe("WebSocket", () => {
         expect(received.reason).toBe("Invalid token.");
     });
     it("closes the connection after the authentication timeout", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
             client.on('open', () => {
                 capturedCallback();
@@ -348,7 +349,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("sub-01");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01" });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -366,7 +367,7 @@ describe("WebSocket", () => {
     });
     it("closes the connection when the token has expired", async () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "expired" })
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -385,7 +386,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("sub-01");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue(null);
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -404,7 +405,7 @@ describe("WebSocket", () => {
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
         mockParticipantResolver.resolve = vi.fn()
             .mockImplementation((sub) => sub === "resolved-sub" ? { username: "quiz_buzzer_01" } : { username: "wrong" });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ username: string }>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -424,7 +425,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ id: "any-id", username: "any-user-name", role });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ role: string }>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -443,7 +444,7 @@ describe("WebSocket", () => {
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ id: "any-id", username: "any-user-name", role: UserRole.PLAYER });
         const frozenNowInSeconds = new Date('2026-04-02T14:32:07').getTime() / 1000;
         mockExpirationExtractor.extract = vi.fn().mockReturnValue(frozenNowInSeconds + 3600);
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ expires_in: number }>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -458,7 +459,7 @@ describe("WebSocket", () => {
     });
     it("reports the connection with IP address even when authentication fails", async () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "invalid" });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -470,7 +471,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.connected).toHaveBeenCalledWith("127.0.0.1");
     });
     it("rejects a first message that is the JSON null with 4001 and reports the invalid token", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         client.on('open', () => client.send("null"));
         const received = await new Promise<{ code: number, reason: string }>((resolve) => {
             client.on('close', (code, reason) => resolve({ code, reason: reason.toString() }));
@@ -482,7 +483,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ id: "any-id", username: "any-user-name", role: UserRole.PLAYER });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         client.on('open', () => client.send(JSON.stringify({ type: "auth", token: 42 })));
         const outcome = await new Promise<{ code: number, reason: string } | { message: string }>((resolve) => {
             client.on('message', (data) => resolve({ message: rawDataToString(data) }));
@@ -495,7 +496,7 @@ describe("WebSocket", () => {
     });
     it("reports an authentication failure on an invalid token", async () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: false, reason: "invalid" });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
 
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
@@ -511,7 +512,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.invalidToken).toHaveBeenCalledWith("127.0.0.1");
     });
     it("reports an authentication failure when message is not Json-typed", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
 
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
@@ -527,7 +528,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.invalidToken).toHaveBeenCalledWith("127.0.0.1");
     });
     it("reports an authentication failure when message has no type", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ token: "X" }));
@@ -542,7 +543,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.invalidToken).toHaveBeenCalledWith("127.0.0.1");
     });
     it("reports an authentication failure when message has no token", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth" }));
@@ -559,7 +560,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("sub-01");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue(null);
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -574,7 +575,7 @@ describe("WebSocket", () => {
     });
 
     it("reports an authentication failure after the authentication timeout", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 capturedCallback();
@@ -591,7 +592,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("sub-01");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01" });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         let authenticated = false
         const received = await new Promise<{ code: number }>((resolve, reject) => {
             client.on('open', () => client.send(JSON.stringify({ type: "auth", token: "X" })))
@@ -612,7 +613,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("sub-01");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01" });
-        const clientA = new WebSocket(`ws://localhost:${port}/ws`);
+        const clientA = new WebSocket(`wss://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
         let closeCodeA: number;
@@ -622,7 +623,7 @@ describe("WebSocket", () => {
             clientA.on('message', () => {
                 if (!authenticated) {
                     authenticated = true
-                    clientB = new WebSocket(`ws://localhost:${port}/ws`);
+                    clientB = new WebSocket(`wss://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "X" })));
                     clientB.on('message', () => {
                         setTimeout(() => resolve({ code: closeCodeA, reason: closeReasonA }), 100);
@@ -643,7 +644,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("sub-01");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        const clientA = new WebSocket(`ws://localhost:${port}/ws`);
+        const clientA = new WebSocket(`wss://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
         const syncMessage = await new Promise<{ type: string, connected_buzzers: string[] }>((resolve, reject) => {
@@ -651,7 +652,7 @@ describe("WebSocket", () => {
             clientA.on('message', () => {
                 if (!authenticated) {
                     authenticated = true;
-                    clientB = new WebSocket(`ws://localhost:${port}/ws`);
+                    clientB = new WebSocket(`wss://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "X" })));
                     clientB.on('message', (data) => {
                         const message = JSON.parse(rawDataToString(data)) as { type: string, connected_buzzers: string[] };
@@ -674,7 +675,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation(token => token === "token-A" ? "sub-A" : "sub-B");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        const clientA = new WebSocket(`ws://localhost:${port}/ws`);
+        const clientA = new WebSocket(`wss://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
@@ -682,7 +683,7 @@ describe("WebSocket", () => {
             clientA.on('message', () => {
                 if (!authenticated) {
                     authenticated = true;
-                    clientB = new WebSocket(`ws://localhost:${port}/ws`);
+                    clientB = new WebSocket(`wss://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "token-B" })));
                     clientB.on('message', () => reject(new Error("expected close, but received a message")));
                     clientB.on('close', (code, reason) => resolve({ code, reason: reason.toString() }));
@@ -699,7 +700,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation(token => token === "token-A" ? "sub-A" : "sub-B");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        const clientA = new WebSocket(`ws://localhost:${port}/ws`);
+        const clientA = new WebSocket(`wss://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
         await new Promise<{ code: number, reason: string }>((resolve, reject) => {
@@ -707,7 +708,7 @@ describe("WebSocket", () => {
             clientA.on('message', () => {
                 if (!authenticated) {
                     authenticated = true;
-                    clientB = new WebSocket(`ws://localhost:${port}/ws`);
+                    clientB = new WebSocket(`wss://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "token-B" })));
                     clientB.on('message', () => reject(new Error("expected close, but received a message")));
                     clientB.on('close', (code, reason) => resolve({ code, reason: reason.toString() }));
@@ -722,7 +723,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation(token => token === "token-A" ? "sub-A" : "sub-B");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01", role: UserRole.ADMIN });
-        const clientA = new WebSocket(`ws://localhost:${port}/ws`);
+        const clientA = new WebSocket(`wss://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
         let closeCodeA: number;
@@ -732,7 +733,7 @@ describe("WebSocket", () => {
             clientA.on('message', () => {
                 if (!authenticated) {
                     authenticated = true
-                    clientB = new WebSocket(`ws://localhost:${port}/ws`);
+                    clientB = new WebSocket(`wss://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "token-B" })));
                     clientB.on('message', () => {
                         setTimeout(() => resolve({ code: closeCodeA, reason: closeReasonA }), 100);
@@ -753,7 +754,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation(token => token === "token-A" ? "sub-A" : "sub-B");
         mockParticipantResolver.resolve = vi.fn().mockImplementation(sub => sub === "sub-A" ? { username: "quiz_buzzer_01", role: UserRole.PLAYER } : { username: "admin", role: UserRole.ADMIN });
-        const clientA = new WebSocket(`ws://localhost:${port}/ws`);
+        const clientA = new WebSocket(`wss://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
         await new Promise<void>((resolve, reject) => {
@@ -761,7 +762,7 @@ describe("WebSocket", () => {
             clientA.on('message', () => {
                 if (!authenticated) {
                     authenticated = true;
-                    clientB = new WebSocket(`ws://localhost:${port}/ws`);
+                    clientB = new WebSocket(`wss://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "token-B" })));
                     clientB.on('message', () => {
                         setTimeout(() => resolve(), 100);
@@ -784,7 +785,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
         mockParticipantResolver.resolve = vi.fn().mockReturnValue({ username: "quiz_buzzer_01" });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -817,7 +818,7 @@ describe("WebSocket", () => {
                 return { username: "admin", role: UserRole.ADMIN };
             }
         });
-        const clientA = new WebSocket(`ws://localhost:${port}/ws`);
+        const clientA = new WebSocket(`wss://localhost:${port}/ws`);
         let clientB: WebSocket;
         let clientC: WebSocket;
         let clientAAuthenticated = false;
@@ -827,12 +828,12 @@ describe("WebSocket", () => {
             clientA.on('message', () => {
                 if (!clientAAuthenticated) {
                     clientAAuthenticated = true;
-                    clientB = new WebSocket(`ws://localhost:${port}/ws`);
+                    clientB = new WebSocket(`wss://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "token-B" })));
                     clientB.on('message', () => {
                         if (!clientBAuthenticated) {
                             clientBAuthenticated = true;
-                            clientC = new WebSocket(`ws://localhost:${port}/ws`);
+                            clientC = new WebSocket(`wss://localhost:${port}/ws`);
                             clientC.on('open', () => clientC.send(JSON.stringify({ type: "auth", token: "token-C" })));
                             clientC.on('message', () => resolve());
                             clientC.on('error', (err) => reject(err));
@@ -852,7 +853,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
         mockParticipantResolver.resolve = vi.fn().mockReturnValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -869,7 +870,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
         mockParticipantResolver.resolve = vi.fn().mockReturnValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -883,7 +884,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.disconnected).toHaveBeenCalled();
     });
     it("does not report a disconnection when the client was never authenticated", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.close();
@@ -897,7 +898,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation(token => token === "token-A" ? "sub-A" : "sub-B");
         mockParticipantResolver.resolve = vi.fn().mockResolvedValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        const clientA = new WebSocket(`ws://localhost:${port}/ws`);
+        const clientA = new WebSocket(`wss://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
         await new Promise<void>((resolve, reject) => {
@@ -905,7 +906,7 @@ describe("WebSocket", () => {
             clientA.on('message', () => {
                 if (!authenticated) {
                     authenticated = true
-                    clientB = new WebSocket(`ws://localhost:${port}/ws`);
+                    clientB = new WebSocket(`wss://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "token-B" })));
                     clientB.on('message', () => {
                         clientA.close();
@@ -930,7 +931,7 @@ describe("WebSocket", () => {
                     return { username: "quiz_buzzer_01", role: UserRole.PLAYER };
                 }
             });
-        const clientA = new WebSocket(`ws://localhost:${port}/ws`);
+        const clientA = new WebSocket(`wss://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
         await new Promise<void>((resolve, reject) => {
@@ -938,7 +939,7 @@ describe("WebSocket", () => {
             clientA.on('message', (data) => {
                 if (!authenticated) {
                     authenticated = true
-                    clientB = new WebSocket(`ws://localhost:${port}/ws`);
+                    clientB = new WebSocket(`wss://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "token-B" })));
                     clientB.on('error', (err) => reject(err));
                 } else {
@@ -956,7 +957,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
         mockParticipantResolver.resolve = vi.fn().mockReturnValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -986,7 +987,7 @@ describe("WebSocket", () => {
                     return { username: "quiz_buzzer_01", role: UserRole.PLAYER };
                 }
             });
-        const clientA = new WebSocket(`ws://localhost:${port}/ws`);
+        const clientA = new WebSocket(`wss://localhost:${port}/ws`);
         let clientB: WebSocket;
         let authenticated = false;
         await new Promise<void>((resolve, reject) => {
@@ -994,7 +995,7 @@ describe("WebSocket", () => {
             clientA.on('message', (data) => {
                 if (!authenticated) {
                     authenticated = true
-                    clientB = new WebSocket(`ws://localhost:${port}/ws`);
+                    clientB = new WebSocket(`wss://localhost:${port}/ws`);
                     clientB.on('open', () => clientB.send(JSON.stringify({ type: "auth", token: "token-B" })));
                     clientB.on('message', () => clientB.close());
                     clientB.on('error', (err) => reject(err));
@@ -1014,7 +1015,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
         mockParticipantResolver.resolve = vi.fn().mockReturnValue({ username: "quiz_buzzer_01", role: UserRole.PLAYER });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -1036,7 +1037,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
         mockParticipantResolver.resolve = vi.fn().mockReturnValue({ username: "admin", role: UserRole.ADMIN });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -1069,7 +1070,7 @@ describe("WebSocket", () => {
                     return { username: "quiz_buzzer_01", role: UserRole.PLAYER };
                 }
             });
-        const playerSocket = new WebSocket(`ws://localhost:${port}/ws`);
+        const playerSocket = new WebSocket(`wss://localhost:${port}/ws`);
         let adminSocket: WebSocket;
         let authenticated = false;
         await new Promise<void>((resolve, reject) => {
@@ -1077,7 +1078,7 @@ describe("WebSocket", () => {
             playerSocket.on('message', () => {
                 if (!authenticated) {
                     authenticated = true
-                    adminSocket = new WebSocket(`ws://localhost:${port}/ws`);
+                    adminSocket = new WebSocket(`wss://localhost:${port}/ws`);
                     adminSocket.on('message', (raw) => {
                         const msg = parseJson<{ type: string; connected_buzzers: typeof connectedBuzzers }>(rawDataToString(raw));
                         if (msg.type === 'auth_success') {
@@ -1101,7 +1102,7 @@ describe("WebSocket", () => {
     });
     it("closes the connection when an error is thrown", async () => {
         mockTokenValidator.inspectToken = vi.fn().mockImplementation(() => { throw new Error(); });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -1116,7 +1117,7 @@ describe("WebSocket", () => {
     });
     it("reports an internal error when the processing throws", async () => {
         mockTokenValidator.inspectToken = vi.fn().mockImplementation(() => { throw new Error(); });
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -1131,7 +1132,7 @@ describe("WebSocket", () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockReturnValue("resolved-sub");
         mockParticipantResolver.resolve = vi.fn().mockRejectedValue(new Error());
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const received = await new Promise<{ code: number, reason: string }>((resolve, reject) => {
             client.on('open', () => {
                 client.send(JSON.stringify({ type: "auth", token: "X" }));
@@ -1146,7 +1147,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.internalError).toHaveBeenCalledWith("127.0.0.1");
     });
     it("rejects the sixteenth connection from the same ip within a minute", async () => {
-        const openClients = Array.from({ length: 15 }, () => new WebSocket(`ws://localhost:${port}/ws`));
+        const openClients = Array.from({ length: 15 }, () => new WebSocket(`wss://localhost:${port}/ws`));
         await Promise.all(openClients.map(client =>
             new Promise<void>((resolve, reject) => {
                 client.on('open', () => resolve());
@@ -1154,7 +1155,7 @@ describe("WebSocket", () => {
             })
         ));
 
-        const sixteenthClient = new WebSocket(`ws://localhost:${port}/ws`);
+        const sixteenthClient = new WebSocket(`wss://localhost:${port}/ws`);
         const closeCode = await new Promise<number>((resolve, reject) => {
             sixteenthClient.on('close', (code) => resolve(code));
             sixteenthClient.on('error', (err) => reject(err));
@@ -1166,7 +1167,7 @@ describe("WebSocket", () => {
         sixteenthClient.close();
     });
     it("reports a connection rate limited when the sixteenth connection from the same ip within a minute is tried", async () => {
-        const openClients = Array.from({ length: 15 }, () => new WebSocket(`ws://localhost:${port}/ws`));
+        const openClients = Array.from({ length: 15 }, () => new WebSocket(`wss://localhost:${port}/ws`));
         await Promise.all(openClients.map(client =>
             new Promise<void>((resolve, reject) => {
                 client.on('open', () => resolve());
@@ -1174,7 +1175,7 @@ describe("WebSocket", () => {
             })
         ));
 
-        const sixteenthClient = new WebSocket(`ws://localhost:${port}/ws`);
+        const sixteenthClient = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>((resolve, reject) => {
             sixteenthClient.on('close', resolve);
             sixteenthClient.on('error', (err) => reject(err));
@@ -1186,7 +1187,7 @@ describe("WebSocket", () => {
         sixteenthClient.close();
     });
     it("rejects an upgrade request on a different path of ws", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/wrong-path-for-test`);
+        const client = new WebSocket(`wss://localhost:${port}/wrong-path-for-test`);
         const received = await new Promise<{ code: number }>((resolve, reject) => {
             client.on('open', () => reject(new Error("upgrade should have been refused")));
             client.on('unexpected-response', (req, res) => {
@@ -1892,7 +1893,7 @@ describe("WebSocket", () => {
         vi.mocked(mockWsEventReporter.connected).mockImplementation(() => { ids.connected = currentCorrelationId(); });
         vi.mocked(mockWsEventReporter.gameStateSyncSent).mockImplementation(() => { ids.gameStateSyncSent = currentCorrelationId(); });
         vi.mocked(mockWsEventReporter.authenticated).mockImplementation(() => { ids.authenticated = currentCorrelationId(); });
-        const admin = new WebSocket(`ws://localhost:${port}/ws`);
+        const admin = new WebSocket(`wss://localhost:${port}/ws`);
         admin.once('open', () => admin.send(JSON.stringify({ type: "auth", token: "token-A" })));
         await vi.waitFor(() => expect(mockWsEventReporter.gameStateSyncSent).toHaveBeenCalled());
         expect(ids).toEqual({ connected: undefined, authenticated: "first-message", gameStateSyncSent: "first-message" });
@@ -1902,7 +1903,7 @@ describe("WebSocket", () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         const state = { game_id: gameIdOf("g1"), status: "IN_ERROR" as const, question_index: 1, quiz_id: quizIdOf("q1"), participants: [{ order: 1, name: "Alice", cumulative_score: 5, buzzer_username: null }] };
         vi.mocked(gamePilot.adminGameState).mockResolvedValue(state);
-        const admin = new WebSocket(`ws://localhost:${port}/ws`);
+        const admin = new WebSocket(`wss://localhost:${port}/ws`);
         const received: { type: string }[] = [];
         admin.on('message', (data) => received.push(parseJson<{ type: string }>(rawDataToString(data))));
         admin.once('open', () => admin.send(JSON.stringify({ type: "auth", token: "token-A" })));
@@ -2137,7 +2138,7 @@ describe("WebSocket", () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         vi.mocked(gamePilot.adminGameState).mockRejectedValue(new Error("the game cannot be read"));
 
-        const admin = new WebSocket(`ws://localhost:${port}/ws`);
+        const admin = new WebSocket(`wss://localhost:${port}/ws`);
         const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
         admin.once('open', () => admin.send(JSON.stringify({ type: "auth", token: "token-A" })));
 
@@ -2789,7 +2790,7 @@ describe("WebSocket", () => {
         admin.close();
     });
     it("US-015/CA-2 and US-021/CA-1 starts no heartbeat and no token warning for a connection that has not authenticated", async () => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         await new Promise<void>(resolve => client.once("open", () => resolve()));
         await vi.waitFor(() => expect(mockWsEventReporter.connected).toHaveBeenCalledOnce());
 
@@ -3703,7 +3704,7 @@ describe("WebSocket", () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         const { client: buzzer } = await connectAuthenticated(port, "token-B");
         const buzzerTypes = collectTypes(buzzer);
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         const closing = closeOf(client);
         client.once('open', () => client.send(JSON.stringify(message)));
 
@@ -3915,7 +3916,7 @@ const INTERMEDIATE_RANKING = [
     { rank: 1, participant_name: "Alice", participant_order: participantOrderOf(1), buzzer_username: "user of token-B", cumulative_score: 10, total_time_ms: 4000 },
     { rank: 2, participant_name: "Bob", participant_order: participantOrderOf(2), buzzer_username: null, cumulative_score: 0, total_time_ms: 20000 }
 ];
-const MEDIA_BASE_URL = "http://192.168.1.10:3000";
+const MEDIA_BASE_URL = "https://192.168.1.10:3000";
 const IMAGE_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-image.jpg";
 const AUDIO_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-audio.wav";
 const JINGLE_ID = "019d9a00-0000-7000-8000-000000000001";
@@ -3928,12 +3929,21 @@ function parseJson<T>(raw: string): T {
 }
 
 // Resolves with the client and the first answer of the hub to its authentication message, rejects if the hub closes it first.
+// The hub sends in one go what follows that answer (the state of the game, say): the pong, or the closing, which comes after it, says that all of it is
+// received, so that what the client receives from then on is due to the test alone.
 function connectAuthenticated(port: number, token: string, options?: WebSocket.ClientOptions): Promise<{ client: WebSocket, answer: unknown }> {
     return new Promise((resolve, reject) => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`, options);
+        const client = new WebSocket(`wss://localhost:${port}/ws`, options);
         client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
-        client.once('message', (data) => resolve({ client, answer: parseJson(rawDataToString(data)) }));
-        client.once('close', (code) => reject(new Error(`closed with code ${code} before any answer`)));
+        const refused = (code: number) => reject(new Error(`closed with code ${code} before any answer`));
+        client.once('close', refused);
+        client.once('message', (data) => {
+            const received = () => resolve({ client, answer: parseJson(rawDataToString(data)) });
+            client.off('close', refused);
+            client.once('pong', received);
+            client.once('close', received);
+            client.ping();
+        });
         client.once('error', reject);
     });
 }
@@ -3953,7 +3963,7 @@ function collectTypes(client: WebSocket): string[] {
 
 // A client that authenticates and keeps every message it receives, whenever they come.
 function authenticateLogging(port: number, token: string): { client: WebSocket, messages: { type: string, username?: string }[] } {
-    const client = new WebSocket(`ws://localhost:${port}/ws`);
+    const client = new WebSocket(`wss://localhost:${port}/ws`);
     const messages: { type: string, username?: string }[] = [];
     client.on('message', data => messages.push(parseJson<{ type: string, username?: string }>(rawDataToString(data))));
     client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
@@ -3979,7 +3989,7 @@ async function disconnectionsToldOnceClosed(admin: ReturnType<typeof authenticat
 // Resolves with the close code and reason the hub gives to the authentication of the token, rejects if the hub answers it.
 function connectRefused(port: number, token: string): Promise<{ code: number, reason: string }> {
     return new Promise((resolve, reject) => {
-        const client = new WebSocket(`ws://localhost:${port}/ws`);
+        const client = new WebSocket(`wss://localhost:${port}/ws`);
         client.once('open', () => client.send(JSON.stringify({ type: "auth", token })));
         client.once('message', () => reject(new Error("expected close, but received a message")));
         client.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));

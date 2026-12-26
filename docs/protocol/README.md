@@ -45,7 +45,7 @@ Un objet JSON à une clé, `messages` : un tableau d'entrées, toutes de la mêm
   sont absents du fichier : il ne tient que ce que le hub envoie réellement.
 - `buzzer_connected` a pour référence l'arrivée d'un buzzer (US-009 CA-27) : le hub ne l'envoie pas à l'admin pour sa propre connexion.
 - Les jetons des exemples (`admin-token`, `buzzer-01-token`) sont ceux de la partie scriptée ; un vrai client envoie son JWT. L'URL de base des médias
-  est `http://192.168.1.10:3000`.
+  est `https://192.168.1.10:3000`.
 
 ## Ce que prouve le test
 

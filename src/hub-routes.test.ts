@@ -4,14 +4,13 @@ import Database from 'better-sqlite3'
 import jwt from 'jsonwebtoken'
 import { createSocket } from 'node:dgram'
 import { join, resolve } from 'node:path'
-import { request as httpRequest } from 'node:http'
+import { request as httpRequest } from 'node:https'
 import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
-import { freePort } from './test-support/hub-on-free-port'
 import { heldUdpPort } from './test-support/held-udp-port'
 import { signedToken } from './test-support/signed-token'
 import { describe, expect, it, vi } from 'vitest'
-import { JWT_SECRET, WAIT_MS, TEST_TIMEOUT_MS, workDirectory, useHubWorkDirectory, startHub, filesOfWorkDirectory, exitOf, startHubOnFreePort, withRequestedPortsRecorded, requestedPortsFile, requestedPorts, requestedDiscoveryPorts, FIRST_NON_LOOPBACK_IPV4, NO_NON_LOOPBACK_IPV4, seedAccounts, expectRefusedWithoutListening, SQLITE_DB_PATH_REFUSAL, freeUdpPort, requestAs, createQuestions, createTenQuestions, uploadAs, JPEG, WAV, type Hub, type HubRequest, type QuestionType } from './test-support/hub-process'
+import { JWT_SECRET, WAIT_MS, TEST_TIMEOUT_MS, workDirectory, useHubWorkDirectory, filesOfWorkDirectory, startHubOnFreePort, withRequestedPortsRecorded, requestedPortsFile, requestedDiscoveryPorts, FIRST_NON_LOOPBACK_IPV4, NO_NON_LOOPBACK_IPV4, seedAccounts, refusedHub, SQLITE_DB_PATH_REFUSAL, freeUdpPort, requestAs, createQuestions, createTenQuestions, uploadAs, JPEG, WAV, type Hub, type HubRequest, type QuestionType } from './test-support/hub-process'
 
 useHubWorkDirectory()
 
@@ -35,7 +34,7 @@ describe('hub token lifetime (JWT_EXPIRATION)', () => {
         seedAccounts(databasePath)
         const { port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath, ...overrides })
 
-        const response = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
+        const response = await fetch('https://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
 
         expect(response.status).toBe(200)
         const body = await response.json() as { token: string, expires_in: number }
@@ -104,7 +103,7 @@ async function startSeededHub(expiration: string): Promise<{ hub: Hub, port: num
 
 // The token that a real `POST /api/v1/token` gives the buzzer of the seed.
 async function buzzerToken(port: number): Promise<string> {
-    const login = await fetch('http://127.0.0.1:' + port + '/api/v1/token', {
+    const login = await fetch('https://127.0.0.1:' + port + '/api/v1/token', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'quiz_buzzer_01', password: 'a-buzzer-password-1' })
     })
     const { token } = await login.json() as { token: string }
@@ -118,7 +117,7 @@ describe('hub token expiry warning (US-021)', () => {
     it('US-021/CA-1 and CA-2 sends token_expiring_soon with 300 seconds left to a buzzer authenticated with a token of 301 seconds', async () => {
         const { hub, port } = await startSeededHub('301')
         const token = await buzzerToken(port)
-        const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+        const socket = new WebSocket('wss://127.0.0.1:' + port + '/ws')
         const warnings: object[] = []
         socket.on('message', data => {
             const message = JSON.parse(rawDataToString(data)) as { type: string }
@@ -144,7 +143,7 @@ describe('hub token expiry (US-021)', () => {
     // A real login of the buzzer of the seed, then a real WebSocket that authenticates with its token; resolves with all it received once it is closed.
     async function sessionUntilClosed(port: number): Promise<Session> {
         const token = await buzzerToken(port)
-        const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+        const socket = new WebSocket('wss://127.0.0.1:' + port + '/ws')
         const messages: { type: string }[] = []
         socket.on('message', data => messages.push(JSON.parse(rawDataToString(data)) as { type: string }))
         socket.once('open', () => socket.send(JSON.stringify({ type: 'auth', token })))
@@ -182,7 +181,7 @@ describe('hub token (token_type and JWT_SECRET)', () => {
         seedAccounts(databasePath)
         const { port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath, JWT_SECRET: TOKEN_SECRET })
 
-        const response = await fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
+        const response = await fetch('https://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) })
 
         expect(response.status).toBe(200)
         return await response.json() as { token: string, token_type: string }
@@ -223,7 +222,7 @@ async function startHubRequestingAsAdmin(overrides: Record<string, string | unde
     const { port, token } = await startHubForAdmin(overrides)
     const headers: Record<string, string> = { Authorization: 'Bearer ' + token }
     if (route.hasBody) headers['Content-Type'] = 'application/json'
-    return () => fetch('http://127.0.0.1:' + port + route.path, { method: route.method, headers, body: route.hasBody ? '{}' : undefined })
+    return () => fetch('https://127.0.0.1:' + port + route.path, { method: route.method, headers, body: route.hasBody ? '{}' : undefined })
 }
 
 // Starts a hub on a free port and signs a valid admin token with the JWT_SECRET of the hub.
@@ -236,15 +235,6 @@ async function startHubForAdmin(overrides: Record<string, string | undefined>): 
 // JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, MAX_WS_CONNECTIONS_PER_MINUTE, then the database, and gives it to the connection policy of the WebSocket route (15 when it is absent).
 // The rule is proved by read-max-ws-connections-per-minute.test.ts and the window by ws-connection-policy.test.ts. Every refusal leaves the working directory empty.
 const MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL = 'Server starting failed: MAX_WS_CONNECTIONS_PER_MINUTE must be an integer between 1 and 2147483647, written with digits only.'
-
-// A hub that leaves with exit code 1 and a single startup error, having listened on nothing; resolves with it for the assertions on the message.
-async function refusedHub(overrides: Record<string, string | undefined>, port?: string): Promise<Hub> {
-    const hub = startHub(port ?? String(await freePort()), withRequestedPortsRecorded(overrides))
-    expectRefusedWithoutListening(hub, await exitOf(hub))
-    expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
-    expect(requestedPorts()).toEqual([])
-    return hub
-}
 
 describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
     it.each(['', 'abc', '1.5', '0', '-1', '  \t', '2147483648'])('US-009/CA-26 refuses to start when MAX_WS_CONNECTIONS_PER_MINUTE is %j: exit code 1, the message on the error output, nothing listens, no database created', async (invalid) => {
@@ -447,13 +437,15 @@ describe('hub discovery by the buzzers (US-023)', () => {
 describe('hub WebSocket connection rate limit (MAX_WS_CONNECTIONS_PER_MINUTE)', () => {
     // `attempts - 1` connections are opened and awaited, then the last one is tried: its closing is the answer.
     async function closeCodeOfAttempt(port: number, attempts: number): Promise<number> {
-        const opened = Array.from({ length: attempts - 1 }, () => new WebSocket('ws://127.0.0.1:' + port + '/ws'))
-        const last = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+        const opened = Array.from({ length: attempts - 1 }, () => new WebSocket('wss://127.0.0.1:' + port + '/ws'))
         try {
             await Promise.all(opened.map(socket => new Promise<void>((open, fail) => { socket.once('open', () => open()); socket.once('error', fail) })))
+            // Tried once the others are open: the handshakes of connections opened together may end in another order.
+            const last = new WebSocket('wss://127.0.0.1:' + port + '/ws')
+            opened.push(last)
             return await new Promise<number>((closed, fail) => { last.once('close', code => closed(code)); last.once('error', fail) })
         } finally {
-            [...opened, last].forEach(socket => socket.close())
+            opened.forEach(socket => socket.close())
         }
     }
 
@@ -471,7 +463,7 @@ describe('hub WebSocket connection rate limit (MAX_WS_CONNECTIONS_PER_MINUTE)', 
 
     it('US-009/CA-26 does not close the 3rd connection of a minute when MAX_WS_CONNECTIONS_PER_MINUTE is 3', async () => {
         const { port } = await startHubOnFreePort({ MAX_WS_CONNECTIONS_PER_MINUTE: '3' })
-        const sockets = Array.from({ length: 3 }, () => new WebSocket('ws://127.0.0.1:' + port + '/ws'))
+        const sockets = Array.from({ length: 3 }, () => new WebSocket('wss://127.0.0.1:' + port + '/ws'))
         const closes: number[] = []
         sockets.forEach(socket => socket.on('close', code => closes.push(code)))
         try {
@@ -497,7 +489,7 @@ describe('hub token rate limit (MAX_REQUESTS_PER_MINUTE)', () => {
         const databasePath = join(workDirectory, 'hub.db')
         seedAccounts(databasePath)
         const { port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath, ...overrides })
-        return () => fetch('http://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'an-admin-password-1' }) })
+        return () => fetch('https://127.0.0.1:' + port + '/api/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'an-admin-password-1' }) })
     }
 
     it('US-003/CA-13 answers the 101st POST /api/v1/token of a minute from the same address with 429 RATE_LIMIT_EXCEEDED and Retry-After 60 when MAX_REQUESTS_PER_MINUTE is absent', async () => {
@@ -597,7 +589,7 @@ describe('hub themes by id: the form of the id is judged, not its version (decis
     async function startThemesHub(): Promise<(method: string, path: string, init?: { contentType?: string, body?: string }) => Promise<Response>> {
         const { port } = await startHubOnFreePort()
         const token = signedToken(JWT_SECRET, 'admin')
-        return (method, path, init = {}) => fetch('http://127.0.0.1:' + port + path, {
+        return (method, path, init = {}) => fetch('https://127.0.0.1:' + port + path, {
             method,
             headers: { Authorization: 'Bearer ' + token, ...(init.contentType === undefined ? {} : { 'Content-Type': init.contentType }) },
             body: init.body
@@ -663,7 +655,7 @@ describe('hub token expiry over HTTP (CA-Bearer): a really expired token is refu
         const { port } = await startHubOnFreePort()
         const issuedAt = Math.floor(Date.now() / 1000) - 7200
         const token = signedToken(JWT_SECRET, 'admin', { iat: issuedAt, exp: Math.floor(Date.now() / 1000) + secondsFromNow })
-        return fetch('http://127.0.0.1:' + port + '/api/v1/themes', { headers: { Authorization: 'Bearer ' + token } })
+        return fetch('https://127.0.0.1:' + port + '/api/v1/themes', { headers: { Authorization: 'Bearer ' + token } })
     }
 
     it.each([-1, -3600])('answers 401 UNAUTHORIZED to a token expired %i seconds ago', async (secondsFromNow) => {
@@ -691,7 +683,7 @@ describe('hub unknown route rate limit (MAX_REQUESTS_PER_MINUTE)', () => {
 
     async function startUnknownRouteHub(overrides: Record<string, string | undefined>): Promise<() => Promise<Response>> {
         const { port } = await startHubOnFreePort(overrides)
-        return () => fetch('http://127.0.0.1:' + port + UNKNOWN_URL)
+        return () => fetch('https://127.0.0.1:' + port + UNKNOWN_URL)
     }
 
     // Under the limit every answer is the standard 404 (status and body asserted on each one); the next one is the standard 429.
@@ -727,7 +719,7 @@ describe('hub health (US-020)', () => {
 
     async function startHealthHub(): Promise<{ hub: Hub, url: string }> {
         const { hub, port } = await startHubOnFreePort()
-        return { hub, url: 'http://127.0.0.1:' + port + '/api/v1/health' }
+        return { hub, url: 'https://127.0.0.1:' + port + '/api/v1/health' }
     }
 
     it('US-020/CA-1 to CA-5 answers 200 without a token with the version of package.json, not unknown, when the hub runs from another folder', async () => {
@@ -965,7 +957,7 @@ describe('hub media of a question (US-016)', () => {
         const { port, token, id } = await startWithAQuestionAndItsImage()
         const path = `/uploads/questions/${id}-image.jpg`
         const tokenOf = (role: string) => signedToken(JWT_SECRET, role)
-        const read = (url: string, bearer?: string) => fetch('http://127.0.0.1:' + port + url, { headers: bearer === undefined ? {} : { Authorization: 'Bearer ' + bearer } })
+        const read = (url: string, bearer?: string) => fetch('https://127.0.0.1:' + port + url, { headers: bearer === undefined ? {} : { Authorization: 'Bearer ' + bearer } })
         const contentOf = async (response: Response) => [response.status, response.headers.get('content-type'), response.headers.get('content-length'), Buffer.from(await response.arrayBuffer()).equals(JPEG)]
 
         const byBuzzer = await read(path, tokenOf('buzzer'))
@@ -983,7 +975,7 @@ describe('hub media of a question (US-016)', () => {
     it('US-005/CA-44 and CA-44b, US-016/CA-39 deletes the image and the audio of a deleted question from the disk, and answers 404 to a GET of them', async () => {
         const { port, token, request, id } = await startWithAQuestionAndItsImage()
         await uploadAs(port, token, id, 'audio', WAV, 'audio/wav')
-        const read = (filename: string) => fetch('http://127.0.0.1:' + port + '/uploads/questions/' + filename, { headers: { Authorization: 'Bearer ' + token } })
+        const read = (filename: string) => fetch('https://127.0.0.1:' + port + '/uploads/questions/' + filename, { headers: { Authorization: 'Bearer ' + token } })
 
         const deletion = await request('DELETE', '/api/v1/questions/' + id)
 
@@ -1007,7 +999,7 @@ function uploadSoundAs(port: number, token: string, name: string, file: Buffer):
     const form = new FormData()
     form.append('name', name)
     form.append('file', new Blob([new Uint8Array(file)], { type: 'audio/wav' }), 'jingle.wav')
-    return fetch('http://127.0.0.1:' + port + '/api/v1/sounds', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
+    return fetch('https://127.0.0.1:' + port + '/api/v1/sounds', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form })
 }
 
 describe('hub jingles (US-017)', () => {
@@ -1042,7 +1034,7 @@ describe('hub jingles (US-017)', () => {
         const { port, token } = await startHubForAdmin({})
         const sound = await (await uploadSoundAs(port, token, 'Générique intro', WAV)).json() as { url: string }
         const buzzerToken = signedToken(JWT_SECRET, 'buzzer')
-        const read = (bearer: string) => fetch('http://127.0.0.1:' + port + sound.url, { headers: { Authorization: 'Bearer ' + bearer } })
+        const read = (bearer: string) => fetch('https://127.0.0.1:' + port + sound.url, { headers: { Authorization: 'Bearer ' + bearer } })
         const contentOf = async (response: Response) => [response.status, response.headers.get('content-type'), response.headers.get('content-length'), Buffer.from(await response.arrayBuffer()).equals(WAV)]
 
         const byBuzzer = await read(buzzerToken)

@@ -129,7 +129,7 @@ export function connectClient(port: number, clients: HubClient[], token: string,
 // The same client, which sends the authentication message given as it is.
 export function authenticateWith(port: number, clients: HubClient[], auth: object, options?: ClientOptions): Promise<HubClient> {
     return new Promise((resolve, reject) => {
-        const socket = new WebSocket(`ws://localhost:${port}/ws`, options);
+        const socket = new WebSocket(`wss://localhost:${port}/ws`, options);
         const client: HubClient = { socket, inbox: [] };
         clients.push(client);
         socket.on("message", data => client.inbox.push(JSON.parse(rawDataToString(data)) as HubMessage));

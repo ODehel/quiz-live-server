@@ -238,7 +238,7 @@ Présente pour toutes les US avec des endpoints REST ou WebSocket.
 
 > **Variables** à définir avant d'exécuter les commandes :
 > ```bash
-> BASE_URL=http://localhost:3000
+> BASE_URL=https://localhost:3000
 > TOKEN=<votre_token_JWT_admin>           # Obtenu via POST /api/v1/token (US-002)
 > [AUTRES_VARIABLES]=<valeur>             # Description courte
 > ```

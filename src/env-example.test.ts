@@ -96,11 +96,12 @@ describe('.env.example', () => {
     })
 
     it('writes SERVER_BASE_URL as a comment only, with an example, and its rule on the line above: absent or empty, the address of the hub (US-016 CA-50 and CA-51)', () => {
-        const example = '# SERVER_BASE_URL=http://192.168.1.10:3000'
+        const example = '# SERVER_BASE_URL=https://192.168.1.10:3000'
         const rule = LINES[LINES.indexOf(example) - 1] ?? ''
         expect(LINES.filter(line => line.includes('SERVER_BASE_URL='))).toEqual([example])
         expect(rule).toMatch(/^#/)
         expect(rule).toContain('vide')
         expect(rule).toContain('/uploads')
+        expect(rule).toContain('https://localhost:<PORT>')
     })
 })

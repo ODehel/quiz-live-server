@@ -910,7 +910,7 @@ describe("US-019/CA-17 - A buzzer that the hub refuses is sent no game_resumed, 
         await startServer(1);
         const alice = await connect("alice");
         await startGame(await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]));
-        const refused = new WebSocket(`ws://localhost:${port}/ws`);
+        const refused = new WebSocket(`wss://localhost:${port}/ws`);
         const received: string[] = [];
         refused.on("message", data => received.push((JSON.parse(rawDataToString(data)) as Message).type));
         const closing = new Promise<number>(resolve => refused.once("close", code => resolve(code)));

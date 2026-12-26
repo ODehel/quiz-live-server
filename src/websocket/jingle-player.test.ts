@@ -6,7 +6,7 @@ import { JinglePlayer } from "./jingle-player";
 import { WsEventReporter } from "./ws-event-reporter.interface";
 
 const SOUND_ID = "019d9a00-0000-7000-8000-000000000001";
-const URL = `http://192.168.1.10:3000/uploads/sounds/${SOUND_ID}.wav`;
+const URL = `https://192.168.1.10:3000/uploads/sounds/${SOUND_ID}.wav`;
 const JINGLE_MESSAGE = JSON.stringify({ type: "play_sound_url", sound_id: SOUND_ID, url: URL });
 
 let registry: ConnectionRegistry;

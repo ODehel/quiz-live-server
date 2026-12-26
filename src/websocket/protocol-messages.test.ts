@@ -54,7 +54,7 @@ const USERS: Record<string, { username: string, role: UserRole }> = {
 };
 const TOKEN_LIFETIME_MS = 3_600_000;
 const EXPIRED_TOKEN = "expired-token";
-const MEDIA_BASE_URL = "http://192.168.1.10:3000";
+const MEDIA_BASE_URL = "https://192.168.1.10:3000";
 const THEME_ID = "019d9a00-0000-7000-8000-0000000000e1";
 const QUIZ_ID = quizIdOf("019d9a00-0000-7000-8000-0000000000f1");
 const EMPTY_QUIZ_ID = quizIdOf("019d9a00-0000-7000-8000-0000000000f2");

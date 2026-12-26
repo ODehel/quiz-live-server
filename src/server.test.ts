@@ -1,5 +1,6 @@
+import { get } from 'node:https'
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
-import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, inject, vi, type MockInstance } from 'vitest'
 import { QuizServer } from './quiz-server'
 import { Clock } from './common/clock.interface'
 import { Network } from './common/network.interface'
@@ -229,7 +230,8 @@ const mockConfigurations: QuizServerConfigurations = {
 	mediaFile: { mediaFiles: { read: vi.fn() }, uuidValidator: new UuidFormatValidator(), tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, readerMiddleware: readerAuthenticationMiddleware },
 	quiz: mockQuizRouteConfiguration,
 	game: mockGameRouteConfiguration,
-	sound: mockSoundRouteConfiguration
+	sound: mockSoundRouteConfiguration,
+	certificate: { fingerprint: inject('hubCertificate').fingerprint, tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, middleware: mockMiddleware }
 }
 
 // The standard body of a request over the rate limit, and the native body of Fastify for an unsupported content type.
@@ -276,12 +278,15 @@ describe('CA-1 - Le serveur démarre sans erreur', () => {
 		configuredPort = started.port
 	})
 	it('should start and answer a real request on the configured port', async () => {
-		const response = await fetch(`http://127.0.0.1:${configuredPort}/api/v1/health`)
+		const response = await fetch(`https://127.0.0.1:${configuredPort}/api/v1/health`)
 		expect(response.status).toBe(200)
 	})
 	it.skipIf(firstExternalIPv4Address === undefined)('should answer on the network address of the machine, not only on loopback', async () => {
-		const response = await fetch(`http://${firstExternalIPv4Address}:${configuredPort}/api/v1/health`)
-		expect(response.status).toBe(200)
+		// The certificate names no address of the network (US-024/CA-5): the client compares it with the name localhost, which is in it.
+		const status = await new Promise((resolve, reject) => {
+			get(`https://${firstExternalIPv4Address}:${configuredPort}/api/v1/health`, { servername: 'localhost' }, response => { response.resume(); resolve(response.statusCode) }).once('error', reject)
+		})
+		expect(status).toBe(200)
 	})
 	afterEach(async () => {
 		await server.stop()
@@ -340,7 +345,7 @@ describe('CA-3 - La console affiche l`adresse IP et le port', () => {
 		await server.stop()
 		server = withoutListening(aServerOn(mockNetwork, 3000))
 		await server.start()
-		expect(spy).toHaveBeenCalledWith('📡 Listening on http://192.168.1.42:3000')
+		expect(spy).toHaveBeenCalledWith('📡 Listening on https://192.168.1.42:3000')
 	})
 	it('should display the first non loopback IPv4 address when several interfaces are found', async () => {
 		await server.stop()
@@ -350,17 +355,33 @@ describe('CA-3 - La console affiche l`adresse IP et le port', () => {
 			'wlan0': [anInterface('10.0.0.7', 'IPv4', false)]
 		}), 3000))
 		await server.start()
-		expect(spy).toHaveBeenCalledWith('📡 Listening on http://192.168.1.42:3000')
+		expect(spy).toHaveBeenCalledWith('📡 Listening on https://192.168.1.42:3000')
 	})
 	it('should display the configured port', async () => {
 		await server.stop()
 		const { server: started, port: configuredPort } = await startOnFreePort(port => aServerOn(mockNetwork, port))
 		server = started
-		expect(spy).toHaveBeenCalledWith(`📡 Listening on http://192.168.1.42:${configuredPort}`)
+		expect(spy).toHaveBeenCalledWith(`📡 Listening on https://192.168.1.42:${configuredPort}`)
 	})
 	afterEach(async () => {
 		await server.stop()
 		spy.mockRestore()
+	})
+})
+
+describe('US-024/CA-11 - The console gives the fingerprint of the certificate', () => {
+	it('writes the fingerprint that the hub publishes, after the line that says where it listens', async () => {
+		const spy = vi.spyOn(console, 'log')
+		spy.mockClear() // the calls of the other blocks must not satisfy these assertions
+		const server = withoutListening(new QuizServer({ ...mockConfigurations, server: { ...mockQuizServerConfiguration, port: 3000 } }))
+		try {
+			await server.start()
+
+			expect(spy.mock.calls.flat().slice(-2)).toEqual(['📡 Listening on https://192.168.1.42:3000', `🔒 Certificate SHA-256: ${inject('hubCertificate').fingerprint}`])
+		} finally {
+			await server.stop()
+			spy.mockRestore()
+		}
 	})
 })
 
@@ -377,7 +398,7 @@ describe('CA-4 - Message de fallback si pas d`adresse IP trouvée', () => {
 	})
 	it('should display a fallback message if no IP address is found', async () => {
 		await server.start()
-		expect(spy).toHaveBeenCalledWith('⚠️ No network interface found, listening on http://localhost:3000')
+		expect(spy).toHaveBeenCalledWith('⚠️ No network interface found, listening on https://localhost:3000')
 	})
 	it('should display the fallback message if only loopback and IPv6 interfaces are found', async () => {
 		await server.stop()
@@ -386,13 +407,13 @@ describe('CA-4 - Message de fallback si pas d`adresse IP trouvée', () => {
 			'eth0': [anInterface('fe80::1', 'IPv6', false)]
 		}), 3000))
 		await server.start()
-		expect(spy).toHaveBeenCalledWith('⚠️ No network interface found, listening on http://localhost:3000')
+		expect(spy).toHaveBeenCalledWith('⚠️ No network interface found, listening on https://localhost:3000')
 	})
 	it('should display the configured port within the fallback message', async () => {
 		await server.stop()
 		const { server: started, port: configuredPort } = await startOnFreePort(port => aServerOn(aNetworkWith({}), port))
 		server = started
-		expect(spy).toHaveBeenCalledWith(`⚠️ No network interface found, listening on http://localhost:${configuredPort}`)
+		expect(spy).toHaveBeenCalledWith(`⚠️ No network interface found, listening on https://localhost:${configuredPort}`)
 	})
 	afterEach(async () => {
 		await server.stop()
