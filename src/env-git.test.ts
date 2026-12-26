@@ -28,3 +28,9 @@ describe('the .env file and git (US-002/CA-2, spec tests)', () => {
         expect(git('ls-files', '--', '.env.example').stdout.split(/\r?\n/).filter(line => line !== '')).toEqual(['.env.example'])
     })
 })
+
+describe('the certificate of the hub and git (US-024/CA-15)', () => {
+    it.skipIf(NO_GIT_REPOSITORY)('US-024/CA-15 git ignores the directory tls, so the private key cannot be committed (skipped without git or outside a git work tree)', () => {
+        expect(git('check-ignore', '--quiet', 'tls/hub-key.pem').status).toBe(0)
+    })
+})
