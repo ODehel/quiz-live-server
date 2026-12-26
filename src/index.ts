@@ -200,7 +200,8 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const reportRecovery = new GameRecovery(clock, gameRepository, quizQuestions, new PinoGameRecoveryReporter(pino())).run();
     const server = new QuizServer({
         server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
-        question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration
+        question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration,
+        certificate: { ...adminProtection, fingerprint: certificate.fingerprint }
     });
     return { server, reportRecovery };
 }

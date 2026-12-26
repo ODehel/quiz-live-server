@@ -230,7 +230,8 @@ const mockConfigurations: QuizServerConfigurations = {
 	mediaFile: { mediaFiles: { read: vi.fn() }, uuidValidator: new UuidFormatValidator(), tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, readerMiddleware: readerAuthenticationMiddleware },
 	quiz: mockQuizRouteConfiguration,
 	game: mockGameRouteConfiguration,
-	sound: mockSoundRouteConfiguration
+	sound: mockSoundRouteConfiguration,
+	certificate: { fingerprint: inject('hubCertificate').fingerprint, tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, middleware: mockMiddleware }
 }
 
 // The standard body of a request over the rate limit, and the native body of Fastify for an unsupported content type.

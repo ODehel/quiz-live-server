@@ -9,6 +9,7 @@ import questionRoute from './questions/question-route';
 import mediaFileRoute from './questions/media-file-route';
 import quizRoute from './quizzes/quiz-route';
 import gameRoute from './games/game-route';
+import certificateRoute from './routes/certificate-route';
 import notFoundRoute from './routes/not-found-route';
 import soundRoute from './sounds/sound-route';
 import { RouteCatalog } from './routes/route-catalog';
@@ -41,7 +42,7 @@ export class QuizServer {
         await this.app.listen({ port: this.configurations.server.port, host: '0.0.0.0' });
         console.log("🚀 Server started at " + this.formatDateNow());
         console.log(this.formatMessageWithIpAndPort());
-        // To compare with the one that the application shows (US-024/CA-11).
+        // What the buzzers pin, for the one who looks for why a buzzer refuses this hub (US-024/CA-11).
         console.log(`🔒 Certificate SHA-256: ${this.configurations.server.certificate.fingerprint}`);
     }
 
@@ -82,6 +83,7 @@ export class QuizServer {
         api.register(quizRoute, this.configurations.quiz);
         api.register(gameRoute, this.configurations.game);
         api.register(soundRoute, this.configurations.sound);
+        api.register(certificateRoute, this.configurations.certificate);
     }
 
     private formatDateNow() {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, Mock, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, inject, it, Mock, vi } from "vitest";
 import { QuizServer } from "../quiz-server";
 import { GameInErrorError } from "../games/game-in-error-error";
 import { rawDataToString } from "./raw-data-to-string";
@@ -253,7 +253,8 @@ describe("WebSocket", () => {
         };
         ({ server, port } = await startOnFreePort(free => new QuizServer({
             server: serverConfiguration({ clock: mockClock, network: mockNetwork, port: free, rateLimitMiddleware: rateLimitedTo(1000) }), token: mockTokenRouteConfiguration, theme: mockThemeRouteConfiguration, ws: mockWsRouteConfiguration,
-            question: mockQuestionRouteConfiguration, mediaFile: mockMediaFileRouteConfiguration, quiz: mockQuizRouteConfiguration, game: mockGameRouteConfiguration, sound: mockSoundRouteConfiguration
+            question: mockQuestionRouteConfiguration, mediaFile: mockMediaFileRouteConfiguration, quiz: mockQuizRouteConfiguration, game: mockGameRouteConfiguration, sound: mockSoundRouteConfiguration,
+            certificate: { fingerprint: inject("hubCertificate").fingerprint, tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, middleware: mockMiddleware }
         })));
     });
     it("can connect to web socket", async () => {

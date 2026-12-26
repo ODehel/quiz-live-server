@@ -12,6 +12,7 @@ import { QuestionRouteConfiguration } from './questions/question-route-configura
 import { MediaFileRouteConfiguration } from './questions/media-file-route-configuration.interface'
 import { QuizRouteConfiguration } from './quizzes/quiz-route-configuration.interface'
 import { GameRouteConfiguration } from './games/game-route-configuration.interface'
+import { CertificateRouteConfiguration } from './routes/certificate-route-configuration.interface'
 import { SoundRouteConfiguration } from './sounds/sound-route-configuration.interface'
 
 export interface QuizServerConfiguration {
@@ -41,4 +42,5 @@ export interface QuizServerConfigurations {
     quiz : QuizRouteConfiguration
     game : GameRouteConfiguration
     sound : SoundRouteConfiguration
+    certificate : CertificateRouteConfiguration
 }
