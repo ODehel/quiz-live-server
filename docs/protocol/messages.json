@@ -262,7 +262,7 @@
         "type": "question_media",
         "question_index": 0,
         "media": "image",
-        "url": "http://192.168.1.10:3000/uploads/questions/019d9a00-0000-7000-8000-0000000000b1-image.jpg"
+        "url": "https://192.168.1.10:3000/uploads/questions/019d9a00-0000-7000-8000-0000000000b1-image.jpg"
       }
     },
     {
@@ -889,7 +889,7 @@
         "type": "question_media",
         "question_index": 0,
         "media": "image",
-        "url": "http://192.168.1.10:3000/uploads/questions/019d9a00-0000-7000-8000-0000000000b1-image.jpg"
+        "url": "https://192.168.1.10:3000/uploads/questions/019d9a00-0000-7000-8000-0000000000b1-image.jpg"
       }
     },
     {
@@ -1137,7 +1137,7 @@
       "example": {
         "type": "play_sound_url",
         "sound_id": "019d9a00-0000-7000-8000-00000000a001",
-        "url": "http://192.168.1.10:3000/uploads/sounds/019d9a00-0000-7000-8000-00000000a001.wav"
+        "url": "https://192.168.1.10:3000/uploads/sounds/019d9a00-0000-7000-8000-00000000a001.wav"
       }
     },
     {
