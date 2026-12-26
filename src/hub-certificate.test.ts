@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { CERTIFICATE_DIRECTORY, CERTIFICATE_FILE, exitOf, filesOfWorkDirectory, KEY_FILE, killProcessTree, refusedHub, startHubOnFreePort, TEST_TIMEOUT_MS, useHubWorkDirectory, workDirectory } from './test-support/hub-process'
+import { describe, expect, inject, it } from 'vitest'
+import { CERTIFICATE_DIRECTORY, CERTIFICATE_FILE, exitOf, filesOfWorkDirectory, KEY_FILE, killProcessTree, refusedHub, startHubOnFreePort, TEST_TIMEOUT_MS, startupLines, useHubWorkDirectory, waitForStandardOutput, workDirectory } from './test-support/hub-process'
 
 // US-024 on the real process: `npm start` makes the certificate of the hub, or reuses it, or refuses to start. The rules of the files are
 // proved by src/infrastructure/disk-hub-certificate.test.ts, and what the hub does in TLS by src/quiz-server.test.ts.
@@ -73,5 +73,15 @@ describe('the certificate of the hub at startup', () => {
 
         expect(hub.errors()).toContain('hub-cert.pem is missing.')
         expect(hub.errors()).not.toMatch(/SQLITE_DB_PATH|database/)
+    }, TEST_TIMEOUT_MS)
+
+    it('US-024/CA-11 writes the fingerprint of its certificate on the standard output, after the line that says where it listens', async () => {
+        const { hub } = await startHubOnFreePort()
+        await waitForStandardOutput(hub, inject('hubCertificate').fingerprint)
+
+        const lines = startupLines(hub)
+        const listening = lines.findIndex(line => line.includes('istening on https://'))
+        expect(listening).toBeGreaterThanOrEqual(0)
+        expect(lines.findIndex(line => line.includes(inject('hubCertificate').fingerprint))).toBeGreaterThan(listening)
     }, TEST_TIMEOUT_MS)
 })

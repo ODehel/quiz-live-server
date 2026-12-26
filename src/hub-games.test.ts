@@ -249,7 +249,7 @@ describe('hub games (US-010, US-011)', () => {
     // US-016/CA-41 to CA-43 and CA-50 to CA-52 on the real process: index.ts gives the WebSocket route the base of the URL read from SERVER_BASE_URL, or the address
     // of the startup, and the pilot the media of the question; a buzzer then reads the file at the URL announced with its own token (CA-31).
     it.each([
-        ['absent, on a machine without a non-loopback IPv4 interface', LOOPBACK_ONLY_NETWORK, (port: number) => 'http://localhost:' + port],
+        ['absent, on a machine without a non-loopback IPv4 interface', LOOPBACK_ONLY_NETWORK, (port: number) => 'https://localhost:' + port],
         ['set', { SERVER_BASE_URL: 'http://quiz.local:4000' }, () => 'http://quiz.local:4000']
     ])('US-016/CA-41 to CA-43 and CA-50 to CA-52 announces the image and the sound of the question to come to the buzzers and to the admin, as often as asked, then its title, when SERVER_BASE_URL is %s', async (_case, overrides, baseOf) => {
         const port = await startSeededHub(overrides)
