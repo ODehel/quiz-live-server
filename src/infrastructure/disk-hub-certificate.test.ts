@@ -160,4 +160,14 @@ describe("US-024/CA-4 - With a directory or a file that cannot be used", () => {
         await expect(read()).rejects.toThrow("EEXIST");
         expect(files()).toEqual({ "hub-key.pem": another.key });
     });
+
+    it("takes back the key that it wrote when the certificate cannot be written", async () => {
+        make.mockImplementationOnce(() => {
+            given({ cert: another.cert });
+            return Promise.resolve(made);
+        });
+
+        await expect(read()).rejects.toThrow("EEXIST");
+        expect(files()).toEqual({ "hub-cert.pem": another.cert });
+    });
 });
