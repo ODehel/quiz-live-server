@@ -5390,7 +5390,7 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 
 **Décision.**
 1. **Angular n'affiche pas l'empreinte** (choix d'Olivier, carte du 2026-12-26) : US-024 supposait l'inverse (CA-11, impact Angular, constat 2). La console du hub la donne toujours, pour le diagnostic.
-2. **Certificat** (choix de l'agent) : `DiskHubCertificate` lit, crée ou refuse ; `selfSignedCertificate` génère. Écriture qui ne remplace jamais un fichier, clé lisible par son seul propriétaire (`0600`, sans effet sous Windows). Un arrêt entre l'écriture de la clé et celle du certificat laisse une clé seule : refus au démarrage suivant, dont le message dit quoi faire (CA-3).
+2. **Certificat** (choix de l'agent) : `DiskHubCertificate` lit, crée ou refuse ; `selfSignedCertificate` génère. Écriture qui ne remplace jamais un fichier, clé lisible par son seul propriétaire (`0600`, sans effet sous Windows). Si l'écriture du certificat échoue, la clé qui vient d'être écrite est retirée. Un arrêt entre l'écriture de la clé et celle du certificat laisse une clé seule : refus au démarrage suivant, dont le message dit quoi faire (CA-3).
 3. **Place du contrôle** : après `DISCOVERY_PORT` et avant `SQLITE_DB_PATH` (CA-16 à la lettre). Un premier démarrage refusé pour la base laisse donc un certificat, réutilisé ensuite.
 4. **Tests** : un certificat jetable par exécution (`globalSetup` de Vitest), auquel les clients de test font confiance (`tls.setDefaultCACertificates`). Le TLS n'est désactivé nulle part, aucune clé n'est versionnée.
 
