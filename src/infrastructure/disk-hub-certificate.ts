@@ -1,5 +1,5 @@
 import { createHash, createPrivateKey, KeyObject, X509Certificate } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CertificatePem, HubCertificate } from "../common/hub-certificate.interface";
 
@@ -32,8 +32,18 @@ export class DiskHubCertificate {
         const made = await this.make();
         await mkdir(this.directory, { recursive: true });
         await writeFile(this.keyFile, made.key, { flag: "wx", mode: 0o600 });
-        await writeFile(this.certFile, made.cert, { flag: "wx" });
+        await this.writeCertificate(made.cert);
         return made;
+    }
+
+    // A key left alone would have the next startup refused: the one that was just written goes away with the failure.
+    private async writeCertificate(cert: string): Promise<void> {
+        try {
+            await writeFile(this.certFile, cert, { flag: "wx" });
+        } catch (error) {
+            await rm(this.keyFile);
+            throw error;
+        }
     }
 
     private checked({ key, cert }: CertificatePem): HubCertificate {
