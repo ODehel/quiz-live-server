@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { readDiscoveryPort, readPort } from '../common/read-port'
 import { freePort, startOnFreePortWith } from './hub-on-free-port'
 import { restorePermissions } from './file-permissions'
-import { beforeEach, afterEach, expect } from 'vitest'
+import { beforeEach, afterEach, expect, inject } from 'vitest'
 import { heldUdpPort } from './held-udp-port'
 
 // `npm start` runs `tsx src/index.ts`: the tests start the same entry point in a child process.
@@ -42,10 +42,20 @@ export interface Hub {
 export let workDirectory: string
 export let hubs: Hub[]
 
+// The files of the certificate of the hub in its working directory (US-024/CA-1).
+export const CERTIFICATE_DIRECTORY = 'tls'
+export const KEY_FILE = join(CERTIFICATE_DIRECTORY, 'hub-key.pem')
+export const CERTIFICATE_FILE = join(CERTIFICATE_DIRECTORY, 'hub-cert.pem')
+
 // Gives each test of the calling file its own work directory and stops the hubs that it started.
+// The directory holds the certificate of the run, which the clients of the tests trust: a hub reuses it, as on its second start.
 export function useHubWorkDirectory(): void {
     beforeEach(() => {
         workDirectory = mkdtempSync(join(tmpdir(), 'quiz-hub-startup-'))
+        const { key, cert } = inject('hubCertificate')
+        mkdirSync(join(workDirectory, CERTIFICATE_DIRECTORY))
+        writeFileSync(join(workDirectory, KEY_FILE), key)
+        writeFileSync(join(workDirectory, CERTIFICATE_FILE), cert)
         hubs = []
     })
 
@@ -83,9 +93,9 @@ export function startHub(port: string, overrides: Record<string, string | undefi
     return hub
 }
 
-// What the hub left in its working directory, besides the directory of the uploads that it always creates (US-016).
+// What the hub left in its working directory, besides the directory of the uploads that it always creates (US-016) and the one of its certificate (US-024).
 export function filesOfWorkDirectory(): string[] {
-    return readdirSync(workDirectory).filter(name => name !== 'uploads')
+    return readdirSync(workDirectory).filter(name => name !== 'uploads' && name !== CERTIFICATE_DIRECTORY)
 }
 
 // tsx starts the program in a second process: the whole tree must go, or a hub would stay on its port.
@@ -251,6 +261,15 @@ export function expectRefusedWithoutListening(hub: Hub, exit: Exit): void {
     expect(hub.errors()).not.toMatch(STACK_TRACE)
     expect(hub.console()).not.toContain('Server started')
     expect(hub.console()).not.toContain('Listening on')
+}
+
+// A hub that leaves with exit code 1 and a single startup error, having listened on nothing; resolves with it for the assertions on the message.
+export async function refusedHub(overrides: Record<string, string | undefined>, port?: string): Promise<Hub> {
+    const hub = startHub(port ?? String(await freePort()), withRequestedPortsRecorded(overrides))
+    expectRefusedWithoutListening(hub, await exitOf(hub))
+    expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
+    expect(requestedPorts()).toEqual([])
+    return hub
 }
 
 export const SQLITE_DB_PATH_REFUSAL = 'Server starting failed: SQLITE_DB_PATH cannot be empty or made only of whitespace.'

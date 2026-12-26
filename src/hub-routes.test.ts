@@ -7,11 +7,10 @@ import { join, resolve } from 'node:path'
 import { request as httpRequest } from 'node:http'
 import { WebSocket } from 'ws'
 import { rawDataToString } from './websocket/raw-data-to-string'
-import { freePort } from './test-support/hub-on-free-port'
 import { heldUdpPort } from './test-support/held-udp-port'
 import { signedToken } from './test-support/signed-token'
 import { describe, expect, it, vi } from 'vitest'
-import { JWT_SECRET, WAIT_MS, TEST_TIMEOUT_MS, workDirectory, useHubWorkDirectory, startHub, filesOfWorkDirectory, exitOf, startHubOnFreePort, withRequestedPortsRecorded, requestedPortsFile, requestedPorts, requestedDiscoveryPorts, FIRST_NON_LOOPBACK_IPV4, NO_NON_LOOPBACK_IPV4, seedAccounts, expectRefusedWithoutListening, SQLITE_DB_PATH_REFUSAL, freeUdpPort, requestAs, createQuestions, createTenQuestions, uploadAs, JPEG, WAV, type Hub, type HubRequest, type QuestionType } from './test-support/hub-process'
+import { JWT_SECRET, WAIT_MS, TEST_TIMEOUT_MS, workDirectory, useHubWorkDirectory, filesOfWorkDirectory, startHubOnFreePort, withRequestedPortsRecorded, requestedPortsFile, requestedDiscoveryPorts, FIRST_NON_LOOPBACK_IPV4, NO_NON_LOOPBACK_IPV4, seedAccounts, refusedHub, SQLITE_DB_PATH_REFUSAL, freeUdpPort, requestAs, createQuestions, createTenQuestions, uploadAs, JPEG, WAV, type Hub, type HubRequest, type QuestionType } from './test-support/hub-process'
 
 useHubWorkDirectory()
 
@@ -236,15 +235,6 @@ async function startHubForAdmin(overrides: Record<string, string | undefined>): 
 // JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, MAX_WS_CONNECTIONS_PER_MINUTE, then the database, and gives it to the connection policy of the WebSocket route (15 when it is absent).
 // The rule is proved by read-max-ws-connections-per-minute.test.ts and the window by ws-connection-policy.test.ts. Every refusal leaves the working directory empty.
 const MAX_WS_CONNECTIONS_PER_MINUTE_REFUSAL = 'Server starting failed: MAX_WS_CONNECTIONS_PER_MINUTE must be an integer between 1 and 2147483647, written with digits only.'
-
-// A hub that leaves with exit code 1 and a single startup error, having listened on nothing; resolves with it for the assertions on the message.
-async function refusedHub(overrides: Record<string, string | undefined>, port?: string): Promise<Hub> {
-    const hub = startHub(port ?? String(await freePort()), withRequestedPortsRecorded(overrides))
-    expectRefusedWithoutListening(hub, await exitOf(hub))
-    expect(hub.errors().match(/Server starting failed:/g)).toHaveLength(1)
-    expect(requestedPorts()).toEqual([])
-    return hub
-}
 
 describe('hub startup: MAX_WS_CONNECTIONS_PER_MINUTE', () => {
     it.each(['', 'abc', '1.5', '0', '-1', '  \t', '2147483648'])('US-009/CA-26 refuses to start when MAX_WS_CONNECTIONS_PER_MINUTE is %j: exit code 1, the message on the error output, nothing listens, no database created', async (invalid) => {
