@@ -5419,20 +5419,20 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 
 **Contexte.** En v1, chaque maison oblige à ressaisir le Wi-Fi, réappairer les buzzers et ouvrir le pare-feu du PC. Olivier veut décrire dès maintenant une v2 où un Raspberry Pi porte le hub, l'application et un Wi-Fi dédié.
 
-**Décision.** Choix d'Olivier (cartes du 2026-12-27), détaillés dans [`docs/architecture/v2/reseau.md`](../architecture/v2/reseau.md) :
-1. Maître du jeu sur le Wi-Fi du kit ; câble vers la box en option.
-2. Le Pi émet le Wi-Fi seul, si un essai à 12 appareils réussit ; sinon un routeur de voyage.
-3. HTTPS avec le certificat actuel du hub, avertissement du navigateur accepté une fois par appareil.
-4. Appairage Bluetooth gardé, une fois par buzzer, par Olivier.
-5. Écran de connexion pour le maître du jeu.
-6. Musique d'une question jouée une seule fois, par une enceinte branchée au Pi ; jingles et sons système gardés sur les buzzers.
-7. Un document dans ce dépôt, sans US v2 : rien à coder par erreur.
-8. Buzzer attribué à l'appel du joueur dans le lobby, et non plus par ordre d'allumage.
-9. Buzzer qui réessaie sans fin quand il perd le Pi ; plus d'écran « Hors jeu ».
-10. Blind test : musique pendant la question de rapidité, coupée au buzz, reprise après une mauvaise réponse.
-11. Pas de page « spectateurs ».
-12. Quiz préparés sur le PC d'Olivier, puis envoyés dans le kit.
-13. Arrêt du kit par le bouton du boîtier seulement.
+**Décision.** Choix d'Olivier (cartes du 2026-12-27), numérotés comme dans [`docs/architecture/v2/reseau.md`](../architecture/v2/reseau.md) :
+- **C1** : Maître du jeu sur le Wi-Fi du kit ; câble vers la box en option.
+- **C2** : Le Pi émet le Wi-Fi seul, si un essai à 12 appareils réussit ; sinon un routeur de voyage.
+- **C3** : HTTPS avec le certificat actuel du hub, avertissement du navigateur accepté une fois par appareil.
+- **C4** : Appairage Bluetooth gardé, une fois par buzzer, par Olivier.
+- **C5** : Écran de connexion pour le maître du jeu.
+- **C6** : Musique d'une question jouée une seule fois, par une enceinte branchée au Pi ; jingles et sons système gardés sur les buzzers.
+- **C7** : Buzzer attribué à l'appel du joueur dans le lobby, et non plus par ordre d'allumage.
+- **C8** : Buzzer qui réessaie sans fin quand il perd le Pi ; plus d'écran « Hors jeu ».
+- **C9** : Blind test : musique pendant la question de rapidité, coupée au buzz, reprise après une mauvaise réponse.
+- **C10** : Pas de page « spectateurs ».
+- **C11** : Quiz préparés sur le PC d'Olivier, puis envoyés dans le kit.
+- **C12** : Arrêt du kit par le bouton du boîtier seulement.
+- **Forme** : un document dans ce dépôt, sans US v2, pour ne rien coder par erreur.
 
 - **Écartées** : voir la section 3 du document.
 
