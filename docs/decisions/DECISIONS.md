@@ -5412,3 +5412,22 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : une règle pour `node.exe` (tout programme Node du PC) ; des règles sur le profil public ; un script à lancer (du code à maintenir pour quatre commandes).
 
 **Conséquences.** La notice reprend les ports, les messages de la console et les écrans du buzzer : elle se met à jour avec eux.
+
+## #291 — docs(architecture): describe the v2 network
+
+> ⛔ **V2 future : ce n'est PAS la version à implémenter actuellement.** Cette décision ne change ni le code, ni une US, ni la v1 en vigueur. Aucune session ne s'en sert comme cible sans une demande explicite d'Olivier.
+
+**Contexte.** En v1, chaque maison oblige à ressaisir le Wi-Fi, réappairer les buzzers et ouvrir le pare-feu du PC. Olivier veut décrire dès maintenant une v2 où un Raspberry Pi porte le hub, l'application et un Wi-Fi dédié.
+
+**Décision.** Choix d'Olivier (six cartes du 2026-12-27), détaillés dans [`docs/architecture/v2/reseau.md`](../architecture/v2/reseau.md) :
+1. Maître du jeu sur le Wi-Fi du kit ; câble vers la box en option.
+2. Le Pi émet le Wi-Fi seul, si un essai à 12 appareils réussit ; sinon un routeur de voyage.
+3. HTTPS avec le certificat actuel du hub, avertissement du navigateur accepté une fois par appareil.
+4. Appairage Bluetooth gardé, une fois par buzzer, par Olivier.
+5. Écran de connexion pour le maître du jeu.
+6. Un document dans ce dépôt, sans US v2 : rien à coder par erreur.
+
+- **Écartées** : voir la section 3 du document.
+
+**Conséquences.** La v1 reste seule en vigueur (US-023, US-024, notice Windows). Les points ouverts de la v2 restent dans son document et n'entrent pas dans `DEBTS.md`, qui ne tient que la v1.
+- À challenger : les sections 4 à 7 (adresses, port 443, modèle du Pi) sont des propositions de l'agent.
