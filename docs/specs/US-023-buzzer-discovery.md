@@ -37,7 +37,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 1. **Rien n'est affiché en console pour la découverte** : ni le port UDP au démarrage, ni les demandes reçues, ni les réponses envoyées. Les lignes de démarrage d'US-001 (CA-2 à CA-4) sont inchangées.
 2. **`DISCOVERY_PORT` peut valoir `PORT`** : UDP et TCP sont deux espaces de ports distincts, le hub démarre et écoute sur les deux.
 3. **La socket UDP se ferme à l'arrêt du serveur**, avec l'écoute HTTP.
-4. **Pare-feu de Windows** : sur le PC de l'emprunteur, le hub doit recevoir l'UDP de `DISCOVERY_PORT` et le TCP de `PORT` ; un réseau classé « public » par Windows les bloque par défaut. Hors code : notice d'installation à écrire (dette « Notice du pare-feu Windows du PC de l'emprunteur », `DEBTS.md`).
+4. **Pare-feu de Windows** : sur le PC de l'emprunteur, le hub doit recevoir l'UDP de `DISCOVERY_PORT` et le TCP de `PORT` ; un réseau classé « public » par Windows les bloque par défaut. Hors code : [notice d'installation](../INSTALLATION-WINDOWS.md) (décision #290).
 5. **Sécurité** : la demande et la réponse ne sont ni authentifiées ni chiffrées ; toute machine du réseau peut demander le port du hub, comme elle pourrait le trouver en sondant les ports. Acceptable sur le Wi-Fi d'une maison (cible « soirée entre proches », constat 7 d'US-FW-023).
 6. **Plusieurs hubs sur le même réseau** : chacun répond ; le buzzer garde la première réponse (US-FW-023, CA-5). Non traité côté hub.
 
@@ -60,5 +60,5 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 | Inclus | Exclu |
 |---|---|
 | L'écoute UDP au démarrage, la reconnaissance de la demande et la réponse (CA-1 à CA-3) | La demande du buzzer, son rythme et la lecture de la réponse (firmware, US-FW-023) |
-| Le refus de démarrer : `DISCOVERY_PORT` invalide (CA-4), écoute UDP impossible (CA-5) | La notice du pare-feu Windows (constat 4) |
+| Le refus de démarrer : `DISCOVERY_PORT` invalide (CA-4), écoute UDP impossible (CA-5) | La [notice du pare-feu Windows](../INSTALLATION-WINDOWS.md) (constat 4, hors code) |
 | | Un nom de hub dans la réponse (plusieurs hubs, constat 6) |

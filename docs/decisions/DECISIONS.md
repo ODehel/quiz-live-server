@@ -5398,3 +5398,17 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 
 **Conséquences.** Un client resté en `http://` ou `ws://` ne joint plus le hub : Angular (tranche 3) se fusionne juste après. `docs/protocol/messages.json` change (URL en `https`) : à recopier côté Angular et firmware. US-001 : ordre des contrôles complété.
 - À challenger : la clé en `0600` et l'écriture sans remplacement, que le CDC ne demande pas.
+
+## #290 — docs(install): guide the borrower through the Windows firewall
+
+*US-023 constat 4, US-024 constat 3. Solde la dette « Notice du pare-feu Windows du PC de l'emprunteur » (#271).*
+
+**Contexte.** Sur le PC de l'emprunteur, un réseau « Public » ou un refus donné à Windows laisse le hub injoignable, sans message. Perdre `tls/` oblige à réappairer tous les buzzers. Rien ne le disait.
+
+**Décision.** Choix d'Olivier (carte de cadrage du 2026-12-27 : « Réseau complet + sauvegarde tls/ »).
+1. Une notice, `docs/INSTALLATION-WINDOWS.md` : pare-feu, autres causes d'injoignabilité, sauvegarde de `tls/`.
+2. Règles **par port**, sur le profil **privé** et limitées au sous-réseau local (choix de l'agent).
+
+- **Écartées** : une règle pour `node.exe` (tout programme Node du PC) ; des règles sur le profil public ; un script à lancer (du code à maintenir pour quatre commandes).
+
+**Conséquences.** La notice reprend les ports, les messages de la console et les écrans du buzzer : elle se met à jour avec eux.
