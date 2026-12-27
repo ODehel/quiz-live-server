@@ -51,6 +51,11 @@ flowchart LR
 | Appairage Bluetooth | à chaque changement de Wi-Fi | une fois par buzzer, par Olivier |
 | Musique d'une question | téléchargée et jouée par chaque buzzer | jouée une fois, par l'enceinte du Pi |
 | Jingles et sons système | joués par les buzzers | inchangé |
+| Attribution des buzzers aux joueurs | ordre d'allumage, un par un | tous allumés ensemble, chacun appuie à l'appel de son nom |
+| Hub perdu en pleine partie | « Hors jeu » après 3 échecs (environ 15 s) | le buzzer réessaie sans fin |
+| Blind test (rapidité) | musique avant la question | musique pendant la question, coupée au buzz |
+| Préparation des quiz | sur le PC du hub | sur le PC d'Olivier, puis envoi dans le kit |
+| Arrêt | fermer la fenêtre du hub | bouton du boîtier |
 | Identité du maître du jeu | mot de passe écrit dans l'application | écran de connexion |
 | Pare-feu Windows | à ouvrir | sans objet |
 | Internet, box | box nécessaire | aucun des deux |
@@ -67,10 +72,18 @@ La v2 est un **autre déploiement du même code**. Le hub doit continuer à tour
 | C4 | **Bluetooth gardé**, utilisé une fois par buzzer, par Olivier | Appairage par le Pi : un module à écrire. Wi-Fi dans le firmware : contredit la décision firmware #231 |
 | C5 | **Écran de connexion** pour le maître du jeu | Connexion automatique : le mot de passe admin serait lisible dans la page par tout le réseau |
 | C6 | La **musique d'une question** (blind test) sort d'une **enceinte branchée au Pi** ; les **jingles et sons système restent sur les buzzers** | Écran du maître du jeu : le son dépendrait de l'appareil de l'emprunteur. Les deux au choix : deux lecteurs à écrire et à tester |
+| C7 | **Buzzer attribué à l'appel** : le lobby appelle un joueur, le premier buzzer pressé est le sien | Placement par le maître du jeu : il doit savoir quel buzzer est lequel. Ordre d'allumage : les buzzers du kit se connectent tous ensemble, l'ordre n'a plus de sens |
+| C8 | Un buzzer qui perd le Pi **réessaie sans fin** ; plus d'écran « Hors jeu » | Limite de 3 minutes, ou 3 échecs comme en v1 : un redémarrage du Pi obligerait à rallumer chaque buzzer |
+| C9 | **Blind test** (question de rapidité) : la musique passe **pendant** la question, se coupe au buzz et **reprend où elle s'était arrêtée** après une mauvaise réponse. Le QCM garde la musique avant la question | Musique avant : reconnaître vite ne sert à rien. Réglage par question : deux déroulés à écrire |
+| C10 | **Pas de page « spectateurs »** sur la télé | Les écrans des buzzers suffisent |
+| C11 | Les quiz se préparent **sur le PC d'Olivier, puis s'envoient dans le kit** | Directement dans le kit : pas de préparation quand il est prêté. Emprunteur limité au jeu : un rôle de plus |
+| C12 | Le kit s'éteint par **le bouton du boîtier seulement** | Bouton dans l'application : le hub devrait pouvoir éteindre le Pi. Débrancher : un système à préparer aux coupures |
 
-Les sections 4 à 7 sont des **propositions de Claude** qui découlent de ces choix. Elles restent à valider au lancement de la v2.
+Les sections 4 à 7 sont des **propositions de Claude** qui découlent de ces choix. Elles restent à valider au lancement de la v2 ; leur titre le rappelle.
 
-## 4. Réseau
+**Gardé de la v1, sans changement** : les étapes du QCM et de la rapidité, les points, la correction décidée par le maître du jeu, le délai de 5 s laissé au buzzeur qui se déconnecte (US-011, US-012), la reprise d'une partie interrompue (US-019).
+
+## 4. Réseau (proposition)
 
 ### 4.1 Wi-Fi du kit
 
@@ -124,7 +137,7 @@ En plan B, un PC resté sur le Wi-Fi de la maison est du côté WAN du routeur. 
 
 `SERVER_BASE_URL=https://192.168.50.1` est **obligatoire** en v2. Sans elle, le hub annonce l'adresse de sa première carte réseau : avec le câble, ce peut être celle de la box, et les buzzers ne recevraient ni images ni jingles.
 
-## 5. Ce qui se passe quand on joue
+## 5. Ce qui se passe quand on joue (proposition)
 
 ```mermaid
 sequenceDiagram
@@ -134,7 +147,7 @@ sequenceDiagram
   participant B as Buzzer déjà appairé
   E->>P: branche le boîtier
   P->>P: démarre le Wi-Fi, puis le hub
-  E->>B: allume
+  E->>B: allume tous les buzzers
   B->>P: rejoint le Wi-Fi du kit
   B->>P: UDP « BUZZOLIVE?HUB »
   P-->>B: port 443
@@ -143,12 +156,30 @@ sequenceDiagram
   E->>P: rejoint le Wi-Fi du kit, ouvre https://buzzolive.local
   Note over E,P: avertissement du navigateur, accepté une fois
   E->>P: mot de passe du maître du jeu
-  P-->>E: application, pilotage
+  P-->>E: application, lobby
+  loop pour chaque joueur
+    P-->>E: appelle « Charlie »
+    B->>P: premier bouton pressé
+    P-->>B: « Tu es Charlie »
+  end
+  E->>P: démarre la partie
 ```
 
-Le parcours du buzzer est **celui de la v1**, sans changement (sa partie HTTPS, US-FW-025, est dans la PR firmware #335, pas encore fusionnée au 2026-12-27).
+La connexion du buzzer est **celle de la v1**, sans changement (sa partie HTTPS, US-FW-025, est dans la PR firmware #335, pas encore fusionnée au 2026-12-27).
 
 **Côté Olivier, une fois par buzzer** : écran « Buzzers > Ajouter » dans Chrome ou Edge, avec le Wi-Fi du kit et, pour un buzzer neuf, son compte. L'empreinte du certificat est transmise par le même écran.
+
+### Lobby : un buzzer par joueur (C7)
+
+En v1, le N-ième buzzer connecté va au N-ième participant (US-010 CA-65) et le lobby demande de les allumer un par un (US-ANG-007 CA-31).
+
+- En v2, le lobby appelle les joueurs dans l'ordre de la partie. Le premier appui sur le **bouton rouge** d'un buzzer encore libre l'attribue ; le buzzer affiche le nom du joueur. L'appel vérifie aussi que chaque bouton marche.
+- Le maître du jeu peut recommencer un appel ou passer un joueur.
+- Un buzzer qui se reconnecte garde son joueur.
+
+### Pi perdu en pleine partie (C8)
+
+Le buzzer garde l'écran « Connexion perdue » et réessaie toutes les 5 s. Quand le Pi revient, le hub lui rend sa place et son score (US-019) et la question interrompue est rejouée. Un buzzer éteint ou absent ne bloque pas la partie : seuls les buzzers connectés sont attendus (US-011 CA-17). « Connexion refusée » (compte rejeté) reste définitif.
 
 ### Musique d'une question
 
@@ -157,19 +188,36 @@ En v1, « Jouer le son » envoie à chaque buzzer l'adresse du fichier (`questio
 - **Plus d'écho** : rien ne synchronise aujourd'hui les haut-parleurs des buzzers entre eux.
 - **Wi-Fi soulagé** : un morceau stéréo à 44,1 kHz occupe environ 173 Ko/s par buzzer (mesuré sur l'Advance le 2026-12-24), soit environ 1,7 Mo/s à dix. En v2, ce trafic disparaît, ce qui réduit le risque de 4.2.
 - **Pas de prise casque sur le Pi 5** ([fiche produit](https://www.raspberrypi.com/products/raspberry-pi-5/)) : il faut une enceinte USB, ou un adaptateur audio USB devant une enceinte ordinaire. Le Bluetooth est à éviter : un appairage de plus et un retard sur le son.
-- **Hub sans enceinte** (PC de développement ou de secours) : les buzzers jouent la musique, comme en v1. Le choix est un réglage du hub, et le message envoyé au buzzer lui dit s'il doit jouer.
+- **Hub sans enceinte** (PC de développement ou de secours) : les buzzers jouent la musique avant la question, comme en v1. Le choix est un réglage du hub, et le message envoyé au buzzer lui dit s'il doit jouer.
+
+**Quand la musique passe (C9)**
+
+| Moment | QCM | Rapidité (blind test) |
+|---|---|---|
+| Avant le titre | le maître du jeu la lance, comme en v1 | rien |
+| Question ouverte | silence | la musique part avec le chrono |
+| Buzz | sans objet | musique et chrono suspendus |
+| Mauvaise réponse | sans objet | musique et chrono reprennent où ils en étaient |
+| Bonne réponse, temps écoulé, plus de joueur | sans objet | la musique s'arrête |
+
+### Préparer les quiz (C11)
+
+- Olivier prépare ses quiz sur son PC, avec un hub local, comme aujourd'hui.
+- Il **exporte** les quiz choisis dans un fichier (questions, thèmes, images et sons), puis l'**importe** depuis l'application du kit. Le PC et le kit n'ont pas besoin d'être reliés au moment de l'export.
+- L'emprunteur a le compte du maître du jeu : il voit et peut modifier les quiz **présents dans le kit**. Les originaux restent sur le PC.
+- **Piège** : si le PC rejoint le Wi-Fi du kit avec son hub allumé, deux hubs répondent à la recherche UDP des buzzers. Il faut arrêter celui du PC, ou lui donner un autre port de recherche.
 
 **Points d'attention pour l'emprunteur**
 
 - Sans câble, le Wi-Fi du kit n'a pas Internet. Un PC ou un téléphone peut le signaler, ou **revenir de lui-même à un autre Wi-Fi connu**. À dire dans la notice.
 - Un seul maître du jeu à la fois : une seconde connexion ferme la première (code `4004`, US-009 CA-17), comme en v1.
 
-## 6. Le Raspberry Pi
+## 6. Le Raspberry Pi (proposition)
 
 - **Modèle proposé** : Raspberry Pi 5, 1 Go. Il a un bouton d'arrêt et une horloge, utiles ici. La mémoire suffit a priori pour un système sans bureau, Node.js et SQLite, **à mesurer** (essai E3).
 - **Démarrage** : le hub est un service du système, lancé après le réseau et relancé s'il tombe. Une partie interrompue reprend déjà (US-019).
 - **Port 443** : le service reçoit le seul droit d'ouvrir ce port. Le hub ne tourne pas en administrateur.
-- **Arrêt** : un appui bref sur le bouton arrête proprement le système ([documentation](https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/raspberry-pi/power-button.adoc)). Débrancher sans arrêter peut abîmer la carte microSD : d'où la sauvegarde ci-dessous.
+- **Arrêt** (C12) : le bouton du Pi 5 doit rester accessible dans le boîtier du kit, et l'étiquette dit comment s'en servir. Un appui bref arrête proprement le système ([documentation](https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/raspberry-pi/power-button.adoc)). Débrancher sans arrêter peut abîmer la carte microSD : d'où la sauvegarde ci-dessous.
 - **Heure** : sans Internet, l'heure vient de l'horloge du Pi, qui ne survit au débranchement qu'avec sa **pile** ([documentation](https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/raspberry-pi/rtc.adoc)). Sans pile, les dates des parties seraient fausses, et brancher le câble en cours de partie pourrait avancer l'heure et faire expirer les jetons.
 - **À sauvegarder ensemble** : `quiz.db`, `uploads/`, `tls/` et `.env`. Perdre `tls/` oblige à réappairer tous les buzzers.
 - **Mise à jour** : par Olivier, chez lui, avec le câble. Jamais automatique : un kit prêté ne doit pas changer seul.
@@ -182,12 +230,13 @@ En v1, « Jouer le son » envoie à chaque buzzer l'adresse du fichier (`questio
 | Alimentation 27 W et boîtier ventilé | 13 € et 11 € | [Kubii](https://www.kubii.com/fr/alimentations/4107-1890-alimentation-raspberry-pi-27w-usb-c-3272496315761.html) |
 | Carte microSD et pile d'horloge | environ 20 € | **estimation, non relevée** |
 | Enceinte USB, ou adaptateur et enceinte | environ 15 à 30 € | **estimation, non relevée** |
-| **Total** | **environ 110 à 155 €** | hors port |
+| **Total des prix relevés** | **environ 75 à 105 €** | hors port |
+| **Avec les estimations** | **environ 110 à 155 €** | ordre de grandeur, pas un budget |
 | Plan B : routeur [GL.iNet Mango](https://store-eu.gl-inet.com/fr/products/mango-mini-router-stock-for-eu-region-only) | environ 25 € de plus | 20,18 € HT ; capacité à vérifier |
 
 Le prix des Pi a beaucoup bougé en 2026 : **à relever de nouveau avant d'acheter**.
 
-## 7. Ce que la v2 demanderait à chaque dépôt
+## 7. Ce que la v2 demanderait à chaque dépôt (proposition)
 
 Liste d'impacts, **pas une liste de tâches**. Rien ici n'est à faire tant que la v2 n'est pas lancée.
 
@@ -197,11 +246,18 @@ Liste d'impacts, **pas une liste de tâches**. Rien ici n'est à faire tant que 
 | Hub | Décider si ces fichiers comptent dans la limite de 100 requêtes par minute : le chargement d'une page en consomme plusieurs |
 | Hub | Jouer la musique d'une question sur l'enceinte (lancer, arrêter, volume), derrière une interface : le hub reste utilisable sans enceinte |
 | Hub | Étendre `question_media` pour dire au buzzer s'il joue le son ; revoit US-016 et `docs/protocol/messages.json` |
+| Hub | Attribuer un buzzer à l'appel d'un joueur, avant le démarrage ; revoit US-010 CA-65 et `messages.json` |
+| Hub | Musique liée au chrono d'une question de rapidité (suspendre, reprendre, arrêter) ; revoit US-012 et US-016 |
+| Hub | Exporter et importer des quiz avec leurs médias |
 | Hub | Installation sur le Pi : service, Wi-Fi, sauvegarde, notice |
 | Angular | Écran de connexion à la place des identifiants de `environment.ts` ; revoit l'exclusion « Écran de connexion utilisateur » de US-ANG-001 |
 | Angular | Adresse du WebSocket et adresse affichée déduites de la page ouverte, et non plus écrites au build (`set-by-ci.invalid` aujourd'hui) |
-| Angular | Arrêter la musique et régler son volume depuis le pilotage ; recopie de `messages.json` |
+| Angular | Arrêter la musique et régler son volume depuis le pilotage ; plus de « Jouer le son » avant une question de rapidité ; recopie de `messages.json` |
+| Angular | Lobby : appel des joueurs à la place de la consigne d'allumage ; revoit US-ANG-007 (CA-9, CA-31, CA-32) |
+| Angular | Écrans d'export et d'import de quiz |
 | Firmware | Afficher « Écoute bien ! » sans jouer quand le hub le demande (US-FW-020, US-FW-021) ; recopie de `messages.json`. Rien à changer pour le réseau |
+| Firmware | Lobby : envoyer l'appui du bouton rouge pendant l'appel et afficher le nom du joueur |
+| Firmware | Reconnexion sans fin, écran « Hors jeu » retiré ; revoit US-FW-006 (CA-3 à CA-10), US-FW-015 (CA-8, CA-12) et la règle des 3 échecs de `VISION.md` |
 
 **Principe à revoir** : `VISION.md` dit l'application indépendante du serveur. Elle le reste (API et WebSocket seulement), mais le hub en devient aussi l'hébergeur. Un serveur web séparé devant le hub est déconseillé : la limite par adresse IP verrait alors tous les clients comme un seul.
 
@@ -213,13 +269,14 @@ Liste d'impacts, **pas une liste de tâches**. Rien ici n'est à faire tant que 
 | E2 | Le Bluetooth de Chrome marche-t-il sur `https://buzzolive.local`, avertissement accepté ? | Un buzzer est appairé depuis cette page | Olivier appaire depuis `ng serve` sur son PC, relié au hub du Pi |
 | E3 | Le hub tourne-t-il sur le Pi ? | Installation (dont `better-sqlite3` pour ARM), partie complète, mémoire libre suffisante | Pi 5 de 2 Go, ou module compilé sur place |
 | E4 | Le WebSocket passe-t-il après l'avertissement accepté ? | Pilotage complet sur Chrome et Edge ; Safari et tablettes à constater | Limiter les navigateurs dans la notice |
-| E5 | La musique du Pi est-elle bonne pendant une partie ? | Un morceau d'une minute, sans coupure ni bruit, 10 buzzers connectés ; assez fort pour la pièce | Autre enceinte ou adaptateur ; en dernier recours, l'écran du maître du jeu |
+| E5 | La musique du Pi est-elle bonne pendant une partie ? | Un morceau d'une minute, sans coupure ni bruit, 10 buzzers connectés ; assez fort pour la pièce ; coupure au buzz ressentie comme immédiate | Autre enceinte ou adaptateur ; en dernier recours, l'écran du maître du jeu |
+| E6 | La partie survit-elle à un redémarrage du Pi ? | Pi redémarré pendant une question : les 10 buzzers reviennent seuls, avec leur score | Corriger la reconnexion avant de prêter un kit |
 
 Pour E2, le code de Chromium exige un « contexte sécurisé » pour le Bluetooth ; aucun contrôle du certificat n'a été vu dans les deux fichiers lus. **C'est un indice, pas une preuve.**
 
 ## 9. Passage de la v1 à la v2, le jour venu
 
-1. Essais E1 à E5. Un échec sans solution de repli arrête la v2.
+1. Essais E1 à E6. Un échec sans solution de repli arrête la v2.
 2. Hub et Angular : les impacts de la section 7, une US et une PR à la fois. Le déploiement sur PC marche toujours.
 3. Copier `quiz.db`, `uploads/`, `tls/` et `.env` du PC vers le Pi. L'empreinte reste la même.
 4. Appairer chaque buzzer une dernière fois, sur le Wi-Fi du kit.
@@ -227,10 +284,14 @@ Pour E2, le code de Chromium exige un « contexte sécurisé » pour le Bluetoot
 
 ## 10. Points laissés ouverts
 
-- **Règle du jeu du blind test** : en v1, la musique passe avant la question, buzzers désarmés. Avec une enceinte commune, elle pourrait continuer pendant la question et s'arrêter au premier buzz. À trancher par Olivier, avant toute US.
+À trancher au lancement de la v2, avant d'écrire une US :
+
+- **Blind test** : que faire si le morceau est plus court que le chrono (silence ou boucle) ?
+- **Appel dans le lobby** : que faire d'un joueur sans buzzer, ou d'un buzzer allumé après le démarrage ?
+- **Import d'un quiz déjà présent** dans le kit : remplacer ou garder les deux ?
 - Accès du Wi-Fi du kit au réseau de la maison quand le câble est branché (4.3).
 - Durée de la session du maître du jeu, et mémorisation ou non de son mot de passe.
-- Boîtier : intégrer le Pi au rangement du kit, sans enfermer l'antenne dans du métal.
+- Boîtier : intégrer le Pi au rangement du kit, bouton accessible, sans enfermer l'antenne dans du métal.
 - Plusieurs kits dans la même pièce : même nom de Wi-Fi, non traité.
 
 > ⛔ **Rappel : ce document décrit la v2. Ce n'est pas la version à implémenter actuellement.**
