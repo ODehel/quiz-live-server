@@ -244,6 +244,20 @@ Elle accompagne des moments que le hub connaît déjà : aucun nouveau message p
 - **À sauvegarder ensemble** : `quiz.db`, `uploads/`, `tls/` et `.env`. Perdre `tls/` oblige à réappairer tous les buzzers.
 - **Installation et mise à jour** : par Olivier, chez lui, en mode maintenance. Le **Wi-Fi du kit est coupé** le temps que le Pi soit relié à Internet par câble : les deux ne sont jamais actifs ensemble. Jamais automatique : un kit prêté ne doit pas changer seul.
 
+### Pourquoi le Pi 5, et quand changer d'avis
+
+| Besoin de la v2 | Pi 5, 1 Go | Pi 4, 1 Go | Pi 3B+ | Mini PC N100 |
+|---|---|---|---|---|
+| Arrêt par le boîtier (C12) | bouton intégré, et [contacts J2](https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/raspberry-pi/power-button.adoc) pour un bouton déporté | bouton à câbler et à configurer | comme le Pi 4 | bouton intégré |
+| Heure sans Internet (C1) | horloge intégrée, pile à ajouter | module d'horloge à ajouter | comme le Pi 4 | horloge intégrée |
+| 12 appareils Wi-Fi (C2) | non prouvé | non prouvé | 11 constatés | non étudié |
+| Enceinte (C6) | adaptateur USB | prise casque | prise casque | selon le modèle |
+| Prix de la machine seule | 51 à 80 €, souvent épuisé | [40](https://www.berrybase.at/en/raspberry-pi-4-computer-model-b-1gb-ram/) à [55 €](https://www.ldlc.pro/fiche/PB00273911.html), épuisé aussi | [55 €](https://www.audiophonics.fr/fr/raspberry-pi-et-autres-sbc/raspberry-pi-3-modele-b-1gb-hdmi-ethernet-4xusb-14ghz-p-12641.html), derniers articles | [à partir de 329 €](https://datacenterdisk.com/fr/black-friday/n100-mini-pc-deals) |
+
+- **Pi 5 retenu** : bouton et horloge sont intégrés, donc moins de pièces et de réglages dans un kit prêté. Sa puissance n'est pas la raison, le hub n'en a pas besoin.
+- **Pi 4 en second choix** : à prendre s'il est disponible et nettement moins cher, ou déjà possédé. Le reste du document ne change pas, hors bouton, horloge, son et pilotage des LED.
+- **Le Wi-Fi ne départage pas** le Pi 4 et le Pi 5 : c'est le risque commun, que l'essai E1 tranche. En plan B, le routeur sert avec l'un comme avec l'autre.
+
 ### Budget, prix TTC relevés le 2026-12-27
 
 | Pièce | Prix | Source |
