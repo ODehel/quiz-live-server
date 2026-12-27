@@ -26,6 +26,7 @@ flowchart LR
       db[("SQLite, médias,<br/>certificat")]
     end
     spk["Enceinte<br/>musique des questions"]
+    led["Couronne de LED<br/>en option"]
     b["Buzzers (1 à 10)"]
     m1["Écran du maître du jeu<br/>sur le Wi-Fi du kit"]
   end
@@ -34,6 +35,7 @@ flowchart LR
   ap --- hub
   hub --- db
   hub -->|"USB"| spk
+  hub -.-> led
 ```
 
 | Élément | v1 (en vigueur) | v2 (future) |
@@ -73,6 +75,7 @@ La v2 est un **autre déploiement du même code**. Le hub doit continuer à tour
 | C10 | **Pas de page « spectateurs »** sur la télé | Les écrans des buzzers suffisent |
 | C11 | Les quiz se préparent **sur le PC d'Olivier, puis s'envoient dans le kit** | Directement dans le kit : pas de préparation quand il est prêté. Emprunteur limité au jeu : un rôle de plus |
 | C12 | Le kit s'éteint par **le bouton du boîtier seulement** | Bouton dans l'application : le hub devrait pouvoir éteindre le Pi. Débrancher : un système à préparer aux coupures |
+| C13 | Le boîtier central **pourra** avoir une **couronne de LED** pour des effets visuels | Prise comme une option : la v2 peut sortir sans elle |
 
 Les sections 4 à 7 sont des **propositions de Claude** qui découlent de ces choix. Elles restent à valider au lancement de la v2 ; leur titre le rappelle.
 
@@ -201,6 +204,24 @@ En v1, « Jouer le son » envoie à chaque buzzer l'adresse du fichier (`questio
 | Mauvaise réponse | sans objet | musique et chrono reprennent où ils en étaient |
 | Bonne réponse, temps écoulé, plus de joueur | sans objet | la musique s'arrête |
 
+### Couronne de LED, en option (C13)
+
+Elle accompagne des moments que le hub connaît déjà : aucun nouveau message pour les buzzers ni pour Angular.
+
+| Moment | Effet proposé |
+|---|---|
+| Attente, lobby | respiration lente ; à l'appel, la couleur du joueur qui vient d'appuyer |
+| Question ouverte | la couronne se vide avec le chrono |
+| Musique du blind test | animation douce, **non liée au rythme** du morceau |
+| Buzz | toute la couronne prend la couleur du buzzeur, celle de l'application |
+| Bonne ou mauvaise réponse (rapidité) | vert ou rouge, bref |
+| Fin de partie | couleur du gagnant |
+
+- **Ne rien révéler** : pendant un QCM, la couronne ne montre ni les votes ni la bonne réponse avant la correction.
+- **Jamais seule à dire une information**, à cause du daltonisme : l'écran ou le son la donne aussi.
+- **Pas de clignotement rapide** (3 éclats par seconde au plus), à cause de l'épilepsie photosensible.
+- **Pilotage** : la bibliothèque officielle [PIOLib](https://www.raspberrypi.com/news/piolib-a-userspace-library-for-pio-control/) pilote des LED WS2812 depuis un Pi 5. Le hub est en Node.js : il faudrait un petit programme à part. Plan B : un petit ESP32 relié en USB, un terrain déjà connu du projet.
+
 ### Préparer les quiz (C11)
 
 - Olivier prépare ses quiz sur son PC, avec un hub local, comme aujourd'hui.
@@ -233,6 +254,7 @@ En v1, « Jouer le son » envoie à chaque buzzer l'adresse du fichier (`questio
 | Enceinte USB, ou adaptateur et enceinte | environ 15 à 30 € | **estimation, non relevée** |
 | **Total des prix relevés** | **environ 75 à 105 €** | hors port |
 | **Avec les estimations** | **environ 110 à 155 €** | ordre de grandeur, pas un budget |
+| En option : couronne de 24 LED WS2812 | environ 16 € | [Arduino Store](https://store.arduino.cc/en-cz/products/ring-with-24-rgb-ws2812-leds-and-integrated-driver), stock non vérifié. Câblage et adaptation 3,3 V vers 5 V en plus, non chiffrés |
 | Plan B : routeur [GL.iNet Mango](https://store-eu.gl-inet.com/fr/products/mango-mini-router-stock-for-eu-region-only) | environ 25 € de plus | 20,18 € HT ; capacité à vérifier |
 
 Le prix des Pi a beaucoup bougé en 2026 : **à relever de nouveau avant d'acheter**.
@@ -250,6 +272,7 @@ Liste d'impacts, **pas une liste de tâches**. Rien ici n'est à faire tant que 
 | Hub | Attribuer un buzzer à l'appel d'un joueur, avant le démarrage ; revoit US-010 CA-65 et `messages.json` |
 | Hub | Musique liée au chrono d'une question de rapidité (suspendre, reprendre, arrêter) ; revoit US-012 et US-016 |
 | Hub | Exporter et importer des quiz avec leurs médias |
+| Hub | En option : effets de la couronne, derrière une interface comme l'enceinte ; le hub marche sans elle |
 | Hub | Installation sur le Pi : service, Wi-Fi, pare-feu, mode maintenance, sauvegarde, notice |
 | Angular | Écran de connexion à la place des identifiants de `environment.ts` ; revoit l'exclusion « Écran de connexion utilisateur » de US-ANG-001 |
 | Angular | Adresse du WebSocket et adresse affichée déduites de la page ouverte, et non plus écrites au build (`set-by-ci.invalid` aujourd'hui) |
@@ -273,6 +296,7 @@ Liste d'impacts, **pas une liste de tâches**. Rien ici n'est à faire tant que 
 | E5 | La musique du Pi est-elle bonne pendant une partie ? | Un morceau d'une minute, sans coupure ni bruit, 10 buzzers connectés ; assez fort pour la pièce ; coupure au buzz ressentie comme immédiate | Autre enceinte ou adaptateur ; en dernier recours, l'écran du maître du jeu |
 | E6 | La partie survit-elle à un redémarrage du Pi ? | Pi redémarré pendant une question : les 10 buzzers reviennent seuls, avec leur score | Corriger la reconnexion avant de prêter un kit |
 | E7 | Le réseau est-il vraiment fermé ? | Depuis un PC du Wi-Fi du kit : pas d'Internet, même câble branché ; seuls les ports de 4.4 répondent ; un autre appareil du kit est injoignable | Corriger avant de prêter ; si seul l'isolement entre appareils échoue, l'écrire comme limite |
+| E8 | En option : la couronne est-elle utilisable ? | Effets fluides pendant que la musique joue ; courant de l'ensemble supporté par l'alimentation, luminosité limitée | Plan B avec un ESP32, ou v2 sans couronne : cet essai ne bloque pas la v2 |
 
 Pour E2, le code de Chromium exige un « contexte sécurisé » pour le Bluetooth ; aucun contrôle du certificat n'a été vu dans les deux fichiers lus. **C'est un indice, pas une preuve.**
 
@@ -292,7 +316,7 @@ Pour E2, le code de Chromium exige un « contexte sécurisé » pour le Bluetoot
 - **Appel dans le lobby** : que faire d'un joueur sans buzzer, ou d'un buzzer allumé après le démarrage ?
 - **Import d'un quiz déjà présent** dans le kit : remplacer ou garder les deux ?
 - Durée de la session du maître du jeu, et mémorisation ou non de son mot de passe.
-- Boîtier : intégrer le Pi au rangement du kit, bouton accessible, sans enfermer l'antenne dans du métal.
+- Boîtier : intégrer le Pi au rangement du kit, bouton accessible, sans enfermer l'antenne dans du métal ; place pour l'enceinte et, si elle est retenue, pour la couronne de LED derrière un diffuseur.
 - Plusieurs kits dans la même pièce : même nom de Wi-Fi, non traité.
 
 > ⛔ **Rappel : ce document décrit la v2. Ce n'est pas la version à implémenter actuellement.**

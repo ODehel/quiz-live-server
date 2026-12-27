@@ -5432,6 +5432,7 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **C10** : Pas de page « spectateurs ».
 - **C11** : Quiz préparés sur le PC d'Olivier, puis envoyés dans le kit.
 - **C12** : Arrêt du kit par le bouton du boîtier seulement.
+- **C13** : Couronne de LED possible sur le boîtier central, en option.
 - **Forme** : un document dans ce dépôt, sans US v2, pour ne rien coder par erreur.
 
 - **Écartées** : voir la section 3 du document.
