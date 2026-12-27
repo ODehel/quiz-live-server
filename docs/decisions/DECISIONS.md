@@ -5412,3 +5412,30 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : une règle pour `node.exe` (tout programme Node du PC) ; des règles sur le profil public ; un script à lancer (du code à maintenir pour quatre commandes).
 
 **Conséquences.** La notice reprend les ports, les messages de la console et les écrans du buzzer : elle se met à jour avec eux.
+
+## #291 — docs(architecture): describe the v2 network
+
+> ⛔ **V2 future : ce n'est PAS la version à implémenter actuellement.** Cette décision ne change ni le code, ni une US, ni la v1 en vigueur. Aucune session ne s'en sert comme cible sans une demande explicite d'Olivier.
+
+**Contexte.** En v1, chaque maison oblige à ressaisir le Wi-Fi, réappairer les buzzers et ouvrir le pare-feu du PC. Olivier veut décrire dès maintenant une v2 où un Raspberry Pi porte le hub, l'application et un Wi-Fi dédié.
+
+**Décision.** Choix d'Olivier (cartes du 2026-12-27), numérotés comme dans [`docs/architecture/v2/reseau.md`](../architecture/v2/reseau.md) :
+- **C1** : Réseau fermé et sécurisé, sans lien avec Internet ni avec la box ; maître du jeu toujours sur le Wi-Fi du kit. Remplace, pour la v2, le refus du 2026-12-19 (décision firmware #239).
+- **C2** : Le Pi émet le Wi-Fi seul, si un essai à 12 appareils réussit ; sinon un routeur de voyage.
+- **C3** : HTTPS avec le certificat actuel du hub, avertissement du navigateur accepté une fois par appareil.
+- **C4** : Appairage Bluetooth gardé, une fois par buzzer, par Olivier.
+- **C5** : Écran de connexion pour le maître du jeu.
+- **C6** : Musique d'une question jouée une seule fois, par une enceinte branchée au Pi ; jingles et sons système gardés sur les buzzers.
+- **C7** : Buzzer attribué à l'appel du joueur dans le lobby, et non plus par ordre d'allumage.
+- **C8** : Buzzer qui réessaie sans fin quand il perd le Pi ; plus d'écran « Hors jeu ».
+- **C9** : Blind test : musique pendant la question de rapidité, coupée au buzz, reprise après une mauvaise réponse.
+- **C10** : Pas de page « spectateurs ».
+- **C11** : Quiz préparés sur le PC d'Olivier, puis envoyés dans le kit.
+- **C12** : Arrêt du kit par le bouton du boîtier seulement.
+- **C13** : Couronne de LED possible sur le boîtier central, en option.
+- **Forme** : un document dans ce dépôt, sans US v2, pour ne rien coder par erreur.
+
+- **Écartées** : voir la section 3 du document.
+
+**Conséquences.** La v1 reste seule en vigueur (US-023, US-024, notice Windows). Les points ouverts de la v2 restent dans son document et n'entrent pas dans `DEBTS.md`, qui ne tient que la v1.
+- À challenger : les sections 4 à 7 (adresses, port 443, modèle du Pi) sont des propositions de l'agent.
