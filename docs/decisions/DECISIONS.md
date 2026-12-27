@@ -5420,7 +5420,7 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 **Contexte.** En v1, chaque maison oblige à ressaisir le Wi-Fi, réappairer les buzzers et ouvrir le pare-feu du PC. Olivier veut décrire dès maintenant une v2 où un Raspberry Pi porte le hub, l'application et un Wi-Fi dédié.
 
 **Décision.** Choix d'Olivier (cartes du 2026-12-27), numérotés comme dans [`docs/architecture/v2/reseau.md`](../architecture/v2/reseau.md) :
-- **C1** : Maître du jeu sur le Wi-Fi du kit ; câble vers la box en option.
+- **C1** : Réseau fermé et sécurisé, sans lien avec Internet ni avec la box ; maître du jeu toujours sur le Wi-Fi du kit. Remplace, pour la v2, le refus du 2026-12-19 (décision firmware #239).
 - **C2** : Le Pi émet le Wi-Fi seul, si un essai à 12 appareils réussit ; sinon un routeur de voyage.
 - **C3** : HTTPS avec le certificat actuel du hub, avertissement du navigateur accepté une fois par appareil.
 - **C4** : Appairage Bluetooth gardé, une fois par buzzer, par Olivier.

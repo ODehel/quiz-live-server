@@ -13,7 +13,7 @@
 
 En v1, chaque nouvelle maison oblige à refaire les réglages : Wi-Fi à saisir, buzzers à appairer un par un, pare-feu Windows à ouvrir, hub à installer sur le PC.
 
-En v2, le kit apporte **son propre réseau et son propre hub**. La personne qui l'emprunte branche un boîtier, allume les buzzers, ouvre une page web et joue. **Sans Internet, sans box et sans rien installer.**
+En v2, le kit apporte **son propre réseau et son propre hub**. La personne qui l'emprunte branche un boîtier, allume les buzzers, ouvre une page web et joue. **Sans rien installer, sur un réseau fermé, sans lien avec Internet ni avec la maison.**
 
 ## 2. Vue d'ensemble
 
@@ -24,22 +24,16 @@ flowchart LR
       ap["Point d'accès Wi-Fi<br/>2,4 GHz, 192.168.50.1"]
       hub["Hub Node.js<br/>API, WebSocket, médias<br/>et application Angular"]
       db[("SQLite, médias,<br/>certificat")]
-      eth["Prise Ethernet"]
     end
     spk["Enceinte<br/>musique des questions"]
     b["Buzzers (1 à 10)"]
     m1["Écran du maître du jeu<br/>sur le Wi-Fi du kit"]
   end
-  box["Box de la maison"]
-  m2["PC du maître du jeu<br/>sur le Wi-Fi de la maison"]
   b -->|"UDP 47000, puis HTTPS et WSS 443"| ap
   m1 -->|"HTTPS et WSS 443"| ap
   ap --- hub
   hub --- db
-  hub --- eth
   hub -->|"USB"| spk
-  eth -.->|"câble, en option"| box
-  m2 -.->|"HTTPS et WSS 443"| box
 ```
 
 | Élément | v1 (en vigueur) | v2 (future) |
@@ -58,7 +52,8 @@ flowchart LR
 | Arrêt | fermer la fenêtre du hub | bouton du boîtier |
 | Identité du maître du jeu | mot de passe écrit dans l'application | écran de connexion |
 | Pare-feu Windows | à ouvrir | sans objet |
-| Internet, box | box nécessaire | aucun des deux |
+| Internet, box | box nécessaire | aucun lien : réseau fermé |
+| PC du maître du jeu | sur le Wi-Fi de la maison | sur le Wi-Fi du kit, sans Internet pendant la partie |
 
 La v2 est un **autre déploiement du même code**. Le hub doit continuer à tourner sur un PC : c'est l'environnement de développement, et un secours si le Pi tombe en panne.
 
@@ -66,7 +61,7 @@ La v2 est un **autre déploiement du même code**. Le hub doit continuer à tour
 
 | # | Choix | Écarté, et pourquoi |
 |---|---|---|
-| C1 | Le maître du jeu est sur le **Wi-Fi du kit** ; un **câble vers la box, en option**, lui permet de rester sur le Wi-Fi de la maison | Wi-Fi du kit seul : contredit le refus du 2026-12-19 (décision firmware #239). Wi-Fi de la maison seul : pas de partie sans box |
+| C1 | **Réseau fermé et sécurisé** : le kit n'est relié ni à Internet ni à la box. Le maître du jeu est **toujours sur le Wi-Fi du kit** | Câble vers la box en option, choisi puis abandonné le même jour : le Pi restait relié à Internet. Remplace aussi le refus du 2026-12-19 (décision firmware #239), qui gardait le PC sur le Wi-Fi de la maison |
 | C2 | **Le Pi émet le Wi-Fi seul**, après un essai à 12 appareils ; **routeur de voyage en plan B** | Routeur d'emblée : un second appareil à alimenter. Clé USB : résultat dépendant de la puce |
 | C3 | **HTTPS avec le certificat actuel du hub** ; l'avertissement du navigateur s'accepte une fois par appareil | Nom de domaine : abonnement, et renouvellement par Internet. Certificat installé sur chaque PC : pénible pour un emprunteur. HTTP : mot de passe en clair |
 | C4 | **Bluetooth gardé**, utilisé une fois par buzzer, par Olivier | Appairage par le Pi : un module à écrire. Wi-Fi dans le firmware : contredit la décision firmware #231 |
@@ -115,17 +110,23 @@ flowchart LR
     b["Buzzers et écran du maître"] -->|"Wi-Fi du kit"| r["Routeur de voyage"]
     r ---|"câble, port LAN"| pi["Raspberry Pi, hub"]
   end
-  r -.->|"câble en option, port WAN"| box["Box de la maison"]
 ```
 
-En plan B, un PC resté sur le Wi-Fi de la maison est du côté WAN du routeur. Il faut alors une **redirection du port 443** vers le Pi, et l'adresse à ouvrir devient celle du routeur sur la box : `buzzolive.local` ne traverse pas le routeur.
+En plan B, le port WAN du routeur reste vide et son accès à Internet est coupé dans ses réglages : le réseau reste fermé.
 
-### 4.3 Câble vers la box (option)
+### 4.3 Un réseau fermé et sécurisé (C1)
 
-- Le Pi reçoit de la box une seconde adresse. Le hub écoute déjà sur toutes les interfaces (`0.0.0.0`) : aucun code à changer.
-- Le même nom `buzzolive.local` (annonce mDNS) marche des deux côtés. Secours : `https://192.168.50.1` sur le Wi-Fi du kit.
-- Les appareils du Wi-Fi du kit obtiennent Internet par la box.
-- **Contrepartie de sécurité** : qui a le Wi-Fi du kit peut alors joindre les appareils de la maison, et la maison peut ouvrir la page du hub. L'écran de connexion (C5) protège le pilotage. À décider au lancement : laisser ou bloquer l'accès au réseau de la maison.
+| Règle | Comment |
+|---|---|
+| Aucun lien avec Internet ni avec la maison | rien sur la prise Ethernet, désactivée en usage normal ; le Pi ne rejoint aucun autre Wi-Fi |
+| Aucun relais, même par erreur | le Pi ne transmet aucun paquet d'un réseau à l'autre : un câble branché par un emprunteur ne donne Internet à personne |
+| Entrée protégée | WPA2 au minimum, mot de passe long et aléatoire, propre au kit |
+| Pare-feu du Pi | tout est refusé, sauf les ports de 4.4, l'attribution des adresses (DHCP) et le nom `buzzolive.local` (DNS et mDNS) |
+| Appareils isolés entre eux | un appareil ne joint que le Pi, si la puce le permet : **à vérifier** (essai E7) |
+| Échanges chiffrés | HTTPS et WSS, certificat du hub vérifié par chaque buzzer |
+| Pilotage protégé | écran de connexion (C5) |
+
+**Limite** : qui connaît le mot de passe du Wi-Fi entre dans le réseau du kit. Les joueurs n'en ont pas besoin, leurs buzzers sont déjà appairés : l'étiquette est pour le maître du jeu seul.
 
 ### 4.4 Ports et noms
 
@@ -135,7 +136,7 @@ En plan B, un PC resté sur le Wi-Fi de la maison est du côté WAN du routeur. 
 | Recherche du hub | UDP 47000 | aucun |
 | Administration du Pi (SSH, par clé seulement) | TCP 22 | nouveau, réservé à Olivier |
 
-`SERVER_BASE_URL=https://192.168.50.1` est **obligatoire** en v2. Sans elle, le hub annonce l'adresse de sa première carte réseau : avec le câble, ce peut être celle de la box, et les buzzers ne recevraient ni images ni jingles.
+`SERVER_BASE_URL=https://192.168.50.1` est **obligatoire** en v2 : sans elle, le hub annonce l'adresse de la première carte réseau trouvée, qui peut ne pas être celle du Wi-Fi du kit.
 
 ## 5. Ce qui se passe quand on joue (proposition)
 
@@ -209,7 +210,7 @@ En v1, « Jouer le son » envoie à chaque buzzer l'adresse du fichier (`questio
 
 **Points d'attention pour l'emprunteur**
 
-- Sans câble, le Wi-Fi du kit n'a pas Internet. Un PC ou un téléphone peut le signaler, ou **revenir de lui-même à un autre Wi-Fi connu**. À dire dans la notice.
+- Le Wi-Fi du kit n'a **jamais** Internet : le PC non plus pendant la partie. Un PC ou un téléphone peut le signaler, ou **revenir de lui-même à un autre Wi-Fi connu**. À dire dans la notice.
 - Un seul maître du jeu à la fois : une seconde connexion ferme la première (code `4004`, US-009 CA-17), comme en v1.
 
 ## 6. Le Raspberry Pi (proposition)
@@ -218,9 +219,9 @@ En v1, « Jouer le son » envoie à chaque buzzer l'adresse du fichier (`questio
 - **Démarrage** : le hub est un service du système, lancé après le réseau et relancé s'il tombe. Une partie interrompue reprend déjà (US-019).
 - **Port 443** : le service reçoit le seul droit d'ouvrir ce port. Le hub ne tourne pas en administrateur.
 - **Arrêt** (C12) : le bouton du Pi 5 doit rester accessible dans le boîtier du kit, et l'étiquette dit comment s'en servir. Un appui bref arrête proprement le système ([documentation](https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/raspberry-pi/power-button.adoc)). Débrancher sans arrêter peut abîmer la carte microSD : d'où la sauvegarde ci-dessous.
-- **Heure** : sans Internet, l'heure vient de l'horloge du Pi, qui ne survit au débranchement qu'avec sa **pile** ([documentation](https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/raspberry-pi/rtc.adoc)). Sans pile, les dates des parties seraient fausses, et brancher le câble en cours de partie pourrait avancer l'heure et faire expirer les jetons.
+- **Heure** : sans Internet, l'heure vient de l'horloge du Pi, qui ne survit au débranchement qu'avec sa **pile** ([documentation](https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/raspberry-pi/rtc.adoc)). **La pile est donc obligatoire** : sur un réseau fermé, rien d'autre ne remet le Pi à l'heure. Elle se règle pendant la maintenance.
 - **À sauvegarder ensemble** : `quiz.db`, `uploads/`, `tls/` et `.env`. Perdre `tls/` oblige à réappairer tous les buzzers.
-- **Mise à jour** : par Olivier, chez lui, avec le câble. Jamais automatique : un kit prêté ne doit pas changer seul.
+- **Installation et mise à jour** : par Olivier, chez lui, en mode maintenance. Le **Wi-Fi du kit est coupé** le temps que le Pi soit relié à Internet par câble : les deux ne sont jamais actifs ensemble. Jamais automatique : un kit prêté ne doit pas changer seul.
 
 ### Budget, prix TTC relevés le 2026-12-27
 
@@ -249,7 +250,7 @@ Liste d'impacts, **pas une liste de tâches**. Rien ici n'est à faire tant que 
 | Hub | Attribuer un buzzer à l'appel d'un joueur, avant le démarrage ; revoit US-010 CA-65 et `messages.json` |
 | Hub | Musique liée au chrono d'une question de rapidité (suspendre, reprendre, arrêter) ; revoit US-012 et US-016 |
 | Hub | Exporter et importer des quiz avec leurs médias |
-| Hub | Installation sur le Pi : service, Wi-Fi, sauvegarde, notice |
+| Hub | Installation sur le Pi : service, Wi-Fi, pare-feu, mode maintenance, sauvegarde, notice |
 | Angular | Écran de connexion à la place des identifiants de `environment.ts` ; revoit l'exclusion « Écran de connexion utilisateur » de US-ANG-001 |
 | Angular | Adresse du WebSocket et adresse affichée déduites de la page ouverte, et non plus écrites au build (`set-by-ci.invalid` aujourd'hui) |
 | Angular | Arrêter la musique et régler son volume depuis le pilotage ; plus de « Jouer le son » avant une question de rapidité ; recopie de `messages.json` |
@@ -271,12 +272,13 @@ Liste d'impacts, **pas une liste de tâches**. Rien ici n'est à faire tant que 
 | E4 | Le WebSocket passe-t-il après l'avertissement accepté ? | Pilotage complet sur Chrome et Edge ; Safari et tablettes à constater | Limiter les navigateurs dans la notice |
 | E5 | La musique du Pi est-elle bonne pendant une partie ? | Un morceau d'une minute, sans coupure ni bruit, 10 buzzers connectés ; assez fort pour la pièce ; coupure au buzz ressentie comme immédiate | Autre enceinte ou adaptateur ; en dernier recours, l'écran du maître du jeu |
 | E6 | La partie survit-elle à un redémarrage du Pi ? | Pi redémarré pendant une question : les 10 buzzers reviennent seuls, avec leur score | Corriger la reconnexion avant de prêter un kit |
+| E7 | Le réseau est-il vraiment fermé ? | Depuis un PC du Wi-Fi du kit : pas d'Internet, même câble branché ; seuls les ports de 4.4 répondent ; un autre appareil du kit est injoignable | Corriger avant de prêter ; si seul l'isolement entre appareils échoue, l'écrire comme limite |
 
 Pour E2, le code de Chromium exige un « contexte sécurisé » pour le Bluetooth ; aucun contrôle du certificat n'a été vu dans les deux fichiers lus. **C'est un indice, pas une preuve.**
 
 ## 9. Passage de la v1 à la v2, le jour venu
 
-1. Essais E1 à E6. Un échec sans solution de repli arrête la v2.
+1. Essais E1 à E7. Un échec sans solution de repli arrête la v2.
 2. Hub et Angular : les impacts de la section 7, une US et une PR à la fois. Le déploiement sur PC marche toujours.
 3. Copier `quiz.db`, `uploads/`, `tls/` et `.env` du PC vers le Pi. L'empreinte reste la même.
 4. Appairer chaque buzzer une dernière fois, sur le Wi-Fi du kit.
@@ -289,7 +291,6 @@ Pour E2, le code de Chromium exige un « contexte sécurisé » pour le Bluetoot
 - **Blind test** : que faire si le morceau est plus court que le chrono (silence ou boucle) ?
 - **Appel dans le lobby** : que faire d'un joueur sans buzzer, ou d'un buzzer allumé après le démarrage ?
 - **Import d'un quiz déjà présent** dans le kit : remplacer ou garder les deux ?
-- Accès du Wi-Fi du kit au réseau de la maison quand le câble est branché (4.3).
 - Durée de la session du maître du jeu, et mémorisation ou non de son mot de passe.
 - Boîtier : intégrer le Pi au rangement du kit, bouton accessible, sans enfermer l'antenne dans du métal.
 - Plusieurs kits dans la même pièce : même nom de Wi-Fi, non traité.
