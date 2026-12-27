@@ -5412,4 +5412,3 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - **Écartées** : une règle pour `node.exe` (tout programme Node du PC) ; des règles sur le profil public ; un script à lancer (du code à maintenir pour quatre commandes).
 
 **Conséquences.** La notice reprend les ports, les messages de la console et les écrans du buzzer : elle se met à jour avec eux.
-
