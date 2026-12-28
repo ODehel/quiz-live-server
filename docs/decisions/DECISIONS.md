@@ -5439,3 +5439,22 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 
 **Conséquences.** La v1 reste seule en vigueur (US-023, US-024, notice Windows). Les points ouverts de la v2 restent dans son document et n'entrent pas dans `DEBTS.md`, qui ne tient que la v1.
 - À challenger : les sections 4 à 7 (adresses, port 443, modèle du Pi) sont des propositions de l'agent.
+
+## #292 — fix(startup): refuse to start on a read-only database
+
+*US-001/CA-9 (cellule du tableau, détail, spécifications propres, périmètre, deux diagrammes `.mmd`), `CONVENTIONS-TECHNIQUES.md` (`SQLITE_DB_PATH`), US-002/CA-9 (la phrase sur le hub), `ETAT-DES-LIEUX-socle-hub.md`. **Remplace la décision #69** (points 1 à 4 et 7) et, dans la décision #70, les constats « le hub démarre » sur une base à tables en lecture seule ou dans un dossier fermé par ACL.*
+
+**Contexte.** Par la décision #69, un hub dont la base contenait déjà ses tables démarrait en lecture seule, annonçait un démarrage normal, puis répondait `500` à chaque écriture : le maître du jeu ne l'apprenait qu'à la première écriture. Sondé le 2026-12-28 (Linux, compte non-root, better-sqlite3 du dépôt, journal `delete` et `WAL`) : `BEGIN IMMEDIATE` suivi d'un `ROLLBACK` **réussit** sur un fichier en lecture seule et dans un dossier en lecture seule ; une écriture (`PRAGMA user_version`) y échoue avec `attempt to write a readonly database`, et le fichier reste identique après le `ROLLBACK`.
+
+**Décision.**
+1. **Choix d'Olivier (2026-12-28)** : quand le hub ne peut pas écrire dans sa base (fichier existant en lecture seule, dossier non inscriptible), `npm start` refuse de démarrer : code `1`, `Server starting failed: <cause>`, rien n'écoute (ni TCP ni découverte UDP).
+2. **Forme (choix de l'agent)** : `checkDatabaseWritable` écrit `user_version` dans une transaction toujours annulée, après la création des tables et avant la reprise de partie.
+3. **Verrou tenu par un autre programme (choix de l'agent)** : `SQLITE_BUSY` n'est pas un refus, le hub démarre comme avant ; dette dans `DEBTS.md`.
+4. Le seed ne change pas : la décision #72 reste en vigueur, et le seed diffère désormais du hub sur une base en lecture seule qui a ses comptes.
+5. US-019 CA-9 ne change pas (un échec de la reprise n'arrête pas le démarrage) : une base non inscriptible est refusée avant la reprise, partie interrompue ou non.
+
+**Conséquences.**
+- Non sondé sous Windows depuis ce changement (smoke test d'Olivier demandé). D'après la décision #70, l'attribut « lecture seule » d'un dossier y est sans effet.
+- Des droits retirés pendant que le hub tourne donnent toujours des `500`.
+- Toute autre erreur d'écriture au démarrage (disque plein, erreur d'entrée-sortie) refuse aussi le démarrage : raisonné, non sondé.
+- Les `.png` d'US-001 ne sont pas régénérés (dette existante).
