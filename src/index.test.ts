@@ -1015,18 +1015,20 @@ describe('hub startup: database file permissions', () => {
         expect(readFileSync(databasePath).equals(before)).toBe(true)
     }, TEST_TIMEOUT_MS)
 
-    // As before the write check of the start: a lock taken by another program (a seed, a database browser) does not stop the hub.
-    it('US-001/CA-9 starts on a database whose write lock another connection holds', async () => {
+    // A lock that another program (a seed, a database browser) still holds after the wait of SQLite: the hub cannot write either.
+    it('US-001/CA-9 refuses to start on a database whose write lock another connection holds: exit code 1, the cause on the error output, neither TCP nor UDP discovery listens, database unchanged', async () => {
         const databasePath = join(workDirectory, 'hub.db')
         await createHubDatabase(databasePath)
+        const before = readFileSync(databasePath)
         const holder = new Database(databasePath)
         try {
             holder.exec('BEGIN IMMEDIATE')
 
-            const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath })
+            const hub = await refusedHub({ SQLITE_DB_PATH: databasePath })
 
-            await waitForStartupAnnouncement(hub, port)
-            expect(hub.child.exitCode).toBeNull()
+            expect(hub.errors()).toContain('database is locked')
+            expect(requestedDiscoveryPorts()).toEqual([])
+            expect(readFileSync(databasePath).equals(before)).toBe(true)
         } finally {
             holder.close()
         }

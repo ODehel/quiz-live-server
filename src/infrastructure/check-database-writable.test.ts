@@ -57,13 +57,22 @@ describe("checkDatabaseWritable", () => {
         expect(database.inTransaction).toBe(false);
     });
 
-    // Another program holding the write lock is not a database that cannot be written: the lock is released later.
-    it("accepts a database whose write lock is held by another connection", () => {
+    // The lock is still held after the wait of the connection: the database cannot be written now.
+    it("throws the cause of SQLite on a database whose write lock is held by another connection, and leaves no transaction open", () => {
         open(databasePath).exec("BEGIN IMMEDIATE");
         const database = open(databasePath, { timeout: 10 });
 
-        expect(() => checkDatabaseWritable(database)).not.toThrow();
+        expect(() => checkDatabaseWritable(database)).toThrow("database is locked");
         expect(database.inTransaction).toBe(false);
+    });
+
+    // The lock is taken before the directory is closed: nothing but the lock tells the check that it cannot write.
+    it.skipIf(PERMISSIONS_SKIP !== undefined)("throws on a locked database in a read-only directory (skipped as root, on Windows, or where file permissions have no effect)", () => {
+        open(databasePath).exec("BEGIN IMMEDIATE");
+        chmodSync(directory, 0o555);
+        const database = open(databasePath, { timeout: 10 });
+
+        expect(() => checkDatabaseWritable(database)).toThrow("database is locked");
     });
 
     it.skipIf(PERMISSIONS_SKIP !== undefined)("throws on a writable file in a read-only directory, where the journal cannot be created (skipped as root, on Windows, or where file permissions have no effect)", () => {
