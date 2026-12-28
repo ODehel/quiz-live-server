@@ -254,7 +254,9 @@ comportement cassé en production réelle.
     une base qui contient déjà les tables du hub, en lecture seule ou dans un dossier en
     lecture seule : refusée aussi depuis la décision #292 (rien n'écoute, base inchangée) ;
     base à la seule table `T_USER_USR` en lecture seule
-    ou en dossier en lecture seule : refusée. **Fichier de zéro octet**
+    ou en dossier en lecture seule : refusée. Base dont une autre connexion tient le verrou
+    d'écriture : refusée, `database is locked` (sur processus réel, sans saut ; décision #292).
+    **Fichier de zéro octet**
     (sans permissions) : prouvé sur processus réel depuis le 2026-11-18, le hub écoute et
     annonce son démarrage, puis, le hub arrêté, le fichier contient les trois tables du
     hub (`T_USER_USR`, `T_THEME_THM`, `T_QUESTION_QST`) et la sortie d'erreur n'a pas de

@@ -5447,9 +5447,9 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 **Contexte.** Par la décision #69, un hub dont la base contenait déjà ses tables démarrait en lecture seule, annonçait un démarrage normal, puis répondait `500` à chaque écriture : le maître du jeu ne l'apprenait qu'à la première écriture. Sondé le 2026-12-28 (Linux, compte non-root, better-sqlite3 du dépôt, journal `delete` et `WAL`) : `BEGIN IMMEDIATE` suivi d'un `ROLLBACK` **réussit** sur un fichier en lecture seule et dans un dossier en lecture seule ; une écriture (`PRAGMA user_version`) y échoue avec `attempt to write a readonly database`, et le fichier reste identique après le `ROLLBACK`.
 
 **Décision.**
-1. **Choix d'Olivier (2026-12-28)** : quand le hub ne peut pas écrire dans sa base (fichier existant en lecture seule, dossier non inscriptible), `npm start` refuse de démarrer : code `1`, `Server starting failed: <cause>`, rien n'écoute (ni TCP ni découverte UDP).
+1. **Choix d'Olivier (2026-12-28)** : quand le hub ne peut pas écrire dans sa base (fichier existant en lecture seule, dossier non inscriptible, verrou d'écriture tenu par un autre programme), `npm start` refuse de démarrer : code `1`, `Server starting failed: <cause>`, rien n'écoute (ni TCP ni découverte UDP).
 2. **Forme (choix de l'agent)** : `checkDatabaseWritable` écrit `user_version` dans une transaction toujours annulée, après la création des tables et avant la reprise de partie.
-3. **Verrou tenu par un autre programme (choix de l'agent)** : `SQLITE_BUSY` n'est pas un refus, le hub démarre comme avant ; dette dans `DEBTS.md`.
+3. **Choix d'Olivier (2026-12-28)** : un verrou tenu par un autre programme est refusé aussi, après l'attente de SQLite (`Server starting failed: database is locked`) ; aucune exception pour `SQLITE_BUSY`.
 4. Le seed ne change pas : la décision #72 reste en vigueur, et le seed diffère désormais du hub sur une base en lecture seule qui a ses comptes.
 5. US-019 CA-9 ne change pas (un échec de la reprise n'arrête pas le démarrage) : une base non inscriptible est refusée avant la reprise, partie interrompue ou non.
 
