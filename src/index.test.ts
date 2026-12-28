@@ -8,7 +8,7 @@ import { freePort } from './test-support/hub-on-free-port'
 import { heldUdpPort } from './test-support/held-udp-port'
 import { filePermissionsSkipReason } from './test-support/file-permissions'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LOOPBACK_ONLY_NETWORK, REQUESTED_PORTS_IMPORT, DEFAULT_PORT, MAX_PORT, WAIT_MS, TEST_TIMEOUT_MS, workDirectory, hubs, useHubWorkDirectory, startHub, filesOfWorkDirectory, killProcessTree, exitOf, canConnect, waitUntilListening, waitForStandardOutput, startHubOnFreePort, withRequestedPortsRecorded, requestedPortsFile, requestedPorts, requestedDiscoveryPorts, waitForBoundPort, FIRST_NON_LOOPBACK_IPV4, NO_NON_LOOPBACK_IPV4, startupLines, waitForStartupAnnouncement, secondsOfDay, isInWindow, writeEnvFilePort, anotherPortThan, seedAccounts, expectRefusedWithoutListening, STARTUP_FAILURE, SQLITE_DB_PATH_REFUSAL, freeUdpPort, type Hub } from './test-support/hub-process'
+import { LOOPBACK_ONLY_NETWORK, REQUESTED_PORTS_IMPORT, DEFAULT_PORT, MAX_PORT, WAIT_MS, TEST_TIMEOUT_MS, workDirectory, hubs, useHubWorkDirectory, startHub, filesOfWorkDirectory, killProcessTree, exitOf, canConnect, waitUntilListening, waitForStandardOutput, startHubOnFreePort, withRequestedPortsRecorded, requestedPortsFile, requestedPorts, requestedDiscoveryPorts, waitForBoundPort, FIRST_NON_LOOPBACK_IPV4, NO_NON_LOOPBACK_IPV4, startupLines, waitForStartupAnnouncement, secondsOfDay, isInWindow, writeEnvFilePort, anotherPortThan, seedAccounts, expectRefusedWithoutListening, STARTUP_FAILURE, SQLITE_DB_PATH_REFUSAL, freeUdpPort, refusedHub, type Hub } from './test-support/hub-process'
 
 useHubWorkDirectory()
 
@@ -1008,14 +1008,9 @@ describe('hub startup: database file permissions', () => {
     it.skipIf(FILE_PERMISSIONS_SKIP !== undefined).each(['read-only file', 'read-only directory'] as const)('US-001/CA-9 refuses to start on a database with the tables of the hub in a %s: exit code 1, the cause on the error output, neither TCP nor UDP discovery listens, database unchanged' + SKIPPED_PERMISSIONS, async (kind) => {
         const databasePath = await databaseWithTheHubTables(kind)
         const before = readFileSync(databasePath)
-        rmSync(requestedPortsFile(), { force: true })
-        const port = await freePort()
-        const hub = startHub(String(port), withRequestedPortsRecorded({ SQLITE_DB_PATH: databasePath }))
 
-        const exit = await exitOf(hub)
+        await refusedHub({ SQLITE_DB_PATH: databasePath })
 
-        expectRefusedWithoutListening(hub, exit)
-        expect(requestedPorts()).toEqual([])
         expect(requestedDiscoveryPorts()).toEqual([])
         expect(readFileSync(databasePath).equals(before)).toBe(true)
     }, TEST_TIMEOUT_MS)
