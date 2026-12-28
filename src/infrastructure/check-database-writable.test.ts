@@ -57,6 +57,15 @@ describe("checkDatabaseWritable", () => {
         expect(database.inTransaction).toBe(false);
     });
 
+    // Another program holding the write lock is not a database that cannot be written: the lock is released later.
+    it("accepts a database whose write lock is held by another connection", () => {
+        open(databasePath).exec("BEGIN IMMEDIATE");
+        const database = open(databasePath, { timeout: 10 });
+
+        expect(() => checkDatabaseWritable(database)).not.toThrow();
+        expect(database.inTransaction).toBe(false);
+    });
+
     it.skipIf(PERMISSIONS_SKIP !== undefined)("throws on a writable file in a read-only directory, where the journal cannot be created (skipped as root, on Windows, or where file permissions have no effect)", () => {
         chmodSync(directory, 0o555);
         const database = open(databasePath);

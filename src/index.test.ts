@@ -1020,6 +1020,22 @@ describe('hub startup: database file permissions', () => {
         expect(readFileSync(databasePath).equals(before)).toBe(true)
     }, TEST_TIMEOUT_MS)
 
+    // As before the write check of the start: a lock taken by another program (a seed, a database browser) does not stop the hub.
+    it('US-001/CA-9 starts on a database whose write lock another connection holds', async () => {
+        const databasePath = join(workDirectory, 'hub.db')
+        await createHubDatabase(databasePath)
+        const holder = new Database(databasePath)
+        try {
+            holder.exec('BEGIN IMMEDIATE')
+
+            const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath })
+
+            await waitForStartupAnnouncement(hub, port)
+        } finally {
+            holder.close()
+        }
+    }, TEST_TIMEOUT_MS)
+
     // A file that must still receive tables is refused at the creation of the first missing one. Here only T_USER_USR exists (the seed alone).
     it.skipIf(FILE_PERMISSIONS_SKIP !== undefined).each(['read-only file', 'read-only directory'] as const)('US-001/CA-9 still refuses a %s that has only the table of the seed: exit code 1, the cause on the error output, nothing listens' + SKIPPED_PERMISSIONS, async (kind) => {
         const directory = kind === 'read-only directory' ? lockedDirectory() : workDirectory
