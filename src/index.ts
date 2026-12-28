@@ -5,6 +5,7 @@ import { JwtAuthenticationService } from "./authentication/jwt-authentication-se
 import { JwtGenerator } from "./authentication/jwt-generator";
 import { BcryptHasher } from "./infrastructure/bcrypt-hasher";
 import { SqliteTransaction } from "./infrastructure/sqlite-transaction";
+import { checkDatabaseWritable } from "./infrastructure/check-database-writable";
 import { SystemClock } from "./infrastructure/system-clock";
 import { OsNetwork } from "./infrastructure/os-network";
 import { ProcessUptime } from "./infrastructure/process-uptime";
@@ -102,6 +103,10 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const questionRepository = new SqliteQuestionRepository(database);
     const quizRepository = new SqliteQuizRepository(database);
     const gameRepository = new SqliteGameRepository(database);
+    // The jingles are read by the WebSocket route and by the routes of the jingles in the same table.
+    const soundRepository = new SqliteSoundRepository(database);
+    // Every table is there, and creating a table that already exists writes nothing: a hub that cannot write its database refuses to start here (US-001 CA-9).
+    checkDatabaseWritable(database);
     const registry = new ConnectionRegistry(clock);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
     const wsEventReporter = new PinoWsEventReporter(pino());
@@ -138,8 +143,6 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const quizQuestions = new RepositoryQuizQuestions(quizRepository, questionRepository);
     // One pilot for the whole hub: the WebSocket route drives it, and the deletion of a game has it forget the question.
     const gamePilot = new DefaultGamePilot(clock, new RetryingGamePilotRepository(gameRepository, new SystemPause()), quizQuestions, connectedBuzzers, new Uuidv7Generator(), new UserRepositoryBuzzerUsernames(userRepository));
-    // The jingles are read by the WebSocket route and by the routes of the jingles in the same table.
-    const soundRepository = new SqliteSoundRepository(database);
     const wsRouteConfiguration: WsRouteConfiguration = {
         registry,
         gamePilot,
