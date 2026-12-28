@@ -1026,6 +1026,7 @@ describe('hub startup: database file permissions', () => {
             const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath })
 
             await waitForStartupAnnouncement(hub, port)
+            expect(hub.child.exitCode).toBeNull()
         } finally {
             holder.close()
         }
