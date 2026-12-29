@@ -5510,3 +5510,19 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 
 **Conséquences.**
 - `DEBTS.md` : la dette est supprimée.
+
+## #296 — refactor(websocket): write buzzer targeting once
+
+*`connection-registry.ts`, `ws-route.ts`, `system-sounds.ts` ; solde la dette « Ciblage des buzzers dupliqué ».*
+
+**Contexte.** « Tous les buzzers connectés sauf ces sujets » et « le buzzer de ce sujet » s'écrivaient chacun à deux endroits : la route, pour les messages, et `SystemSounds`, pour les sons.
+
+**Décision** (choix d'Olivier, « les deux paires, dans le registre »).
+1. `ConnectionRegistry` porte les deux ciblages : `playersExcept(exceptSubs)` et `playersOf(sub)`.
+2. `playersOf` rend une liste, vide quand le buzzer n'est pas connecté ou qu'aucun sujet n'est donné : la route et les sons la parcourent sans tester `null`, et `deliver` garde son type.
+3. `buzzer(sub)` reste pour les lectures de connexion (session, délai de grâce), qui ne sont pas des envois.
+
+- **Écartées** : une classe de ciblage à part (deux filtres sur la liste du registre) ; `buzzer(sub)` élargi à `null` pour les envois (le test de `null` serait un mutant équivalent) ; le filtre par `username` de `requestedBuzzers` (autre critère, inchangé).
+
+**Conséquences.**
+- `DEBTS.md` : la dette est supprimée. La mention d'un critère différent en #197 reste vraie pour le filtre par `username`.
