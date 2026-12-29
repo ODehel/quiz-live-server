@@ -8,6 +8,6 @@ export type SavedAnswer = Omit<QuestionResult, "id">;
 export interface GameResultsReader extends Pick<GamePilotRepository, "participantScores"> {
     // Every answer saved in the game, by participant order.
     answersOf(gameId: GameId): SavedAnswer[];
-    // The index in the quiz of the question the game is at, or stopped at.
+    // The index in the quiz of the question the game is at, or stopped at; the game exists.
     currentQuestionIndexOf(gameId: GameId): number;
 }
