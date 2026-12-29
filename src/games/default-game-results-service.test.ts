@@ -33,9 +33,9 @@ function answerOf(questionId: typeof Q1, order: number, answer: SavedAnswer["ans
     return { question_id: questionId, participant_order: participantOrderOf(order), answer, time_ms: timeMs, points_earned: points, cumulative_score: cumulative };
 }
 
-function serviceOf(game: Game | undefined, scores: ParticipantScore[] = [], answers: SavedAnswer[] = [], questionIds: typeof Q1[] | null = [Q1, Q2, Q3]): DefaultGameResultsService {
+function serviceOf(game: Game | undefined, scores: ParticipantScore[] = [], answers: SavedAnswer[] = [], questionIds: typeof Q1[] | null = [Q1, Q2, Q3], currentQuestionIndex = 0): DefaultGameResultsService {
     const games = { getById: (id: string) => id === GAME_ID ? game : undefined } as unknown as GameRepository;
-    const reader: GameResultsReader = { participantScores: () => scores, answersOf: () => answers };
+    const reader: GameResultsReader = { participantScores: () => scores, answersOf: () => answers, currentQuestionIndexOf: () => currentQuestionIndex };
     return new DefaultGameResultsService(games, reader, { getById: () => questionIds === null ? undefined : { question_ids: questionIds } }, new UuidFormatValidator());
 }
 
@@ -110,6 +110,17 @@ describe("US-013/CA-17 - DefaultGameResultsService.getResults(id) answers the pa
 
         expect(status).toBe("IN_ERROR");
         expect(ranking).toEqual([{ rank: 1, order: 2, name: "Bob", score: 20, total_time_ms: 4000 }, { rank: 2, order: 1, name: "Alice", score: 10, total_time_ms: 3000 }]);
+    });
+});
+
+describe("US-013/CA-18 and CA-19 - DefaultGameResultsService.getResults(id) lists the questions played before the error only", () => {
+    it("should list the questions before the current one, a SPEED question without a winner included, and leave out the current one when nothing is saved for it", () => {
+        const { questions } = serviceOf(gameWith("IN_ERROR"), [], [answerOf(Q1, 1, letter("A"), 3200, 10, 10)], [Q1, Q2, Q3], 2).getResults(GAME_ID);
+
+        expect(questions).toEqual([
+            { question_id: Q1, answers: [{ participant_order: 1, answer: "A", time_ms: 3200, points_earned: 10, cumulative_score: 10 }] },
+            { question_id: Q2, answers: [] }
+        ]);
     });
 });
 
