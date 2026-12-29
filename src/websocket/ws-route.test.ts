@@ -4156,8 +4156,6 @@ function sendThenRequestGameState(client: WebSocket, raw: string): Promise<strin
     });
 }
 
-// Resolves with the messages the client receives up to and including the first of the given type, the notices of the registry
-// (buzzer_connected, buzzer_disconnected) skipped unless they are the type awaited; rejects if the connection closes first.
 // What a client received up to its game_state_sync, or up to its closing by the hub when it comes first (the buzzer whose socket threw is closed, CA-49).
 function receiveUntilStateOrClose(client: WebSocket): Promise<unknown[]> {
     return new Promise(resolve => {
@@ -4171,6 +4169,8 @@ function receiveUntilStateOrClose(client: WebSocket): Promise<unknown[]> {
         client.once('close', () => resolve(received));
     });
 }
+// Resolves with the messages the client receives up to and including the first of the given type, the notices of the registry
+// (buzzer_connected, buzzer_disconnected) skipped unless they are the type awaited; rejects if the connection closes first.
 function receiveUntil(client: WebSocket, type: string): Promise<unknown[]> {
     return new Promise((resolve, reject) => {
         const received: unknown[] = [];
