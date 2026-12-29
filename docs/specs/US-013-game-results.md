@@ -34,10 +34,19 @@ Actuellement, les resultats sont diffuses question par question via WebSocket (`
 | CA-4 | Chaque entree du classement contient `rank`, `order`, `name`, `score`, `total_time_ms` | Tous les champs presents |
 | CA-5 | Le detail par question (`questions`) contient `question_id` et `answers` (liste, possiblement vide) | Tous les champs presents ; `answers` peut contenir 0 a N entrees selon le type et le resultat de la question |
 | CA-6 | Chaque entree de `answers` contient `participant_order`, `answer`, `time_ms`, `points_earned`, `cumulative_score` | Tous les champs presents ; pour SPEED, `answer` vaut `"SPEED_WIN"` uniquement pour le gagnant |
-| CA-7 | Partie en statut autre que `COMPLETED` (ex: `PENDING`, `OPEN`) | `409 GAME_NOT_COMPLETED` |
+| CA-7 | Partie en statut autre que `COMPLETED` ou `IN_ERROR` (ex: `PENDING`, `OPEN`) | `409 GAME_NOT_COMPLETED` (**reecrit, decision #297** : une partie `IN_ERROR` a des resultats partiels, CA-17 a CA-20) |
 | CA-8 | ID inexistant | `404 NOT_FOUND` |
 | CA-9 | ID mal forme | `400 INVALID_UUID` |
 | CA-10 | Partie terminee sans reponses (aucune question jouee) | `200 OK` avec classement a score 0 et `questions` vide |
+
+### Resultats partiels d'une partie `IN_ERROR` (decision #297)
+
+| # | Critere | Resultat attendu |
+|---|---|---|
+| CA-17 | Recuperer les resultats d'une partie en statut `IN_ERROR` | `200 OK`, meme format que CA-1, `status` vaut `"IN_ERROR"` : c'est lui qui dit que les resultats sont partiels. `ranking` suit CA-3 et CA-4, sur les scores enregistres avant l'erreur |
+| CA-18 | `questions` d'une partie `IN_ERROR` ne liste que les questions jouees, dans l'ordre du quiz | Toute question avant celle ou la partie s'est arretee, y compris une SPEED sans gagnant (`answers: []`) ; jamais une question qui n'a pas ete posee |
+| CA-19 | Question ou la partie s'est arretee | Listee si ses reponses ont ete enregistrees avant l'erreur, absente sinon (voir « Points de vigilance » pour la SPEED sans gagnant) |
+| CA-20 | Partie passee en `IN_ERROR` avant toute question enregistree | `200 OK` avec tous les participants a score 0 et `questions` vide, comme CA-10 |
 
 ### Securite et transversalite
 
@@ -60,7 +69,7 @@ Les criteres suivants s'appliquent a cette route :
 
 | Methode | URL | Description | Auth | Code succes |
 |---|---|---|---|---|
-| `GET` | `/api/v1/games/:id/results` | Recuperer les resultats finaux d'une partie terminee | Bearer (admin) | `200 OK` |
+| `GET` | `/api/v1/games/:id/results` | Recuperer les resultats finaux d'une partie terminee, ou partiels d'une partie en erreur | Bearer (admin) | `200 OK` |
 
 ### Headers `Allow`
 
@@ -171,7 +180,7 @@ curl -s -w "\n-> HTTP %{http_code}\n" -X GET "$BASE_URL/api/v1/games/$GAME_ID/re
 # Prerequis : la partie est en statut PENDING ou OPEN
 curl -s -w "\n-> HTTP %{http_code}\n" -X GET "$BASE_URL/api/v1/games/$GAME_ID/results" \
   -H "Authorization: Bearer $TOKEN"
-# Attendu : {"status":409,"error":"GAME_NOT_COMPLETED","message":"Results are only available for completed games."}
+# Attendu : {"status":409,"error":"GAME_NOT_COMPLETED","message":"Results are only available for games that are completed or in error."}
 ```
 
 **CA-8** — ID inexistant -> `404 NOT_FOUND`
@@ -225,7 +234,7 @@ Voir le [Catalogue centralise des codes d'erreur](error-codes.md#1%EF%B8%8F%E2%8
 
 | Code erreur | Code HTTP | Message | Contexte |
 |---|---|---|---|
-| `GAME_NOT_COMPLETED` | `409` | `"Results are only available for completed games."` | La partie n'est pas en statut `COMPLETED` |
+| `GAME_NOT_COMPLETED` | `409` | `"Results are only available for games that are completed or in error."` | La partie n'est ni `COMPLETED` ni `IN_ERROR` |
 
 ---
 
@@ -236,7 +245,8 @@ Voir le [Catalogue centralise des codes d'erreur](error-codes.md#1%EF%B8%8F%E2%8
 | Endpoint REST pour recuperer les resultats finaux | Resultats en temps reel (via WebSocket, deja implemente) |
 | Classement final trie par score | Pagination des resultats |
 | Detail des reponses par question | Modification des resultats |
-| Validation du statut COMPLETED | Resultats partiels (partie en cours) |
+| Validation du statut (`COMPLETED` ou `IN_ERROR`) | Resultats partiels d'une partie en cours |
+| Resultats partiels d'une partie `IN_ERROR` (decision #297) | |
 | Tests d'integration (couverture >= 90%) | |
 
 ---
@@ -253,7 +263,11 @@ L'endpoint effectue une seule requete pour charger toutes les reponses d'une par
 
 ### Questions listees (decision #273)
 
-`questions` liste **toutes** les questions du quiz, dans l'ordre du quiz (et non par `GAA_QUESTION_ID`, qui n'est pas une position) : une question SPEED sans gagnant y figure avec `answers: []`. Un quiz sans question donne `questions: []` (CA-10).
+Pour une partie `COMPLETED`, `questions` liste **toutes** les questions du quiz, dans l'ordre du quiz (et non par `GAA_QUESTION_ID`, qui n'est pas une position) : une question SPEED sans gagnant y figure avec `answers: []`. Un quiz sans question donne `questions: []` (CA-10).
+
+### Questions jouees d'une partie `IN_ERROR` (decision #297)
+
+Les reponses d'une question et son passage en `QUESTION_CLOSED` sont enregistres ensemble ou pas du tout : une question a toutes ses reponses, ou aucune. Une question est jouee quand son rang est avant `GAM_CURRENT_QUESTION_INDEX`, ou quand des reponses sont enregistrees pour elle. Le statut d'avant l'erreur n'est pas garde : si la partie s'arrete juste apres la cloture d'une SPEED **sans gagnant**, avant le passage a la suivante, rien ne dit que cette question a ete jouee et elle n'est pas listee. Le classement n'en depend pas (aucun point).
 
 ### Score final
 

@@ -18,7 +18,7 @@ export interface QuestionAnswerOutcome {
     cumulative_score: number;
 }
 
-// A question of the quiz with what was saved for it: every participant for an MCQ, the winner alone for a SPEED question, nobody when it had no winner (US-013 CA-5).
+// A question of the quiz, played for a game IN_ERROR (US-013 CA-18), with what was saved for it: every participant for an MCQ, the winner alone for a SPEED question, nobody when it had no winner (US-013 CA-5).
 export interface QuestionOutcome {
     question_id: string;
     answers: QuestionAnswerOutcome[];

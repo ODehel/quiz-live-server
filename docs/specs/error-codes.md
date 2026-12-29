@@ -111,7 +111,7 @@ Spécifiés par la décision #201 (tranches 6 et 7 de `JALON-images-et-sons.md`)
 
 | Code erreur | Code HTTP | Message | Contexte |
 |---|---|---|---|
-| `GAME_NOT_COMPLETED` | `409` | `"Results are only available for completed games."` | Tentative de consulter les resultats d'une partie non terminee |
+| `GAME_NOT_COMPLETED` | `409` | `"Results are only available for games that are completed or in error."` | Tentative de consulter les resultats d'une partie non terminee |
 
 ---
 
