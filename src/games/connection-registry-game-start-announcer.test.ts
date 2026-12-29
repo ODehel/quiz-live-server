@@ -24,31 +24,32 @@ beforeEach(() => {
 
 const connect = (sub: string, role: UserRole, send = vi.fn()) => connectTo(registry, sub, role, send);
 
+// The start announced to the buzzer of Alice, to a buzzer without a seat and to the admin.
+function announceToTwoBuzzersAndTheAdmin() {
+    const seated = connect("A", UserRole.PLAYER);
+    const admin = connect("admin", UserRole.ADMIN);
+    const unseated = connect("B", UserRole.PLAYER);
+    announcer.announce(ANNOUNCEMENT, SEATS);
+    return { seated, unseated, admin };
+}
+
 describe("US-010/CA-69 - ConnectionRegistryGameStartAnnouncer.announce(announcement) tells the buzzers connected that the game starts", () => {
     it("should send game_started with the quiz, the question count, the participant count and the name of its own participant to each buzzer connected, null without a seat, and nothing to the admin", () => {
-        const first = connect("A", UserRole.PLAYER);
-        const admin = connect("admin", UserRole.ADMIN);
-        const second = connect("B", UserRole.PLAYER);
+        const { seated, unseated, admin } = announceToTwoBuzzersAndTheAdmin();
 
-        announcer.announce(ANNOUNCEMENT, SEATS);
-
-        expect(first).toHaveBeenNthCalledWith(1, gameStartedFor("Alice"));
-        expect(second).toHaveBeenNthCalledWith(1, gameStartedFor(null));
+        expect(seated).toHaveBeenNthCalledWith(1, gameStartedFor("Alice"));
+        expect(unseated).toHaveBeenNthCalledWith(1, gameStartedFor(null));
         expect(admin).not.toHaveBeenCalled();
     });
 });
 
 describe("US-018/CA-7 - ConnectionRegistryGameStartAnnouncer.announce(announcement) plays GAME_START after game_started", () => {
     it("should send play_system_sound with GAME_START, after game_started, to each buzzer connected, and nothing to the admin", () => {
-        const first = connect("A", UserRole.PLAYER);
-        const admin = connect("admin", UserRole.ADMIN);
-        const second = connect("B", UserRole.PLAYER);
-
-        announcer.announce(ANNOUNCEMENT, SEATS);
+        const { seated, unseated, admin } = announceToTwoBuzzersAndTheAdmin();
 
         const sound = JSON.stringify({ type: "play_system_sound", sound_id: "GAME_START" });
-        expect(first.mock.calls).toEqual([[gameStartedFor("Alice")], [sound]]);
-        expect(second.mock.calls).toEqual([[gameStartedFor(null)], [sound]]);
+        expect(seated.mock.calls).toEqual([[gameStartedFor("Alice")], [sound]]);
+        expect(unseated.mock.calls).toEqual([[gameStartedFor(null)], [sound]]);
         expect(admin).not.toHaveBeenCalled();
         expect(reporter.systemSoundSent).toHaveBeenCalledExactlyOnceWith({ sound_id: "GAME_START", trigger: "auto", targets_reached: 2 });
     });
