@@ -32,9 +32,10 @@ export class DefaultGameResultsService implements GameResultsService {
             throw new GameNotCompletedError();
         }
         const questionIds: string[] = this.quizOrders.getById(game.quiz_id)?.question_ids ?? [];
+        const questions = questionsOf(questionIds, this.reader.answersOf(gameId));
         return {
             game_id: game.id, quiz_id: game.quiz_id, status: game.status,
-            ranking: rankingOf(this.reader.participantScores(gameId)), questions: questionsOf(questionIds, this.reader.answersOf(gameId))
+            ranking: rankingOf(this.reader.participantScores(gameId)), questions: game.status === "COMPLETED" ? questions : questions.slice(0, this.reader.currentQuestionIndexOf(gameId))
         };
     }
 }
