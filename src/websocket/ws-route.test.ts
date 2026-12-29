@@ -2270,6 +2270,7 @@ describe("WebSocket", () => {
         expect(closeCodes).toEqual([undefined, 1011]);
     });
     it("decision #294, US-019/CA-49 keeps the buzzer connected when a timer_tick could not be sent to it", async () => {
+        vi.mocked(gamePilot.secondsLeft).mockReturnValue(10);
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
 
         const { closeCodes } = await triggerThenFireTimers("trigger_choices", async () => {
@@ -2278,6 +2279,7 @@ describe("WebSocket", () => {
             tickCallbacks().at(0)?.();
         });
 
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "timer_tick", username: "user of token-B", error: "socket broken" });
         expect(closeCodes).toEqual([undefined, undefined]);
     });
     it("decision #248, US-011/CA-12 sends timer_end to every buzzer, and reports the admin it could not be sent to, when the socket of the admin throws as the timer of the question expires", async () => {
