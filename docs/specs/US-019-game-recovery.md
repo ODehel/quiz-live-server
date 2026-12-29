@@ -58,7 +58,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-16 | Un buzzer se reconnecte (rôle `buzzer`) alors qu'aucune partie active n'existe | Aucun message de synchronisation envoyé |
 | CA-17 | Un buzzer se reconnecte alors qu'une partie est active (`OPEN`, `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED`) | Le serveur envoie `game_resumed` au buzzer immédiatement après `auth_success` (initial) : jamais après l'`auth_success` d'un `auth_refresh` (US-021 CA-11, décision #163). Un buzzer sans siège le reçoit aussi (décision #163). **Amendé le 2026-12-12 (décision #220)** : `game_resumed` n'est plus seul. Quand la partie est dans un état de question (CA-28 à CA-38), le même buzzer reçoit ensuite, dans l'ordre de CA-27, le rejeu de la question courante et son état personnel ; `game_resumed` reste le premier message de synchronisation et ne change pas |
-| CA-18 | Le message `game_resumed` contient `question_index`, `cumulative_score` (score cumulé du buzzer concerné calculé depuis `T_GAME_ANSWER_GAA`) et `status` | Chaque buzzer ne reçoit que son propre score cumulé. **Amendé le 2026-12-12 (décision #220)** : `game_resumed` ne porte toujours ni titre, ni propositions, ni résultat, ni chrono : ils sont dans les messages d'origine rejoués (CA-28 à CA-38), pas dans `game_resumed`, dont le format (`question_index`, `cumulative_score`, `status`) est inchangé |
+| CA-18 | Le message `game_resumed` contient `question_index`, `cumulative_score` (score cumulé du buzzer concerné calculé depuis `T_GAME_ANSWER_GAA`) et `status` | Chaque buzzer ne reçoit que son propre score cumulé. **Amendé le 2026-12-12 (décision #220)** : `game_resumed` ne porte toujours ni titre, ni propositions, ni résultat, ni chrono : ils sont dans les messages d'origine rejoués (CA-28 à CA-38), pas dans `game_resumed`, dont le format (`question_index`, `cumulative_score`, `status`) est inchangé. **Amendé (décision #298)** : il porte aussi `participant_name`, le nom du participant du buzzer, `null` pour un buzzer sans siège (CA-19) |
 | CA-19 | Un buzzer se reconnecte et n'a encore marqué aucun point (`T_GAME_ANSWER_GAA` vide pour ce participant), ou n'a pas de participant dans la partie (buzzer sans siège, décision #163) | `cumulative_score: 0` dans `game_resumed` |
 | CA-20 | Une partie en statut `IN_ERROR`, `PENDING` ou `COMPLETED` n'entraîne pas l'envoi d'un `game_resumed` | Le buzzer ne reçoit aucun message de synchronisation pour ces statuts |
 
@@ -400,7 +400,8 @@ Statut `QUESTION_OPEN` ou `QUESTION_BUZZED` — avec `started_at` et `time_limit
   "type": "game_resumed",
   "question_index": 2,
   "cumulative_score": 30,
-  "status": "OPEN"
+  "status": "OPEN",
+  "participant_name": "Alice"
 }
 ```
 
@@ -409,7 +410,7 @@ Statut `QUESTION_OPEN` ou `QUESTION_BUZZED` — avec `started_at` et `time_limit
 **Serveur → Buzzer (rejeu, décision #220, CA-27 à CA-40)** : exemple d'un buzzer qui s'authentifie pendant un MCQ ouvert depuis 12 s sur 30 (messages dans l'ordre reçu, après `auth_success`) :
 
 ```json
-{ "type": "game_resumed", "question_index": 2, "cumulative_score": 30, "status": "QUESTION_OPEN" }
+{ "type": "game_resumed", "question_index": 2, "cumulative_score": 30, "status": "QUESTION_OPEN", "participant_name": "Alice" }
 { "type": "question_title", "question_index": 2, "question_type": "MCQ", "title": "Capitale de la France ?", "time_limit": 30 }
 { "type": "question_choices", "question_index": 2, "choices": ["Lyon", "Paris", "Nice", "Lille"], "started_at": "2026-03-27T14:30:00.000Z", "time_limit": 30, "remaining_seconds": 18 }
 { "type": "answer_received" }
