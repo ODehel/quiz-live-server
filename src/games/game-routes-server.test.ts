@@ -1090,7 +1090,7 @@ describe("US-013/CA-7 to CA-9 - The results of a game that is not completed, unk
         const response = await getResults(GAME_ID);
 
         expect(response.statusCode).toBe(409);
-        expect(response.json()).toEqual({ status: 409, error: "GAME_NOT_COMPLETED", message: "Results are only available for completed games." });
+        expect(response.json()).toEqual({ status: 409, error: "GAME_NOT_COMPLETED", message: "Results are only available for games that are completed or in error." });
     });
     it("answers 404 NOT_FOUND to an unknown game and 400 INVALID_UUID to a malformed id", async () => {
         const unknown = await getResults("018e4f5a-0000-7000-8000-000000000000");

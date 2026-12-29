@@ -615,7 +615,7 @@ describe("US-013/CA-1 and CA-2 - GET /api/v1/games/:id/results answers the resul
 
 describe("US-013/CA-7, CA-8 and CA-9 - GET /api/v1/games/:id/results answers the refusals of the service with their code", () => {
     it.each([
-        ["a game that is not completed", new GameNotCompletedError(), 409, { status: 409, error: "GAME_NOT_COMPLETED", message: "Results are only available for completed games." }],
+        ["a game that is not completed", new GameNotCompletedError(), 409, { status: 409, error: "GAME_NOT_COMPLETED", message: "Results are only available for games that are completed or in error." }],
         ["an unknown game", new NotFoundError(), 404, { status: 404, error: "NOT_FOUND", message: "The requested game was not found." }],
         ["a malformed id", new InvalidUuidError(), 400, { status: 400, error: "INVALID_UUID", message: "The provided ID is not a valid UUID." }]
     ])("should answer %s with its status and its standard body", async (_label, error, status, body) => {
