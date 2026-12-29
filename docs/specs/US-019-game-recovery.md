@@ -108,6 +108,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-46 | **Règles du rejeu de la question, inchangées** | Admin : jamais de rejeu. `auth_refresh` : aucun rejeu (US-021 CA-11). Remplacement en `4004` du même `sub` ou `sub` reconnecté plusieurs fois : rejeu à chaque authentification initiale (CA-39). Buzzer sans siège : il reçoit le média (comme CA-37). Hub redémarré : mémoire du pilote vide, `game_resumed` seul (CA-38). Une annonce faite sans aucun buzzer connecté (`targets_reached` 0, US-016 CA-52) est retenue comme les autres |
 | CA-47 | **Journal** | Un rejeu de `question_media` n'écrit pas `QUESTION_MEDIA_SENT` (US-016 CA-52 : une ligne par annonce du maître) ; aucun journal de rejeu (CA-40) |
 | CA-48 | **Limites** | La lecture de l'état qui lève ferme la socket en `1011` avant `auth_success` (CA-40). Un son rejoué est lu par le buzzer qui le reçoit, muet s'il est armé (US-FW-021 CA-7) : un buzzer qui se reconnecte en `OPEN` après un son l'entend donc de nouveau. `game_state_sync` ne porte toujours pas les médias (`DEBTS.md`). `play_sound_url` (jingle) et `play_system_sound` ne sont pas rejoués |
+| CA-49 | **Message manqué par un buzzer** (décision #294) | Quand l'envoi d'un message à un buzzer lève (`BROADCAST_SEND_FAILED`, #248), le hub ferme la socket de ce buzzer en `1011` après le journal : le buzzer se reconnecte et reçoit le rejeu (CA-27). Vaut pour la diffusion aux buzzers et l'envoi à un buzzer seul ; ne vaut ni pour `timer_tick` (le suivant arrive, il ne se rejoue pas), ni pour l'admin, ni pour les sons (`play_sound`). Une socket qui lève aussi à la fermeture est tolérée : rien n'est jeté, les autres destinataires sont servis |
 
 ### Précisions du jalon « partie réelle fiable » (décisions #161 à #163)
 
@@ -549,3 +550,4 @@ Cette US ne rejoue pas les messages WebSocket manqués pendant la déconnexion (
 | 1.6 | 2026-12-17 | Décision #263 : CA-25 livré par `fix(websocket): log each game resumption sent` (journal `GAME_RESUMED_SENT`) |
 | 1.7 | 2026-12-24 | Décision #279 : CA-3 précisé, la reprise lit le statut et l'indice de la partie au lieu de compter les questions qui ont des réponses ; une SPEED sans gagnant n'est plus rejouée |
 | 1.8 | 2026-12-24 | Décision #281 : CA-3 précisé, une partie fermée sur sa dernière question reste `QUESTION_CLOSED` à la reprise (au lieu de rouvrir sans question) |
+| 1.9 | 2026-12-29 | Décision #294 : CA-49, un buzzer à qui un envoi échoue voit sa socket fermée en `1011` pour se reconnecter et recevoir le rejeu |
