@@ -92,7 +92,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // Returns the number of buzzers it was sent to; the admin is not counted.
         const sendToBuzzersAnd = <Message extends { type: string }>(admin: Recipient | undefined, message: Message, exceptSubs?: BuzzerSub[]): number => {
             const text = JSON.stringify(message);
-            const reached = registry.players().filter(player => !exceptSubs?.includes(player.sub)).filter(player => sendToBuzzer(player, text, message));
+            const reached = registry.playersExcept(exceptSubs).filter(player => sendToBuzzer(player, text, message));
             if (admin !== undefined) {
                 sendTo(admin, text, sendFailureReports(message));
             }
@@ -124,10 +124,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         // The buzzer with that subject is sent the message when it is connected; nothing is sent, and nothing is replayed later, when it is not or when no buzzer is assigned.
         const sendToBuzzerOf = <Message extends { type: string }>(sub: BuzzerSub | null, message: Message) => {
-            const buzzer = sub === null ? undefined : registry.buzzer(sub);
-            if (buzzer !== undefined) {
-                sendToBuzzer(buzzer, JSON.stringify(message), message);
-            }
+            registry.playersOf(sub).forEach(buzzer => sendToBuzzer(buzzer, JSON.stringify(message), message));
         };
         // The buzzer of a participant is sent the result of that participant, then the sound of the result: the right answer or the wrong one.
         const sendResultTo = <Result extends { type: string }>(sub: BuzzerSub | null, correct: boolean, result: Result) => {

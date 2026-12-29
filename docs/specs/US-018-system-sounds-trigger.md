@@ -221,7 +221,7 @@ Le son système et le message métier correspondant sont envoyés dans la même 
 
 ### Réutilisation du registre de connexions (DRY)
 
-La résolution des connexions actives (broadcast ou ciblage) s'appuie sur le registre en mémoire défini en US-009, itéré de la même façon que dans US-017. `SystemSounds` lit les buzzers connectés dans le registre (`ConnectionRegistry.players()`) : le cas automatique cible un sujet (`toBuzzer`) ou tous les buzzers sauf certains sujets (`toBuzzers`), le cas manuel une liste de usernames, vide pour tous les buzzers (`requested`), sans dupliquer la logique d'envoi.
+La résolution des connexions actives (broadcast ou ciblage) s'appuie sur le registre en mémoire défini en US-009, itéré de la même façon que dans US-017. `SystemSounds` lit les buzzers connectés dans le registre (`ConnectionRegistry` : `playersOf`, `playersExcept`, `players`) : le cas automatique cible un sujet (`toBuzzer`) ou tous les buzzers sauf certains sujets (`toBuzzers`), le cas manuel une liste de usernames, vide pour tous les buzzers (`requested`), sans dupliquer la logique d'envoi.
 
 ### Dépendances d'implémentation
 

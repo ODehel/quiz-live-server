@@ -32,12 +32,12 @@ export class SystemSounds {
 
     // The buzzer with that subject is sent the sound when it is connected; nothing is sent, and nothing is replayed later, when it is not or when no buzzer is assigned.
     toBuzzer(sub: BuzzerSub | null, soundId: SystemSoundId): void {
-        this.play(soundId, this.registry.players().filter(player => player.sub === sub));
+        this.play(soundId, this.registry.playersOf(sub));
     }
 
     // Every buzzer connected is sent the sound, but the ones whose subjects are given.
     toBuzzers(soundId: SystemSoundId, exceptSubs?: BuzzerSub[]): void {
-        this.play(soundId, this.registry.players().filter(player => !exceptSubs?.includes(player.sub)));
+        this.play(soundId, this.registry.playersExcept(exceptSubs));
     }
 
     // The master asks for the sound: the buzzers it names, or every one when it names none; a username that is no buzzer connected is reported.
