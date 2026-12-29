@@ -40,7 +40,7 @@ const REFUSALS: Refusal[] = [
     { type: InvalidTransitionError, status: 422, error: INVALID_TRANSITION, message: error => error.message },
     { type: ActiveGameExistsError, status: 409, error: ACTIVE_GAME_EXISTS, message: 'A game is already active. Delete it before creating a new one.' },
     { type: ImmutableFieldError, status: 400, error: IMMUTABLE_FIELD, message: error => error.message },
-    { type: GameNotCompletedError, status: 409, error: GAME_NOT_COMPLETED, message: 'Results are only available for completed games.' },
+    { type: GameNotCompletedError, status: 409, error: GAME_NOT_COMPLETED, message: 'Results are only available for games that are completed or in error.' },
     { type: GameAlreadyStartedError, status: 409, error: GAME_ALREADY_STARTED, message: 'Participants cannot be changed once the game has started.' }
 ];
 

@@ -5526,3 +5526,21 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 
 **Conséquences.**
 - `DEBTS.md` : la dette est supprimée. La mention d'un critère différent en #197 reste vraie pour le filtre par `username`.
+
+---
+
+## #297 — feat(results): serve partial results of a game in error
+
+*US-013 CA-7 réécrit, CA-17 à CA-20 ajoutés. Choix d'Olivier le 2026-12-29 (cartes de décision) : seulement les questions jouées ; `200` avec des scores à zéro quand rien n'est enregistré.*
+
+**Contexte.** Depuis #277 une partie peut finir `IN_ERROR`, mais `GET /api/v1/games/:id/results` la refusait en `409` (#273), alors que les questions clôturées avant l'erreur sont en base avec leurs scores. Angular ne pouvait pas livrer « Voir les résultats partiels » (US-ANG-010 CA-25).
+
+**Décision.**
+1. Une partie `IN_ERROR` répond `200`, au format de CA-1 ; `status` dit que les résultats sont partiels. Aucun champ ajouté.
+2. `questions` ne liste que les questions jouées : rang avant `GAM_CURRENT_QUESTION_INDEX`, ou réponses enregistrées. Une partie `COMPLETED` garde toutes les questions du quiz (#273).
+3. Aucune question enregistrée : `200`, participants à zéro, `questions: []` (comme CA-10).
+4. Les autres statuts restent en `409 GAME_NOT_COMPLETED`. Le code ne change pas ; son message cite aussi les parties en erreur (choix de l'agent, constat d'office : l'ancien texte devenait faux).
+
+- **Écartées** : toutes les questions du quiz (une question jamais posée se lirait comme une SPEED sans gagnant) ; un champ « jouée » par question (change aussi le format des parties terminées) ; `409` tant que rien n'est enregistré (un second cas à traiter pour Angular).
+
+**Conséquences.** `GameResultsReader` porte `currentQuestionIndexOf`. Pas de migration. Une SPEED sans gagnant clôturée juste avant l'erreur n'est pas listée (dette nommée). Preuve : `default-game-results-service.test.ts`, et `game-in-error-hub.test.ts` sur le hub assemblé, la base refusant l'écriture par un déclencheur SQLite. Suite côté Angular : « Voir » d'une partie `IN_ERROR`.

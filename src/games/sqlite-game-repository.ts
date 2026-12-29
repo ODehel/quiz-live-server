@@ -207,6 +207,10 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         }));
     }
 
+    currentQuestionIndexOf(gameId: GameId): number {
+        return this.db.prepare("SELECT GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE GAM_ID = ?").pluck().get(gameId) as number;
+    }
+
     savedResultOf(gameId: GameId, questionId: QuestionId, participantOrder: ParticipantOrder): SavedResult {
         const row = this.db.prepare(`SELECT GAA_ANSWER, GAA_POINTS_EARNED FROM T_GAME_ANSWER_GAA
             WHERE GAA_GAME_ID = ? AND GAA_QUESTION_ID = ? AND GAA_PARTICIPANT_ORDER = ?`).get(gameId, questionId, participantOrder) as SavedResultRow | undefined;

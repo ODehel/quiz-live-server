@@ -66,6 +66,12 @@ function refuseWrites(statement: string): void {
     database.exec(statement);
 }
 
+async function resultsOfGame(): Promise<{ statusCode: number, results: unknown }> {
+    const { id } = database.prepare("SELECT GAM_ID AS id FROM T_GAME_GAM").get() as { id: string };
+    const response = await server.inject({ method: "GET", url: `/api/v1/games/${id}/results`, headers: ADMIN });
+    return { statusCode: response.statusCode, results: response.json() };
+}
+
 function statusOfGame(): string {
     return (database.prepare("SELECT GAM_STATUS AS status FROM T_GAME_GAM").get() as { status: string }).status;
 }
@@ -168,5 +174,29 @@ describe("A write that SQLite refuses puts the game in IN_ERROR after three atte
         await typesAfter(admin, { type: "request_game_state" });
 
         expect(admin.inbox.filter(message => message.type === "game_state_sync").at(-1)).toMatchObject({ status: "IN_ERROR" });
+    });
+});
+
+describe("US-013 - The results of a game that a refused write put in IN_ERROR are read, on the assembled hub", () => {
+    it("CA-20 answers every participant at score 0 and no question when the error came before any question was saved", async () => {
+        const { admin } = await mcqReadyToBeCorrected();
+        await typesAfter(admin, { type: "trigger_correction" });
+
+        expect(await resultsOfGame()).toMatchObject({ statusCode: 200, results: { status: "IN_ERROR", ranking: [{ rank: 1, order: 1, name: "Alice", score: 0, total_time_ms: 0 }], questions: [] } });
+    });
+
+    it("CA-17 to CA-19 answers the scores and the answers of the question corrected when the write that follows is the one refused", async () => {
+        const { admin } = await mcqReadyToBeCorrected();
+        database.exec("DROP TRIGGER refuse_answers");
+        await typesAfter(admin, { type: "trigger_correction" });
+        refuseWrites("CREATE TRIGGER refuse_completed BEFORE UPDATE ON T_GAME_GAM WHEN NEW.GAM_STATUS = 'COMPLETED' BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+        await typesAfter(admin, { type: "trigger_next_question" });
+
+        expect(await resultsOfGame()).toMatchObject({
+            statusCode: 200, results: {
+                status: "IN_ERROR", ranking: [{ rank: 1, order: 1, name: "Alice", score: 10 }],
+                questions: [{ question_id: "019d6cdd-0000-7000-8000-000000000a10", answers: [{ participant_order: 1, answer: "A", points_earned: 10, cumulative_score: 10 }] }]
+            }
+        });
     });
 });
