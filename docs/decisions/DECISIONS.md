@@ -5458,3 +5458,22 @@ Preuve : `red:`/`green:` de `readDiscoveryPort` (table des variables de port de 
 - Des droits retirés pendant que le hub tourne donnent toujours des `500`.
 - Toute autre erreur d'écriture au démarrage (disque plein, erreur d'entrée-sortie) refuse aussi le démarrage : raisonné, non sondé.
 - Les `.png` d'US-001 ne sont pas régénérés (dette existante).
+
+## #293 — fix(websocket): isolate the sends to a single recipient
+
+*`ws-route.ts` (`sendToOne`), US-009 CA-24 ; suite de #248, qui avait écarté ces envois de son périmètre.*
+
+**Contexte.** Après #248, six envois à un seul destinataire levaient encore vers l'appelant : le résultat d'un participant, `buzz_invalidated`, `all_answered`, `player_answered` et les deux résumés de question. Celui qui était envoyé à l'admin émetteur fermait sa socket en `1011` (US-009 CA-24), les autres étaient rattrapés par `internalError` (#247).
+
+**Décision** (choix d'Olivier, 2026-12-29, « 6 envois, journal seul »).
+1. **Isolement.** Ces six envois passent par `sendToOne`, qui réutilise `sendTo` (`buzzer-delivery.ts`) : un `send` qui lève est journalisé (`BROADCAST_SEND_FAILED`, `message_type` = le `type` du message) et rien n'est jeté. Les autres envois du même évènement partent.
+2. **Résumé à l'admin émetteur.** Il ne ferme plus la socket en `1011` : journal seul, comme pour la copie de l'admin dans une diffusion (#248). C'est l'amendement de US-009 CA-24 resté en suspens depuis #248, pour ces envois seulement.
+3. **Hors périmètre.** Les réponses directes à l'émetteur (`answer_received`, `buzz_accepted`, erreurs) gardent le `1011` ; elles sont nommées en dette.
+
+- **Écartées** : isoler aussi ces réponses (≈ 20 sites, et la socket de l'émetteur fermée n'est plus signalée) ; un évènement de journal par type de message.
+
+Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui lève sur le type visé), verts après le fix ; `mutation:changed` sans survivant.
+
+**Conséquences.**
+- `DEBTS.md` : la dette des envois à un seul destinataire est supprimée ; une dette nomme les réponses directes à l'émetteur.
+- US-009 CA-24 : le tableau des CA n'est pas modifié (aucun CA ne décrit un envoi qui lève).
