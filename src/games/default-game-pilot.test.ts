@@ -1964,6 +1964,9 @@ describe("US-019/CA-33, CA-36 and CA-53 - DefaultGamePilot.replayOf(sub) of a SP
     it.each(["sub-A", "sub-Z"])("should be the question_open alone, with the time left counted once, for the buzzer %s, which was not invalidated", (sub) => {
         expect(pilot.replayOf(buzzerSubOf(sub))).toEqual([{ ...REPLAYED_SPEED_OPEN, remaining_seconds: 9 }]);
     });
+    it("should replay no buzz_unlocked: the question_open puts the buzzer back in play with the time left", () => {
+        expect(pilot.replayOf(buzzerSubOf("sub-A")).map(message => message.type)).not.toContain("buzz_unlocked");
+    });
 });
 
 const REPLAYED_LOCK_ON_CHARLIE = { type: "buzz_locked", buzzer_username: "user of sub-C", participant_order: 3, participant_name: "Charlie", remaining_seconds: 11 };
