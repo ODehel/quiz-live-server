@@ -85,6 +85,17 @@ describe("ConnectionRegistry", () => {
         expect(registry.buzzer(subB)?.username).toBe("quiz_buzzer_02");
     });
 
+    it.each([
+        ["none is given", undefined, ["sub-A", "sub-B"]],
+        ["a subject is given", [subA], ["sub-B"]],
+        ["every subject is given", [subA, subB], []]
+    ])("lists every buzzer connected but the ones whose subjects are given, when %s", (_situation, exceptSubs, expected) => {
+        registry.registerBuzzer(subA, fakeSocket(), "quiz_buzzer_01");
+        registry.registerBuzzer(subB, fakeSocket(), "quiz_buzzer_02");
+
+        expect(registry.playersExcept(exceptSubs).map(player => player.sub)).toEqual(expected);
+    });
+
     it("takes the admin connection out of the registry and gives it back", () => {
         const adminSocket = fakeSocket();
         registry.registerBuzzer(subA, fakeSocket(), "quiz_buzzer_01");
