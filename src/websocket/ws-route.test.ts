@@ -2245,7 +2245,7 @@ describe("WebSocket", () => {
         const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000, ["token-B"]);
 
         expect(adminMessages).toEqual([QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
-        expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC]]);
+        expect(buzzerMessages).toEqual([[QUESTION_CHOICES_MESSAGE], [QUESTION_CHOICES_MESSAGE, TIMER_END_MESSAGE, playSound("TIMER_END"), GAME_STATE_SYNC]]);
         expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "timer_end", username: "user of token-B", error: "socket broken" });
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
@@ -2261,7 +2261,7 @@ describe("WebSocket", () => {
 
         const { adminMessages, closeCodes } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000, ["token-A"]);
 
-        expect(adminMessages.at(-1)).toEqual(GAME_STATE_SYNC);
+        expect(adminMessages?.at(-1)).toEqual(GAME_STATE_SYNC);
         expect(closeCodes).toEqual([undefined, undefined]);
     });
     it("decision #294, US-019/CA-49 closes with 1011 the socket of the buzzer that a message sent to it alone could not be sent to", async () => {
@@ -2294,7 +2294,7 @@ describe("WebSocket", () => {
 
         const questionMedia = { type: "question_media", question_index: 4, media: "image", url: MEDIA_BASE_URL + IMAGE_PATH };
         expect(adminMessages).toEqual([questionMedia, GAME_STATE_SYNC]);
-        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [questionMedia, GAME_STATE_SYNC]]);
+        expect(buzzerMessages).toEqual([[], [questionMedia, GAME_STATE_SYNC]]);
         expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "question_media", username: "user of token-B", error: "socket broken" });
         expect(mockWsEventReporter.questionMediaSent).toHaveBeenCalledExactlyOnceWith({ question_index: 4, media: "image", targets_reached: 1 });
     });
@@ -2403,7 +2403,7 @@ describe("WebSocket", () => {
         const { adminMessages, buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B] }), ["token-B"], "question_result");
 
         expect(adminMessages).toEqual([expect.objectContaining({ type: "question_result_summary" }), GAME_STATE_SYNC]);
-        expect(buzzerMessages[0]).toEqual([playSound("CORRECT_ANSWER"), GAME_STATE_SYNC]);
+        expect(buzzerMessages[0]).toEqual([]);
         expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "question_result", username: "user of token-B", error: "socket broken" });
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
@@ -2445,7 +2445,7 @@ describe("WebSocket", () => {
         const { adminMessages, buzzerMessages } = await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE, ["token-C"], "buzz_invalidated");
 
         expect(adminMessages).toEqual([BUZZ_UNLOCKED_MESSAGE, GAME_STATE_SYNC]);
-        expect(buzzerMessages[1]).toEqual([playSound("BUZZ_INVALIDATED"), GAME_STATE_SYNC]);
+        expect(buzzerMessages[1]).toEqual([]);
         expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "buzz_invalidated", username: "user of token-C", error: "socket broken" });
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });

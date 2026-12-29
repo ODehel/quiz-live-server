@@ -14,7 +14,7 @@ import { BuzzerIdentity, SessionIdentity } from "./session-identity";
 import { UserRole } from "../users/user-role";
 import { parseSoundRequest, SystemSounds } from "./system-sounds";
 import { JinglePlayer } from "./jingle-player";
-import { Recipient, sendTo } from "./buzzer-delivery";
+import { closeMissedBuzzer, Recipient, sendTo } from "./buzzer-delivery";
 import { readSoundFields } from "./sound-request";
 import { WS_CLOSE_INTERNAL_ERROR } from "./ws-close-codes";
 import { questionMediaOf } from "./question-media";
@@ -77,15 +77,24 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const sendFailureReports = (message: { type: string }) => ({
             sendFailed: (username: string, error: string) => config.wsEventReporter.broadcastSendFailed({ message_type: message.type, username, error })
         });
+        const NOT_REPLAYED_TYPES = ["timer_tick"];
+        // A message to a buzzer: one whose socket throws is reported (decision #248) and its socket is closed, so that it reconnects and is replayed what it missed
+        // (decision #294, US-019 CA-49). A timer_tick is not worth that: the next one comes, and it is not replayed.
+        const sendToBuzzer = (buzzer: Recipient, text: string, message: { type: string }): boolean => {
+            const sent = sendTo(buzzer, text, sendFailureReports(message));
+            if (!sent && !NOT_REPLAYED_TYPES.includes(message.type)) {
+                closeMissedBuzzer(buzzer);
+            }
+            return sent;
+        };
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
         // Each recipient is sent the message on its own: one whose socket throws is reported (decision #248) and the others are sent it all the same.
         // Returns the number of buzzers it was sent to; the admin is not counted.
         const sendToBuzzersAnd = <Message extends { type: string }>(admin: Recipient | undefined, message: Message, exceptSubs?: BuzzerSub[]): number => {
             const text = JSON.stringify(message);
-            const reports = sendFailureReports(message);
-            const reached = registry.players().filter(player => !exceptSubs?.includes(player.sub)).filter(player => sendTo(player, text, reports));
+            const reached = registry.players().filter(player => !exceptSubs?.includes(player.sub)).filter(player => sendToBuzzer(player, text, message));
             if (admin !== undefined) {
-                sendTo(admin, text, reports);
+                sendTo(admin, text, sendFailureReports(message));
             }
             return reached.length;
         };
@@ -117,7 +126,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const sendToBuzzerOf = <Message extends { type: string }>(sub: BuzzerSub | null, message: Message) => {
             const buzzer = sub === null ? undefined : registry.buzzer(sub);
             if (buzzer !== undefined) {
-                sendToOne(buzzer, message);
+                sendToBuzzer(buzzer, JSON.stringify(message), message);
             }
         };
         // The buzzer of a participant is sent the result of that participant, then the sound of the result: the right answer or the wrong one.
