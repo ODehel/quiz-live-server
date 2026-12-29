@@ -2368,6 +2368,73 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([PLAYER_ANSWERED_MESSAGE, ALL_ANSWERED_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
     });
+    it("decision #248, US-011/CA-25 sends the other results and the summary, and reports the buzzer it could not send its result to, when the socket of that buzzer throws as the question is corrected", async () => {
+        const { adminMessages, buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B] }), ["token-B"], "question_result");
+
+        expect(adminMessages).toEqual([expect.objectContaining({ type: "question_result_summary" }), GAME_STATE_SYNC]);
+        expect(buzzerMessages[0]).toEqual([playSound("CORRECT_ANSWER"), GAME_STATE_SYNC]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "question_result", username: "user of token-B", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("decision #248, US-011/CA-26 sends the results to the buzzers, keeps the admin connected and reports the summary it could not send, when the socket of the admin throws as the question is corrected", async () => {
+        const { adminMessages, buzzerMessages } = await triggerCorrectionWithTwoBuzzers(correctionOf({ results: [ALICE_RIGHT_ON_TOKEN_B] }), ["token-A"], "question_result_summary");
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages[0]).toContainEqual(playSound("CORRECT_ANSWER"));
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "question_result_summary", username: "user of token-A", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("decision #248, US-012/CA-32 keeps the admin connected and reports the summary it could not send, when the socket of the admin throws as the answer is validated", async () => {
+        const { adminMessages, buzzerMessages } = await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE }, ["token-A"], "question_result_summary");
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages[1]).toContainEqual(playSound("CORRECT_ANSWER"));
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "question_result_summary", username: "user of token-A", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("decision #248, US-012/CA-25 keeps the admin connected and reports the summary it could not send, when the socket of the admin throws as the invalidation closes the question", async () => {
+        const { adminMessages } = await invalidateWithTwoBuzzers({ kind: "closed", invalidated_sub: buzzerSubOf("token-C"), question: SPEED_WON_BY_CHARLIE }, ["token-A"], "question_result_summary");
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "question_result_summary", username: "user of token-A", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("decision #248, US-012/CA-10 sends the results to the buzzers and reports the summary it could not send, when the socket of the admin throws as the timer of the SPEED question expires", async () => {
+        vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "opened", question: QUESTION_OPEN, open: OPEN_QUESTION });
+        vi.mocked(gamePilot.closeExpiredSpeedQuestion).mockReturnValue({ kind: "closed", question: SPEED_EXPIRED });
+
+        const { adminMessages, buzzerMessages } = await expireTimerWithTwoBuzzers("trigger_title", 15_000, ["token-A"], "question_result_summary");
+
+        expect(adminMessages).toEqual([QUESTION_OPEN_MESSAGE, TIMER_END_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages[0]).toContainEqual(playSound("WRONG_ANSWER"));
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "question_result_summary", username: "user of token-A", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("decision #248, US-012/CA-23 sends buzz_unlocked and the sound of the invalidation, and reports the buzzer it could not send buzz_invalidated to, when the socket of that buzzer throws", async () => {
+        const { adminMessages, buzzerMessages } = await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE, ["token-C"], "buzz_invalidated");
+
+        expect(adminMessages).toEqual([BUZZ_UNLOCKED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages[1]).toEqual([playSound("BUZZ_INVALIDATED"), GAME_STATE_SYNC]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "buzz_invalidated", username: "user of token-C", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("decision #248, US-011/CA-14 sends answer_received to the buzzer and reports player_answered, which it could not send, when the socket of the admin throws as an answer is recorded", async () => {
+        const { adminMessages, buzzerMessages } = await answerWithTwoBuzzers(RECORDED_ANSWER, "A", ["token-A"], "player_answered");
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages[0]).toEqual([ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "player_answered", username: "user of token-A", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
+    it("decision #248, US-011/CA-17 reports all_answered, which it could not send, and keeps the admin connected, when the socket of the admin throws", async () => {
+        vi.mocked(gamePilot.announceAllAnswered).mockReturnValue(true);
+
+        const { adminMessages } = await answerWithTwoBuzzers(RECORDED_ANSWER, "A", ["token-A"], "all_answered");
+
+        expect(adminMessages).toEqual([PLAYER_ANSWERED_MESSAGE, GAME_STATE_SYNC]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "all_answered", username: "user of token-A", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
     it("US-011/CA-17 and decision #134 sends all_answered to the admin alone when the pilot says so after a buzzer has disconnected", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         const leaving = (await connectAuthenticated(port, "token-B")).client;
@@ -3290,9 +3357,9 @@ describe("WebSocket", () => {
         await expect(closing).resolves.toEqual({ code: 1011, reason: "Internal server error." });
         expect(mockWsEventReporter.internalError).toHaveBeenCalledExactlyOnceWith("127.0.0.1");
     }
-    async function validateWithTwoBuzzers(validation: ReturnType<GamePilot["validateAnswer"]>) {
+    async function validateWithTwoBuzzers(validation: ReturnType<GamePilot["validateAnswer"]>, failing: string[] = [], onlyType?: string) {
         vi.mocked(gamePilot.validateAnswer).mockReturnValue(validation);
-        return await sendWithTwoBuzzers("admin", { type: "validate_answer" });
+        return await sendWithTwoBuzzers("admin", { type: "validate_answer" }, failing, onlyType);
     }
     it("US-012/CA-23, US-018/CA-3 sends buzz_invalidated then BUZZ_INVALIDATED to the buzzer invalidated alone, when the pilot puts the question back in play", async () => {
         const { buzzerMessages } = await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE);
@@ -3540,9 +3607,9 @@ describe("WebSocket", () => {
         expect(gamePilot.invalidateAnswer).not.toHaveBeenCalled();
         second.close();
     });
-    async function invalidateWithTwoBuzzers(invalidation: ReturnType<GamePilot["invalidateAnswer"]>) {
+    async function invalidateWithTwoBuzzers(invalidation: ReturnType<GamePilot["invalidateAnswer"]>, failing: string[] = [], onlyType?: string) {
         vi.mocked(gamePilot.invalidateAnswer).mockReturnValue(invalidation);
-        return await sendWithTwoBuzzers("admin", { type: "invalidate_answer" });
+        return await sendWithTwoBuzzers("admin", { type: "invalidate_answer" }, failing, onlyType);
     }
     async function triggerTitleWithTwoBuzzers(announcement: ReturnType<GamePilot["announceTitle"]>) {
         vi.mocked(gamePilot.announceTitle).mockReturnValue(announcement);
@@ -3565,10 +3632,10 @@ describe("WebSocket", () => {
         return { adminMessages, buzzerMessages };
     }
     // The timer of the given delay expires. The sockets of the subjects given throw on the next message they are sent: the one of the timer.
-    async function expireTimerWithTwoBuzzers(trigger: string, delayMs: number, failing: string[] = []) {
+    async function expireTimerWithTwoBuzzers(trigger: string, delayMs: number, failing: string[] = [], onlyType?: string) {
         return await triggerThenFireTimers(trigger, async () => {
             await vi.waitFor(() => expect(delaysScheduled()).toContain(delayMs));
-            failNextSend(failing);
+            failNextSend(failing, onlyType);
             vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
         });
     }
@@ -3615,17 +3682,31 @@ describe("WebSocket", () => {
         return received;
     }
     // The subject token-A is the admin's in every test of two buzzers: the registry keeps the admin apart from the buzzers.
-    function failNextSend(subs: string[]) {
+    // The first message sent to them throws, or, when a type is given, the messages of that type do and the others go out as usual.
+    function failNextSend(subs: string[], onlyType?: string) {
         const connectionOf = (sub: string) => (sub === "token-A" ? registry.admin() : registry.buzzer(buzzerSubOf(sub))) as { ws: WebSocket };
-        subs.forEach(sub => vi.spyOn(connectionOf(sub).ws, "send").mockImplementationOnce(() => { throw new Error("socket broken"); }));
+        subs.forEach(sub => {
+            const { ws } = connectionOf(sub);
+            if (onlyType === undefined) {
+                vi.spyOn(ws, "send").mockImplementationOnce(() => { throw new Error("socket broken"); });
+                return;
+            }
+            const send = ws.send.bind(ws) as (data: string) => void;
+            vi.spyOn(ws, "send").mockImplementation((data: unknown) => {
+                if (String(data).includes(`"type":"${onlyType}"`)) {
+                    throw new Error("socket broken");
+                }
+                send(String(data));
+            });
+        });
     }
     async function triggerChoicesWithTwoBuzzers(revelation: ReturnType<GamePilot["revealChoices"]>) {
         vi.mocked(gamePilot.revealChoices).mockReturnValue(revelation);
         return await sendWithTwoBuzzers("admin", { type: "trigger_choices" });
     }
-    async function triggerCorrectionWithTwoBuzzers(correction: ReturnType<GamePilot["correctQuestion"]>) {
+    async function triggerCorrectionWithTwoBuzzers(correction: ReturnType<GamePilot["correctQuestion"]>, failing: string[] = [], onlyType?: string) {
         vi.mocked(gamePilot.correctQuestion).mockReturnValue(correction);
-        return await sendWithTwoBuzzers("admin", { type: "trigger_correction" });
+        return await sendWithTwoBuzzers("admin", { type: "trigger_correction" }, failing, onlyType);
     }
     async function triggerIntermediateRankingWithTwoBuzzers(outcome: Awaited<ReturnType<GamePilot["intermediateRanking"]>>) {
         vi.mocked(gamePilot.intermediateRanking).mockResolvedValue(outcome);
@@ -3672,14 +3753,14 @@ describe("WebSocket", () => {
         buzzer.send(JSON.stringify({ type: "buzz" }));
         return { admin, buzzer };
     }
-    async function answerWithTwoBuzzers(recording: ReturnType<GamePilot["recordAnswer"]>, value: unknown = "A") {
+    async function answerWithTwoBuzzers(recording: ReturnType<GamePilot["recordAnswer"]>, value: unknown = "A", failing: string[] = [], onlyType?: string) {
         vi.mocked(gamePilot.recordAnswer).mockReturnValue(recording);
-        return await sendWithTwoBuzzers("buzzer", { type: "answer", value });
+        return await sendWithTwoBuzzers("buzzer", { type: "answer", value }, failing, onlyType);
     }
     // An admin and two buzzers are connected; the admin or the first buzzer sends the message, then each client asks for the game state:
     // the hub handles the messages of a socket in order, so what a client received up to its game_state_sync is all it was sent before.
     // The sockets of the subjects given throw on the next message they are sent: the one that the sender triggers.
-    async function sendWithTwoBuzzers(sender: "admin" | "buzzer", message: object, failing: string[] = []) {
+    async function sendWithTwoBuzzers(sender: "admin" | "buzzer", message: object, failing: string[] = [], onlyType?: string) {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         const first = (await connectAuthenticated(port, "token-B")).client;
         const second = (await connectAuthenticated(port, "token-C")).client;
@@ -3688,7 +3769,7 @@ describe("WebSocket", () => {
         const firstReception = receiveUntil(first, "game_state_sync");
         const secondReception = receiveUntil(second, "game_state_sync");
         const [sending, sendingReception] = sender === "admin" ? [admin, adminReception] : [first, firstReception];
-        failNextSend(failing);
+        failNextSend(failing, onlyType);
 
         sending.send(JSON.stringify(message));
         sending.send(JSON.stringify({ type: "request_game_state" }));

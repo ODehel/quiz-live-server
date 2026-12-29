@@ -1,7 +1,7 @@
 import { FastifyInstance } from "fastify";
 import '@fastify/websocket';
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
-import { RawData, WebSocket } from "ws";
+import { RawData } from "ws";
 import { rawDataToString } from "./raw-data-to-string";
 import { AcceptedFields, classifyIncomingMessage } from "./incoming-message";
 import { ANSWERS_PENDING, INTERNAL_ERROR, INVALID_MESSAGE, INVALID_STATE, MEDIA_NOT_FOUND, NO_MORE_QUESTIONS, SOUND_NOT_FOUND, UNKNOWN_SYSTEM_SOUND } from "../common/error-codes";
@@ -74,17 +74,24 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const answerGameStateRequest = async () => {
             sendGameState(await (session.identity?.role === UserRole.ADMIN ? config.gamePilot.adminGameState() : config.gamePilot.gameState()));
         };
+        const sendFailureReports = (message: { type: string }) => ({
+            sendFailed: (username: string, error: string) => config.wsEventReporter.broadcastSendFailed({ message_type: message.type, username, error })
+        });
         // A broadcast goes to every buzzer connected, but the ones whose subjects are given, and to the admin given, which is none when no admin is connected.
         // Each recipient is sent the message on its own: one whose socket throws is reported (decision #248) and the others are sent it all the same.
         // Returns the number of buzzers it was sent to; the admin is not counted.
         const sendToBuzzersAnd = <Message extends { type: string }>(admin: Recipient | undefined, message: Message, exceptSubs?: BuzzerSub[]): number => {
             const text = JSON.stringify(message);
-            const reports = { sendFailed: (username: string, error: string) => config.wsEventReporter.broadcastSendFailed({ message_type: message.type, username, error }) };
+            const reports = sendFailureReports(message);
             const reached = registry.players().filter(player => !exceptSubs?.includes(player.sub)).filter(player => sendTo(player, text, reports));
             if (admin !== undefined) {
                 sendTo(admin, text, reports);
             }
             return reached.length;
+        };
+        // A message to a single recipient: a socket that throws is reported (decision #248) and nothing is thrown, whoever the recipient is.
+        const sendToOne = <Message extends { type: string }>(recipient: Recipient, message: Message) => {
+            sendTo(recipient, JSON.stringify(message), sendFailureReports(message));
         };
         // A write of the pilot failed every attempt and the game is in IN_ERROR (US-011 CA-36): the timer of the question is cancelled, the failure is reported with its
         // technical cause, and the admin connected is told, alone, whoever sent the message that failed. Nothing is closed. False when that is not what failed.
@@ -107,13 +114,14 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
         };
         // The buzzer with that subject is sent the message when it is connected; nothing is sent, and nothing is replayed later, when it is not or when no buzzer is assigned.
-        const sendToBuzzerOf = (sub: BuzzerSub | null, message: object) => {
-            if (sub !== null) {
-                registry.buzzer(sub)?.ws.send(JSON.stringify(message));
+        const sendToBuzzerOf = <Message extends { type: string }>(sub: BuzzerSub | null, message: Message) => {
+            const buzzer = sub === null ? undefined : registry.buzzer(sub);
+            if (buzzer !== undefined) {
+                sendToOne(buzzer, message);
             }
         };
         // The buzzer of a participant is sent the result of that participant, then the sound of the result: the right answer or the wrong one.
-        const sendResultTo = (sub: BuzzerSub | null, correct: boolean, result: object) => {
+        const sendResultTo = <Result extends { type: string }>(sub: BuzzerSub | null, correct: boolean, result: Result) => {
             sendToBuzzerOf(sub, result);
             systemSounds.toBuzzer(sub, correct ? "CORRECT_ANSWER" : "WRONG_ANSWER");
         };
@@ -162,7 +170,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                     const admin = registry.admin();
                     sendToBuzzersAnd(admin, { type: "timer_end" });
                     systemSounds.toBuzzers("TIMER_END");
-                    sendSpeedResults(closing.question, admin?.ws);
+                    sendSpeedResults(closing.question, admin);
                 }
             } catch (failure) {
                 reportTimerFailure(failure);
@@ -198,14 +206,14 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The question is closed: its timer is cancelled and the scores saved are reported. Each buzzer connected of a participant is sent the result of that
         // participant, and the admin whose message it answers the result of everyone; a participant whose buzzer is not connected is sent nothing, and nothing is replayed
         // to it later. The admin is refused when the question is not open, or when answers are pending and its timer is running.
-        const correctQuestion = () => {
+        const correctQuestion: AdminTreatment = (_message, admin) => {
             const correction = config.gamePilot.correctQuestion();
             if (correction.kind === "corrected") {
                 questionTimer?.cancel();
                 config.wsEventReporter.scoresSaved({
                     game_id: correction.game_id, question_index: correction.question_index, participants_count: correction.participants_count
                 });
-                sendResults(correction);
+                sendResults(correction, admin);
             } else if (correction.kind === "answers_pending") {
                 socket.send(JSON.stringify(WS_ERROR_ANSWERS_PENDING));
             } else {
@@ -214,25 +222,27 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         // The SPEED question is closed: each buzzer connected of a participant is sent the result of that participant, with the correct answer as the question stores it
         // and no answer of the player, and the admin given is sent the summary, which has no correct answer; nothing is replayed to a buzzer that is not connected.
-        const sendSpeedResults = (question: ClosedSpeedQuestion, admin: WebSocket | undefined) => {
+        const sendSpeedResults = (question: ClosedSpeedQuestion, admin: Recipient | undefined) => {
             question.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, speedQuestionResultOf(question.correct_answer, result)));
             const { winner } = question;
-            admin?.send(JSON.stringify({
-                type: "question_result_summary",
-                winner: winner === null ? null : {
-                    participant_order: winner.participant_order, participant_name: winner.participant_name, time_ms: winner.time_ms, points_earned: winner.points_earned,
-                    cumulative_score: winner.cumulative_score
-                },
-                buzzers: question.buzzers, ranking: question.ranking
-            }));
+            if (admin !== undefined) {
+                sendToOne(admin, {
+                    type: "question_result_summary",
+                    winner: winner === null ? null : {
+                        participant_order: winner.participant_order, participant_name: winner.participant_name, time_ms: winner.time_ms, points_earned: winner.points_earned,
+                        cumulative_score: winner.cumulative_score
+                    },
+                    buzzers: question.buzzers, ranking: question.ranking
+                });
+            }
         };
         // The answer of the buzzer that holds the question is validated: the scores saved are reported and the results go out. The admin is refused when no buzzer holds the question.
-        const validateAnswer = () => {
+        const validateAnswer: AdminTreatment = (_message, admin) => {
             const validation = config.gamePilot.validateAnswer();
             if (validation.kind === "validated") {
                 cancelHolderGraces();
                 config.wsEventReporter.scoresSaved({ game_id: validation.question.game_id, question_index: validation.question.question_index, participants_count: 1 });
-                sendSpeedResults(validation.question, socket);
+                sendSpeedResults(validation.question, admin);
             } else {
                 refuseControl();
             }
@@ -240,10 +250,10 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // The answer of the buzzer that holds the question is invalidated: that buzzer is told, then either the question closes and the results go out, with no
         // buzz_unlocked, or it is put back in play: its timer runs again with the time left and every buzzer not invalidated, and the admin, are told they may buzz.
         const sendInvalidation = (invalidation: Exclude<SpeedAnswerInvalidation, { kind: "invalid_state" }>, admin: Recipient | undefined) => {
-            registry.buzzer(invalidation.invalidated_sub)?.ws.send(JSON.stringify({ type: "buzz_invalidated" }));
+            sendToBuzzerOf(invalidation.invalidated_sub, { type: "buzz_invalidated" });
             systemSounds.toBuzzer(invalidation.invalidated_sub, "BUZZ_INVALIDATED");
             if (invalidation.kind === "closed") {
-                sendSpeedResults(invalidation.question, admin?.ws);
+                sendSpeedResults(invalidation.question, admin);
                 return;
             }
             questionTimer = startQuestionTimer(invalidation.open, invalidation.remaining_ms, () => closeSpeedQuestion(invalidation.open));
@@ -304,16 +314,16 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 refuseControl();
             }
         };
-        const sendResults = (correction: CorrectedQuestion) => {
+        const sendResults = (correction: CorrectedQuestion, admin: Recipient) => {
             correction.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, mcqQuestionResultOf(correction.correct_answer, result)));
-            socket.send(JSON.stringify({
+            sendToOne(admin, {
                 type: "question_result_summary", correct_answer: correction.correct_answer,
                 results: correction.results.map(result => ({
                     participant_order: result.participant_order, participant_name: result.participant_name, answer: result.answer, time_ms: result.time_ms,
                     correct: result.correct, points_earned: result.points_earned, cumulative_score: result.cumulative_score
                 })),
                 ranking: correction.ranking
-            }));
+            });
         };
         // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
         const recordBuzz = (_message: AcceptedFields, { sub, username }: BuzzerIdentity) => {
@@ -338,7 +348,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const announceAllAnswered = () => {
             const admin = registry.admin();
             if (admin !== undefined && config.gamePilot.announceAllAnswered()) {
-                admin.ws.send(JSON.stringify({ type: "all_answered" }));
+                sendToOne(admin, { type: "all_answered" });
             }
         };
         const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, startHolderGrace, sendGameState);
@@ -350,13 +360,16 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 return;
             }
             socket.send(JSON.stringify({ type: "answer_received" }));
-            registry.admin()?.ws.send(JSON.stringify({
-                type: "player_answered",
-                participant_order: recording.participant_order,
-                participant_name: recording.participant_name,
-                answer: recording.answer,
-                time_ms: recording.time_ms
-            }));
+            const admin = registry.admin();
+            if (admin !== undefined) {
+                sendToOne(admin, {
+                    type: "player_answered",
+                    participant_order: recording.participant_order,
+                    participant_name: recording.participant_name,
+                    answer: recording.answer,
+                    time_ms: recording.time_ms
+                });
+            }
             announceAllAnswered();
         };
         const refuseSoundField = (field: "sound_id" | "targets") => {
