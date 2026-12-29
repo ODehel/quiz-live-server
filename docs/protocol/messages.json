@@ -843,7 +843,8 @@
         "type": "game_started",
         "quiz_name": "Culture générale",
         "question_count": 2,
-        "player_count": 2
+        "player_count": 2,
+        "participant_name": "Alice"
       }
     },
     {
@@ -1148,7 +1149,8 @@
         "type": "game_resumed",
         "question_index": 0,
         "cumulative_score": 0,
-        "status": "OPEN"
+        "status": "OPEN",
+        "participant_name": null
       }
     },
     {
@@ -1159,7 +1161,8 @@
         "type": "game_resumed",
         "question_index": 0,
         "cumulative_score": 0,
-        "status": "QUESTION_OPEN"
+        "status": "QUESTION_OPEN",
+        "participant_name": "Bob"
       }
     },
     {
@@ -1196,7 +1199,8 @@
         "type": "game_resumed",
         "question_index": 1,
         "cumulative_score": 0,
-        "status": "QUESTION_BUZZED"
+        "status": "QUESTION_BUZZED",
+        "participant_name": null
       }
     },
     {
