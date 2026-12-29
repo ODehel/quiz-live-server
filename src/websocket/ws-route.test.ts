@@ -2249,6 +2249,37 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "timer_end", username: "user of token-B", error: "socket broken" });
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
+    it("decision #294, US-019/CA-49 closes with 1011 the socket of the buzzer that timer_end could not be sent to, and keeps the other buzzer connected", async () => {
+        vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
+
+        const { closeCodes } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000, ["token-B"]);
+
+        expect(closeCodes).toEqual([1011, undefined]);
+    });
+    it("decision #294, US-019/CA-49 keeps the admin connected when timer_end could not be sent to it", async () => {
+        vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
+
+        const { adminMessages, closeCodes } = await expireTimerWithTwoBuzzers("trigger_choices", 20_000, ["token-A"]);
+
+        expect(adminMessages.at(-1)).toEqual(GAME_STATE_SYNC);
+        expect(closeCodes).toEqual([undefined, undefined]);
+    });
+    it("decision #294, US-019/CA-49 closes with 1011 the socket of the buzzer that a message sent to it alone could not be sent to", async () => {
+        const { closeCodes } = await invalidateWithTwoBuzzers(REOPENED_WITHOUT_CHARLIE, ["token-C"], "buzz_invalidated");
+
+        expect(closeCodes).toEqual([undefined, 1011]);
+    });
+    it("decision #294, US-019/CA-49 keeps the buzzer connected when a timer_tick could not be sent to it", async () => {
+        vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
+
+        const { closeCodes } = await triggerThenFireTimers("trigger_choices", async () => {
+            await vi.waitFor(() => expect(tickCallbacks()).toHaveLength(1));
+            failNextSend(["token-B"], "timer_tick");
+            tickCallbacks().at(0)?.();
+        });
+
+        expect(closeCodes).toEqual([undefined, undefined]);
+    });
     it("decision #248, US-011/CA-12 sends timer_end to every buzzer, and reports the admin it could not be sent to, when the socket of the admin throws as the timer of the question expires", async () => {
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
 
@@ -3621,15 +3652,17 @@ describe("WebSocket", () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER, "token-C": UserRole.PLAYER });
         const buzzers = [(await connectAuthenticated(port, "token-B")).client, (await connectAuthenticated(port, "token-C")).client];
         const { client: admin } = await connectAuthenticated(port, "token-A");
-        const receptions = [admin, ...buzzers].map(client => receiveUntil(client, "game_state_sync"));
+        const closeCodes: Array<number | undefined> = [undefined, undefined];
+        buzzers.forEach((client, index) => client.once("close", code => { closeCodes[index] = code; }));
+        const receptions = [admin, ...buzzers].map(client => receiveUntilStateOrClose(client));
 
         admin.send(JSON.stringify({ type: trigger }));
         await fireTimers();
-        [admin, ...buzzers].forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
+        [admin, ...buzzers].filter(client => client.readyState === WebSocket.OPEN).forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
         const [adminMessages, ...buzzerMessages] = await Promise.all(receptions);
 
         [admin, ...buzzers].forEach(client => client.close());
-        return { adminMessages, buzzerMessages };
+        return { adminMessages, buzzerMessages, closeCodes };
     }
     // The timer of the given delay expires. The sockets of the subjects given throw on the next message they are sent: the one of the timer.
     async function expireTimerWithTwoBuzzers(trigger: string, delayMs: number, failing: string[] = [], onlyType?: string) {
@@ -3765,20 +3798,22 @@ describe("WebSocket", () => {
         const first = (await connectAuthenticated(port, "token-B")).client;
         const second = (await connectAuthenticated(port, "token-C")).client;
         const { client: admin } = await connectAuthenticated(port, "token-A");
-        const adminReception = receiveUntil(admin, "game_state_sync");
-        const firstReception = receiveUntil(first, "game_state_sync");
-        const secondReception = receiveUntil(second, "game_state_sync");
+        const closeCodes: Array<number | undefined> = [undefined, undefined];
+        [first, second].forEach((client, index) => client.once("close", code => { closeCodes[index] = code; }));
+        const adminReception = receiveUntilStateOrClose(admin);
+        const firstReception = receiveUntilStateOrClose(first);
+        const secondReception = receiveUntilStateOrClose(second);
         const [sending, sendingReception] = sender === "admin" ? [admin, adminReception] : [first, firstReception];
         failNextSend(failing, onlyType);
 
         sending.send(JSON.stringify(message));
         sending.send(JSON.stringify({ type: "request_game_state" }));
         await sendingReception;
-        [admin, first, second].filter(client => client !== sending).forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
+        [admin, first, second].filter(client => client !== sending && client.readyState === WebSocket.OPEN).forEach(client => client.send(JSON.stringify({ type: "request_game_state" })));
         const [adminMessages, firstMessages, secondMessages] = await Promise.all([adminReception, firstReception, secondReception]);
 
         [admin, first, second].forEach(client => client.close());
-        return { adminMessages, buzzerMessages: [firstMessages, secondMessages] };
+        return { adminMessages, buzzerMessages: [firstMessages, secondMessages], closeCodes };
     }
     // A client whose first message is the one given is closed with 4001 (US-009/CA-10 and CA-11), and a buzzer connected is sent nothing but its game_state_sync.
     async function expectClosedBeforeAuthentication(message: object) {
@@ -4107,6 +4142,19 @@ function sendThenRequestGameState(client: WebSocket, raw: string): Promise<strin
 
 // Resolves with the messages the client receives up to and including the first of the given type, the notices of the registry
 // (buzzer_connected, buzzer_disconnected) skipped unless they are the type awaited; rejects if the connection closes first.
+// What a client received up to its game_state_sync, or up to its closing by the hub when it comes first (the buzzer whose socket threw is closed, CA-49).
+function receiveUntilStateOrClose(client: WebSocket): Promise<unknown[]> {
+    return new Promise(resolve => {
+        const received: unknown[] = [];
+        client.on('message', (data) => {
+            const message = parseJson<{ type: string }>(rawDataToString(data));
+            if (message.type === "buzzer_connected" || message.type === "buzzer_disconnected") return;
+            received.push(message);
+            if (message.type === "game_state_sync") resolve(received);
+        });
+        client.once('close', () => resolve(received));
+    });
+}
 function receiveUntil(client: WebSocket, type: string): Promise<unknown[]> {
     return new Promise((resolve, reject) => {
         const received: unknown[] = [];
