@@ -35,7 +35,7 @@ export class DefaultGameResultsService implements GameResultsService {
         const questions = questionsOf(questionIds, this.reader.answersOf(gameId));
         return {
             game_id: game.id, quiz_id: game.quiz_id, status: game.status,
-            ranking: rankingOf(this.reader.participantScores(gameId)), questions: game.status === "COMPLETED" ? questions : questions.slice(0, this.reader.currentQuestionIndexOf(gameId))
+            ranking: rankingOf(this.reader.participantScores(gameId)), questions: game.status === "COMPLETED" ? questions : playedOf(questions, this.reader.currentQuestionIndexOf(gameId))
         };
     }
 }
@@ -49,6 +49,12 @@ function rankingOf(scores: ParticipantScore[]): FinalRanking[] {
 // Every question of the quiz in its order, with the answers saved for it by participant order.
 function questionsOf(questionIds: string[], saved: SavedAnswer[]): QuestionOutcome[] {
     return questionIds.map(questionId => ({ question_id: questionId, answers: saved.filter(answer => answer.question_id === questionId).map(answerOutcomeOf) }));
+}
+
+// The questions closed when the game stopped: those before the current one, and the current one when its answers are saved. A SPEED question that nobody won saves
+// none: the game that stops right after closing it does not tell that it was played.
+function playedOf(questions: QuestionOutcome[], currentIndex: number): QuestionOutcome[] {
+    return questions.filter(({ answers }, index) => index < currentIndex || answers.length > 0);
 }
 
 function answerOutcomeOf(saved: SavedAnswer): QuestionAnswerOutcome {
