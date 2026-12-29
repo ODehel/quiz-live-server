@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
-import { INTERNAL_ERROR_BODY } from './test-support/internal-error-body'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -9,7 +8,7 @@ import { freePort } from './test-support/hub-on-free-port'
 import { heldUdpPort } from './test-support/held-udp-port'
 import { filePermissionsSkipReason } from './test-support/file-permissions'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LOOPBACK_ONLY_NETWORK, REQUESTED_PORTS_IMPORT, DEFAULT_PORT, MAX_PORT, WAIT_MS, TEST_TIMEOUT_MS, workDirectory, hubs, useHubWorkDirectory, startHub, filesOfWorkDirectory, killProcessTree, exitOf, canConnect, waitUntilListening, waitForStandardOutput, startHubOnFreePort, withRequestedPortsRecorded, requestedPortsFile, requestedPorts, requestedDiscoveryPorts, waitForBoundPort, FIRST_NON_LOOPBACK_IPV4, NO_NON_LOOPBACK_IPV4, startupLines, waitForStartupAnnouncement, secondsOfDay, isInWindow, writeEnvFilePort, anotherPortThan, seedAccounts, expectRefusedWithoutListening, STARTUP_FAILURE, SQLITE_DB_PATH_REFUSAL, freeUdpPort, type Hub } from './test-support/hub-process'
+import { LOOPBACK_ONLY_NETWORK, REQUESTED_PORTS_IMPORT, DEFAULT_PORT, MAX_PORT, WAIT_MS, TEST_TIMEOUT_MS, workDirectory, hubs, useHubWorkDirectory, startHub, filesOfWorkDirectory, killProcessTree, exitOf, canConnect, waitUntilListening, waitForStandardOutput, startHubOnFreePort, withRequestedPortsRecorded, requestedPortsFile, requestedPorts, requestedDiscoveryPorts, waitForBoundPort, FIRST_NON_LOOPBACK_IPV4, NO_NON_LOOPBACK_IPV4, startupLines, waitForStartupAnnouncement, secondsOfDay, isInWindow, writeEnvFilePort, anotherPortThan, seedAccounts, expectRefusedWithoutListening, STARTUP_FAILURE, SQLITE_DB_PATH_REFUSAL, freeUdpPort, refusedHub, type Hub } from './test-support/hub-process'
 
 useHubWorkDirectory()
 
@@ -996,50 +995,46 @@ describe('hub startup: database file permissions', () => {
         expect(readdirSync(directory)).toEqual([])
     }, TEST_TIMEOUT_MS)
 
-    // Decision #69: the database already holds the three tables of the hub, so the opening writes nothing and the hub starts.
-    // Made as the hub makes it, then given the eleven accounts by the seed (the write test below needs the admin).
-    async function databaseWithTheThreeTables(kind: 'read-only file' | 'read-only directory'): Promise<string> {
+    // The database already holds the tables of the hub, so the opening writes nothing: only the start itself can find that it cannot write.
+    async function databaseWithTheHubTables(kind: 'read-only file' | 'read-only directory'): Promise<string> {
         const directory = kind === 'read-only directory' ? lockedDirectory() : workDirectory
         const databasePath = join(directory, 'hub.db')
         await createHubDatabase(databasePath)
-        seedAccounts(databasePath)
         if (kind === 'read-only file') chmodSync(databasePath, 0o444)
         else chmodSync(directory, 0o555)
         return databasePath
     }
 
-    it.skipIf(FILE_PERMISSIONS_SKIP !== undefined).each(['read-only file', 'read-only directory'] as const)('US-001/CA-9 does not refuse a database with the three tables of the hub in a %s: it starts, listens and announces, without a startup failure' + SKIPPED_PERMISSIONS, async (kind) => {
-        const databasePath = await databaseWithTheThreeTables(kind)
-        const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath })
-        await waitForStartupAnnouncement(hub, port)
-        await new Promise(done => setTimeout(done, 300))
+    it.skipIf(FILE_PERMISSIONS_SKIP !== undefined).each(['read-only file', 'read-only directory'] as const)('US-001/CA-9 refuses to start on a database with the tables of the hub in a %s: exit code 1, the cause on the error output, neither TCP nor UDP discovery listens, database unchanged' + SKIPPED_PERMISSIONS, async (kind) => {
+        const databasePath = await databaseWithTheHubTables(kind)
+        const before = readFileSync(databasePath)
 
-        expect(hub.child.exitCode).toBeNull()
-        const errors = withoutNodeWarnings(hub.errors())
-        expect(errors).not.toMatch(STARTUP_FAILURE_MARK)
-        expect(errors).not.toMatch(UNHANDLED_ERROR)
+        await refusedHub({ SQLITE_DB_PATH: databasePath })
+
+        expect(requestedDiscoveryPorts()).toEqual([])
+        expect(readFileSync(databasePath).equals(before)).toBe(true)
     }, TEST_TIMEOUT_MS)
 
-    // Decision #69, point 3 (a finding, not a rule): reads work, a write answers the standard 500 without the technical message.
-    it.skipIf(FILE_PERMISSIONS_SKIP !== undefined).each(['read-only file', 'read-only directory'] as const)('US-001/CA-9 answers a write on a %s with the standard 500 and not the SQLite message, after reads that succeed (finding of decision #69)' + SKIPPED_PERMISSIONS, async (kind) => {
-        const databasePath = await databaseWithTheThreeTables(kind)
-        const { hub, port } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath })
-        const url = (path: string) => 'https://127.0.0.1:' + port + path
-        const tokenResponse = await fetch(url('/api/v1/token'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'an-admin-password-1' }) })
-        const { token } = await tokenResponse.json() as { token: string }
-        const authorization = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+    // A lock that another program (a seed, a database browser) still holds after the wait of SQLite: the hub cannot write either.
+    it('US-001/CA-9 refuses to start on a database whose write lock another connection holds: exit code 1, the cause on the error output, neither TCP nor UDP discovery listens, database unchanged', async () => {
+        const databasePath = join(workDirectory, 'hub.db')
+        await createHubDatabase(databasePath)
+        const before = readFileSync(databasePath)
+        const holder = new Database(databasePath)
+        try {
+            holder.exec('BEGIN IMMEDIATE')
 
-        const read = await fetch(url('/api/v1/themes'), { headers: authorization })
-        const write = await fetch(url('/api/v1/themes'), { method: 'POST', headers: authorization, body: JSON.stringify({ name: 'Musique' }) })
+            const hub = await refusedHub({ SQLITE_DB_PATH: databasePath })
 
-        expect(tokenResponse.status).toBe(200)
-        expect(read.status).toBe(200)
-        expect(write.status).toBe(500)
-        expect(await write.json()).toEqual(INTERNAL_ERROR_BODY)
-        expect(hub.child.exitCode).toBeNull()
+            expect(hub.errors()).toContain('database is locked')
+            expect(requestedDiscoveryPorts()).toEqual([])
+            expect(readFileSync(databasePath).equals(before)).toBe(true)
+        } finally {
+            holder.close()
+        }
     }, TEST_TIMEOUT_MS)
 
-    // Decision #69, point 2 and "Moment de l'erreur": a file that must still receive tables is refused. Here only T_USER_USR exists (the seed alone).
+    // A file that must still receive tables is refused at the creation of the first missing one. Here only T_USER_USR exists (the seed alone).
     it.skipIf(FILE_PERMISSIONS_SKIP !== undefined).each(['read-only file', 'read-only directory'] as const)('US-001/CA-9 still refuses a %s that has only the table of the seed: exit code 1, the cause on the error output, nothing listens' + SKIPPED_PERMISSIONS, async (kind) => {
         const directory = kind === 'read-only directory' ? lockedDirectory() : workDirectory
         const databasePath = join(directory, 'seed-only.db')

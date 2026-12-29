@@ -246,15 +246,17 @@ comportement cassé en production réelle.
     un dossier, fichier texte, 200 octets aléatoires : code `1`, `Server starting
     failed: <cause>` sur la sortie d'erreur, pas de pile, rien n'écoute, fichier intact
     octet pour octet ; `PORT` invalide rapporté avant la base ; fichier absent créé et
-    fichier de zéro octet accepté (le hub écoute). Permissions (décision #69), prouvées
+    fichier de zéro octet accepté (le hub écoute). Permissions (décision #292), prouvées
     depuis le 2026-11-18 sur processus réel, sous POSIX non-root : base existante
     `chmod 000`, fichier de zéro octet en lecture seule et fichier absent dans un dossier
     en lecture seule refusés (code `1`, préfixe et cause non vide sur la sortie d'erreur,
     pas de pile, rien n'écoute, pas d'annonce ; fichier inchangé, resté vide ou non créé) ;
-    base à trois tables en lecture seule, ou inscriptible dans un dossier en lecture seule :
-    le hub écoute et annonce, sans échec de démarrage, et une écriture répond `500` au
-    corps standard (constat de #69) ; base à la seule table `T_USER_USR` en lecture seule
-    ou en dossier en lecture seule : refusée. **Fichier de zéro octet**
+    une base qui contient déjà les tables du hub, en lecture seule ou dans un dossier en
+    lecture seule : refusée aussi depuis la décision #292 (rien n'écoute, base inchangée) ;
+    base à la seule table `T_USER_USR` en lecture seule
+    ou en dossier en lecture seule : refusée. Base dont une autre connexion tient le verrou
+    d'écriture : refusée, `database is locked` (sur processus réel, sans saut ; décision #292).
+    **Fichier de zéro octet**
     (sans permissions) : prouvé sur processus réel depuis le 2026-11-18, le hub écoute et
     annonce son démarrage, puis, le hub arrêté, le fichier contient les trois tables du
     hub (`T_USER_USR`, `T_THEME_THM`, `T_QUESTION_QST`) et la sortie d'erreur n'a pas de
@@ -822,9 +824,9 @@ comportement cassé en production réelle.
 > déjà : même réponse). **Toute mention « mutants » d'une PR ou de `DEBTS.md` est dite telle et n'est
 > pas rejouée ici.** Les smoke tests d'Olivier (`smoke-themes.ps1`) et les sondes d'autres sessions
 > viennent des décisions et des handoffs, non rejoués. **Limite commune à tout le §2 d'US-004** :
-> aucun test de processus ne crée, lit, modifie ni supprime un thème sur le hub réel ; les seuls
-> tests du hub qui touchent les thèmes sont le `429` (six tests) et, sautés en root, la base en
-> lecture seule (`US-001/CA-9`) ; le câblage d'`index.ts` des thèmes (générateur d'identifiants,
+> aucun test de processus ne crée, lit, modifie ni supprime un thème sur le hub réel ; le seul
+> test du hub qui touche les thèmes est le `429` (six tests ; l'écriture sur base en lecture seule
+> a disparu avec la décision #292) ; le câblage d'`index.ts` des thèmes (générateur d'identifiants,
 > validateur d'UUID, horloge du service, middleware d'authentification, validateur de token) n'est
 > donc pinné par aucun test : cinq mutants d'`index.ts` survivent aux 177 tests du fichier (CA-5,
 > CA-6, CA-11, CA-32, CA-33). Un CA dont la cellule dit « périmé » contredit le relevé daté.
@@ -1072,8 +1074,8 @@ comportement cassé en production réelle.
     such table: T_THEME_THM"}`), contre la décision #34 et l'annexe (« pas de message SQL »). La ligne
     `DEBTS.md` « `500` des thèmes : … la branche de `sendError` est partagée par les quatre routes
     (`POST`, `GET /:id`, `PUT`, `DELETE`) » est fausse pour les `GET`. Mêmes fuites : `page` géante
-    (CA-18) et corps `null` ou absent sans `Content-Type` (CA-8). Le `500` sur le hub réel (écriture
-    sur base en lecture seule, `US-001/CA-9`) est asserté par `index.test.ts`, **sauté en root**.
+    (CA-18) et corps `null` ou absent sans `Content-Type` (CA-8). Le `500` d'une écriture sur base en
+    lecture seule n'existe plus sur le hub réel : il refuse de démarrer (décision #292).
 - **Faux verts : aucun.** Le faux vert de CA-30 du relevé daté est soldé dans le code depuis le
   2026-09-25 ; ce qui reste de CA-30 est un résidu de vérification (partiel, plus haut).
 - **Hors CA (relevé par cette session)** :
