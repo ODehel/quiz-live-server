@@ -122,6 +122,12 @@ describe("US-013/CA-18 and CA-19 - DefaultGameResultsService.getResults(id) list
             { question_id: Q2, answers: [] }
         ]);
     });
+
+    it("should list the current question too when its answers were saved before the error", () => {
+        const { questions } = serviceOf(gameWith("IN_ERROR"), [], [answerOf(Q2, 1, SPEED_WIN, 2800, 10, 10)], [Q1, Q2, Q3], 1).getResults(GAME_ID);
+
+        expect(questions).toEqual([{ question_id: Q1, answers: [] }, { question_id: Q2, answers: [{ participant_order: 1, answer: "SPEED_WIN", time_ms: 2800, points_earned: 10, cumulative_score: 10 }] }]);
+    });
 });
 
 describe("US-013/CA-7, CA-8 and CA-9 - DefaultGameResultsService.getResults(id) refuses what has no results", () => {
