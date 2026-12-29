@@ -5488,8 +5488,9 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 1. Après le journal, le hub ferme la socket du buzzer dont l'envoi a levé, en `1011` ; il se reconnecte et reçoit le rejeu existant.
 2. Hors périmètre : `timer_tick` (le suivant arrive), l'admin, les sons.
 3. Une fermeture qui lève à son tour est avalée.
+4. Le buzzer rejoue l'état courant (CA-27), pas le message perdu : un `timer_end` manqué se retrouve dans le `question_result` rejoué ; `buzz_unlocked` et `intermediate_ranking` ne sont pas rejoués (dette nommée).
 
 - **Écartées** : réessayer l'envoi (ne traite pas la socket morte) ; étendre le rejeu à `buzz_unlocked` et `intermediate_ranking` (autre PR).
 
 **Conséquences.**
-- `DEBTS.md` : la dette « message manqué non rejoué » est supprimée.
+- `DEBTS.md` : la dette « message manqué non rejoué » est supprimée ; une dette nomme `buzz_unlocked` et `intermediate_ranking` non rejoués.
