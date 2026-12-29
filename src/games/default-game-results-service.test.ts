@@ -104,8 +104,17 @@ describe("US-013/CA-10 - DefaultGameResultsService.getResults(id) reads a quiz t
     });
 });
 
+describe("US-013/CA-17 - DefaultGameResultsService.getResults(id) answers the partial results of a game IN_ERROR", () => {
+    it("should answer the status IN_ERROR and the ranking on the scores saved before the error", () => {
+        const { status, ranking } = serviceOf(gameWith("IN_ERROR"), [scoreOf(1, "Alice", 10, 3000), scoreOf(2, "Bob", 20, 4000)]).getResults(GAME_ID);
+
+        expect(status).toBe("IN_ERROR");
+        expect(ranking).toEqual([{ rank: 1, order: 2, name: "Bob", score: 20, total_time_ms: 4000 }, { rank: 2, order: 1, name: "Alice", score: 10, total_time_ms: 3000 }]);
+    });
+});
+
 describe("US-013/CA-7, CA-8 and CA-9 - DefaultGameResultsService.getResults(id) refuses what has no results", () => {
-    it.each(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED", "IN_ERROR"] as const)("should refuse a game that is %s, with GameNotCompletedError", status => {
+    it.each(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"] as const)("should refuse a game that is %s, with GameNotCompletedError", status => {
         expect(() => serviceOf(gameWith(status)).getResults(GAME_ID)).toThrow(GameNotCompletedError);
     });
 
