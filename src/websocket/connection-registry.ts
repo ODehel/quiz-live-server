@@ -45,6 +45,11 @@ export class ConnectionRegistry {
         return [...this.buzzers].map(([sub, connection]) => ({ sub, ...connection }));
     }
 
+    // Every buzzer connected, but the ones whose subjects are given.
+    playersExcept(exceptSubs?: BuzzerSub[]): BuzzerEntry[] {
+        return this.players().filter(player => !exceptSubs?.includes(player.sub));
+    }
+
     admin(): Connection | undefined {
         return this.adminConnection;
     }
