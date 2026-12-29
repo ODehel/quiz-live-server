@@ -834,6 +834,17 @@ describe("US-013/CA-5 and CA-6 - SqliteGameRepository.answersOf(gameId) reads th
     });
 });
 
+describe("US-013/CA-18 - SqliteGameRepository.currentQuestionIndexOf(gameId) reads where the game stopped", () => {
+    it("should answer the index of the game asked for, once IN_ERROR, and not the one of another game", () => {
+        insertRowWithStatus(OTHER_GAME_ID, "COMPLETED");
+        insertRowWithStatus(GAME_ID, "IN_ERROR");
+        setIndex(OTHER_GAME_ID, 7);
+        setIndex(GAME_ID, 4);
+
+        expect(repository.currentQuestionIndexOf(GAME_ID)).toBe(4);
+    });
+});
+
 // A saved answer written for the participant of the question, without going through the repository under test.
 function insertAnswer(gameId: string, questionId: string, participantOrder: number): void {
     database.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_TIME_MS, GAA_CREATED_AT)
