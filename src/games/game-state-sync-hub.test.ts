@@ -550,7 +550,7 @@ describe("US-019/CA-17, CA-18 and CA-27 - A buzzer that authenticates while a ga
         const buzzer = await reconnect(token);
 
         expect(buzzer.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_resumed"]);
-        expect(buzzer.inbox[1]).toEqual({ type: "game_resumed", question_index: 0, cumulative_score: score, status: status.split(" ")[0] });
+        expect(buzzer.inbox[1]).toEqual({ type: "game_resumed", question_index: 0, cumulative_score: score, status: status.split(" ")[0], participant_name: token === "alice" ? "Alice" : "Bob" });
         expect(await typesAfterRequest(buzzer)).toEqual(["auth_success", "game_resumed", ...replay, "game_state_sync"]);
     });
 
@@ -560,7 +560,7 @@ describe("US-019/CA-17, CA-18 and CA-27 - A buzzer that authenticates while a ga
         hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
         await send(hall.admin, { type: "trigger_title" }, "question_title");
 
-        expect((await reconnect("alice")).inbox[1]).toEqual({ type: "game_resumed", question_index: 1, cumulative_score: 10, status: "QUESTION_TITLE" });
+        expect((await reconnect("alice")).inbox[1]).toEqual({ type: "game_resumed", question_index: 1, cumulative_score: 10, status: "QUESTION_TITLE", participant_name: "Alice" });
     });
 });
 

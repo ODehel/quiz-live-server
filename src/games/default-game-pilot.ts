@@ -71,7 +71,10 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             return undefined;
         }
         const seat = this.seatOf(game, sub);
-        return { game_id: game.id, resumption: { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status } };
+        return {
+            game_id: game.id,
+            resumption: { question_index: game.current_question_index, cumulative_score: seat?.score ?? 0, status: game.status, participant_name: seat?.name ?? null }
+        };
     }
 
     replayOf(sub: BuzzerSub): ReplayedMessage[] {
