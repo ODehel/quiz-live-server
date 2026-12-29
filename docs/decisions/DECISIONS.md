@@ -5477,3 +5477,20 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 **Conséquences.**
 - `DEBTS.md` : la dette des envois à un seul destinataire est supprimée ; une dette nomme les réponses directes à l'émetteur.
 - US-009 CA-24 : le tableau des CA n'est pas modifié (aucun CA ne décrit un envoi qui lève).
+
+## #294 — fix(websocket): close the socket of a buzzer that missed a message
+
+*`ws-route.ts`, US-019 CA-49 ; suite de #248 et #293, dette « message manqué non rejoué ».*
+
+**Contexte.** Un `send` qui lève vers un buzzer est journalisé (`BROADCAST_SEND_FAILED`) et les autres destinataires sont servis (#248, #293), mais la socket du buzzer manqué reste ouverte : il ne se reconnecte pas, donc le rejeu de US-019 (CA-27) ne lui parvient jamais.
+
+**Décision** (choix d'Olivier, 2026-12-29, « fermer la socket en échec (1011) »).
+1. Après le journal, le hub ferme la socket du buzzer dont l'envoi a levé, en `1011` ; il se reconnecte et reçoit le rejeu existant.
+2. Hors périmètre : `timer_tick` (le suivant arrive), l'admin, les sons.
+3. Une fermeture qui lève à son tour est avalée.
+4. Le buzzer rejoue l'état courant (CA-27), pas le message perdu : un `timer_end` manqué se retrouve dans le `question_result` rejoué ; `buzz_unlocked` et `intermediate_ranking` ne sont pas rejoués (dette nommée).
+
+- **Écartées** : réessayer l'envoi (ne traite pas la socket morte) ; étendre le rejeu à `buzz_unlocked` et `intermediate_ranking` (autre PR).
+
+**Conséquences.**
+- `DEBTS.md` : la dette « message manqué non rejoué » est supprimée ; une dette nomme `buzz_unlocked` et `intermediate_ranking` non rejoués.

@@ -1,4 +1,5 @@
 import { ConnectionRegistry } from "./connection-registry";
+import { WS_CLOSE_INTERNAL_ERROR } from "./ws-close-codes";
 
 export type Buzzer = ReturnType<ConnectionRegistry["players"]>[number];
 
@@ -38,5 +39,15 @@ export function sendTo(buzzer: Recipient, message: string, reports: Pick<Deliver
     } catch (error) {
         reports.sendFailed(buzzer.username, error instanceof Error ? error.message : String(error));
         return false;
+    }
+}
+
+// The socket of a buzzer that missed a message is closed with 1011 (US-019 CA-49): the buzzer reconnects and is replayed what it missed.
+// A socket that throws as it is closed is left as it is: nothing is thrown, the other recipients are still sent the message.
+export function closeMissedBuzzer(buzzer: Recipient): void {
+    try {
+        buzzer.ws.close(WS_CLOSE_INTERNAL_ERROR.code, WS_CLOSE_INTERNAL_ERROR.reason);
+    } catch {
+        // The socket is broken already: there is nothing more to close.
     }
 }
