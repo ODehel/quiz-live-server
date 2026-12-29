@@ -28,7 +28,7 @@ export class DefaultGameResultsService implements GameResultsService {
         if (game === undefined) {
             throw new NotFoundError();
         }
-        if (game.status !== "COMPLETED") {
+        if (game.status !== "COMPLETED" && game.status !== "IN_ERROR") {
             throw new GameNotCompletedError();
         }
         const questionIds: string[] = this.quizOrders.getById(game.quiz_id)?.question_ids ?? [];
