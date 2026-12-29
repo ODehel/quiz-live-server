@@ -2259,14 +2259,17 @@ describe("WebSocket", () => {
     it("decision #294, US-019/CA-49 sends timer_end to the other buzzer and throws nothing when the socket of the buzzer that missed it throws as it is closed", async () => {
         vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "revealed", question: QUESTION_CHOICES, open: OPEN_QUESTION });
 
+        const closeAttempts: unknown[][] = [];
         const { buzzerMessages } = await triggerThenFireTimers("trigger_choices", async () => {
             await vi.waitFor(() => expect(delaysScheduled()).toContain(20_000));
             failNextSend(["token-B"]);
             const close = vi.spyOn((registry.buzzer(buzzerSubOf("token-B")) as { ws: WebSocket }).ws, "close").mockImplementation(() => { throw new Error("close broken"); });
             vi.mocked(mockScheduler.schedule).mock.calls.at(-1)?.[0]();
+            closeAttempts.push(...close.mock.calls);
             close.mockRestore();
         });
 
+        expect(closeAttempts).toEqual([[1011, "Internal server error."]]);
         expect(buzzerMessages[1]).toContainEqual(TIMER_END_MESSAGE);
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
