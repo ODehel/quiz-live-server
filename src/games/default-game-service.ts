@@ -90,7 +90,7 @@ export class DefaultGameService implements GameService {
         });
         const quiz = this.quizSummaries.summaryOf(game.quiz_id);
         this.gameRepository.start(game.id, startedAt, assignments);
-        this.gameStartAnnouncer.announce({ quiz_name: quiz.name, question_count: quiz.question_count, player_count: game.participants.length });
+        this.gameStartAnnouncer.announce({ quiz_name: quiz.name, question_count: quiz.question_count, player_count: game.participants.length }, []);
         return {
             ...game, status: "OPEN", last_updated_at: startedAt,
             participants: game.participants.map(participant => ({ ...participant, buzzer_username: buzzerOf(participant)?.username ?? null }))

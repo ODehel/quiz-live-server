@@ -1,14 +1,16 @@
 import { ConnectionRegistry } from "../websocket/connection-registry";
 import { SystemSounds } from "../websocket/system-sounds";
-import { GameStartAnnouncement, GameStartAnnouncer } from "./game-start-announcer.interface";
+import { GameStartAnnouncement, GameStartAnnouncer, PlayerSeat } from "./game-start-announcer.interface";
 
 export class ConnectionRegistryGameStartAnnouncer implements GameStartAnnouncer {
     constructor(private readonly registry: ConnectionRegistry, private readonly systemSounds: Pick<SystemSounds, "toBuzzers">) {
     }
 
-    announce(announcement: GameStartAnnouncement): void {
-        const message = JSON.stringify({ type: "game_started", ...announcement });
-        this.registry.players().forEach(player => this.sendTo(player.ws, message));
+    announce(announcement: GameStartAnnouncement, seats: PlayerSeat[]): void {
+        this.registry.players().forEach(({ sub, ws }) => {
+            const participant_name = seats.find(seat => seat.sub === sub)?.participant_name ?? null;
+            this.sendTo(ws, JSON.stringify({ type: "game_started", ...announcement, participant_name }));
+        });
         this.systemSounds.toBuzzers("GAME_START");
     }
 
