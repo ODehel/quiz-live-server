@@ -5494,3 +5494,19 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 
 **Conséquences.**
 - `DEBTS.md` : la dette « message manqué non rejoué » est supprimée ; une dette nomme `buzz_unlocked` et `intermediate_ranking` non rejoués.
+
+## #295 — feat(websocket): replay the intermediate ranking to a reconnecting buzzer
+
+*`default-game-pilot.ts`, US-019 CA-50 à CA-53, US-014 CA-10 ; solde la dette « `buzz_unlocked` et `intermediate_ranking` non rejoués » (#294).*
+
+**Contexte.** Un buzzer fermé en `1011` après un envoi manqué (#294) se reconnecte et reçoit le rejeu de l'état courant (CA-27). Un `intermediate_ranking` manqué ne s'y retrouvait pas : ni en `OPEN`, ni après le `question_result`. `buzz_unlocked`, lui, remet en jeu par `question_open` rejoué (CA-31).
+
+**Décision** (choix d'Olivier, 2026-12-29, « classement rejoué, `buzz_unlocked` prouvé »).
+1. Le pilote retient le dernier `intermediate_ranking` envoyé (partie, rang, statut) ; il est rejoué au buzzer qui s'authentifie dans ce même statut, au même rang, après le reste du rejeu (en `QUESTION_CLOSED`, après le `question_result`).
+2. Il n'est plus rejoué dès que le statut ou le rang change : pas de classement périmé. Mémoire vide après redémarrage : rien (comme CA-38).
+3. `buzz_unlocked` n'est pas rejoué : un test prouve que `question_open` rejoué le couvre (CA-53).
+
+- **Écartées** : rejouer aussi `buzz_unlocked` (doublon de `question_open`, message de plus à faire accepter au firmware) ; ne rien rejouer et clore la dette par le CDC.
+
+**Conséquences.**
+- `DEBTS.md` : la dette est supprimée.
