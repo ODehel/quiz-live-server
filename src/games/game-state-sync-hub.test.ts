@@ -1053,7 +1053,7 @@ describe("US-014/CA-1, CA-3, CA-5 to CA-7, CA-10 to CA-13 - The intermediate ran
         ]);
     });
 
-    it("keeps the username of the buzzer of a participant whose buzzer is disconnected, and tells a buzzer that connects afterwards nothing", async () => {
+    it("keeps the username of the buzzer of a participant whose buzzer is disconnected, and replays it to a buzzer that connects afterwards (US-019 CA-50)", async () => {
         const { admin, alice, bob } = await startGameOf(MCQ_QUIZ_ID);
         const left = receive(admin, "buzzer_disconnected", admin.inbox.length);
         bob.socket.close();
@@ -1069,7 +1069,7 @@ describe("US-014/CA-1, CA-3, CA-5 to CA-7, CA-10 to CA-13 - The intermediate ran
         ]);
         expect(rankingsOf(alice)).toEqual([ranking]);
         expect(rankingsOf(bob)).toEqual([]);
-        expect(rankingsOf(returned)).toEqual([]);
+        expect(rankingsOf(returned)).toEqual([ranking]);
     });
 
     it("is received by a buzzer that reconnected, with the username it authenticated with", async () => {

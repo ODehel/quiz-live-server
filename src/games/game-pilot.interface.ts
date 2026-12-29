@@ -191,10 +191,11 @@ export type ReplayedMessage =
     | { type: "buzz_locked", buzzer_username: string, participant_order: ParticipantOrder, participant_name: string, remaining_seconds: number }
     | { type: "question_open", remaining_seconds: number } & QuestionOpen
     | McqQuestionResult
-    | SpeedQuestionResult;
+    | SpeedQuestionResult
+    | { type: "intermediate_ranking", ranking: IntermediateRankingRow[] };
 
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
-interface IntermediateRankingRow extends RankedParticipant {
+export interface IntermediateRankingRow extends RankedParticipant {
     participant_order: ParticipantOrder;
     buzzer_username: string | null;
 }

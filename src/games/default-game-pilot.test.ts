@@ -1837,6 +1837,92 @@ describe("US-019/CA-33 - DefaultGamePilot.replayOf(sub) counts the seconds left 
     });
 });
 
+// The master has the ranking shown while the game is in that status, at the current question: Bob leads Alice, and Alice is the buzzer sub-A.
+const SHOWN_RANKING = [
+    { rank: 1, participant_name: "Bob", participant_order: 2, buzzer_username: "quiz_buzzer_B", cumulative_score: 40, total_time_ms: 8000 },
+    { rank: 2, participant_name: "Alice", participant_order: 1, buzzer_username: "quiz_buzzer_A", cumulative_score: 25, total_time_ms: 9000 }
+];
+const SHOWN_RANKING_MESSAGE = { type: "intermediate_ranking", ranking: SHOWN_RANKING };
+
+async function theRankingIsShownWhile(status: GameStatus): Promise<void> {
+    vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
+    vi.mocked(games.participantScores).mockReturnValue([
+        { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-A"), score: 25, total_time_ms: 9000 }, { order: participantOrderOf(2), name: "Bob", buzzer_sub: buzzerSubOf("sub-B"), score: 40, total_time_ms: 8000 }
+    ]);
+    vi.mocked(games.savedResultOf).mockReturnValue({ answer: letter("A"), points_earned: 10 });
+    vi.mocked(buzzerUsernames.usernameOf).mockImplementation(sub => Promise.resolve(`quiz_buzzer_${sub.slice(-1)}`));
+    await pilot.intermediateRanking();
+}
+
+describe("US-019/CA-50 - DefaultGamePilot.replayOf(sub) replays the intermediate ranking shown to a buzzer that authenticates while the game is OPEN", () => {
+    it.each(["sub-A", "sub-Z"])("should be the intermediate_ranking as it was sent, alone, for the buzzer %s, with a seat or not", async (sub) => {
+        await theRankingIsShownWhile("OPEN");
+
+        expect(pilot.replayOf(buzzerSubOf(sub))).toEqual([SHOWN_RANKING_MESSAGE]);
+    });
+
+    it("should be nothing when no ranking was shown", () => {
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "OPEN" }));
+
+        expect(pilot.replayOf(buzzerSubOf("sub-A"))).toEqual([]);
+    });
+
+    it("should be the last ranking shown, which replaces the one before", async () => {
+        await theRankingIsShownWhile("OPEN");
+        vi.mocked(games.participantScores).mockReturnValue([{ order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-A"), score: 99, total_time_ms: 1000 }]);
+        await pilot.intermediateRanking();
+
+        expect(pilot.replayOf(buzzerSubOf("sub-A"))).toEqual([{ type: "intermediate_ranking", ranking: [
+            { rank: 1, participant_name: "Alice", participant_order: 1, buzzer_username: "quiz_buzzer_A", cumulative_score: 99, total_time_ms: 1000 }
+        ] }]);
+    });
+
+    it("should keep the ranking shown when a later request is refused", async () => {
+        await theRankingIsShownWhile("OPEN");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_OPEN" }));
+        await pilot.intermediateRanking();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "OPEN" }));
+
+        expect(pilot.replayOf(buzzerSubOf("sub-A"))).toEqual([SHOWN_RANKING_MESSAGE]);
+    });
+});
+
+describe("US-019/CA-50 and CA-51 - DefaultGamePilot.replayOf(sub) replays the intermediate ranking shown once the game is QUESTION_CLOSED", () => {
+    it("should be the question_result, then the intermediate_ranking, for a buzzer with a seat", async () => {
+        await theRankingIsShownWhile("QUESTION_CLOSED");
+
+        expect(pilot.replayOf(buzzerSubOf("sub-A")).map(message => message.type)).toEqual(["question_result", "intermediate_ranking"]);
+        expect(pilot.replayOf(buzzerSubOf("sub-A"))[1]).toEqual(SHOWN_RANKING_MESSAGE);
+    });
+
+    it("should be the intermediate_ranking alone for a buzzer without a seat", async () => {
+        await theRankingIsShownWhile("QUESTION_CLOSED");
+
+        expect(pilot.replayOf(buzzerSubOf("sub-Z"))).toEqual([SHOWN_RANKING_MESSAGE]);
+    });
+});
+
+describe("US-019/CA-51 - DefaultGamePilot.replayOf(sub) replays no ranking that is out of date", () => {
+    it.each<[string, Partial<PilotedGame>]>([
+        ["the game is in another status", { status: "QUESTION_CLOSED" }],
+        ["the game moved to another question", { current_question_index: 3 }],
+        ["another game replaced it", { id: OTHER_GAME_ID }]
+    ])("should be nothing once %s", async (_case, change) => {
+        await theRankingIsShownWhile("OPEN");
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "OPEN", ...change }));
+
+        expect(pilot.replayOf(buzzerSubOf("sub-Z"))).not.toContainEqual(SHOWN_RANKING_MESSAGE);
+    });
+
+    it("should be nothing once the game is QUESTION_TITLE, whatever was announced", async () => {
+        await theRankingIsShownWhile("OPEN");
+        pilot.announceTitle();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_TITLE" }));
+
+        expect(pilot.replayOf(buzzerSubOf("sub-Z")).map(message => message.type)).toEqual(["question_title"]);
+    });
+});
+
 describe("US-019/CA-36 and CA-37 - DefaultGamePilot.replayOf(sub) tells a buzzer that authenticates that the MCQ open has its answer", () => {
     beforeEach(() => {
         openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:04.000Z");
@@ -1863,7 +1949,7 @@ describe("US-019/CA-31 and CA-33 - DefaultGamePilot.replayOf(sub) replays a SPEE
     });
 });
 
-describe("US-019/CA-33 and CA-36 - DefaultGamePilot.replayOf(sub) of a SPEED question put back in play after an invalidation", () => {
+describe("US-019/CA-33, CA-36 and CA-53 - DefaultGamePilot.replayOf(sub) of a SPEED question put back in play after an invalidation, which is all that a buzzer that missed buzz_unlocked is replayed", () => {
     beforeEach(() => {
         connectSpeedPlayers("sub-A", "sub-C");
         aBuzzAt("sub-C", "10:00:04.100");
@@ -1877,6 +1963,9 @@ describe("US-019/CA-33 and CA-36 - DefaultGamePilot.replayOf(sub) of a SPEED que
     });
     it.each(["sub-A", "sub-Z"])("should be the question_open alone, with the time left counted once, for the buzzer %s, which was not invalidated", (sub) => {
         expect(pilot.replayOf(buzzerSubOf(sub))).toEqual([{ ...REPLAYED_SPEED_OPEN, remaining_seconds: 9 }]);
+    });
+    it("should replay no buzz_unlocked: the question_open puts the buzzer back in play with the time left", () => {
+        expect(pilot.replayOf(buzzerSubOf("sub-A")).map(message => message.type)).not.toContain("buzz_unlocked");
     });
 });
 

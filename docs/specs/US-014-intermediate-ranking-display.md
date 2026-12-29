@@ -43,7 +43,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-10 | Le message `intermediate_ranking` est diffusé à **tous les buzzers connectés**, avec ou sans participant dans la partie | Tous les buzzers connectés reçoivent le classement ; un buzzer non connecté ne reçoit rien et rien n'est rejoué |
+| CA-10 | Le message `intermediate_ranking` est diffusé à **tous les buzzers connectés**, avec ou sans participant dans la partie | Tous les buzzers connectés reçoivent le classement ; un buzzer non connecté ne reçoit rien à ce moment. **Amendé (décision #295)** : un buzzer qui s'authentifie ensuite, la partie étant dans le même statut et au même rang, reçoit ce classement rejoué (US-019 CA-50 à CA-52) |
 | CA-11 | Le message `intermediate_ranking` est également envoyé à **Angular** | Le maître du jeu voit le classement qu'il vient de déclencher |
 | CA-12 | **Réécrit (décision #186).** Le contenu du message est identique pour les buzzers et Angular, `buzzer_username` compris | Un buzzer compare le `buzzer_username` de chaque ligne au `username` de son `auth_success` (US-009 CA-6) pour reconnaître la sienne ; un buzzer sans siège ne la trouve nulle part ; fonctionne après une reconnexion |
 | CA-13 | La diffusion du classement **ne provoque aucune transition d'état** | La partie reste dans l'état où elle était (`OPEN` ou `QUESTION_CLOSED`) ; le maître enchaîne par `trigger_title` ou `trigger_next_question` comme avant |

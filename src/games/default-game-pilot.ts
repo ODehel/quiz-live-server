@@ -6,7 +6,7 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer } from "./correct-answer";
 import { GameId } from "./game-id";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, QuestionChoices, QuestionOpen, QuestionTitle, QuestionMediaFile, ReplayedMessage, ResumedGame, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, QuestionChoices, QuestionOpen, QuestionTitle, QuestionMediaFile, ReplayedMessage, ResumedGame, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingRow, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -28,6 +28,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     private titleAnnounced = false;
     // The media that this hub announced last, with the game and the index of the question to come it was announced for.
     private announcedMedia: OpenQuestion & { media: AnnouncedMedia } | undefined;
+    // The last ranking shown to the buzzers, with the game, the question and the status it was shown at: replayed to a buzzer that authenticates while they are unchanged.
+    private shownRanking: OpenQuestion & { status: GameStatus, ranking: IntermediateRankingRow[] } | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator, private readonly buzzerUsernames: BuzzerUsernames) {
@@ -74,6 +76,19 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     replayOf(sub: BuzzerSub): ReplayedMessage[] {
         const game = this.games.getActive();
+        return [...this.replayedQuestion(game, sub), ...this.replayedRanking(game)];
+    }
+
+    // The ranking that the master had shown, while the game is still in the status and at the question where it was shown; nothing once either has changed.
+    private replayedRanking(game: PilotedGame | undefined): ReplayedMessage[] {
+        const shown = this.shownRanking;
+        if (game === undefined || shown === undefined || game.status !== shown.status || !isAt(game, shown)) {
+            return [];
+        }
+        return [{ type: "intermediate_ranking", ranking: shown.ranking }];
+    }
+
+    private replayedQuestion(game: PilotedGame | undefined, sub: BuzzerSub): ReplayedMessage[] {
         if (game?.status === "QUESTION_TITLE" && this.titleAnnounced) {
             return [{ type: "question_title", ...titleOf(game, this.quizQuestions.questionAt(game.quiz_id, game.current_question_index)) }];
         }
@@ -355,6 +370,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             buzzer_username: await this.usernameOfBuzzer(standing.buzzer_sub),
             cumulative_score: standing.cumulative_score, total_time_ms: standing.total_time_ms
         })));
+        this.shownRanking = { ...openQuestionOf(game), status: game.status, ranking };
         return { kind: "ranked", game_id: game.id, game_status: game.status, ranking };
     }
 
