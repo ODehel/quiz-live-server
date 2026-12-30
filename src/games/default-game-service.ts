@@ -46,7 +46,7 @@ interface ParticipantsChange {
     write: (updatedAt: string) => void;
 }
 
-// A game that was started (a buzzer was told game_started) and is not finished.
+// The statuses of a game that no buzzer holds on a question: not started yet (no buzzer was told game_started) or finished.
 const UNSTARTED_OR_FINISHED: GameStatus[] = ["PENDING", "COMPLETED", "IN_ERROR"];
 
 function isAbandonable(status: GameStatus): boolean {
