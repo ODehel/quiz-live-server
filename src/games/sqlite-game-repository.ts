@@ -205,7 +205,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     currentQuestionIndexOf(gameId: GameId): number {
-        return (this.readPilotedGame("WHERE GAM_ID = ?", gameId) as PilotedGame).current_question_index;
+        return this.readPilotedGame("WHERE GAM_ID = ?", gameId)?.current_question_index as number;
     }
 
     savedResultOf(gameId: GameId, questionId: QuestionId, participantOrder: ParticipantOrder): SavedResult {
