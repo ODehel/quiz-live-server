@@ -5544,3 +5544,20 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartées** : toutes les questions du quiz (une question jamais posée se lirait comme une SPEED sans gagnant) ; un champ « jouée » par question (change aussi le format des parties terminées) ; `409` tant que rien n'est enregistré (un second cas à traiter pour Angular).
 
 **Conséquences.** `GameResultsReader` porte `currentQuestionIndexOf`. Pas de migration. Une SPEED sans gagnant clôturée juste avant l'erreur n'est pas listée (dette nommée). Preuve : `default-game-results-service.test.ts`, et `game-in-error-hub.test.ts` sur le hub assemblé, la base refusant l'écriture par un déclencheur SQLite. Suite côté Angular : « Voir » d'une partie `IN_ERROR`.
+
+---
+
+## #298 — feat(games): tell each buzzer the name of its player
+
+*US-010 CA-69 et US-019 CA-18 amendés. Choix d'Olivier le 2026-12-29 (carte de décision) : le hub envoie le nom, le buzzer ne le demande pas.*
+
+**Contexte.** Le bandeau du buzzer montre `quiz_buzzer_NN` pendant la partie : le hub assigne les buzzers aux participants au démarrage (US-010 CA-65) sans dire à chacun son joueur, et `game_resumed` ne porte pas de nom. US-FW-009 CA-2 du firmware attendait ce message.
+
+**Décision.**
+1. `game_started` et `game_resumed` portent `participant_name`, le nom du participant de ce buzzer, tel que renommé avant le démarrage (CA-37).
+2. Buzzer sans participant : `participant_name: null`, champ présent, comme `buzzer_username: null` ailleurs (choix de l'agent). Le buzzer sait ainsi qu'il doit quitter le nom d'une partie précédente.
+3. Rien avant le démarrage : aucun buzzer n'a encore de participant.
+
+- **Écartées** : le buzzer cherche sa ligne dans `game_state_sync` par `request_game_state` (un aller-retour et toute la liste des participants à lire sur la carte) ; un message nouveau (`game_started` et `game_resumed` partent déjà aux deux seuls moments où le nom est connu).
+
+**Conséquences.** `game_started` n'est plus identique pour tous les buzzers : `GameStartAnnouncer.announce` reçoit les sièges de la partie (`PlayerSeat`). `docs/protocol/messages.json` change : ses copies dans quiz-live-buzzer et quiz-live-angular sont à mettre à jour, leur garde de CI est rouge d'ici là. Suite : le firmware affiche le nom (US-FW-009 CA-2).

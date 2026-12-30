@@ -84,13 +84,14 @@ export class DefaultGameService implements GameService {
         const startedAt = this.clock.now().toISOString();
         const buzzers = this.connectedBuzzers.inConnectionOrder();
         const buzzerOf = (participant: { order: number }) => buzzers[participant.order - 1];
-        const assignments = game.participants.flatMap(participant => {
+        const seated = game.participants.flatMap(participant => {
             const buzzer = buzzerOf(participant);
-            return buzzer === undefined ? [] : [{ order: participant.order, sub: buzzer.sub }];
+            return buzzer === undefined ? [] : [{ ...participant, sub: buzzer.sub }];
         });
         const quiz = this.quizSummaries.summaryOf(game.quiz_id);
-        this.gameRepository.start(game.id, startedAt, assignments);
-        this.gameStartAnnouncer.announce({ quiz_name: quiz.name, question_count: quiz.question_count, player_count: game.participants.length });
+        this.gameRepository.start(game.id, startedAt, seated.map(({ order, sub }) => ({ order, sub })));
+        this.gameStartAnnouncer.announce({ quiz_name: quiz.name, question_count: quiz.question_count, player_count: game.participants.length },
+            seated.map(({ sub, name }) => ({ sub, participant_name: name })));
         return {
             ...game, status: "OPEN", last_updated_at: startedAt,
             participants: game.participants.map(participant => ({ ...participant, buzzer_username: buzzerOf(participant)?.username ?? null }))

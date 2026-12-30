@@ -281,13 +281,15 @@ describe("US-010/CA-69 - DefaultGameService.startGame(id) announces the start wi
         vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
     });
 
-    it("should announce the name of the quiz of the game, its number of questions and the number of participants, not that of the buzzers", () => {
-        connect("quiz_buzzer_01");
+    it("should announce the name of the quiz of the game, its number of questions and the number of participants, not that of the buzzers, with the name of the participant of each buzzer that has a seat", () => {
+        connect("quiz_buzzer_03", "quiz_buzzer_01");
 
         service.startGame(GAME_ID);
 
         expect(quizSummaries.summaryOf).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
-        expect(gameStartAnnouncer.announce).toHaveBeenCalledExactlyOnceWith({ quiz_name: "Culture générale", question_count: 10, player_count: 3 });
+        expect(gameStartAnnouncer.announce).toHaveBeenCalledExactlyOnceWith({ quiz_name: "Culture générale", question_count: 10, player_count: 3 }, [
+            { sub: buzzerSubOf("sub-of-quiz_buzzer_03"), participant_name: "Alice" }, { sub: buzzerSubOf("sub-of-quiz_buzzer_01"), participant_name: "Bob" }
+        ]);
     });
     it("should announce after the start is written, so that a buzzer is never told of a start that failed", () => {
         service.startGame(GAME_ID);

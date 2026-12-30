@@ -168,11 +168,12 @@ export interface GameState {
     ranking?: RankedParticipant[];
 }
 
-// What a buzzer that authenticates while a game is in progress is told of it: the question the game is at, its own score and the status of the game.
+// What a buzzer that authenticates while a game is in progress is told of it: the question the game is at, its own score, the status of the game and the name of its participant, null without a seat.
 interface GameResumption {
     question_index: number;
     cumulative_score: number;
     status: GameStatus;
+    participant_name: string | null;
 }
 
 // The game in progress that a buzzer is told of, next to what it is told: the game is for the journal (US-019 CA-25), it is not sent to the buzzer.

@@ -550,7 +550,7 @@ describe("US-019/CA-17, CA-18 and CA-27 - A buzzer that authenticates while a ga
         const buzzer = await reconnect(token);
 
         expect(buzzer.inbox.slice(0, 2).map(message => message.type)).toEqual(["auth_success", "game_resumed"]);
-        expect(buzzer.inbox[1]).toEqual({ type: "game_resumed", question_index: 0, cumulative_score: score, status: status.split(" ")[0] });
+        expect(buzzer.inbox[1]).toEqual({ type: "game_resumed", question_index: 0, cumulative_score: score, status: status.split(" ")[0], participant_name: token === "alice" ? "Alice" : "Bob" });
         expect(await typesAfterRequest(buzzer)).toEqual(["auth_success", "game_resumed", ...replay, "game_state_sync"]);
     });
 
@@ -560,7 +560,7 @@ describe("US-019/CA-17, CA-18 and CA-27 - A buzzer that authenticates while a ga
         hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
         await send(hall.admin, { type: "trigger_title" }, "question_title");
 
-        expect((await reconnect("alice")).inbox[1]).toEqual({ type: "game_resumed", question_index: 1, cumulative_score: 10, status: "QUESTION_TITLE" });
+        expect((await reconnect("alice")).inbox[1]).toEqual({ type: "game_resumed", question_index: 1, cumulative_score: 10, status: "QUESTION_TITLE", participant_name: "Alice" });
     });
 });
 
@@ -923,7 +923,7 @@ describe("US-019/CA-17 - A buzzer that the hub refuses is sent no game_resumed, 
 });
 
 describe("US-010/CA-69 - The start of a game is announced to the buzzers connected, with or without a seat, and to nobody else, on the assembled hub", () => {
-    it("sends game_started with the quiz name, its question count and the participant count to each buzzer, and nothing after it: the first question is not announced", async () => {
+    it("sends game_started with the quiz name, its question count, the participant count and the name of its participant, null without a seat, to each buzzer, and nothing after it: the first question is not announced", async () => {
         const alice = await connect("alice");
         const carl = await connect("carl");
         const admin = await connect("admin");
@@ -931,11 +931,22 @@ describe("US-010/CA-69 - The start of a game is announced to the buzzers connect
         await startGame(await createGame(MCQ_QUIZ_ID, ["Alice"]));
 
         const announcement = { type: "game_started", quiz_name: `Quiz ${MCQ_QUIZ_ID.slice(-3)}`, question_count: 2, player_count: 1 };
-        expect(await receive(alice, "game_started", 0)).toEqual(announcement);
-        expect(await receive(carl, "game_started", 0)).toEqual(announcement);
+        expect(await receive(alice, "game_started", 0)).toEqual({ ...announcement, participant_name: "Alice" });
+        expect(await receive(carl, "game_started", 0)).toEqual({ ...announcement, participant_name: null });
         expect(await typesAfterRequest(alice)).toEqual(["auth_success", "game_started", "play_system_sound", "game_state_sync"]);
         expect(await typesAfterRequest(carl)).toEqual(["auth_success", "game_started", "play_system_sound", "game_state_sync"]);
         expect(await typesAfterRequest(admin)).not.toContain("game_started");
+    });
+
+    it("US-010/CA-37 and US-019/CA-18 names the player as renamed before the start, in game_started and in game_resumed after a reconnection", async () => {
+        const alice = await connect("alice");
+        const gameId = await createGame(MCQ_QUIZ_ID, ["Alice"]);
+        await server.inject({ method: "PATCH", url: `/api/v1/games/${gameId}`, headers: ADMIN, payload: { participants: [{ order: 1, name: "Zoé" }] } });
+
+        await startGame(gameId);
+
+        expect(await receive(alice, "game_started", 0)).toMatchObject({ participant_name: "Zoé" });
+        expect((await reconnect("alice")).inbox[1]).toMatchObject({ type: "game_resumed", participant_name: "Zoé" });
     });
 
     it("US-018/CA-7 plays GAME_START on each buzzer right after game_started, and on nobody else", async () => {

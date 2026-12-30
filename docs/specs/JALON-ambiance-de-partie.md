@@ -38,7 +38,7 @@ Q1 à Q7 tranchées par Olivier au cadrage du 2026-12-06 ; #186 par Olivier (202
 | # | Décision | Specs modifiées |
 |---|---|---|
 | #183 | `game_started` : message du hub à tous les buzzers connectés au `POST /start`, après l'assignation ; il n'enchaîne pas sur la première question et n'est jamais rejoué | US-010 CA-61, CA-69, format |
-| #184 | `game_started` porte `quiz_name`, `question_count`, `player_count` ; `player_count` = nombre de participants de la partie | US-010 CA-69, format |
+| #184 | `game_started` porte `quiz_name`, `question_count`, `player_count` ; `player_count` = nombre de participants de la partie ; `participant_name` ajouté par #298 | US-010 CA-69, format |
 | #185 | `intermediate_ranking` à la demande du maître, seulement entre deux questions (`OPEN`, `QUESTION_CLOSED`) ; ailleurs `INVALID_STATE` | US-014 CA-1, 2, 4, 13 |
 | #186 | Chaque ligne du classement porte `participant_order` et `buzzer_username` (le buzzer assigné, `null` sans buzzer) : un buzzer reconnaît sa ligne par son `username` ; le message est identique pour tous (choix d'Olivier, 2026-12-06) | US-014 CA-3, 10, 12, format |
 | #187 | `PATCH /games/:id` livre le statut seul vers `COMPLETED` ; participants et `quiz_id` repoussés (`400 UNKNOWN_FIELDS` d'ici là) ; aucune notification WebSocket | US-010 CA-36, 42, 43 |
