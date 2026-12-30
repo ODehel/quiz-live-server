@@ -154,26 +154,23 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     getInterrupted(): InterruptedGame | undefined {
-        const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE ${IS_INTERRUPTED}`)
-            .get() as { GAM_ID: string, GAM_QUIZ_ID: string, GAM_STATUS: GameStatus, GAM_CURRENT_QUESTION_INDEX: number } | undefined;
-        return row === undefined ? undefined
-            : { id: gameIdOf(row.GAM_ID), status: row.GAM_STATUS, quiz_id: quizIdOf(row.GAM_QUIZ_ID), current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
+        return this.readPilotedGame(`WHERE ${IS_INTERRUPTED}`);
     }
 
     // The game keeps the index of its current question: a question that was being played is played again, and a closed one is not, whether or not it saved answers
     // (a SPEED question that nobody won saves none).
     reopen(id: GameId, updatedAt: string): number {
         return this.db.transaction(() => {
-            const row = this.db.prepare("SELECT GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE GAM_ID = ?").get(id) as { GAM_STATUS: GameStatus, GAM_CURRENT_QUESTION_INDEX: number };
-            const index = row.GAM_CURRENT_QUESTION_INDEX + (row.GAM_STATUS === "QUESTION_CLOSED" ? 1 : 0);
+            const game = this.readPilotedGame("WHERE GAM_ID = ?", id) as PilotedGame;
+            const index = game.current_question_index + (game.status === "QUESTION_CLOSED" ? 1 : 0);
             this.moveToQuestion(id, index, updatedAt);
             return index;
         })();
     }
 
-    // The first game that the clause leaves, as the pilot reads it.
-    private readPilotedGame(clause: string): PilotedGame | undefined {
-        const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM ${clause}`).get() as PilotedGameRow | undefined;
+    // The first game that the clause leaves, as the pilot reads it: the only place where the index of the current question is read.
+    private readPilotedGame(clause: string, ...parameters: string[]): PilotedGame | undefined {
+        const row = this.db.prepare(`SELECT GAM_ID, GAM_QUIZ_ID, GAM_STATUS, GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM ${clause}`).get(...parameters) as PilotedGameRow | undefined;
         return row === undefined ? undefined : { ...identifiersOf(row), status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
@@ -208,7 +205,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     currentQuestionIndexOf(gameId: GameId): number {
-        return this.db.prepare("SELECT GAM_CURRENT_QUESTION_INDEX FROM T_GAME_GAM WHERE GAM_ID = ?").pluck().get(gameId) as number;
+        return (this.readPilotedGame("WHERE GAM_ID = ?", gameId) as PilotedGame).current_question_index;
     }
 
     savedResultOf(gameId: GameId, questionId: QuestionId, participantOrder: ParticipantOrder): SavedResult {
