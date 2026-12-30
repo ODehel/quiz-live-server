@@ -82,6 +82,12 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return [...this.replayedQuestion(game, sub), ...this.replayedRanking(game)];
     }
 
+    // The final ranking of the last game once it is over, as game_completed sent it, read from the scores saved: it survives a restart of the hub.
+    completionReplay(): ReplayedMessage | undefined {
+        const game = this.games.getLast();
+        return game?.status === "COMPLETED" ? { type: "game_completed", ranking: rankingOf(this.games.participantScores(game.id)) } : undefined;
+    }
+
     // The ranking that the master had shown, while the game is still in the status and at the question where it was shown; nothing once either has changed.
     private replayedRanking(game: PilotedGame | undefined): ReplayedMessage[] {
         const shown = this.shownRanking;

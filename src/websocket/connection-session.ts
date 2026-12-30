@@ -17,9 +17,9 @@ import { WS_CLOSE_INVALID_TOKEN, WS_CLOSE_TOKEN_EXPIRED } from "./ws-close-codes
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 
 // What a buzzer is told of the game in progress right after auth_success: game_resumed, then the replay of the question in play, then the media of the question to come.
-// The game is the one of the journal of the game_resumed sent (US-019 CA-25); it is not sent.
+// The game is the one of the journal of the game_resumed sent (US-019 CA-25); it is not sent. When the last game is over there is no game_resumed, the final ranking alone (CA-54).
 interface BuzzerNews {
-    resumed: ResumedGame;
+    resumed: ResumedGame | undefined;
     followUp: Array<ReplayedMessage | QuestionMediaMessage>;
 }
 
@@ -234,11 +234,24 @@ export class ConnectionSession {
         const { gamePilot, mediaBaseUrl } = this.config;
         const resumed = gamePilot.resumptionOf(sub);
         if (resumed === undefined) {
-            return undefined;
+            return this.completionNews();
         }
         const media = gamePilot.mediaToReplay();
         const replayedMedia = media === undefined ? [] : [questionMediaOf(mediaBaseUrl, media)];
         return { resumed, followUp: [...gamePilot.replayOf(sub), ...replayedMedia] };
+    }
+
+    // The final ranking of the last game, when it is over, as the only news: game_completed, with no game_resumed (US-019 CA-54).
+    private completionNews(): BuzzerNews | undefined {
+        const completed = this.config.gamePilot.completionReplay();
+        return completed === undefined ? undefined : { resumed: undefined, followUp: [completed] };
+    }
+
+    private announceResumption(resumed: ResumedGame | undefined, identity: SessionIdentity): void {
+        if (resumed !== undefined) {
+            this.socket.send(JSON.stringify({ type: "game_resumed", ...resumed.resumption }));
+            this.config.wsEventReporter.gameResumedSent({ game_id: resumed.game_id, username: identity.username });
+        }
     }
 
     private announce(identity: SessionIdentity, token: string, gameState: GameState | undefined, buzzerNews: BuzzerNews | undefined): void {
@@ -252,8 +265,7 @@ export class ConnectionSession {
             this.sendGameState(gameState);
         }
         if (buzzerNews !== undefined) {
-            this.socket.send(JSON.stringify({ type: "game_resumed", ...buzzerNews.resumed.resumption }));
-            wsEventReporter.gameResumedSent({ game_id: buzzerNews.resumed.game_id, username: identity.username });
+            this.announceResumption(buzzerNews.resumed, identity);
             buzzerNews.followUp.forEach(message => this.socket.send(JSON.stringify(message)));
         }
         const admin = registry.admin();

@@ -697,6 +697,73 @@ describe("US-019/CA-38 - A buzzer that reconnects to a hub restarted while a que
     });
 });
 
+// The types of what the client received after its auth_success, up to the answer to a request that it sends: nothing came after that it did not get yet.
+async function typesAfterAuthSuccess(client: Client): Promise<string[]> {
+    return (await typesAfterRequest(client)).slice(1, -1);
+}
+
+describe("US-019/CA-54 - A buzzer that authenticates once the game is COMPLETED is sent the final ranking, on the assembled hub", () => {
+    it("sends game_completed as it was first sent, right after auth_success and without game_resumed, to a buzzer with a seat and to one without", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        const completed = await playGameToItsEnd(hall);
+
+        const [alice, carl] = [await connect("alice"), await connect("carl")];
+
+        expect(await typesAfterRequest(alice)).toEqual(["auth_success", "game_completed", "game_state_sync"]);
+        expect(alice.inbox[1]).toEqual(completed);
+        expect(await typesAfterRequest(carl)).toEqual(["auth_success", "game_completed", "game_state_sync"]);
+        expect(carl.inbox[1]).toEqual(completed);
+    });
+
+    it("sends it again each time the buzzer authenticates again", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        const completed = await playGameToItsEnd(hall);
+
+        const first = await connect("alice");
+        const second = await connect("alice");
+
+        expect(await receive(first, "game_completed", 0)).toEqual(completed);
+        expect(await receive(second, "game_completed", 0)).toEqual(completed);
+    });
+
+    it("sends it from the database to a buzzer that authenticates to a hub restarted since the game ended", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        const completed = await playGameToItsEnd(hall);
+        clients.forEach(client => client.socket.close());
+        await server.stop();
+        await startServer();
+
+        const alice = await connect("alice");
+
+        expect(await typesAfterRequest(alice)).toEqual(["auth_success", "game_completed", "game_state_sync"]);
+        expect(alice.inbox[1]).toEqual(completed);
+    });
+
+    it("sends nothing to the admin", async () => {
+        await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID));
+
+        const admin = await connect("admin");
+
+        expect(await typesAfterRequest(admin)).not.toContain("game_completed");
+    });
+
+    it("sends nothing once a new game is created: the last game is no longer over", async () => {
+        await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID));
+        nowMs += 1_000;
+        await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]);
+
+        expect(await typesAfterAuthSuccess(await connect("alice"))).toEqual([]);
+    });
+
+    it("sends nothing when the last game is IN_ERROR", async () => {
+        await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID));
+        nowMs += 1_000;
+        await createGameInError();
+
+        expect(await typesAfterAuthSuccess(await connect("alice"))).toEqual([]);
+    });
+});
+
 describe("US-019/CA-27 and CA-39 - A buzzer that authenticates again and again is sent the replay each time, on the assembled hub", () => {
     it("sends the title to each connection of Alice, the one that replaces another in 4004 included", async () => {
         const { admin } = await startGameOf(MCQ_QUIZ_ID);
@@ -889,11 +956,10 @@ describe("US-019/CA-17 - The admin is never sent game_resumed, on the assembled 
     });
 });
 
-describe("US-019/CA-16 and CA-20 - A buzzer is sent no game_resumed when no game is in progress, whatever the last game, on the assembled hub", () => {
+describe("US-019/CA-16 and CA-20 - A buzzer is sent no game_resumed when no game is in progress, whatever the last game, on the assembled hub; a game COMPLETED is told by game_completed alone (CA-54)", () => {
     it.each([
         ["there is no game", async () => { }],
         ["the game is PENDING", async () => { await createGame(MCQ_QUIZ_ID, ["Alice", "Bob"]); }],
-        ["the last game is COMPLETED", async () => { await playGameToItsEnd(await startGameOf(MCQ_QUIZ_ID)); }],
         ["the last game is IN_ERROR", async () => { await createGameInError(); }]
     ])("holds auth_success and the answer to its request, and nothing else, when %s", async (_case, play) => {
         await play();

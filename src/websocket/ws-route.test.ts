@@ -194,7 +194,7 @@ describe("WebSocket", () => {
             middleware: mockMiddleware
         };
         registry = new ConnectionRegistry(mockClock);
-        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), replayOf: vi.fn().mockReturnValue([]), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn().mockReturnValue({ kind: "invalid_state" }), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), announceMedia: vi.fn(), mediaToReplay: vi.fn(), secondsLeft: vi.fn() };
+        gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), replayOf: vi.fn().mockReturnValue([]), completionReplay: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn().mockReturnValue({ kind: "invalid_state" }), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), announceMedia: vi.fn(), mediaToReplay: vi.fn(), secondsLeft: vi.fn() };
         jinglePaths = { pathOf: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
@@ -2010,6 +2010,49 @@ describe("WebSocket", () => {
         expect(buzzer.messages.map(message => message.type)).toEqual(["auth_success", "game_state_sync"]);
         buzzer.client.close();
     });
+    it("US-019/CA-54 sends the buzzer that authenticates the game_completed that the pilot replays, right after auth_success, with no game_resumed and none reported, and no media", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
+        vi.mocked(gamePilot.completionReplay).mockReturnValue({ type: "game_completed", ranking: FINAL_RANKING });
+        vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 0, media: "sound", path: AUDIO_PATH });
+
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(2));
+        await requestGameState(buzzer.client);
+
+        expect(buzzer.messages.map(message => message.type)).toEqual(["auth_success", "game_completed", "game_state_sync"]);
+        expect(buzzer.messages[1]).toEqual({ type: "game_completed", ranking: FINAL_RANKING });
+        expect(mockWsEventReporter.gameResumedSent).not.toHaveBeenCalled();
+        buzzer.client.close();
+    });
+    it("US-019/CA-54 asks the pilot for the final ranking only for a buzzer sent no game_resumed: not for the admin, not for a game in progress", async () => {
+        acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.completionReplay).mockReturnValue({ type: "game_completed", ranking: FINAL_RANKING });
+        const admin = authenticateLogging(port, "token-A");
+        await vi.waitFor(() => expect(admin.messages.length).toBeGreaterThanOrEqual(1));
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 0, cumulative_score: 0, status: "OPEN", participant_name: "Alice" } });
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(2));
+
+        expect(gamePilot.completionReplay).not.toHaveBeenCalled();
+        expect([...admin.messages, ...buzzer.messages].map(message => message.type)).not.toContain("game_completed");
+        admin.client.close();
+        buzzer.client.close();
+    });
+    it("US-019/CA-54 replays nothing again to a buzzer that renews its token", async () => {
+        acceptRenewableTokens({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
+        vi.mocked(gamePilot.completionReplay).mockReturnValue({ type: "game_completed", ranking: FINAL_RANKING });
+        const buzzer = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(buzzer.messages.map(message => message.type)).toEqual(["auth_success", "game_completed"]));
+
+        buzzer.client.send(JSON.stringify({ type: "auth_refresh", token: "token-B+renewed" }));
+        await vi.waitFor(() => expect(buzzer.messages).toHaveLength(3));
+
+        expect(buzzer.messages.map(message => message.type)).toEqual(["auth_success", "game_completed", "auth_success"]);
+        expect(gamePilot.completionReplay).toHaveBeenCalledOnce();
+        buzzer.client.close();
+    });
     it("US-019/CA-27 and CA-46 replays nothing to the admin and does not read the replay for it, the media included", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 0, status: "QUESTION_OPEN", participant_name: "Alice" } });
@@ -2110,6 +2153,10 @@ describe("WebSocket", () => {
         ["US-019/CA-40", "the replay of the question", () => {
             vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 0, cumulative_score: 0, status: "QUESTION_TITLE", participant_name: "Alice" } });
             vi.mocked(gamePilot.replayOf).mockImplementation(() => { throw new Error("the question cannot be read"); });
+        }],
+        ["US-019/CA-54", "the final ranking of the game over", () => {
+            vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
+            vi.mocked(gamePilot.completionReplay).mockImplementation(() => { throw new Error("the ranking cannot be read"); });
         }],
         ["US-019/CA-48", "the media of the question to come", () => {
             vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 0, cumulative_score: 0, status: "OPEN", participant_name: "Alice" } });
@@ -3964,6 +4011,7 @@ describe("WebSocket", () => {
     });
 });
 
+const FINAL_RANKING = [{ rank: 1, participant_name: "Alice", cumulative_score: 20, total_time_ms: 1500 }, { rank: 2, participant_name: "Bob", cumulative_score: 0, total_time_ms: 0 }];
 const QUESTION_TITLE = { question_index: 2, question_type: "MCQ" as const, title: "Quelle est la capitale de la France ?", time_limit: 30 };
 const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
 const QUESTION_OPEN = { question_index: 2, question_type: "SPEED" as const, title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15 };
