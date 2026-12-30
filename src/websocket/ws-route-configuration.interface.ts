@@ -10,11 +10,14 @@ import { GamePilot } from "../games/game-pilot.interface";
 import { WsEventReporter } from "./ws-event-reporter.interface";
 import { JinglePaths } from "./jingle-paths.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
+import { QuestionTimer } from "./question-timer";
 import { UuidValidator } from "../common/uuid-validator.interface";
 
 export interface WsRouteConfiguration {
     registry: ConnectionRegistry;
     gamePilot: GamePilot;
+    // The timer of the question open now, which the deletion of the game cancels as the route does.
+    questionTimer: QuestionTimer;
     tokenValidator: TokenValidator;
     scheduler: Scheduler;
     subjectExtractor: SubjectExtractor;

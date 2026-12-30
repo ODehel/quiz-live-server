@@ -42,6 +42,7 @@ import { UuidFormatValidator } from './infrastructure/uuid-format-validator'
 import authenticationMiddleware, { readerAuthenticationMiddleware } from './authentication/authentication-middleware'
 import { rateLimitedTo, serverConfiguration } from './test-support/server-configuration'
 import { ConnectionRegistry } from './websocket/connection-registry'
+import { QuestionTimer } from './websocket/question-timer'
 import { startOnFreePort } from './test-support/hub-on-free-port'
 import { questionIdOf } from './questions/question-id'
 
@@ -177,6 +178,7 @@ const mockWsRouteConfiguration: WsRouteConfiguration = {
 	mediaBaseUrl: '',
 	jinglePaths: { pathOf: vi.fn() },
 	uuidValidator: new UuidFormatValidator(),
+	questionTimer: new QuestionTimer(),
 	messageIds: { generate: () => 'a-message' }
 };
 

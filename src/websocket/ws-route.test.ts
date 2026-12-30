@@ -28,6 +28,7 @@ import { ExpirationExtractor } from "../authentication/expiration-extractor";
 import { IgnoredMessageReason, WsEventReporter } from "./ws-event-reporter.interface";
 import { WsConnectionPolicy } from "./ws-connection-policy";
 import { ConnectionRegistry } from "./connection-registry";
+import { QuestionTimer } from "./question-timer";
 import { QuestionRouteConfiguration } from "../questions/question-route-configuration.interface";
 import { QuestionService } from "../questions/question-service.interface";
 import { QuizRouteConfiguration } from "../quizzes/quiz-route-configuration.interface";
@@ -210,6 +211,7 @@ describe("WebSocket", () => {
             mediaBaseUrl: MEDIA_BASE_URL,
             jinglePaths,
             uuidValidator: new UuidFormatValidator(),
+            questionTimer: new QuestionTimer(),
             messageIds: { generate: vi.fn().mockReturnValueOnce("first-message").mockReturnValue("later-message") }
         };
         mockQuestionRouteConfiguration = {
