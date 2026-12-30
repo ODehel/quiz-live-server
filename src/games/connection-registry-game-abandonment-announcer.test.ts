@@ -36,14 +36,18 @@ describe("US-010/CA-70 - ConnectionRegistryGameAbandonmentAnnouncer.announce(gam
         expect(bob).toHaveBeenCalledExactlyOnceWith(GAME_ABANDONED);
         expect(admin).toHaveBeenCalledExactlyOnceWith(GAME_ABANDONED);
     });
-    it("should send it to the buzzers alone when no admin is connected, and to the admin alone when no buzzer is connected", () => {
+    it("should send it to the buzzers alone when no admin is connected", () => {
         const alice = connect("A", UserRole.PLAYER);
-        announcer.announce(GAME_ID);
-        expect(alice).toHaveBeenCalledExactlyOnceWith(GAME_ABANDONED);
 
-        const lonelyRegistry = newRegistry();
-        const admin = connectTo(lonelyRegistry, "admin", UserRole.ADMIN);
-        new ConnectionRegistryGameAbandonmentAnnouncer(lonelyRegistry, questionTimer).announce(GAME_ID);
+        announcer.announce(GAME_ID);
+
+        expect(alice).toHaveBeenCalledExactlyOnceWith(GAME_ABANDONED);
+    });
+    it("should send it to the admin alone when no buzzer is connected", () => {
+        const admin = connect("admin", UserRole.ADMIN);
+
+        announcer.announce(GAME_ID);
+
         expect(admin).toHaveBeenCalledExactlyOnceWith(GAME_ABANDONED);
     });
     it("should not throw, and tell the others all the same, when the socket of a buzzer or of the admin throws", () => {
