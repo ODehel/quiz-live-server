@@ -5579,3 +5579,20 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartées** : `game_state_sync` sans partie (le firmware devrait distinguer « aucune partie » d'un état normal) ; fermer les sockets avec un code dédié (ressemble à une panne).
 
 **Conséquences.** `docs/protocol/messages.json` change : ses copies dans quiz-live-buzzer et quiz-live-angular sont à mettre à jour. Le firmware devra décoder `game_abandoned`, quitter l'écran de la question, afficher « partie abandonnée » et revenir à l'attente d'une partie ; Angular devra réagir au message de l'admin (retour à la liste). Le message n'est pas rejoué à une reconnexion : après la suppression, `game_state_sync` ne porte aucune partie.
+
+---
+
+## #300 — feat(websocket): replay the final ranking to a reconnecting buzzer
+
+*`default-game-pilot.ts`, `connection-session.ts`, US-019 CA-54 ajouté, CA-20 amendé ; solde la dette « client déconnecté à la fin de partie » (#120, #142). Choix d'Olivier le 2026-12-30 (cartes de décision).*
+
+**Contexte.** Un buzzer qui se reconnecte après la fin de partie ne recevait rien : `resumptionOf` et `replayOf` ne lisent que la partie active, qu'une partie `COMPLETED` n'est plus (#117). S'il avait manqué `game_completed`, il restait sur sa dernière question.
+
+**Décision.**
+1. Un buzzer qui s'authentifie alors que la dernière partie est `COMPLETED` reçoit `game_completed` seul, après `auth_success` : le message d'origine, sans `game_resumed` (le firmware n'a pas à lire un statut `COMPLETED`), avec ou sans siège comme à l'origine.
+2. Le classement est recalculé des scores en base, tant que la dernière partie est terminée : il survit à un redémarrage du hub et s'arrête dès qu'une partie plus récente existe.
+3. Rien pour l'admin (son sync porte déjà `ranking`), rien à un `auth_refresh`, `1011` si la lecture lève (CA-40).
+
+- **Écartées** : mémoire du pilote seule, comme #295 (perdue au redémarrage alors que la base suffit) ; une seule fois par buzzer (le hub ne retient pas ce qu'il a envoyé, CA-39) ; `game_resumed` au statut `COMPLETED` d'abord (nouveau cas pour le firmware, journal en plus) ; réserver le message aux buzzers avec siège (diffère de la diffusion d'origine).
+
+**Conséquences.** `DEBTS.md` : la dette est supprimée. Le firmware et Angular reçoivent déjà `game_completed` : aucun changement de `docs/protocol/messages.json`. Un buzzer reconnecté longtemps après, tant qu'aucune autre partie n'est créée, reçoit encore le classement : le firmware doit l'accepter à tout moment (à vérifier côté firmware).
