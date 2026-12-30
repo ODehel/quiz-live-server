@@ -5564,7 +5564,7 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 
 ---
 
-## #299 — feat(games): tell the buzzers that a game is abandoned
+## #299 — feat(games): announce an abandoned game to the buzzers and the admin
 
 *US-010 CA-70 ajouté, constat « aucun message de suppression » levé (dette #157). Choix d'Olivier le 2026-12-30 (cartes de décision).*
 
