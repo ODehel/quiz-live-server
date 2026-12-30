@@ -14,6 +14,8 @@ import { SqliteGameRepository } from "./sqlite-game-repository";
 import { QuizRepositoryExistenceChecker } from "./quiz-repository-existence-checker";
 import { QuizRepositoryQuizSummaries } from "./quiz-repository-quiz-summaries";
 import { ConnectionRegistryGameStartAnnouncer } from "./connection-registry-game-start-announcer";
+import { ConnectionRegistryGameAbandonmentAnnouncer } from "./connection-registry-game-abandonment-announcer";
+import { QuestionTimer } from "../websocket/question-timer";
 import { DefaultGameResultsService } from "./default-game-results-service";
 import { DefaultGameService } from "./default-game-service";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
@@ -48,7 +50,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
         ...adminProtection,
         gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(memoryDatabase),
             new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry), { forgetGame: () => { } },
-            new QuizRepositoryQuizSummaries(new SqliteQuizRepository(memoryDatabase)), new ConnectionRegistryGameStartAnnouncer(registry, new SystemSounds(registry, { systemSoundSent: () => { }, systemSoundNoTargets: () => { }, systemSoundSendFailed: () => { }, systemSoundTargetNotConnected: () => { } }))),
+            new QuizRepositoryQuizSummaries(new SqliteQuizRepository(memoryDatabase)), new ConnectionRegistryGameStartAnnouncer(registry, new SystemSounds(registry, { systemSoundSent: () => { }, systemSoundNoTargets: () => { }, systemSoundSendFailed: () => { }, systemSoundTargetNotConnected: () => { } })), new ConnectionRegistryGameAbandonmentAnnouncer(registry, new QuestionTimer())),
         gameResultsService: new DefaultGameResultsService(new SqliteGameRepository(memoryDatabase), new SqliteGameRepository(memoryDatabase), new SqliteQuizRepository(memoryDatabase), new UuidFormatValidator()),
         uuidValidator: new UuidFormatValidator()
     };

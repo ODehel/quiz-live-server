@@ -19,6 +19,7 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { buzzerSubOf } from "./buzzer-sub";
 import { GameMemory } from "./game-memory.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
+import { GameAbandonmentAnnouncer } from "./game-abandonment-announcer.interface";
 import { QuizSummaries } from "./quiz-summaries.interface";
 import { gameIdOf } from "./game-id";
 import { quizIdOf } from "../quizzes/quiz-id";
@@ -34,6 +35,7 @@ let connectedBuzzers: ConnectedBuzzers;
 let gameMemory: GameMemory;
 let quizSummaries: QuizSummaries;
 let gameStartAnnouncer: GameStartAnnouncer;
+let gameAbandonmentAnnouncer: GameAbandonmentAnnouncer;
 let service: DefaultGameService;
 
 beforeEach(() => {
@@ -45,7 +47,8 @@ beforeEach(() => {
     gameMemory = { forgetGame: vi.fn() };
     quizSummaries = { summaryOf: vi.fn().mockReturnValue({ name: "Culture générale", question_count: 10 }) };
     gameStartAnnouncer = { announce: vi.fn() };
-    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer);
+    gameAbandonmentAnnouncer = { announce: vi.fn() };
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer, gameAbandonmentAnnouncer);
 });
 
 function create(participants: string[], quizId: string = QUIZ_ID) {
@@ -567,6 +570,40 @@ describe("US-010/CA-47 - DefaultGameService.deleteGame(id) has the hub forget th
         service.deleteGame(GAME_ID);
 
         expect(steps).toEqual([`forget ${GAME_ID}`, `delete ${GAME_ID}`]);
+    });
+});
+
+describe("US-010/CA-70 - DefaultGameService.deleteGame(id) announces the abandonment of a game that was started and not finished", () => {
+    const storedGameOf = (status: GameStatus): Game => ({ id: GAME_ID, quiz_id: QUIZ_ID, status, created_at: "2026-11-28T10:00:00.000Z", last_updated_at: null, participants: [{ order: 1, name: "Alice" }] });
+
+    const deleteGameOf = (status: GameStatus) => {
+        vi.mocked(gameRepository.getById).mockReturnValue(storedGameOf(status));
+        vi.mocked(gameRepository.delete).mockReturnValue(true);
+        service.deleteGame(GAME_ID);
+    };
+
+    it.each(["OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"] as const)("should announce the abandonment of the game of the id, once it is deleted, when it is %s", (status) => {
+        deleteGameOf(status);
+
+        expect(gameAbandonmentAnnouncer.announce).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+        expect(vi.mocked(gameRepository.delete).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(gameAbandonmentAnnouncer.announce).mock.invocationCallOrder[0] as number);
+    });
+    it.each(["PENDING", "COMPLETED", "IN_ERROR"] as const)("should announce nothing when the game deleted is %s", (status) => {
+        deleteGameOf(status);
+
+        expect(gameAbandonmentAnnouncer.announce).not.toHaveBeenCalled();
+    });
+    it("should announce nothing, and refuse with NotFoundError, when the game does not exist", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(undefined);
+        vi.mocked(gameRepository.delete).mockReturnValue(false);
+
+        expect(() => service.deleteGame(GAME_ID)).toThrow(NotFoundError);
+        expect(gameAbandonmentAnnouncer.announce).not.toHaveBeenCalled();
+    });
+    it("should announce nothing when the id is malformed", () => {
+        expect(() => service.deleteGame("pas-un-uuid")).toThrow(InvalidUuidError);
+        expect(gameRepository.getById).not.toHaveBeenCalled();
+        expect(gameAbandonmentAnnouncer.announce).not.toHaveBeenCalled();
     });
 });
 

@@ -322,6 +322,17 @@ async function gameInError({ master }: Table): Promise<void> {
     database.exec("DROP TRIGGER refuse_title");
 }
 
+// A game started and abandoned by the deletion of the game: every buzzer and the admin are told.
+async function abandonedGame({ master, alice, bob, carl }: Table): Promise<void> {
+    const headers = { authorization: "Bearer admin-token" };
+    await startGame(QUIZ_ID, ["Alice"]);
+    const marks = [master, alice, bob, carl].map(party => party.client.inbox.length);
+    const active = await server.inject({ method: "GET", url: "/api/v1/games", headers });
+    const [game] = active.json<{ data: Array<{ id: string, status: string }> }>().data.filter(candidate => candidate.status === "OPEN");
+    await server.inject({ method: "DELETE", url: `/api/v1/games/${(game as { id: string }).id}`, headers });
+    await Promise.all([master, alice, bob, carl].map((party, index) => arrival(party.client, "game_abandoned", marks[index] as number)));
+}
+
 // A game with no question refuses its title; the hub refuses three renewals of a token and a renewal without a token, each client renews its own, then the hub warns and closes on expiry.
 async function tokens(table: Table): Promise<void> {
     const { master, alice } = table;
@@ -355,6 +366,7 @@ async function playTheGame(): Promise<void> {
     await mcqQuestion(table);
     await speedQuestion(table);
     await gameInError(table);
+    await abandonedGame(table);
     await tokens(table);
     await Promise.all(parties.map(party => {
         party.client.socket.close();
