@@ -37,6 +37,7 @@ import { SystemSounds } from './websocket/system-sounds';
 import pino from 'pino';
 import { WsConnectionPolicy } from './websocket/ws-connection-policy';
 import { ConnectionRegistry } from './websocket/connection-registry';
+import { QuestionTimer } from './websocket/question-timer';
 import { QuestionRouteConfiguration } from './questions/question-route-configuration.interface';
 import { MediaFileRouteConfiguration } from './questions/media-file-route-configuration.interface';
 import { DefaultQuestionService } from './questions/default-question-service';
@@ -57,6 +58,7 @@ import { SqliteGameRepository } from './games/sqlite-game-repository';
 import { QuizRepositoryExistenceChecker } from './games/quiz-repository-existence-checker';
 import { ConnectionRegistryConnectedBuzzers } from './games/connection-registry-connected-buzzers';
 import { ConnectionRegistryGameStartAnnouncer } from './games/connection-registry-game-start-announcer';
+import { ConnectionRegistryGameAbandonmentAnnouncer } from './games/connection-registry-game-abandonment-announcer';
 import { QuizRepositoryQuizSummaries } from './games/quiz-repository-quiz-summaries';
 import { DefaultGamePilot } from './games/default-game-pilot';
 import { UserRepositoryBuzzerUsernames } from './games/user-repository-buzzer-usernames';
@@ -143,6 +145,8 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const quizQuestions = new RepositoryQuizQuestions(quizRepository, questionRepository);
     // One pilot for the whole hub: the WebSocket route drives it, and the deletion of a game has it forget the question.
     const gamePilot = new DefaultGamePilot(clock, new RetryingGamePilotRepository(gameRepository, new SystemPause()), quizQuestions, connectedBuzzers, new Uuidv7Generator(), new UserRepositoryBuzzerUsernames(userRepository));
+    // The timer of the question open now: the route drives it, and the deletion of a game cancels it.
+    const questionTimer = new QuestionTimer();
     const wsRouteConfiguration: WsRouteConfiguration = {
         registry,
         gamePilot,
@@ -158,6 +162,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
         mediaBaseUrl,
         jinglePaths: new SoundRepositoryJinglePaths(soundRepository),
         uuidValidator: new UuidFormatValidator(),
+        questionTimer,
         messageIds: new Uuidv7Generator()
     };
     // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database; its files are served from it.
@@ -186,7 +191,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
         gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), gameUuidValidator, connectedBuzzers, gamePilot,
-            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds)),
+            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer)),
         gameResultsService: new DefaultGameResultsService(gameRepository, gameRepository, quizRepository, gameUuidValidator),
         uuidValidator: gameUuidValidator
     };

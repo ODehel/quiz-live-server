@@ -13,6 +13,7 @@ import { QuizId, quizIdOf } from "../quizzes/quiz-id";
 import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
+import { GameAbandonmentAnnouncer } from "./game-abandonment-announcer.interface";
 import { GameStatus } from "./game-status.interface";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
@@ -45,10 +46,17 @@ interface ParticipantsChange {
     write: (updatedAt: string) => void;
 }
 
+// The statuses of a game that no buzzer holds on a question: not started yet (no buzzer was told game_started) or finished.
+const UNSTARTED_OR_FINISHED: GameStatus[] = ["PENDING", "COMPLETED", "IN_ERROR"];
+
+function isAbandonable(status: GameStatus): boolean {
+    return !UNSTARTED_OR_FINISHED.includes(status);
+}
+
 export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
         private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers, private gameMemory: GameMemory,
-        private quizSummaries: QuizSummaries, private gameStartAnnouncer: GameStartAnnouncer) {
+        private quizSummaries: QuizSummaries, private gameStartAnnouncer: GameStartAnnouncer, private gameAbandonmentAnnouncer: GameAbandonmentAnnouncer) {
     }
 
     createGame(input: CreateGameInput): Game {
@@ -133,9 +141,14 @@ export class DefaultGameService implements GameService {
 
     deleteGame(id: string): void {
         const gameId = this.validGameId(id);
+        const status = this.gameRepository.getById(gameId)?.status;
         this.gameMemory.forgetGame(gameId);
         if (!this.gameRepository.delete(gameId)) {
             throw new NotFoundError();
+        }
+        // A game started and not finished leaves the buzzers on its last question (CA-70); the others have nothing of it on a buzzer.
+        if (status !== undefined && isAbandonable(status)) {
+            this.gameAbandonmentAnnouncer.announce(gameId);
         }
     }
 

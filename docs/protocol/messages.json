@@ -775,6 +775,15 @@
       }
     },
     {
+      "type": "game_abandoned",
+      "from": "hub",
+      "to": "admin",
+      "example": {
+        "type": "game_abandoned",
+        "game_id": "019d9a00-0000-7000-8000-000000000006"
+      }
+    },
+    {
       "type": "error",
       "from": "hub",
       "to": "admin",
@@ -1102,6 +1111,15 @@
             "total_time_ms": 7000
           }
         ]
+      }
+    },
+    {
+      "type": "game_abandoned",
+      "from": "hub",
+      "to": "buzzer",
+      "example": {
+        "type": "game_abandoned",
+        "game_id": "019d9a00-0000-7000-8000-000000000006"
       }
     },
     {

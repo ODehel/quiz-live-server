@@ -39,9 +39,9 @@ let port: number;
 let generated: number;
 let ticks: number;
 
-// A timer that was scheduled and not cancelled, of that delay: the first one, or the one after the first when the test says so.
+// The latest timer that was scheduled of that delay: the one of the question just opened, not the 30 s ones of the connections.
 function timerOf(delayMs: number): Timer {
-    const found = timers.find(timer => timer.delayMs === delayMs);
+    const found = timers.filter(timer => timer.delayMs === delayMs).at(-1);
     if (found === undefined) {
         throw new Error(`no timer of ${delayMs} ms was scheduled`);
     }
@@ -53,6 +53,11 @@ function expire(timer: Timer): void {
     if (!timer.cancelled) {
         timer.callback();
     }
+}
+
+// The timer of a question that was cancelled while its callback was already due: the callback still runs, and the pilot must find nothing to act on.
+function expireInFlight(timer: Timer): void {
+    timer.callback();
 }
 
 function insertQuiz(id: string, questions: { type: "MCQ" | "SPEED", timeLimit: number }[]): void {
@@ -199,10 +204,10 @@ describe("US-010/CA-47 - The timer of a game that was abandoned does not act on 
         await abandon(first);
         const second = await startGameOf("019d6cdd-0000-7000-8000-000000000b01");
         await openMcqQuestion(hall);
-        expect(abandonedTimer.cancelled).toBe(false);
+        expect(abandonedTimer.cancelled).toBe(true);
         const marks = await settle(hall);
 
-        expire(abandonedTimer);
+        expireInFlight(abandonedTimer);
         hall.alice.socket.send(JSON.stringify({ type: "answer", value: "A" }));
 
         expect(await receivedSince(hall.alice, marks.alice)).toEqual(["answer_received"]);
@@ -236,7 +241,7 @@ describe("US-010/CA-47 - The timer of a game that was abandoned does not act on 
         await startGameOf("019d6cdd-0000-7000-8000-000000000b01");
         const marks = await settle(hall);
 
-        expire(abandonedTimer);
+        expireInFlight(abandonedTimer);
 
         expect(await receivedSince(hall.alice, marks.alice)).toEqual([]);
         expect(await receivedSince(hall.bob, marks.bob)).toEqual([]);
@@ -252,7 +257,7 @@ describe("US-010/CA-47 - The timer of a game that was abandoned does not act on 
         await triggerAndWait(hall, "trigger_title", "question_open");
         const marks = await settle(hall);
 
-        expire(abandonedTimer);
+        expireInFlight(abandonedTimer);
         hall.alice.socket.send(JSON.stringify({ type: "buzz" }));
 
         expect(await receivedSince(hall.alice, marks.alice)).toEqual(["buzz_accepted", "play_system_sound"]);
@@ -288,6 +293,71 @@ describe("US-010/CA-47 - A game that was deleted leaves the hub without a questi
 
         expect(await receivedSince(hall.alice, marks.alice)).toEqual([]);
         expect(await receivedSince(hall.admin, marks.admin)).toEqual([]);
+    });
+});
+
+describe("US-010/CA-70 - A game that is abandoned is announced to the buzzers and to the admin, on the assembled hub", () => {
+    it("sends game_abandoned with the id of the game to each buzzer and to the admin, and cancels the timer of the question, when an MCQ question is open", async () => {
+        const hall = await seatHall();
+        const gameId = await startGameOf("019d6cdd-0000-7000-8000-000000000a01");
+        await openMcqQuestion(hall);
+        const questionTimer = timerOf(30_000);
+        const marks = await settle(hall);
+
+        await abandon(gameId);
+
+        await Promise.all([hall.alice, hall.bob, hall.admin].map(client => receivedSince(client)));
+        const abandoned = { type: "game_abandoned", game_id: gameId };
+        expect(hall.alice.inbox.slice(marks.alice)[0]).toEqual(abandoned);
+        expect(hall.bob.inbox.slice(marks.bob)[0]).toEqual(abandoned);
+        expect(hall.admin.inbox.slice(marks.admin)[0]).toEqual(abandoned);
+        expect(questionTimer.cancelled).toBe(true);
+    });
+    it("sends game_abandoned, and cancels the ticks and the end of a SPEED question, when its question is open", async () => {
+        const hall = await seatHall();
+        const gameId = await startGameOf("019d6cdd-0000-7000-8000-000000000c01");
+        await triggerAndWait(hall, "trigger_title", "question_open");
+        const ticksAndEnd = [timerOf(5_000), timerOf(15_000)];
+        const marks = await settle(hall);
+
+        await abandon(gameId);
+
+        expect(await receivedSince(hall.alice, marks.alice)).toEqual(["game_abandoned"]);
+        expect(ticksAndEnd.map(timer => timer.cancelled)).toEqual([true, true]);
+    });
+    it("sends game_abandoned to a game that was started and has no question open yet", async () => {
+        const hall = await seatHall();
+        const gameId = await startGameOf("019d6cdd-0000-7000-8000-000000000a01");
+        const marks = await settle(hall);
+
+        await abandon(gameId);
+
+        expect(await receivedSince(hall.bob, marks.bob)).toEqual(["game_abandoned"]);
+        expect(await receivedSince(hall.admin, marks.admin)).toEqual(["game_abandoned"]);
+    });
+    it("sends nothing when the game deleted was only created: the buzzers were told nothing of it", async () => {
+        const hall = await seatHall();
+        const created = await post("/api/v1/games", { quiz_id: "019d6cdd-0000-7000-8000-000000000a01", participants: ["Alice", "Bob"] });
+        const marks = await settle(hall);
+
+        await abandon(created.json<{ id: string }>().id);
+
+        expect(await receivedSince(hall.alice, marks.alice)).toEqual([]);
+        expect(await receivedSince(hall.admin, marks.admin)).toEqual([]);
+    });
+    it("sends nothing, and keeps the timer of the game in progress, when a game that is not the active one is deleted", async () => {
+        const hall = await seatHall();
+        const finished = await startGameOf("019d6cdd-0000-7000-8000-000000000a01");
+        expect((await complete("PUT", finished)).statusCode).toBe(200);
+        await startGameOf("019d6cdd-0000-7000-8000-000000000b01");
+        await openMcqQuestion(hall);
+        const questionTimer = timerOf(45_000);
+        const marks = await settle(hall);
+
+        await abandon(finished);
+
+        expect(await receivedSince(hall.alice, marks.alice)).toEqual([]);
+        expect(questionTimer.cancelled).toBe(false);
     });
 });
 

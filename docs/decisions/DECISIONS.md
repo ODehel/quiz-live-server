@@ -5561,3 +5561,21 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartées** : le buzzer cherche sa ligne dans `game_state_sync` par `request_game_state` (un aller-retour et toute la liste des participants à lire sur la carte) ; un message nouveau (`game_started` et `game_resumed` partent déjà aux deux seuls moments où le nom est connu).
 
 **Conséquences.** `game_started` n'est plus identique pour tous les buzzers : `GameStartAnnouncer.announce` reçoit les sièges de la partie (`PlayerSeat`). `docs/protocol/messages.json` change : ses copies dans quiz-live-buzzer et quiz-live-angular sont à mettre à jour, leur garde de CI est rouge d'ici là. Suite : le firmware affiche le nom (US-FW-009 CA-2).
+
+---
+
+## #299 — feat(games): announce an abandoned game to the buzzers and the admin
+
+*US-010 CA-70 ajouté, constat « aucun message de suppression » levé (dette #157). Choix d'Olivier le 2026-12-30 (cartes de décision).*
+
+**Contexte.** `DELETE /api/v1/games/:id` oubliait la partie côté pilote et la supprimait en base sans rien envoyer en WebSocket : un buzzer restait figé sur la dernière question, ses `answer` et `buzz` ignorés en `INVALID_STATE`, et le chrono de la partie supprimée continuait d'envoyer des `timer_tick`.
+
+**Décision.**
+1. Nouveau message `game_abandoned` `{ type, game_id }`, envoyé par le hub après l'écriture de la suppression.
+2. Destinataires : chaque buzzer connecté (avec ou sans participant) et l'admin connecté, un second onglet compris.
+3. Cas : le `DELETE` d'une partie démarrée et non terminée (`OPEN`, `QUESTION_*`). `PENDING` (aucun buzzer n'a reçu `game_started`), `COMPLETED` et `IN_ERROR` n'envoient rien (choix de l'agent) ; `PUT` `OPEN → COMPLETED` hors périmètre.
+4. Le chrono de la question en cours est annulé avant l'envoi : plus de `timer_tick` après l'annonce.
+
+- **Écartées** : `game_state_sync` sans partie (le firmware devrait distinguer « aucune partie » d'un état normal) ; fermer les sockets avec un code dédié (ressemble à une panne).
+
+**Conséquences.** `docs/protocol/messages.json` change : ses copies dans quiz-live-buzzer et quiz-live-angular sont à mettre à jour. Le firmware devra décoder `game_abandoned`, quitter l'écran de la question, afficher « partie abandonnée » et revenir à l'attente d'une partie ; Angular devra réagir au message de l'admin (retour à la liste). Le message n'est pas rejoué à une reconnexion : après la suppression, `game_state_sync` ne porte aucune partie.

@@ -53,8 +53,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
     const systemSounds = new SystemSounds(registry, config.wsEventReporter);
     const jinglePlayer = new JinglePlayer(registry, config.wsEventReporter);
     // The timer of the question open now belongs to the game, not to the connection that revealed the choices: any admin connection may close the question.
-    // Each timer is started for a question, which the pilot is given when it ends: a timer that outlives its question (a game deleted meanwhile) acts on nothing.
-    let questionTimer: CancelHandle | undefined;
+    // Each timer is started for a question, which the pilot is given when it ends: a timer that outlives its question acts on nothing.
+    const { questionTimer } = config;
     // The latest delay of grace of each buzzer that left, which may be the one that holds the SPEED question: it is theirs to come back, until the delay is over or the admin
     // decides. A delay over or cancelled stays here until the buzzer's next one replaces it: cancelling it again does nothing.
     const holderGraces = new Map<BuzzerSub, CancelHandle>();
@@ -108,7 +108,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             if (!(failure instanceof GameInErrorError)) {
                 return false;
             }
-            questionTimer?.cancel();
+            questionTimer.cancel();
             config.wsEventReporter.gameInError({ game_id: failure.gameId, cause: failure.cause instanceof Error ? failure.cause.message : String(failure.cause) });
             const admin = registry.admin();
             if (admin !== undefined) {
@@ -192,7 +192,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 sendToBuzzersAnd(admin, { type: "question_title", ...announcement.question });
             } else if (announcement.kind === "opened") {
                 sendToBuzzersAnd(admin, { type: "question_open", ...announcement.question });
-                questionTimer = startQuestionTimer(announcement.open, TimeLimit.ofSeconds(announcement.question.time_limit).milliseconds, () => closeSpeedQuestion(announcement.open));
+                questionTimer.start(startQuestionTimer(announcement.open, TimeLimit.ofSeconds(announcement.question.time_limit).milliseconds, () => closeSpeedQuestion(announcement.open)));
             } else if (announcement.kind === "no_more_questions") {
                 socket.send(JSON.stringify(WS_ERROR_NO_MORE_QUESTIONS));
             } else {
@@ -204,7 +204,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             const revelation = config.gamePilot.revealChoices();
             if (revelation.kind === "revealed") {
                 sendToBuzzersAnd(admin, { type: "question_choices", ...revelation.question });
-                questionTimer = startQuestionTimer(revelation.open, TimeLimit.ofSeconds(revelation.question.time_limit).milliseconds, () => announceTimerEnd(revelation.open));
+                questionTimer.start(startQuestionTimer(revelation.open, TimeLimit.ofSeconds(revelation.question.time_limit).milliseconds, () => announceTimerEnd(revelation.open)));
             } else {
                 refuseControl();
             }
@@ -215,7 +215,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const correctQuestion: AdminTreatment = (_message, admin) => {
             const correction = config.gamePilot.correctQuestion();
             if (correction.kind === "corrected") {
-                questionTimer?.cancel();
+                questionTimer.cancel();
                 config.wsEventReporter.scoresSaved({
                     game_id: correction.game_id, question_index: correction.question_index, participants_count: correction.participants_count
                 });
@@ -262,7 +262,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 sendSpeedResults(invalidation.question, admin);
                 return;
             }
-            questionTimer = startQuestionTimer(invalidation.open, invalidation.remaining_ms, () => closeSpeedQuestion(invalidation.open));
+            questionTimer.start(startQuestionTimer(invalidation.open, invalidation.remaining_ms, () => closeSpeedQuestion(invalidation.open)));
             sendToBuzzersAnd(admin, { type: "buzz_unlocked", remaining_seconds: invalidation.remaining_seconds }, invalidation.invalidated_subs);
         };
         const invalidateAnswer: AdminTreatment = (_message, admin) => {
@@ -335,7 +335,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const recordBuzz = (_message: AcceptedFields, { sub, username }: BuzzerIdentity) => {
             const buzz = config.gamePilot.buzz({ sub, username });
             if (buzz.kind === "locked") {
-                questionTimer?.cancel();
+                questionTimer.cancel();
                 config.wsEventReporter.buzzReceived({
                     game_id: buzz.game_id, question_index: buzz.question_index, participant_order: buzz.participant_order, time_ms: buzz.time_ms
                 });
