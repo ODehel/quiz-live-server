@@ -397,13 +397,13 @@ describe("US-010/CA-71 - A game completed by force tells the buzzers the ranking
         expect(hall.bob.inbox.slice(marks.bob)[0]).toEqual(completed);
         expect(await receivedSince(hall.admin, marks.admin)).toEqual([]);
     });
-    it("sends nothing when the completion of a game with a question open is refused", async () => {
+    it.each(["PUT", "PATCH"] as const)("sends nothing when the %s completing a game with a question open is refused", async (method) => {
         const hall = await seatHall();
         const gameId = await startGameOf("019d6cdd-0000-7000-8000-000000000a01");
         await openMcqQuestion(hall);
         const marks = await settle(hall);
 
-        const response = await complete("PUT", gameId);
+        const response = await complete(method, gameId);
 
         expect(response.statusCode).toBe(422);
         expect(await receivedSince(hall.alice, marks.alice)).toEqual([]);
