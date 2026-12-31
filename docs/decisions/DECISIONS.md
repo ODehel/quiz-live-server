@@ -5596,3 +5596,20 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartées** : mémoire du pilote seule, comme #295 (perdue au redémarrage alors que la base suffit) ; une seule fois par buzzer (le hub ne retient pas ce qu'il a envoyé, CA-39) ; `game_resumed` au statut `COMPLETED` d'abord (nouveau cas pour le firmware, journal en plus) ; réserver le message aux buzzers avec siège (diffère de la diffusion d'origine).
 
 **Conséquences.** `DEBTS.md` : la dette est supprimée. Le firmware et Angular reçoivent déjà `game_completed` : aucun changement de `docs/protocol/messages.json`. Un buzzer reconnecté longtemps après, tant qu'aucune autre partie n'est créée, reçoit encore le classement : le firmware doit l'accepter à tout moment (à vérifier côté firmware).
+
+---
+
+## #301 — feat(games): announce a game ended by force to the buzzers
+
+*US-010 CA-71 ajouté, CA-36 amendé ; solde le « hors périmètre » de #299 pour `PUT`/`PATCH` `OPEN → COMPLETED`. Choix d'Olivier le 2026-12-31 (cartes de décision).*
+
+**Contexte.** `PUT` ou `PATCH` d'une partie `OPEN` vers `COMPLETED` n'envoyait rien en WebSocket : un buzzer restait sur son dernier écran alors que la partie était finie (#299 l'avait laissé hors périmètre).
+
+**Décision.**
+1. Le message est `game_completed` avec le classement, celui de la fin normale : le buzzer affiche déjà l'écran de fin.
+2. Destinataires : les buzzers connectés, avec ou sans participant ; pas l'admin, qui a la réponse du `PUT` ou du `PATCH`.
+3. Envoyé après l'écriture en base ; un échec d'envoi ne fait pas échouer la requête. Pas de son `GAME_END` (choix de l'agent, non demandé).
+
+- **Écartées** : `game_abandoned` (renverrait les joueurs en attente sans classement) ; un nouveau message (CI Angular et firmware rouges jusqu'à la recopie de `messages.json`).
+
+**Conséquences.** `docs/protocol/messages.json` ne change pas : le firmware et Angular décodent déjà `game_completed`. Le classement est recalculé des scores enregistrés, comme le rejeu de #300.
