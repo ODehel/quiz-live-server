@@ -14,6 +14,7 @@ import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
 import { GameAbandonmentAnnouncer } from "./game-abandonment-announcer.interface";
+import { GameCompletionAnnouncer } from "./game-completion-announcer.interface";
 import { GameStatus } from "./game-status.interface";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
@@ -56,7 +57,8 @@ function isAbandonable(status: GameStatus): boolean {
 export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
         private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers, private gameMemory: GameMemory,
-        private quizSummaries: QuizSummaries, private gameStartAnnouncer: GameStartAnnouncer, private gameAbandonmentAnnouncer: GameAbandonmentAnnouncer) {
+        private quizSummaries: QuizSummaries, private gameStartAnnouncer: GameStartAnnouncer, private gameAbandonmentAnnouncer: GameAbandonmentAnnouncer,
+        private gameCompletionAnnouncer: GameCompletionAnnouncer) {
     }
 
     createGame(input: CreateGameInput): Game {
@@ -130,6 +132,7 @@ export class DefaultGameService implements GameService {
         if (input.status !== undefined) {
             // The transition passed only on an OPEN game: the participants are not changed there.
             this.gameRepository.transition(game.id, "COMPLETED", updatedAt);
+            this.gameCompletionAnnouncer.announce(game.id);
             return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
         }
         if (change !== undefined) {

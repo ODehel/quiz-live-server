@@ -1,3 +1,4 @@
+import { ParticipantScore } from "./game-pilot-repository.interface";
 import { ParticipantOrder } from "./participant-order";
 
 export interface Standing {
@@ -31,4 +32,14 @@ export function rankParticipants(standings: Standing[]): RankedParticipant[] {
     return placeParticipants(standings).map(({ standing, rank }) => ({
         rank, participant_name: standing.participant_name, cumulative_score: standing.cumulative_score, total_time_ms: standing.total_time_ms
     }));
+}
+
+// The final ranking of the game from the points and the time of the questions saved (decision #136), whichever way it is told: game_completed or the state of the game.
+export function rankingOf(scores: ParticipantScore[]): RankedParticipant[] {
+    return rankParticipants(scores.map(standingOf));
+}
+
+// A participant of the game as the ranking reads it, with the points and the time of the questions saved.
+export function standingOf(score: ParticipantScore): Standing {
+    return { participant_order: score.order, participant_name: score.name, cumulative_score: score.score, total_time_ms: score.total_time_ms };
 }

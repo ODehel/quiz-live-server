@@ -59,6 +59,7 @@ import { QuizRepositoryExistenceChecker } from './games/quiz-repository-existenc
 import { ConnectionRegistryConnectedBuzzers } from './games/connection-registry-connected-buzzers';
 import { ConnectionRegistryGameStartAnnouncer } from './games/connection-registry-game-start-announcer';
 import { ConnectionRegistryGameAbandonmentAnnouncer } from './games/connection-registry-game-abandonment-announcer';
+import { ConnectionRegistryGameCompletionAnnouncer } from './games/connection-registry-game-completion-announcer';
 import { QuizRepositoryQuizSummaries } from './games/quiz-repository-quiz-summaries';
 import { DefaultGamePilot } from './games/default-game-pilot';
 import { UserRepositoryBuzzerUsernames } from './games/user-repository-buzzer-usernames';
@@ -191,7 +192,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
         gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), gameUuidValidator, connectedBuzzers, gamePilot,
-            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer)),
+            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer), new ConnectionRegistryGameCompletionAnnouncer(registry, gameRepository)),
         gameResultsService: new DefaultGameResultsService(gameRepository, gameRepository, quizRepository, gameUuidValidator),
         uuidValidator: gameUuidValidator
     };
