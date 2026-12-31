@@ -43,7 +43,7 @@ export class DefaultThemeService implements ThemeService {
         if (theme === undefined) {
             throw new NotFoundError();
         }
-        if (trimmedName.localeCompare(theme.name, undefined, { sensitivity: 'base' }) === 0) {
+        if (trimmedName.localeCompare(theme.name, undefined, { sensitivity: 'accent' }) === 0) {
             return theme;
         }
         this.ensureNameIsFree(trimmedName);

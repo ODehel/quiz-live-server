@@ -280,6 +280,30 @@ describe("US-004/CA-22 - Update a theme with its own name when the repository fi
     });
 });
 
+describe("US-004/CA-22 - Update a theme with a name that differs only by its accents", () => {
+    it.each([
+        ["an accent added", "Cafe", "Café"],
+        ["an accent removed", "Géographie", "Geographie"],
+        ["an accent changed", "Élève", "Eleve"],
+    ])("should rename the theme when %s", (_description, storedName, newName) => {
+        const theme = defaultThemeService.createTheme(storedName);
+        themeRepository.getById = vi.fn().mockReturnValue(theme);
+        const updatedTheme = defaultThemeService.updateTheme(theme.id, newName);
+        expect(updatedTheme.name).toBe(newName);
+        expect(updatedTheme.last_updated_at).toBe("2026-04-08T13:32:00.000Z");
+        expect(themeRepository.update).toHaveBeenCalledWith(updatedTheme);
+    });
+
+    it("should keep the theme unchanged when only the case of an accented letter differs", () => {
+        const theme = defaultThemeService.createTheme("Géographie");
+        themeRepository.getById = vi.fn().mockReturnValue(theme);
+        const updatedTheme = defaultThemeService.updateTheme(theme.id, "GÉOGRAPHIE");
+        expect(updatedTheme.name).toBe("Géographie");
+        expect(updatedTheme.last_updated_at).toBeNull();
+        expect(themeRepository.update).not.toHaveBeenCalled();
+    });
+});
+
 describe("US-004/CA-28 - Delete a theme without associated questions", () => {
     it("should delete the theme with the id", () => {
         const theme = defaultThemeService.createTheme("Test Theme");

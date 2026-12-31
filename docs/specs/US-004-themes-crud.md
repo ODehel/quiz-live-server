@@ -97,7 +97,7 @@ Le message de chaque `400 VALIDATION_ERROR` du `POST` est **normatif, mot à mot
 |---|---|---|
 | CA-20 | Modifier le nom d'un thème existant | `200 OK` avec le thème mis à jour, `last_updated_at` mis à jour |
 | CA-21 | Les mêmes règles de validation et normalisation que le POST s'appliquent (même ordre, sans les rangs propres au chemin, décision #101). La forme du nom (trim, collapse, regex) est jugée avant le `404` (CA-25), même sur un id inconnu ; l'unicité (CA-24) après lui (décision #99). Un `name` absent, `null` ou qui n'est pas une chaîne répond `400 VALIDATION_ERROR`, avant les champs inconnus (CA-27) ; les messages sont normatifs (section « Messages de `VALIDATION_ERROR` du `PUT` », décision #100) | Trim, collapse, regex, unicité |
-| CA-22 | Le nom envoyé est identique à l'existant (comparaison insensible à la casse). Jugé après la forme du nom et le `404`, avant le `409` (décision #99) | `200 OK` avec le thème inchangé, `last_updated_at` **non modifié** |
+| CA-22 | Le nom envoyé est identique à l'existant (comparaison insensible à la casse, mais pas aux accents : « Cafe » et « Café » sont deux noms, « Géographie » et « GÉOGRAPHIE » un seul). Jugé après la forme du nom et le `404`, avant le `409` (décision #99) | `200 OK` avec le thème inchangé, `last_updated_at` **non modifié** |
 | CA-23 | L'ID peut être présent dans le body ; s'il l'est, il doit correspondre à l'URL. Il est jugé juste après le `:id` du chemin, avant le reste du corps (décision #99, comme #30) : mal formé ou non chaîne (`null`, nombre…), même s'il diffère de l'URL → `400 INVALID_UUID` ; bien formé mais différent → `400 ID_MISMATCH` | Sinon → `400 ID_MISMATCH` |
 | CA-24 | Le nom est déjà pris par un autre thème. Jugé après le `404` (CA-25) et après CA-22 (décision #99) | `409 THEME_ALREADY_EXISTS` |
 | CA-25 | ID inexistant (UUID bien formé). Jugé après toutes les règles de forme du corps, nom compris : un corps invalide répond `400` même sur un id inconnu (décision #99, comme #23) | `404 NOT_FOUND` |
@@ -122,7 +122,7 @@ Une requête `PUT /api/v1/themes/:id` est jugée dans cet ordre ; le premier con
 | 9 | Champ inconnu dans le body | `400 UNKNOWN_FIELDS` | CA-27 |
 | 10 | Forme du `name` après normalisation (trim, collapse, regex) | `400 VALIDATION_ERROR`, `Theme name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.` | CA-21 |
 | 11 | Thème inexistant | `404 NOT_FOUND` | CA-25 |
-| 12 | Nom identique à l'existant (insensible à la casse) | `200 OK`, thème inchangé, `last_updated_at` non modifié (ce n'est pas un échec : le contrôle 13 n'est pas évalué) | CA-22 |
+| 12 | Nom identique à l'existant (insensible à la casse, sensible aux accents) | `200 OK`, thème inchangé, `last_updated_at` non modifié (ce n'est pas un échec : le contrôle 13 n'est pas évalué) | CA-22 |
 | 13 | Nom déjà pris par un autre thème | `409 THEME_ALREADY_EXISTS` | CA-24 |
 
 Précisions (décisions #99 et #100) :
