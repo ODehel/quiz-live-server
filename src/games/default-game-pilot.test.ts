@@ -1654,6 +1654,37 @@ describe("US-019/CA-10, CA-15 and CA-20 - DefaultGamePilot.adminGameState() is t
     });
 });
 
+describe("US-019/CA-54 - DefaultGamePilot.completionReplay() is the final ranking of the last game once it is over", () => {
+    const STANDINGS = [
+        { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 10, total_time_ms: 9000 },
+        { order: participantOrderOf(2), name: "Bob", buzzer_sub: null, score: 20, total_time_ms: 12000 }
+    ];
+
+    it("should be game_completed with the ranking of the scores saved, when the last game is COMPLETED", () => {
+        vi.mocked(games.getLast).mockReturnValue(activeGame({ status: "COMPLETED" }));
+        vi.mocked(games.participantScores).mockReturnValue(STANDINGS);
+
+        expect(pilot.completionReplay()).toEqual({
+            type: "game_completed",
+            ranking: [{ rank: 1, participant_name: "Bob", cumulative_score: 20, total_time_ms: 12000 }, { rank: 2, participant_name: "Alice", cumulative_score: 10, total_time_ms: 9000 }]
+        });
+        expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+    });
+
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_CLOSED", "IN_ERROR"])("should be nothing when the last game is %s, whose scores are not read", (status) => {
+        vi.mocked(games.getLast).mockReturnValue(activeGame({ status }));
+
+        expect(pilot.completionReplay()).toBeUndefined();
+        expect(games.participantScores).not.toHaveBeenCalled();
+    });
+
+    it("should be nothing when there is no game", () => {
+        vi.mocked(games.getLast).mockReturnValue(undefined);
+
+        expect(pilot.completionReplay()).toBeUndefined();
+    });
+});
+
 describe("US-019/CA-17, CA-18 and CA-19 - DefaultGamePilot.resumptionOf(sub) is what a buzzer that authenticates is told of the game in progress", () => {
     const STANDINGS = [
         { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 10, total_time_ms: 9000 },

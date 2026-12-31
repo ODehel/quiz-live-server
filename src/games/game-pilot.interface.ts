@@ -193,7 +193,8 @@ export type ReplayedMessage =
     | { type: "question_open", remaining_seconds: number } & QuestionOpen
     | McqQuestionResult
     | SpeedQuestionResult
-    | { type: "intermediate_ranking", ranking: IntermediateRankingRow[] };
+    | { type: "intermediate_ranking", ranking: IntermediateRankingRow[] }
+    | { type: "game_completed", ranking: RankedParticipant[] };
 
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
 export interface IntermediateRankingRow extends RankedParticipant {
@@ -232,6 +233,8 @@ export interface GamePilot {
     resumptionOf(sub: BuzzerSub): ResumedGame | undefined;
     // What the buzzer with that subject is sent again of the question in play now, in the order it is sent. Read in one step, without waiting.
     replayOf(sub: BuzzerSub): ReplayedMessage[];
+    // What a buzzer is told when it authenticates while no game is in progress: the final ranking of the last game, when it is over; undefined otherwise. Read in one step, without waiting.
+    completionReplay(): ReplayedMessage | undefined;
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
