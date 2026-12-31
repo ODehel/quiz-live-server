@@ -20,6 +20,7 @@ import { buzzerSubOf } from "./buzzer-sub";
 import { GameMemory } from "./game-memory.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
 import { GameAbandonmentAnnouncer } from "./game-abandonment-announcer.interface";
+import { GameCompletionAnnouncer } from "./game-completion-announcer.interface";
 import { QuizSummaries } from "./quiz-summaries.interface";
 import { gameIdOf } from "./game-id";
 import { quizIdOf } from "../quizzes/quiz-id";
@@ -36,6 +37,7 @@ let gameMemory: GameMemory;
 let quizSummaries: QuizSummaries;
 let gameStartAnnouncer: GameStartAnnouncer;
 let gameAbandonmentAnnouncer: GameAbandonmentAnnouncer;
+let gameCompletionAnnouncer: GameCompletionAnnouncer;
 let service: DefaultGameService;
 
 beforeEach(() => {
@@ -48,7 +50,8 @@ beforeEach(() => {
     quizSummaries = { summaryOf: vi.fn().mockReturnValue({ name: "Culture générale", question_count: 10 }) };
     gameStartAnnouncer = { announce: vi.fn() };
     gameAbandonmentAnnouncer = { announce: vi.fn() };
-    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer, gameAbandonmentAnnouncer);
+    gameCompletionAnnouncer = { announce: vi.fn() };
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer, gameAbandonmentAnnouncer, gameCompletionAnnouncer);
 });
 
 function create(participants: string[], quizId: string = QUIZ_ID) {
@@ -826,5 +829,35 @@ describe("US-010/CA-37 to CA-41 - DefaultGameService.patchGame(id, input) judges
 
         expect(() => service.patchGame(GAME_ID, { status: "COMPLETED", participants: [{ order: 2, name: "Robert" }] })).toThrow(GameAlreadyStartedError);
         expect(gameRepository.transition).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-010/CA-71 - DefaultGameService announces the end of an OPEN game completed by force", () => {
+    beforeEach(() => {
+        vi.mocked(gameRepository.getById).mockReturnValue(OPEN_GAME);
+    });
+
+    it.each([
+        ["PUT", () => service.updateGame(GAME_ID, { status: "COMPLETED" })],
+        ["PATCH", () => service.patchGame(GAME_ID, { status: "COMPLETED" })]
+    ])("should announce the completion of the game of the id, once the %s has written it", (_verb, complete) => {
+        complete();
+
+        expect(gameCompletionAnnouncer.announce).toHaveBeenCalledExactlyOnceWith(GAME_ID);
+        expect(vi.mocked(gameRepository.transition).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(gameCompletionAnnouncer.announce).mock.invocationCallOrder[0] as number);
+    });
+    it.each(["PENDING", "QUESTION_OPEN", "COMPLETED", "IN_ERROR"] as const)("should announce nothing when the transition of a %s game is refused", (status) => {
+        vi.mocked(gameRepository.getById).mockReturnValue({ ...OPEN_GAME, status });
+
+        expect(() => service.updateGame(GAME_ID, { status: "COMPLETED" })).toThrow(InvalidTransitionError);
+        expect(() => service.patchGame(GAME_ID, { status: "COMPLETED" })).toThrow(InvalidTransitionError);
+        expect(gameCompletionAnnouncer.announce).not.toHaveBeenCalled();
+    });
+    it("should announce nothing when the participants alone are changed", () => {
+        vi.mocked(gameRepository.getById).mockReturnValue(PENDING_GAME);
+
+        service.updateGame(GAME_ID, { participants: ["Zoé", "Charlie"] });
+
+        expect(gameCompletionAnnouncer.announce).not.toHaveBeenCalled();
     });
 });
