@@ -10,7 +10,7 @@ import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, Buzz
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
-import { placeParticipants, RankedParticipant, rankParticipants, Standing } from "./ranking";
+import { placeParticipants, rankingOf, rankParticipants, standingOf } from "./ranking";
 import { QuestionId } from "../questions/question-id";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { questionResultIdOf } from "./question-result-id";
@@ -538,16 +538,6 @@ function outcomeOf(standing: ParticipantScore, given: GivenAnswer | undefined, c
         },
         total_time_ms: standing.total_time_ms + timeMs
     };
-}
-
-// The final ranking of the game from the points and the time of the questions saved (decision #136), whichever way it is told: game_completed or the state of the game.
-function rankingOf(scores: ParticipantScore[]): RankedParticipant[] {
-    return rankParticipants(scores.map(standingOf));
-}
-
-// A participant of the game as the ranking reads it, with the points and the time of the questions saved.
-function standingOf(score: ParticipantScore): Standing {
-    return { participant_order: score.order, participant_name: score.name, cumulative_score: score.score, total_time_ms: score.total_time_ms };
 }
 
 // A message that is not taken, whatever the reason.
