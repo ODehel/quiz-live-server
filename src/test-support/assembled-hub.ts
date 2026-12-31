@@ -12,6 +12,7 @@ import { BuzzerUsernames } from "../games/buzzer-usernames.interface";
 import { ConnectionRegistryConnectedBuzzers } from "../games/connection-registry-connected-buzzers";
 import { ConnectionRegistryGameStartAnnouncer } from "../games/connection-registry-game-start-announcer";
 import { ConnectionRegistryGameAbandonmentAnnouncer } from "../games/connection-registry-game-abandonment-announcer";
+import { ConnectionRegistryGameCompletionAnnouncer } from "../games/connection-registry-game-completion-announcer";
 import { DefaultGamePilot } from "../games/default-game-pilot";
 import { DefaultGameResultsService } from "../games/default-game-results-service";
 import { DefaultGameService } from "../games/default-game-service";
@@ -116,7 +117,7 @@ export function buildHub(parts: HubParts): QuizServer {
         game: {
             ...adminProtection,
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,
-                new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer)),
+                new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer), new ConnectionRegistryGameCompletionAnnouncer(registry, gameRepository)),
             gameResultsService: new DefaultGameResultsService(gameRepository, gameRepository, new SqliteQuizRepository(database), new UuidFormatValidator()),
             uuidValidator: new UuidFormatValidator()
         },

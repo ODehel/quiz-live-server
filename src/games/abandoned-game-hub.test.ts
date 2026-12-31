@@ -365,8 +365,8 @@ async function complete(method: "PATCH" | "PUT", gameId: string) {
     return server.inject({ method, url: `/api/v1/games/${gameId}`, headers: { ...ADMIN, "content-type": "application/json" }, payload: '{"status":"COMPLETED"}' });
 }
 
-describe.each(["PATCH", "PUT"] as const)("US-010/CA-36 and CA-23 - A game completed by a %s is announced to nobody and is no longer piloted, on the assembled hub", (method) => {
-    it("sends no message to the buzzers nor to the admin, and answers a control of the master with INVALID_STATE", async () => {
+describe.each(["PATCH", "PUT"] as const)("US-010/CA-36 and CA-23 - A game completed by a %s is announced to the buzzers alone and is no longer piloted, on the assembled hub", (method) => {
+    it("sends game_completed to the buzzers and nothing to the admin, and answers a control of the master with INVALID_STATE", async () => {
         const hall = await seatHall();
         await startGameOf("019d6cdd-0000-7000-8000-000000000a01");
         const marks = await settle(hall);
@@ -377,8 +377,35 @@ describe.each(["PATCH", "PUT"] as const)("US-010/CA-36 and CA-23 - A game comple
 
         expect(response.statusCode).toBe(200);
         expect(await control).toEqual(["error"]);
-        expect(await receivedSince(hall.alice, marks.alice)).toEqual([]);
-        expect(await receivedSince(hall.bob, marks.bob)).toEqual([]);
+        expect(await receivedSince(hall.alice, marks.alice)).toEqual(["game_completed"]);
+        expect(await receivedSince(hall.bob, marks.bob)).toEqual(["game_completed"]);
         expect(statusOf("019d9a00-0000-7000-8000-000000000001")).toBe("COMPLETED");
+    });
+});
+
+describe("US-010/CA-71 - A game completed by force tells the buzzers the ranking of the scores saved, on the assembled hub", () => {
+    it("sends game_completed with the ranking to each buzzer, and nothing to the admin", async () => {
+        const hall = await seatHall();
+        const gameId = await startGameOf("019d6cdd-0000-7000-8000-000000000a01");
+        const marks = await settle(hall);
+
+        await complete("PUT", gameId);
+
+        await Promise.all([hall.alice, hall.bob, hall.admin].map(client => receivedSince(client)));
+        const completed = { type: "game_completed", ranking: [{ rank: 1, participant_name: "Alice", cumulative_score: 0, total_time_ms: 0 }, { rank: 1, participant_name: "Bob", cumulative_score: 0, total_time_ms: 0 }] };
+        expect(hall.alice.inbox.slice(marks.alice)[0]).toEqual(completed);
+        expect(hall.bob.inbox.slice(marks.bob)[0]).toEqual(completed);
+        expect(await receivedSince(hall.admin, marks.admin)).toEqual([]);
+    });
+    it("sends nothing when the completion of a game with a question open is refused", async () => {
+        const hall = await seatHall();
+        const gameId = await startGameOf("019d6cdd-0000-7000-8000-000000000a01");
+        await openMcqQuestion(hall);
+        const marks = await settle(hall);
+
+        const response = await complete("PUT", gameId);
+
+        expect(response.statusCode).toBe(422);
+        expect(await receivedSince(hall.alice, marks.alice)).toEqual([]);
     });
 });
