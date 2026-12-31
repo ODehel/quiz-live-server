@@ -5613,3 +5613,17 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartées** : `game_abandoned` (renverrait les joueurs en attente sans classement) ; un nouveau message (CI Angular et firmware rouges jusqu'à la recopie de `messages.json`).
 
 **Conséquences.** `docs/protocol/messages.json` ne change pas : le firmware et Angular décodent déjà `game_completed`. Le classement est recalculé des scores enregistrés, comme le rejeu de #300.
+
+---
+
+## #302 — fix(themes): rename a theme when only its accents change
+
+*US-004 CA-22 précisé ; solde la dette « Comparaison de `updateTheme` insensible aux accents ». Choix d'Olivier le 2026-12-31 (carte de décision).*
+
+**Contexte.** `updateTheme` comparait le nouveau nom au nom actuel en `sensitivity: 'base'`, qui ignore la casse et les accents : renommer « Cafe » en « Café » répondait `200` sans rien changer, alors que CA-22 ne demande que l'insensibilité à la casse.
+
+**Décision.** « Même nom » = égal à la casse près (Unicode) et aux accents près distincts : `sensitivity: 'accent'`. « Cafe » → « Café » renomme ; « Géographie » → « GÉOGRAPHIE » répond `200` inchangé.
+
+- **Écartées** : casse ASCII seule (alignée sur `COLLATE NOCASE`, mais « Café » → « CAFÉ » renommerait alors que « Cafe » → « CAFE » ne ferait rien) ; tout changement de lettre renomme, casse comprise (contredit CA-22).
+
+**Conséquences.** Le repli ASCII de l'unicité (`getByName`) reste la dette « Repli de casse des accents » : « Café » et « CAFÉ » restent deux thèmes à la création mais un seul au renommage.
