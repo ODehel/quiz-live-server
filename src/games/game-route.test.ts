@@ -358,7 +358,7 @@ describe("US-010/CA-51 - DELETE /api/v1/games/:id ignores its body and its conte
 });
 
 describe("US-010/CA-15 and CA-18a - List the games", () => {
-    const PAGE = { data: [CREATED], page: 1, limit: 20, total: 1, total_pages: 1 };
+    const PAGE = { data: [{ ...CREATED, quiz_name: "Culture générale" }], page: 1, limit: 20, total: 1, total_pages: 1 };
 
     beforeEach(() => {
         vi.mocked(gameService.getAll).mockReturnValue(PAGE);

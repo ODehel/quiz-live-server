@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { SqliteTransaction } from "../infrastructure/sqlite-transaction";
+import { SqliteQuestionRepository } from "../questions/sqlite-question-repository";
+import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { SqliteQuizRepository } from "../quizzes/sqlite-quiz-repository";
 import { quizIdOf } from "../quizzes/quiz-id";
 import { gameIdOf } from "./game-id";
@@ -18,6 +20,9 @@ let removal: QuizPurgingGameRemoval;
 
 beforeEach(() => {
     database = new Database(":memory:");
+    // The tables that the quizzes and the answers refer to.
+    new SqliteThemeRepository(database);
+    new SqliteQuestionRepository(database);
     quizzes = new SqliteQuizRepository(database);
     games = new SqliteGameRepository(database);
     removal = new QuizPurgingGameRemoval(new SqliteTransaction(database), games, quizzes);

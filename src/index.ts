@@ -54,6 +54,7 @@ import { QuestionRepositoryExistenceChecker } from './quizzes/question-repositor
 import { DefaultGameResultsService } from './games/default-game-results-service';
 import { GameRouteConfiguration } from './games/game-route-configuration.interface';
 import { DefaultGameService } from './games/default-game-service';
+import { QuizPurgingGameRemoval } from './games/quiz-purging-game-removal';
 import { SqliteGameRepository } from './games/sqlite-game-repository';
 import { QuizRepositoryExistenceChecker } from './games/quiz-repository-existence-checker';
 import { ConnectionRegistryConnectedBuzzers } from './games/connection-registry-connected-buzzers';
@@ -194,7 +195,8 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
         gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), gameUuidValidator, connectedBuzzers, gamePilot,
-            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer), new ConnectionRegistryGameCompletionAnnouncer(registry, gameRepository, buzzerUsernames)),
+            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer), new ConnectionRegistryGameCompletionAnnouncer(registry, gameRepository, buzzerUsernames),
+            new QuizPurgingGameRemoval(new SqliteTransaction(database), gameRepository, quizRepository)),
         gameResultsService: new DefaultGameResultsService(gameRepository, gameRepository, quizRepository, gameUuidValidator),
         uuidValidator: gameUuidValidator
     };

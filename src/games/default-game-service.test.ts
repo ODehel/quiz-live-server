@@ -51,7 +51,7 @@ beforeEach(() => {
     gameStartAnnouncer = { announce: vi.fn() };
     gameAbandonmentAnnouncer = { announce: vi.fn() };
     gameCompletionAnnouncer = { announce: vi.fn() };
-    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer, gameAbandonmentAnnouncer, gameCompletionAnnouncer);
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer, gameAbandonmentAnnouncer, gameCompletionAnnouncer, gameRepository);
 });
 
 function create(participants: string[], quizId: string = QUIZ_ID) {
