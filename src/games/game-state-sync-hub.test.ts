@@ -240,6 +240,8 @@ describe("US-019/CA-11 and CA-12 - The state of a game with no question open car
 
         expect([closed.status, open.status, titled.status]).toEqual(["QUESTION_CLOSED", "OPEN", "QUESTION_TITLE"]);
         [closed, open, titled].forEach(expectNoQuestionTime);
+        // US-019/CA-57: the result of the question closed is told no more once the next one is to come.
+        expect([open, titled].map(questionToldBy)).toEqual([{}, {}]);
     });
 });
 
@@ -407,18 +409,6 @@ describe("US-019/CA-57 - The state of a game whose question is closed tells the 
         expect({ type: "question_result_summary", ...questionToldBy(state).question_result_summary as object }).toEqual(summary);
         expect(summary).toMatchObject(expected);
         expect(Object.keys(questionToldBy(state))).toEqual(["question_result_summary"]);
-    });
-
-    it("holds nothing of the question before once the next one is to come, then announced", async () => {
-        const hall = await startGameOf(MCQ_QUIZ_ID);
-        await correctQuestionOf(hall);
-        hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
-        const open = await requestGameState(hall.admin);
-        await send(hall.admin, { type: "trigger_title" }, "question_title");
-        const titled = await requestGameState(hall.admin);
-
-        expect([open.status, titled.status]).toEqual(["OPEN", "QUESTION_TITLE"]);
-        expect([open, titled].map(questionToldBy)).toEqual([{}, {}]);
     });
 });
 
