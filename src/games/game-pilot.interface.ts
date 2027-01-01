@@ -206,6 +206,8 @@ export interface QuestionProgress {
     // For a SPEED question open only: the buzzer that holds it, as buzz_locked tells it, null while nobody does, and the participants invalidated on it, the first invalidated first.
     buzz_holder?: BuzzHolder | null;
     invalidated_orders?: ParticipantOrder[];
+    // For a question closed only: its result, as question_result_summary told it.
+    question_result_summary?: McqResultSummary | SpeedResultSummary;
 }
 
 export type AdminGameState = GameState & QuestionProgress;
