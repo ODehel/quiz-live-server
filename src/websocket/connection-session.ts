@@ -104,7 +104,7 @@ export class ConnectionSession {
         // The identity is made once, here, with the subject of a buzzer made a BuzzerSub: the replay, the registry and the route read this one.
         const identity = identityOf(participant, this.#subject);
         const gameState = identity.role === UserRole.ADMIN ? await this.config.gamePilot.adminGameState() : undefined;
-        const buzzerNews = this.buzzerNews(identity);
+        const buzzerNews = await this.buzzerNews(identity);
         if (!this.admit(identity)) {
             return;
         }
@@ -225,8 +225,8 @@ export class ConnectionSession {
 
     // What a buzzer is told of the game in progress right after auth_success, in that order: game_resumed, then the replay of the question in play (US-019 CA-27),
     // then the media of the question to come (CA-41);
-    // nothing for the admin, which has no subject of a buzzer, or when no game is in progress. Read in one step, without waiting.
-    private buzzerNews(identity: SessionIdentity): BuzzerNews | undefined {
+    // nothing for the admin, which has no subject of a buzzer, or when no game is in progress. Read without waiting, but for the usernames of the buzzers of a game that is over (CA-54).
+    private async buzzerNews(identity: SessionIdentity): Promise<BuzzerNews | undefined> {
         if (identity.role === UserRole.ADMIN) {
             return undefined;
         }
@@ -242,8 +242,8 @@ export class ConnectionSession {
     }
 
     // The final ranking of the last game, when it is over, as the only news: game_completed, with no game_resumed (US-019 CA-54).
-    private completionNews(): BuzzerNews | undefined {
-        const completed = this.config.gamePilot.completionReplay();
+    private async completionNews(): Promise<BuzzerNews | undefined> {
+        const completed = await this.config.gamePilot.completionReplay();
         return completed === undefined ? undefined : { resumed: undefined, followUp: [completed] };
     }
 

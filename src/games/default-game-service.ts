@@ -132,7 +132,7 @@ export class DefaultGameService implements GameService {
         if (input.status !== undefined) {
             // The transition passed only on an OPEN game: the participants are not changed there.
             this.gameRepository.transition(game.id, "COMPLETED", updatedAt);
-            this.gameCompletionAnnouncer.announce(game.id);
+            void this.gameCompletionAnnouncer.announce(game.id);
             return { ...game, status: "COMPLETED", last_updated_at: updatedAt };
         }
         if (change !== undefined) {

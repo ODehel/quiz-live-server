@@ -300,8 +300,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         // The next question opens without any message. After the last question the game is completed, and every buzzer connected, whether or not it has a participant,
         // and the admin whose message it answers are sent the final ranking; the admin is refused when the question is not closed.
-        const moveToNextQuestion: AdminTreatment = (_message, admin) => {
-            const move = config.gamePilot.moveToNextQuestion();
+        const moveToNextQuestion: AdminTreatment = async (_message, admin) => {
+            const move = await config.gamePilot.moveToNextQuestion();
             if (move.kind === "completed") {
                 sendToBuzzersAnd(admin, { type: "game_completed", ranking: move.ranking });
                 systemSounds.toBuzzers("GAME_END");

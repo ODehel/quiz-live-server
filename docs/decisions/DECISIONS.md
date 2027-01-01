@@ -5627,3 +5627,21 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartées** : casse ASCII seule (alignée sur `COLLATE NOCASE`, mais « Café » → « CAFÉ » renommerait alors que « Cafe » → « CAFE » ne ferait rien) ; tout changement de lettre renomme, casse comprise (contredit CA-22).
 
 **Conséquences.** Le repli ASCII de l'unicité (`getByName`) reste la dette « Repli de casse des accents » : « Café » et « CAFÉ » restent deux thèmes à la création mais un seul au renommage.
+
+---
+
+## #303 — feat(websocket): send buzzer_username in game_completed
+
+*US-011 CA-31, US-010 CA-71 et US-019 CA-54 précisés ; `docs/protocol/messages.json` change. Choix d'Olivier le 2027-01-01 (carte de décision).*
+
+**Contexte.** Le firmware (quiz-live-buzzer, PR #350) affiche la ligne du buzzer sous le podium quand une ligne de `game_completed` porte son `buzzer_username` ; le hub ne l'envoyait pas, un joueur au-delà de la 3e marche restait invisible sur sa carte.
+
+**Décision.**
+1. Chaque ligne de `ranking` de `game_completed` porte `buzzer_username` : le compte du buzzer du participant, `null` sans siège (même forme que `intermediate_ranking`).
+2. Un seul message pour tous : fin normale (buzzers et admin), fin forcée (#301) et rejeu (#300).
+3. Les usernames sont lus avant l'écriture de `COMPLETED` : une lecture qui échoue laisse la partie `QUESTION_CLOSED`. À la fin forcée, où la partie est déjà écrite, elle ne fait pas échouer la requête : les buzzers manquent le message.
+4. Comme `trigger_next_question` attend maintenant cette lecture, le statut `QUESTION_CLOSED` est rejugé après l'attente, sans autre attente, avant l'écriture : un second `trigger_next_question` rapproché reçoit `INVALID_STATE` et `game_completed` n'est émis qu'une fois (`default-game-pilot.test.ts`, « asked twice »).
+
+- **Écartée** : un message distinct pour les buzzers (deux formes à maintenir pour un champ que l'admin ignore sans mal).
+
+**Conséquences.** Les gardes `messages.json` d'Angular et du firmware rougissent jusqu'à la recopie du fichier. Le `game_state_sync` de l'admin garde son `ranking` sans username.

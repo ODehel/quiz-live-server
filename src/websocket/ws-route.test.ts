@@ -2013,7 +2013,7 @@ describe("WebSocket", () => {
     it("US-019/CA-54 sends the buzzer that authenticates the game_completed that the pilot replays, right after auth_success, with no game_resumed and none reported, and no media", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
-        vi.mocked(gamePilot.completionReplay).mockReturnValue({ type: "game_completed", ranking: FINAL_RANKING });
+        vi.mocked(gamePilot.completionReplay).mockResolvedValue({ type: "game_completed", ranking: FINAL_RANKING });
         vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 0, media: "sound", path: AUDIO_PATH });
 
         const buzzer = authenticateLogging(port, "token-B");
@@ -2027,7 +2027,7 @@ describe("WebSocket", () => {
     });
     it("US-019/CA-54 asks the pilot for the final ranking only for a buzzer sent no game_resumed: not for the admin, not for a game in progress", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.completionReplay).mockReturnValue({ type: "game_completed", ranking: FINAL_RANKING });
+        vi.mocked(gamePilot.completionReplay).mockResolvedValue({ type: "game_completed", ranking: FINAL_RANKING });
         const admin = authenticateLogging(port, "token-A");
         await vi.waitFor(() => expect(admin.messages.length).toBeGreaterThanOrEqual(1));
         vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 0, cumulative_score: 0, status: "OPEN", participant_name: "Alice" } });
@@ -2042,7 +2042,7 @@ describe("WebSocket", () => {
     it("US-019/CA-54 replays nothing again to a buzzer that renews its token", async () => {
         acceptRenewableTokens({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
-        vi.mocked(gamePilot.completionReplay).mockReturnValue({ type: "game_completed", ranking: FINAL_RANKING });
+        vi.mocked(gamePilot.completionReplay).mockResolvedValue({ type: "game_completed", ranking: FINAL_RANKING });
         const buzzer = authenticateLogging(port, "token-B");
         await vi.waitFor(() => expect(buzzer.messages.map(message => message.type)).toEqual(["auth_success", "game_completed"]));
 
@@ -2777,9 +2777,9 @@ describe("WebSocket", () => {
         expect(gamePilot.moveToNextQuestion).toHaveBeenCalledOnce();
     });
     it("US-011/CA-31, US-018/CA-8 sends game_completed with the final ranking to the admin and to every buzzer, then GAME_END to every buzzer, when the pilot completes the game", async () => {
-        const { adminMessages, buzzerMessages } = await triggerNextQuestionWithTwoBuzzers({ kind: "completed", ranking: RANKING });
+        const { adminMessages, buzzerMessages } = await triggerNextQuestionWithTwoBuzzers({ kind: "completed", ranking: FINAL_RANKING });
 
-        const gameCompleted = { type: "game_completed", ranking: RANKING };
+        const gameCompleted = { type: "game_completed", ranking: FINAL_RANKING };
         expect(adminMessages).toEqual([gameCompleted, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[gameCompleted, playSound("GAME_END"), GAME_STATE_SYNC], [gameCompleted, playSound("GAME_END"), GAME_STATE_SYNC]]);
     });
@@ -2790,7 +2790,7 @@ describe("WebSocket", () => {
     });
     it("US-009/CA-24 closes the socket of the admin with 1011 and reports an internal error when the pilot throws on trigger_next_question", async () => {
         acceptAnyToken({ "token-A": UserRole.ADMIN });
-        vi.mocked(gamePilot.moveToNextQuestion).mockImplementation(() => { throw new Error("the game cannot be written"); });
+        vi.mocked(gamePilot.moveToNextQuestion).mockRejectedValue(new Error("the game cannot be written"));
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const closing = new Promise<{ code: number, reason: string }>(resolve => admin.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
 
@@ -3817,8 +3817,8 @@ describe("WebSocket", () => {
         vi.mocked(gamePilot.announceMedia).mockReturnValue(lookup);
         return await sendWithTwoBuzzers("admin", { type: "trigger_media", media }, failing);
     }
-    async function triggerNextQuestionWithTwoBuzzers(move: ReturnType<GamePilot["moveToNextQuestion"]>) {
-        vi.mocked(gamePilot.moveToNextQuestion).mockReturnValue(move);
+    async function triggerNextQuestionWithTwoBuzzers(move: Awaited<ReturnType<GamePilot["moveToNextQuestion"]>>) {
+        vi.mocked(gamePilot.moveToNextQuestion).mockResolvedValue(move);
         return await sendWithTwoBuzzers("admin", { type: "trigger_next_question" });
     }
     // The admin reveals the choices, which starts a timer whose cancellation is the spy, then asks for the correction, which the pilot answers as given.
@@ -4011,7 +4011,10 @@ describe("WebSocket", () => {
     });
 });
 
-const FINAL_RANKING = [{ rank: 1, participant_name: "Alice", cumulative_score: 20, total_time_ms: 1500 }, { rank: 2, participant_name: "Bob", cumulative_score: 0, total_time_ms: 0 }];
+const FINAL_RANKING = [
+    { rank: 1, participant_name: "Alice", cumulative_score: 20, total_time_ms: 1500, buzzer_username: "quiz_buzzer_01" },
+    { rank: 2, participant_name: "Bob", cumulative_score: 0, total_time_ms: 0, buzzer_username: null }
+];
 const QUESTION_TITLE = { question_index: 2, question_type: "MCQ" as const, title: "Quelle est la capitale de la France ?", time_limit: 30 };
 const QUESTION_TITLE_MESSAGE = { type: "question_title", ...QUESTION_TITLE };
 const QUESTION_OPEN = { question_index: 2, question_type: "SPEED" as const, title: "Quel est le plus grand ocean du monde ?", started_at: "2026-11-29T10:00:00.000Z", time_limit: 15 };
