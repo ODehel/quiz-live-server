@@ -237,7 +237,7 @@ export class ConnectionSession {
             return this.completionNews();
         }
         const media = gamePilot.mediaToReplay();
-        const replayedMedia = media === undefined ? [] : [questionMediaOf(mediaBaseUrl, media)];
+        const replayedMedia = media === undefined ? [] : [questionMediaOf(mediaBaseUrl(), media)];
         return { resumed, followUp: [...gamePilot.replayOf(sub), ...replayedMedia] };
     }
 

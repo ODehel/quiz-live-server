@@ -401,7 +401,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
             const lookup = config.gamePilot.announceMedia(media);
             if (lookup.kind === "found") {
-                const targetsReached = sendToBuzzersAnd(admin, questionMediaOf(config.mediaBaseUrl, { question_index: lookup.question_index, media, path: lookup.path }));
+                const targetsReached = sendToBuzzersAnd(admin, questionMediaOf(config.mediaBaseUrl(), { question_index: lookup.question_index, media, path: lookup.path }));
                 config.wsEventReporter.questionMediaSent({ question_index: lookup.question_index, media, targets_reached: targetsReached });
             } else if (lookup.kind === "media_not_found") {
                 socket.send(JSON.stringify(WS_ERROR_MEDIA_NOT_FOUND));
@@ -429,7 +429,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 socket.send(JSON.stringify(WS_ERROR_SOUND_NOT_FOUND));
                 return;
             }
-            jinglePlayer.play(soundId, config.mediaBaseUrl + path, usernames);
+            jinglePlayer.play(soundId, config.mediaBaseUrl() + path, usernames);
         };
         // A well-formed message of the right role without a treatment here is accepted without effect: each treatment is plugged here by the slice that brings it.
         // A treatment is given who sent the message: the admin for the messages of the admin, the buzzer, with its subject, for the messages of a buzzer.
