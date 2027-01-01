@@ -5645,3 +5645,21 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartée** : un message distinct pour les buzzers (deux formes à maintenir pour un champ que l'admin ignore sans mal).
 
 **Conséquences.** Les gardes `messages.json` d'Angular et du firmware rougissent jusqu'à la recopie du fichier. Le `game_state_sync` de l'admin garde son `ranking` sans username.
+
+---
+
+## #304 — fix(quizzes): keep game results when a quiz is deleted
+
+*US-008 CA-37 et CA-39, US-010 CA-15 et CA-47, US-005 CA-44a amendés, US-013 CA-21 ajouté ; remplace la cascade de #175 et la conséquence #178. Choix d'Olivier le 2027-01-01 (carte de décision) : garder les résultats et masquer le quiz.*
+
+**Contexte.** Supprimer un quiz effaçait ses parties terminées, donc leurs résultats (US-013, livrée depuis #273) : la condition de réouverture de #175 était remplie.
+
+**Décision.**
+1. Un quiz joué est masqué, pas effacé : il sort de toutes les lectures de l'administrateur et son nom redevient libre. Ses parties gardent des résultats complets, car leurs questions se lisent dans le quiz. Un quiz jamais joué est effacé, comme avant.
+2. Stockage (choix de l'agent) : une colonne `QUZ_HIDDEN_NAME`, ajoutée au démarrage aux bases existantes par `ALTER TABLE ... ADD COLUMN`. Elle porte le nom et le marqueur ; `QUZ_NAME` prend l'identifiant pour libérer la contrainte `UNIQUE`.
+3. `GET /api/v1/games` porte `quiz_name` (choix de l'agent) : Angular lisait ce nom dans la liste des quiz, où un quiz supprimé n'est plus ; il aurait affiché un identifiant.
+4. Une question d'un quiz masqué ne se supprime pas (`409 QUESTION_IN_GAME`, choix de l'agent) ; le quiz masqué est effacé avec sa dernière partie, dans la même transaction, ce qui libère ses questions.
+
+- **Écartées** : refuser la suppression d'un quiz joué (les vieux quiz encombrent la liste) ; `SET NULL` sur `GAM_QUIZ_ID` et copie du nom et des questions dans la partie (reconstruit la table des parties, et copie ce que le quiz tient déjà) ; un indicateur booléen seul (le nom resterait pris, ou la table du quiz serait à reconstruire).
+
+**Conséquences.** Angular annonce encore « Supprimer le quiz et ses N parties terminées ? » et affiche l'identifiant d'un quiz supprimé tant qu'il ne lit pas `quiz_name` : session `fix` à faire dans `quiz-live-angular`. Une base ouverte par ce hub puis par une version antérieure montrerait les quiz masqués, nommés par leur identifiant.
