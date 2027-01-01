@@ -234,7 +234,7 @@ export interface GamePilot {
     resumptionOf(sub: BuzzerSub): ResumedGame | undefined;
     // What the buzzer with that subject is sent again of the question in play now, in the order it is sent. Read in one step, without waiting.
     replayOf(sub: BuzzerSub): ReplayedMessage[];
-    // What a buzzer is told when it authenticates while no game is in progress: the final ranking of the last game, when it is over; undefined otherwise. Read in one step, without waiting.
+    // What a buzzer is told when it authenticates while no game is in progress: the final ranking of the last game, when it is over; undefined otherwise. Reads the usernames of the buzzers, so it waits for them.
     completionReplay(): Promise<ReplayedMessage | undefined>;
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;

@@ -5640,6 +5640,7 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 1. Chaque ligne de `ranking` de `game_completed` porte `buzzer_username` : le compte du buzzer du participant, `null` sans siège (même forme que `intermediate_ranking`).
 2. Un seul message pour tous : fin normale (buzzers et admin), fin forcée (#301) et rejeu (#300).
 3. Les usernames sont lus avant l'écriture de `COMPLETED` : une lecture qui échoue laisse la partie `QUESTION_CLOSED`. À la fin forcée, où la partie est déjà écrite, elle ne fait pas échouer la requête : les buzzers manquent le message.
+4. Comme `trigger_next_question` attend maintenant cette lecture, le statut `QUESTION_CLOSED` est rejugé après l'attente, sans autre attente, avant l'écriture : un second `trigger_next_question` rapproché reçoit `INVALID_STATE` et `game_completed` n'est émis qu'une fois (`default-game-pilot.test.ts`, « asked twice »).
 
 - **Écartée** : un message distinct pour les buzzers (deux formes à maintenir pour un champ que l'admin ignore sans mal).
 
