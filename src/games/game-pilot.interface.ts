@@ -177,7 +177,7 @@ export interface GameState {
     // When the question open was started and how long it lasts, in seconds; absent unless a question is open.
     started_at?: string;
     time_limit?: number;
-    // For a SPEED question only: the seconds left on its timer, rounded up; the timer is suspended while a buzzer holds the question.
+    // The seconds left on the timer of the question open, rounded up, by the clock of the hub; the timer of a SPEED question is suspended while a buzzer holds it.
     remaining_seconds?: number;
     // For a game that is COMPLETED only: its final ranking.
     ranking?: RankedParticipant[];

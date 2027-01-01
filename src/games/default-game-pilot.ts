@@ -151,10 +151,9 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
     private replayedMcq(game: PilotedGame, question: QuestionAnswers, sub: BuzzerSub): ReplayedMessage[] {
         const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        const remainingMs = TimeLimit.ofSeconds(quizQuestion.time_limit).milliseconds - question.elapsedAt(this.clock.now());
         const replayed: ReplayedMessage[] = [
             { type: "question_title", ...titleOf(game, quizQuestion) },
-            { type: "question_choices", ...choicesOf(game, quizQuestion, question), remaining_seconds: Math.max(0, secondsLeftOf(remainingMs)) }
+            { type: "question_choices", ...choicesOf(game, quizQuestion, question), remaining_seconds: this.remainingSecondsOfMcq(quizQuestion, question) }
         ];
         const participant = this.games.participantOfBuzzer(game.id, sub);
         return participant !== undefined && question.hasAnswered(participant.order) ? [...replayed, { type: "answer_received" }] : replayed;
@@ -185,7 +184,14 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (this.question === undefined) {
             return {};
         }
-        return { started_at: this.question.startedAt.toISOString(), time_limit: this.quizQuestions.questionAt(game.quiz_id, game.current_question_index).time_limit };
+        const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        return { started_at: this.question.startedAt.toISOString(), time_limit: quizQuestion.time_limit, remaining_seconds: this.remainingSecondsOfMcq(quizQuestion, this.question) };
+    }
+
+    // The seconds left on the timer of the MCQ, rounded up; 0 once it is over.
+    private remainingSecondsOfMcq({ time_limit }: QuizQuestion, question: QuestionAnswers): number {
+        const remainingMs = TimeLimit.ofSeconds(time_limit).milliseconds - question.elapsedAt(this.clock.now());
+        return question.isExpired() ? 0 : Math.max(0, secondsLeftOf(remainingMs));
     }
 
     // The seconds left on the timer of the SPEED question, rounded up; the timer is suspended while a buzzer holds the question.
