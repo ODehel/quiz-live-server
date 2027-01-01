@@ -868,6 +868,21 @@ describe('hub deletion of a quiz that keeps its finished games (US-008 CA-36 to 
         expect((await results.json() as { questions: { question_id: string }[] }).questions.map(question => question.question_id)).toEqual(ids)
     }, TEST_TIMEOUT_MS)
 
+    it('US-010/CA-15, CA-47 and US-005/CA-44a names the deleted quiz in the list of the games, keeps its questions as long as its game, then frees them with the game', async () => {
+        const { request, ids, quizId, gameId } = await startWithAQuizAndItsGame()
+        finish(gameId, 'COMPLETED', ids[0] ?? '')
+        await request('DELETE', '/api/v1/quizzes/' + quizId)
+
+        const games = await (await request('GET', '/api/v1/games')).json() as { data: { id: string, quiz_name: string }[] }
+        const kept = await request('DELETE', '/api/v1/questions/' + ids[1])
+        const game = await request('DELETE', '/api/v1/games/' + gameId)
+        const freed = await request('DELETE', '/api/v1/questions/' + ids[1])
+
+        expect(games.data).toMatchObject([{ id: gameId, quiz_name: 'Culture générale' }])
+        expect([kept.status, (await kept.json() as { error: string }).error]).toEqual([409, 'QUESTION_IN_GAME'])
+        expect([game.status, freed.status]).toEqual([204, 204])
+    }, TEST_TIMEOUT_MS)
+
     it('US-008/decision 175 keeps the quiz when it cannot be hidden, and answers the standard 500', async () => {
         const { request, ids, quizId, gameId } = await startWithAQuizAndItsGame()
         finish(gameId, 'COMPLETED', ids[0] ?? '')

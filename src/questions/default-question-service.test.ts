@@ -773,7 +773,7 @@ describe("US-005/CA-44b (decision #207) - When the service refuses to delete a q
     ] as const)("should remove no media when it rejects with a %s", async (_case, stored, inQuiz, hasAnswers, refusal) => {
         questionRepository.getById = vi.fn().mockReturnValue(stored);
         questionUsage.isInQuiz = vi.fn().mockReturnValue(inQuiz);
-        questionUsage.hasAnswers = vi.fn().mockReturnValue(hasAnswers);
+        questionUsage.wasPlayed = vi.fn().mockReturnValue(hasAnswers);
 
         await expect(defaultQuestionService.deleteQuestion(id)).rejects.toThrow(refusal);
 
@@ -805,7 +805,7 @@ describe("US-005/CA-44a - When the service is asked to delete a question outside
 
     beforeEach(() => {
         questionRepository.getById = vi.fn().mockReturnValue({ id: id, type: "MCQ" });
-        questionUsage.hasAnswers = vi.fn().mockImplementation((questionId: string) => questionId === id);
+        questionUsage.wasPlayed = vi.fn().mockImplementation((questionId: string) => questionId === id);
     });
 
     it("should reject with a QuestionInGameError", async () => {
