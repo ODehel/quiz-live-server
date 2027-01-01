@@ -10,7 +10,7 @@ import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, Buzz
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
-import { FinalRankingRow, finalRankingOf } from "./final-ranking";
+import { FinalRankingRow, finalRankingOf, usernameOfBuzzer } from "./final-ranking";
 import { placeParticipants, rankingOf, rankParticipants, standingOf } from "./ranking";
 import { QuestionId } from "../questions/question-id";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
@@ -165,18 +165,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return {
             game_id: game.id, status: game.status, question_index: game.current_question_index, quiz_id: game.quiz_id,
             participants: await Promise.all(scores.map(async ({ order, name, score, buzzer_sub }) => ({
-                order, name, cumulative_score: score, buzzer_username: await this.usernameOfBuzzer(buzzer_sub)
+                order, name, cumulative_score: score, buzzer_username: await usernameOfBuzzer(buzzer_sub, this.buzzerUsernames)
             })))
         };
     }
 
     private finalRankingOf(gameId: GameId): Promise<FinalRankingRow[]> {
         return finalRankingOf(this.games.participantScores(gameId), this.buzzerUsernames);
-    }
-
-    // The username of the buzzer assigned to a participant, null when it has none.
-    private async usernameOfBuzzer(sub: BuzzerSub | null): Promise<string | null> {
-        return sub === null ? null : this.buzzerUsernames.usernameOf(sub);
     }
 
     // What the hub remembers of the question that is open; nothing when no question is open, or when the hub did not open it (it was restarted since).
@@ -385,7 +380,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const placed = placeParticipants(this.games.participantScores(game.id).map(score => ({ ...standingOf(score), buzzer_sub: score.buzzer_sub })));
         const ranking = await Promise.all(placed.map(async ({ standing, rank }) => ({
             rank, participant_name: standing.participant_name, participant_order: standing.participant_order,
-            buzzer_username: await this.usernameOfBuzzer(standing.buzzer_sub),
+            buzzer_username: await usernameOfBuzzer(standing.buzzer_sub, this.buzzerUsernames),
             cumulative_score: standing.cumulative_score, total_time_ms: standing.total_time_ms
         })));
         this.shownRanking = { ...openQuestionOf(game), status: game.status, ranking };
