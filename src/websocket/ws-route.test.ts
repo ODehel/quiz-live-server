@@ -4033,14 +4033,13 @@ describe("WebSocket", () => {
         mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token.split("+")[0]);
         mockExpirationExtractor.extract = vi.fn().mockImplementation((token: string) => FROZEN_NOW_SECONDS + (token.endsWith("+renewed") ? RENEWED_LIFETIME_SECONDS : token.endsWith("+short") ? SHORT_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS));
     }
-    // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     // A buzzer that reconnects to a game in progress, whose question has an image that the pilot replays.
     function resumeWithAnImageToReplay(): void {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 25, status: "OPEN", participant_name: "Alice" } });
         vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
     }
-
+    // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token);
