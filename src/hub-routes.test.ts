@@ -825,7 +825,7 @@ describe('hub quizzes (US-008)', () => {
 // question is played by writing its answer in the database the way a game leaves it (the update of a quiz retires questions from it).
 describe('hub deletion of a quiz that keeps its finished games (US-008 CA-36 to CA-42, US-010 CA-52)', () => {
     const STATUS_OF_A_GAME = 'UPDATE T_GAME_GAM SET GAM_STATUS = ? WHERE GAM_ID = ?'
-    const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'Paris', 3100, '2026-11-29T10:00:32.000Z')"
+    const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'A', 3100, '2026-11-29T10:00:32.000Z')"
 
     // The game gets the status and an answer to the question, written in the database file of the running hub.
     function finish(gameId: string, status: string, questionId: string): void {
@@ -1056,7 +1056,7 @@ describe('hub jingles (US-017)', () => {
 })
 
 describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-44a)', () => {
-    const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'Paris', 3100, '2026-11-29T10:00:32.000Z')"
+    const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'A', 3100, '2026-11-29T10:00:32.000Z')"
 
     // Eleven questions of the real API, the first ten in a quiz: the last one belongs to no quiz.
     async function startWithAQuizOfTenOfElevenQuestions(): Promise<{ request: HubRequest, inQuiz: string, outside: string, quizId: string }> {
