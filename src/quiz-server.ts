@@ -1,4 +1,4 @@
-import Fastify, { FastifyInstance, FastifyPluginAsync, FastifyPluginCallback, FastifyPluginOptions, LogController, InjectOptions, LightMyRequestResponse } from 'fastify';
+import Fastify, { FastifyInstance, LogController, InjectOptions, LightMyRequestResponse } from 'fastify';
 import fastifyWebsocket from '@fastify/websocket';
 import { QuizServerConfigurations } from './quiz-server-configuration.interface';
 import healthRoute from './routes/health-route';
@@ -78,17 +78,12 @@ export class QuizServer {
 
     // The routes of the resources, in the order of their registration: the one of the 405 and the 404 comes after them all.
     private registerResourceRoutes(api: FastifyInstance) {
-        const { theme, question, mediaFile, quiz, game, sound } = this.configurations;
-        const registrationOf = <Options extends FastifyPluginOptions>(route: FastifyPluginAsync<Options> | FastifyPluginCallback<Options>, options: Options) => (app: FastifyInstance) => app.register(route, options);
-        const registrations = [
-            registrationOf(themeRoute, theme),
-            registrationOf(questionRoute, question),
-            registrationOf(mediaFileRoute, mediaFile),
-            registrationOf(quizRoute, quiz),
-            registrationOf(gameRoute, game),
-            registrationOf(soundRoute, sound)
-        ];
-        for (const register of registrations) register(api);
+        api.register(themeRoute, this.configurations.theme);
+        api.register(questionRoute, this.configurations.question);
+        api.register(mediaFileRoute, this.configurations.mediaFile);
+        api.register(quizRoute, this.configurations.quiz);
+        api.register(gameRoute, this.configurations.game);
+        api.register(soundRoute, this.configurations.sound);
     }
 
     private formatDateNow() {
