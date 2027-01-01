@@ -129,6 +129,20 @@ export interface CorrectedQuestion {
     ranking: RankedParticipant[];
 }
 
+// What the admin is told of an MCQ that was corrected (US-011 CA-26): the letter of the right proposition, null when none is, what every participant got and the ranking.
+export interface McqResultSummary {
+    correct_answer: CorrectedQuestion["correct_answer"];
+    results: Omit<ParticipantOutcome, "buzzer_sub">[];
+    ranking: RankedParticipant[];
+}
+
+// What the admin is told of a SPEED question that was closed (US-012 CA-32): its winner, null when nobody won, the buzzers that buzzed and the ranking.
+export interface SpeedResultSummary {
+    winner: Omit<SpeedBuzzer, "status"> | null;
+    buzzers: SpeedBuzzer[];
+    ranking: RankedParticipant[];
+}
+
 export type QuestionCorrection =
     | CorrectedQuestion
     | { kind: "answers_pending" }

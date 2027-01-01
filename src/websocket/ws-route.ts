@@ -8,6 +8,7 @@ import { ANSWERS_PENDING, INTERNAL_ERROR, INVALID_MESSAGE, INVALID_STATE, MEDIA_
 import { BuzzerSub } from "../games/buzzer-sub";
 import { ClosedSpeedQuestion, CorrectedQuestion, GameState, OpenQuestion, SpeedAnswerInvalidation } from "../games/game-pilot.interface";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "../games/question-result";
+import { mcqResultSummaryOf, speedResultSummaryOf } from "../games/question-result-summary";
 import { CancelHandle } from "../common/scheduler.interface";
 import { ConnectionSession } from "./connection-session";
 import { BuzzerIdentity, SessionIdentity } from "./session-identity";
@@ -230,16 +231,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // and no answer of the player, and the admin given is sent the summary, which has no correct answer; nothing is replayed to a buzzer that is not connected.
         const sendSpeedResults = (question: ClosedSpeedQuestion, admin: Recipient | undefined) => {
             question.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, speedQuestionResultOf(question.correct_answer, result)));
-            const { winner } = question;
             if (admin !== undefined) {
-                sendToOne(admin, {
-                    type: "question_result_summary",
-                    winner: winner === null ? null : {
-                        participant_order: winner.participant_order, participant_name: winner.participant_name, time_ms: winner.time_ms, points_earned: winner.points_earned,
-                        cumulative_score: winner.cumulative_score
-                    },
-                    buzzers: question.buzzers, ranking: question.ranking
-                });
+                sendToOne(admin, { type: "question_result_summary", ...speedResultSummaryOf(question) });
             }
         };
         // The answer of the buzzer that holds the question is validated: the scores saved are reported and the results go out. The admin is refused when no buzzer holds the question.
@@ -322,14 +315,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         const sendResults = (correction: CorrectedQuestion, admin: Recipient) => {
             correction.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, mcqQuestionResultOf(correction.correct_answer, result)));
-            sendToOne(admin, {
-                type: "question_result_summary", correct_answer: correction.correct_answer,
-                results: correction.results.map(result => ({
-                    participant_order: result.participant_order, participant_name: result.participant_name, answer: result.answer, time_ms: result.time_ms,
-                    correct: result.correct, points_earned: result.points_earned, cumulative_score: result.cumulative_score
-                })),
-                ranking: correction.ranking
-            });
+            sendToOne(admin, { type: "question_result_summary", ...mcqResultSummaryOf(correction) });
         };
         // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
         const recordBuzz = (_message: AcceptedFields, { sub, username }: BuzzerIdentity) => {
