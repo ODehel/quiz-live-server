@@ -2000,6 +2000,21 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.questionMediaSent).not.toHaveBeenCalled();
         buzzer.client.close();
     });
+    it("US-016/CA-51 writes the address of the hub as it is at each replay of the media, when the box changes it between two reconnections of the buzzer", async () => {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 25, status: "OPEN", participant_name: "Alice" } });
+        vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
+        const first = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(first.messages.length).toBeGreaterThanOrEqual(3));
+        first.client.close();
+        mediaBaseUrlNow = MOVED_MEDIA_BASE_URL;
+
+        const second = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(second.messages.length).toBeGreaterThanOrEqual(3));
+
+        expect(second.messages[2]).toEqual({ type: "question_media", question_index: 2, media: "image", url: MOVED_MEDIA_BASE_URL + IMAGE_PATH });
+        second.client.close();
+    });
     it("US-019/CA-27 and CA-41 replays nothing to a buzzer that is sent no game_resumed, whatever the pilot would replay, the media included", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue(undefined);
