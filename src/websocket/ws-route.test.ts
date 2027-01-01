@@ -1987,9 +1987,7 @@ describe("WebSocket", () => {
         buzzer.client.close();
     });
     it("US-019/CA-41 and CA-47 sends the buzzer that authenticates the question_media of the media that the pilot replays, with the URL of its file, right after game_resumed, and reports no media sent", async () => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 25, status: "OPEN", participant_name: "Alice" } });
-        vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
+        resumeWithAnImageToReplay();
 
         const buzzer = authenticateLogging(port, "token-B");
         await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(3));
@@ -2001,9 +1999,7 @@ describe("WebSocket", () => {
         buzzer.client.close();
     });
     it("US-016/CA-51 writes the address of the hub as it is at each replay of the media, when the box changes it between two reconnections of the buzzer", async () => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 25, status: "OPEN", participant_name: "Alice" } });
-        vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
+        resumeWithAnImageToReplay();
         const first = authenticateLogging(port, "token-B");
         await vi.waitFor(() => expect(first.messages.length).toBeGreaterThanOrEqual(3));
         first.client.close();
@@ -4038,6 +4034,13 @@ describe("WebSocket", () => {
         mockExpirationExtractor.extract = vi.fn().mockImplementation((token: string) => FROZEN_NOW_SECONDS + (token.endsWith("+renewed") ? RENEWED_LIFETIME_SECONDS : token.endsWith("+short") ? SHORT_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS));
     }
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
+    // A buzzer that reconnects to a game in progress, whose question has an image that the pilot replays.
+    function resumeWithAnImageToReplay(): void {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 25, status: "OPEN", participant_name: "Alice" } });
+        vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
+    }
+
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token);
