@@ -13,18 +13,13 @@ export class ConnectionRegistryGameCompletionAnnouncer implements GameCompletion
     // The ranking is the one of the normal end of a game (decision #136), read from the scores saved, each line naming its buzzer; the admin, who asked for the completion, is not told (decision #301).
     // A username that cannot be read leaves the buzzers without the message: the game is completed in the database all the same.
     async announce(gameId: GameId): Promise<void> {
-        const ranking = await this.rankingOf(gameId);
-        if (ranking !== undefined) {
-            const message = JSON.stringify({ type: "game_completed", ranking });
-            this.registry.players().forEach(player => sendOrMiss(player.ws, message));
-        }
-    }
-
-    private async rankingOf(gameId: GameId): Promise<FinalRankingRow[] | undefined> {
+        let ranking: FinalRankingRow[];
         try {
-            return await finalRankingOf(this.scores.participantScores(gameId), this.usernames);
+            ranking = await finalRankingOf(this.scores.participantScores(gameId), this.usernames);
         } catch {
-            return undefined;
+            return;
         }
+        const message = JSON.stringify({ type: "game_completed", ranking });
+        this.registry.players().forEach(player => sendOrMiss(player.ws, message));
     }
 }
