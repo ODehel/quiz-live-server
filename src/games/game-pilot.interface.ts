@@ -183,6 +183,23 @@ export interface GameState {
     ranking?: RankedParticipant[];
 }
 
+// The answer of a participant to the MCQ open, as player_answered tells it.
+interface PlayerAnswer {
+    participant_order: ParticipantOrder;
+    participant_name: string;
+    answer: AnswerValue;
+    time_ms: number;
+}
+
+// What only the admin is told of the question that the game is at, for the screen of a master that lost it: a buzzer never is, it would read the answers of the others.
+export interface QuestionProgress {
+    // For an MCQ open only: the answers received, by order of the participants, and whether every player required has answered, as all_answered tells it.
+    player_answers?: PlayerAnswer[];
+    all_answered?: boolean;
+}
+
+export type AdminGameState = GameState & QuestionProgress;
+
 // What a buzzer that authenticates while a game is in progress is told of it: the question the game is at, its own score, the status of the game and the name of its participant, null without a seat.
 interface GameResumption {
     question_index: number;
@@ -242,8 +259,8 @@ export interface QuestionMediaFile {
 export interface GamePilot {
     // The state of the game in progress now.
     gameState(): Promise<GameState | undefined>;
-    // The state that the admin is told: the one of the game in progress, or, when none is active, the one of the last game when it is over.
-    adminGameState(): Promise<GameState | undefined>;
+    // The state that the admin is told: the one of the game in progress with the progress of its question, or, when none is active, the one of the last game when it is over.
+    adminGameState(): Promise<AdminGameState | undefined>;
     // What the buzzer with that subject is told of the game in progress now; undefined when there is none and when it is PENDING. Read in one step, without waiting.
     resumptionOf(sub: BuzzerSub): ResumedGame | undefined;
     // What the buzzer with that subject is sent again of the question in play now, in the order it is sent. Read in one step, without waiting.

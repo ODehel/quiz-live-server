@@ -6,7 +6,7 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer } from "./correct-answer";
 import { GameId } from "./game-id";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, QuestionChoices, QuestionOpen, QuestionTitle, QuestionMediaFile, ReplayedMessage, ResumedGame, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingRow, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AdminGameState, AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, QuestionChoices, QuestionOpen, QuestionProgress, QuestionTitle, QuestionMediaFile, ReplayedMessage, ResumedGame, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingRow, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -53,9 +53,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { ...await this.stateOf(game, this.games.participantScores(game.id)), ...timing };
     }
 
-    async adminGameState(): Promise<GameState | undefined> {
-        if (this.games.getActive() !== undefined) {
-            return this.gameState();
+    async adminGameState(): Promise<AdminGameState | undefined> {
+        const active = this.games.getActive();
+        if (active !== undefined) {
+            // Read in the same step as the state, which waits for the usernames of the buzzers only afterwards.
+            const progress = this.progressOf(active);
+            const state = await this.gameState();
+            return state === undefined ? undefined : { ...state, ...progress };
         }
         const game = this.games.getLast();
         if (game === undefined) {
@@ -186,6 +190,22 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
         return { started_at: this.question.startedAt.toISOString(), time_limit: quizQuestion.time_limit, remaining_seconds: this.remainingSecondsOfMcq(quizQuestion, this.question) };
+    }
+
+    // How far the question of the game is; nothing when the hub does not remember it (it was restarted since).
+    private progressOf(game: PilotedGame): QuestionProgress {
+        if (!hasQuestionOpen(game) || this.question === undefined) {
+            return {};
+        }
+        return this.mcqProgressOf(game, this.question);
+    }
+
+    private mcqProgressOf(game: PilotedGame, question: QuestionAnswers): QuestionProgress {
+        const answers = this.games.participantScores(game.id).flatMap(({ order, name }) => {
+            const given = question.answerOf(order);
+            return given === undefined ? [] : [{ participant_order: order, participant_name: name, ...given }];
+        });
+        return { player_answers: answers, all_answered: this.hasEveryAnswer(game, question) };
     }
 
     // The seconds left on the timer of the MCQ, rounded up; 0 once it is over.
@@ -334,8 +354,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined || question === undefined || question.isExpired()) {
             return false;
         }
+        return this.hasEveryAnswer(game, question) && question.announceCompletion();
+    }
+
+    // Whether every player required has answered the MCQ; false when no player is required.
+    private hasEveryAnswer(game: PilotedGame, question: QuestionAnswers): boolean {
         const required = this.requiredParticipants(game.id);
-        return required.length > 0 && question.haveAllAnswered(required) && question.announceCompletion();
+        return required.length > 0 && question.haveAllAnswered(required);
     }
 
     correctQuestion(): QuestionCorrection {
