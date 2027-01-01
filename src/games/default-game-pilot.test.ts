@@ -1501,6 +1501,24 @@ describe("US-011/CA-31 and US-018 - DefaultGamePilot.moveToNextQuestion() names 
     });
 });
 
+describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() completes the game once when it is asked twice while the usernames are read", () => {
+    it("should complete the game and give the ranking to the first ask, and refuse the second as invalid_state, writing COMPLETED once", async () => {
+        closeLastQuestion();
+        standingsBefore({ score: 10, total_time_ms: 1000 });
+        let giveUsername: (username: string) => void = () => { };
+        vi.mocked(buzzerUsernames.usernameOf).mockReturnValue(new Promise(resolve => { giveUsername = resolve; }));
+        vi.mocked(games.transition).mockImplementation(() => { vi.mocked(games.getActive).mockReturnValue(undefined); });
+
+        const first = pilot.moveToNextQuestion();
+        const second = pilot.moveToNextQuestion();
+        giveUsername("quiz_buzzer_01");
+
+        expect((await first).kind).toBe("completed");
+        expect(await second).toEqual({ kind: "invalid_state" });
+        expect(games.transition).toHaveBeenCalledOnce();
+    });
+});
+
 describe("US-011/CA-32 - DefaultGamePilot.moveToNextQuestion() refuses a game whose question is not closed", () => {
     async function expectNextQuestionRefusedWithoutReadOrWrite(): Promise<void> {
         expect(await pilot.moveToNextQuestion()).toEqual({ kind: "invalid_state" });
