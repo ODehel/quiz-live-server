@@ -34,11 +34,11 @@ let calls: string[];
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(QUIZ_ID) };
-    quizRepository = { insert: vi.fn(), update: vi.fn(), delete: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false), getById: vi.fn(), getAll: vi.fn(), containsQuestion: vi.fn(), count: vi.fn() };
+    quizRepository = { insert: vi.fn(), update: vi.fn(), delete: vi.fn(), isNameTaken: vi.fn().mockReturnValue(false), getById: vi.fn(), getAll: vi.fn(), containsQuestion: vi.fn(), count: vi.fn(), hide: vi.fn(() => { calls.push("hide the quiz"); }), purgeHidden: vi.fn(), getEvenHidden: vi.fn(), isInHiddenQuiz: vi.fn() };
     questionExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     calls = [];
     vi.mocked(quizRepository.delete).mockImplementation(() => { calls.push("delete the quiz"); });
-    quizGames = { hasActiveGameOf: vi.fn().mockReturnValue(false), deleteFinishedOf: vi.fn(() => { calls.push("delete the finished games"); }) };
+    quizGames = { hasActiveGameOf: vi.fn().mockReturnValue(false), hasGameOf: vi.fn().mockReturnValue(false) };
     transaction = { run: <T>(work: () => T): T => { calls.push("begin"); const answer = work(); calls.push("commit"); return answer; } };
     service = new DefaultQuizService(clock, uuidGenerator, quizRepository, questionExistenceChecker, new UuidFormatValidator(), quizGames, transaction);
 });
@@ -401,18 +401,25 @@ describe("US-008/CA-4 and CA-29 - DefaultQuizService.updateQuiz(id, input) refus
     });
 });
 
-describe("US-008/CA-36, CA-37 and CA-39 - DefaultQuizService.deleteQuiz(id) removes the finished games of the quiz, then the quiz, in one transaction", () => {
+describe("US-008/CA-36, CA-37 and CA-39 - DefaultQuizService.deleteQuiz(id) removes a quiz that no game played, and hides the others, in one transaction", () => {
     beforeEach(() => {
         vi.mocked(quizRepository.getById).mockReturnValue({ id: QUIZ_ID, name: "Culture générale", question_ids: QUESTION_IDS, created_at: "2026-11-27T08:00:00.000Z", last_updated_at: null });
     });
 
-    it("should delete the finished games of the quiz, then the quiz, between the beginning and the end of a transaction, and answer nothing", () => {
+    it("should delete a quiz that has no game, between the beginning and the end of a transaction, and answer nothing", () => {
         const answer = service.deleteQuiz(QUIZ_ID);
 
         expect(answer).toBeUndefined();
-        expect(quizGames.deleteFinishedOf).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
         expect(quizRepository.delete).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
-        expect(calls).toEqual(["begin", "delete the finished games", "delete the quiz", "commit"]);
+        expect(calls).toEqual(["begin", "delete the quiz", "commit"]);
+    });
+    it("should hide, and not delete, a quiz that has a finished game, between the beginning and the end of a transaction", () => {
+        vi.mocked(quizGames.hasGameOf).mockImplementation(quizId => quizId === QUIZ_ID);
+
+        service.deleteQuiz(QUIZ_ID);
+
+        expect(quizRepository.hide).toHaveBeenCalledExactlyOnceWith(QUIZ_ID);
+        expect(calls).toEqual(["begin", "hide the quiz", "commit"]);
     });
 });
 
@@ -436,12 +443,12 @@ describe("US-008/CA-38 and US-010/CA-52 - DefaultQuizService.deleteQuiz(id) refu
 
         expect(calls).toEqual(["begin", `ask for the active game of ${QUIZ_ID}`]);
     });
-    it("should delete the quiz and its finished games, asking first, when the active game carries another quiz", () => {
+    it("should delete the quiz, asking first, when the active game carries another quiz", () => {
         vi.mocked(quizGames.hasActiveGameOf).mockImplementation(quizId => { calls.push(`ask for the active game of ${quizId}`); return false; });
 
         service.deleteQuiz(QUIZ_ID);
 
-        expect(calls).toEqual(["begin", `ask for the active game of ${QUIZ_ID}`, "delete the finished games", "delete the quiz", "commit"]);
+        expect(calls).toEqual(["begin", `ask for the active game of ${QUIZ_ID}`, "delete the quiz", "commit"]);
     });
     it("should judge the id and the existence of the quiz before the active game", () => {
         vi.mocked(quizRepository.getById).mockReturnValue(undefined);

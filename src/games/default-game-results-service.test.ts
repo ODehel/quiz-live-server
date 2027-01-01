@@ -36,7 +36,7 @@ function answerOf(questionId: typeof Q1, order: number, answer: SavedAnswer["ans
 function serviceOf(game: Game | undefined, scores: ParticipantScore[] = [], answers: SavedAnswer[] = [], questionIds: typeof Q1[] | null = [Q1, Q2, Q3], currentQuestionIndex = 0): DefaultGameResultsService {
     const games = { getById: (id: string) => id === GAME_ID ? game : undefined } as unknown as GameRepository;
     const reader: GameResultsReader = { participantScores: () => scores, answersOf: () => answers, currentQuestionIndexOf: () => currentQuestionIndex };
-    return new DefaultGameResultsService(games, reader, { getById: () => questionIds === null ? undefined : { question_ids: questionIds } }, new UuidFormatValidator());
+    return new DefaultGameResultsService(games, reader, { getEvenHidden: () => questionIds === null ? undefined : { question_ids: questionIds } }, new UuidFormatValidator());
 }
 
 describe("US-013/CA-1 and CA-2 - DefaultGameResultsService.getResults(id) answers the results of a COMPLETED game", () => {
