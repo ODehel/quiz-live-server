@@ -28,7 +28,8 @@ export interface WsRouteConfiguration {
     wsConnectionPolicy: WsConnectionPolicy;
     maxConnections: number;
     // The base of the absolute URL of a media file announced to the buzzers, written before the path stored (US-016/CA-50 and CA-51).
-    mediaBaseUrl: string;
+    // Asked at each send, never kept: the box can change the address of the hub while it runs.
+    mediaBaseUrl: () => string;
     jinglePaths: JinglePaths;
     // The form of the sound_id of a jingle is judged as the ids of the routes are (US-017/CA-28, decision #1).
     uuidValidator: UuidValidator;

@@ -96,7 +96,8 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const maxWsConnectionsPerMinute: number = readMaxWsConnectionsPerMinute(process.env);
     const discoveryPort: number = readDiscoveryPort(process.env);
     const network = new OsNetwork();
-    const mediaBaseUrl: string = readServerBaseUrl(process.env, port, network);
+    // Read again at each send: the box can change the address of the hub without a restart.
+    const mediaBaseUrl = (): string => readServerBaseUrl(process.env, port, network);
     const clock = new SystemClock();
     // Made on the first start, in the working directory of the hub like the database and the uploads, then reused (US-024/CA-1 and CA-2).
     const certificate = await new DiskHubCertificate(resolve('tls'), () => selfSignedCertificate(clock)).read();

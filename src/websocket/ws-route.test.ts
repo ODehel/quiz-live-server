@@ -81,6 +81,8 @@ describe("WebSocket", () => {
     let registry: ConnectionRegistry;
     let gamePilot: GamePilot;
     let jinglePaths: { pathOf: Mock<JinglePaths["pathOf"]> };
+    // What the hub announces as its address at this moment: the box may change it while the hub runs.
+    let mediaBaseUrlNow: string;
     let mockQuestionRouteConfiguration: QuestionRouteConfiguration;
     let server: QuizServer;
 
@@ -195,6 +197,7 @@ describe("WebSocket", () => {
         };
         registry = new ConnectionRegistry(mockClock);
         gamePilot = { gameState: vi.fn(), adminGameState: vi.fn(), resumptionOf: vi.fn(), replayOf: vi.fn().mockReturnValue([]), completionReplay: vi.fn(), announceTitle: vi.fn(), revealChoices: vi.fn(), recordAnswer: vi.fn(), buzz: vi.fn(), invalidateAnswer: vi.fn().mockReturnValue({ kind: "invalid_state" }), validateAnswer: vi.fn(), closeExpiredSpeedQuestion: vi.fn(), expireQuestion: vi.fn().mockReturnValue(true), announceAllAnswered: vi.fn(), correctQuestion: vi.fn(), moveToNextQuestion: vi.fn(), intermediateRanking: vi.fn(), announceMedia: vi.fn(), mediaToReplay: vi.fn(), secondsLeft: vi.fn() };
+        mediaBaseUrlNow = MEDIA_BASE_URL;
         jinglePaths = { pathOf: vi.fn() };
         mockWsRouteConfiguration = {
             registry,
@@ -208,7 +211,7 @@ describe("WebSocket", () => {
             wsEventReporter: mockWsEventReporter,
             wsConnectionPolicy: new WsConnectionPolicy(15),
             maxConnections: maxConnections,
-            mediaBaseUrl: MEDIA_BASE_URL,
+            mediaBaseUrl: () => mediaBaseUrlNow,
             jinglePaths,
             uuidValidator: new UuidFormatValidator(),
             questionTimer: new QuestionTimer(),
@@ -1984,9 +1987,7 @@ describe("WebSocket", () => {
         buzzer.client.close();
     });
     it("US-019/CA-41 and CA-47 sends the buzzer that authenticates the question_media of the media that the pilot replays, with the URL of its file, right after game_resumed, and reports no media sent", async () => {
-        acceptAnyToken({ "token-B": UserRole.PLAYER });
-        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 25, status: "OPEN", participant_name: "Alice" } });
-        vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
+        resumeWithAnImageToReplay();
 
         const buzzer = authenticateLogging(port, "token-B");
         await vi.waitFor(() => expect(buzzer.messages.length).toBeGreaterThanOrEqual(3));
@@ -1996,6 +1997,19 @@ describe("WebSocket", () => {
         ]);
         expect(mockWsEventReporter.questionMediaSent).not.toHaveBeenCalled();
         buzzer.client.close();
+    });
+    it("US-016/CA-51 writes the address of the hub as it is at each replay of the media, when the box changes it between two reconnections of the buzzer", async () => {
+        resumeWithAnImageToReplay();
+        const first = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(first.messages.length).toBeGreaterThanOrEqual(3));
+        first.client.close();
+        mediaBaseUrlNow = MOVED_MEDIA_BASE_URL;
+
+        const second = authenticateLogging(port, "token-B");
+        await vi.waitFor(() => expect(second.messages.length).toBeGreaterThanOrEqual(3));
+
+        expect(second.messages[2]).toEqual({ type: "question_media", question_index: 2, media: "image", url: MOVED_MEDIA_BASE_URL + IMAGE_PATH });
+        second.client.close();
     });
     it("US-019/CA-27 and CA-41 replays nothing to a buzzer that is sent no game_resumed, whatever the pilot would replay, the media included", async () => {
         acceptAnyToken({ "token-B": UserRole.PLAYER });
@@ -2832,6 +2846,25 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([questionMedia, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[questionMedia, GAME_STATE_SYNC], [questionMedia, GAME_STATE_SYNC]]);
         expect(gamePilot.announceMedia).toHaveBeenCalledExactlyOnceWith(media);
+    });
+    it("US-016/CA-51 writes the address of the hub as it is at each trigger_media, not as it was at the first one, when the box changes it while the hub runs", async () => {
+        await triggerMediaWithTwoBuzzers("image", { kind: "found", question_index: 4, path: IMAGE_PATH });
+        mediaBaseUrlNow = MOVED_MEDIA_BASE_URL;
+
+        const { buzzerMessages } = await triggerMediaWithTwoBuzzers("image", { kind: "found", question_index: 4, path: IMAGE_PATH });
+
+        const questionMedia = { type: "question_media", question_index: 4, media: "image", url: MOVED_MEDIA_BASE_URL + IMAGE_PATH };
+        expect(buzzerMessages).toEqual([[questionMedia, GAME_STATE_SYNC], [questionMedia, GAME_STATE_SYNC]]);
+    });
+    it("US-017/CA-37 writes the address of the hub as it is at each play_sound, when the box changes it while the hub runs", async () => {
+        jinglePaths.pathOf.mockReturnValue(JINGLE_PATH);
+        await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID });
+        mediaBaseUrlNow = MOVED_MEDIA_BASE_URL;
+
+        const { buzzerMessages } = await sendWithTwoBuzzers("admin", { type: "play_sound", sound_id: JINGLE_ID });
+
+        const jingle = { type: "play_sound_url", sound_id: JINGLE_ID, url: MOVED_MEDIA_BASE_URL + JINGLE_PATH };
+        expect(buzzerMessages).toEqual([[jingle, GAME_STATE_SYNC], [jingle, GAME_STATE_SYNC]]);
     });
     it("US-016/CA-52 reports the media sent with the index of the question, the media and the two buzzers reached", async () => {
         await triggerMediaWithTwoBuzzers("sound", { kind: "found", question_index: 4, path: AUDIO_PATH });
@@ -4000,6 +4033,12 @@ describe("WebSocket", () => {
         mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token.split("+")[0]);
         mockExpirationExtractor.extract = vi.fn().mockImplementation((token: string) => FROZEN_NOW_SECONDS + (token.endsWith("+renewed") ? RENEWED_LIFETIME_SECONDS : token.endsWith("+short") ? SHORT_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS));
     }
+    // A buzzer that reconnects to a game in progress, whose question has an image that the pilot replays.
+    function resumeWithAnImageToReplay(): void {
+        acceptAnyToken({ "token-B": UserRole.PLAYER });
+        vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 2, cumulative_score: 25, status: "OPEN", participant_name: "Alice" } });
+        vi.mocked(gamePilot.mediaToReplay).mockReturnValue({ question_index: 2, media: "image", path: IMAGE_PATH });
+    }
     // Every token is valid, is its own subject, and resolves to a participant with the role given for it.
     function acceptAnyToken(roles: Record<string, UserRole>) {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
@@ -4105,6 +4144,7 @@ const INTERMEDIATE_RANKING = [
     { rank: 2, participant_name: "Bob", participant_order: participantOrderOf(2), buzzer_username: null, cumulative_score: 0, total_time_ms: 20000 }
 ];
 const MEDIA_BASE_URL = "https://192.168.1.10:3000";
+const MOVED_MEDIA_BASE_URL = "https://192.168.1.42:3000";
 const IMAGE_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-image.jpg";
 const AUDIO_PATH = "/uploads/questions/019d6cdd-0000-7000-8000-000000000003-audio.wav";
 const JINGLE_ID = "019d9a00-0000-7000-8000-000000000001";
