@@ -129,6 +129,7 @@ export class SqliteQuizRepository implements QuizRepository {
     PRIMARY KEY (QQN_QUIZ_ID, QQN_ORDER)
 )`).run();
     }
+
     // The column came after the first databases: it is added to the table, whether the table was just created or was already there.
     private addHiddenNameIfMissing(): void {
         const columns = this.db.prepare("SELECT name FROM pragma_table_info('T_QUIZ_QUZ')").pluck().all();
