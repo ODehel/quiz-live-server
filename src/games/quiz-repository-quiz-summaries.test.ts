@@ -12,17 +12,17 @@ describe("US-010/CA-69 - Quiz summary read from the quiz repository", () => {
     let summaries: QuizRepositoryQuizSummaries;
 
     beforeEach(() => {
-        quizRepository = { getById: vi.fn() } as unknown as QuizRepository;
+        quizRepository = { getEvenHidden: vi.fn() } as unknown as QuizRepository;
         summaries = new QuizRepositoryQuizSummaries(quizRepository);
     });
 
-    it("gives the name of the quiz and the number of its questions", () => {
-        vi.mocked(quizRepository.getById).mockImplementation(id => id === QUIZ_ID ? { id: QUIZ_ID, name: "Culture générale", question_ids: ["q1", "q2", "q3"] } as Quiz : undefined);
+    it("gives the name of the quiz, even deleted since, and the number of its questions", () => {
+        vi.mocked(quizRepository.getEvenHidden).mockImplementation(id => id === QUIZ_ID ? { id: QUIZ_ID, name: "Culture générale", question_ids: ["q1", "q2", "q3"] } as Quiz : undefined);
 
         expect(summaries.summaryOf(QUIZ_ID)).toEqual({ name: "Culture générale", question_count: 3 });
     });
     it("throws NotFoundError for a quiz unknown to the repository", () => {
-        vi.mocked(quizRepository.getById).mockReturnValue(undefined);
+        vi.mocked(quizRepository.getEvenHidden).mockReturnValue(undefined);
 
         expect(() => summaries.summaryOf(QUIZ_ID)).toThrow(NotFoundError);
     });

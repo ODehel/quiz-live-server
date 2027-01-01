@@ -86,9 +86,9 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-36 | Supprimer un quiz non référencé par une partie active | `204 No Content` sans body |
-| CA-37 | La suppression efface en cascade les entrées dans `T_QUIZ_QUESTION_QQN` (**précisé, décision #175** : par le code, dans la transaction de la suppression ; la DDL n'a pas d'`ON DELETE CASCADE` et aucune migration ne l'ajoute) | Les liaisons quiz-questions sont supprimées |
+| CA-37 | La suppression d'un quiz qu'aucune partie n'a joué efface ses entrées dans `T_QUIZ_QUESTION_QQN` (par le code, dans la transaction de la suppression, décision #175 ; **amendé, décision #304** : un quiz joué garde les siennes, CA-39) | Les liaisons quiz-questions sont supprimées |
 | CA-38 | Supprimer un quiz référencé par une partie dont l'état n'est ni `COMPLETED` ni `IN_ERROR` (partie active, décision #117) | `403 FORBIDDEN` avec code `QUIZ_IN_USE` |
-| CA-39 | Supprimer un quiz référencé uniquement par des parties en état `COMPLETED` ou `IN_ERROR` (**précisé, décision #175** : ces parties sont supprimées avec le quiz, avec leurs participants et leurs réponses, dans la même transaction ; ni migration ni `ON DELETE` ajouté au schéma) | `204 No Content` (la partie est terminée, le quiz et ses parties terminées sont supprimés) |
+| CA-39 | Supprimer un quiz référencé uniquement par des parties en état `COMPLETED` ou `IN_ERROR` (**réécrit, décision #304**, qui remplace la cascade de #175) | `204 No Content`. Le quiz n'existe plus pour l'administrateur : absent de la liste et de son total, `404 NOT_FOUND` en lecture, modification et seconde suppression, `404 QUIZ_NOT_FOUND` à la création d'une partie ; son nom est libre. Ses parties terminées restent, avec leurs participants, leurs réponses et leurs résultats complets (US-013 CA-21) |
 | CA-40 | ID inexistant | `404 NOT_FOUND` |
 | CA-41 | ID mal formé | `400 INVALID_UUID` |
 | CA-42 | Un body éventuel est ignoré silencieusement | Aucune erreur |
@@ -227,12 +227,12 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | 5 | Suppression | `204 No Content`, sans corps (CA-36, CA-39) |
 
 - **`QUIZ_IN_USE` reste en `403`** (CA-38, CA-52, #117) : seulement si la partie active porte ce quiz ; la partie active d'un autre quiz n'empêche rien.
-- **Cascade (CA-39, décision #175)** : les parties `COMPLETED` et `IN_ERROR` du quiz sont supprimées, avec leurs participants et leurs réponses (`ON DELETE CASCADE` existant de `T_GAME_GAM`) ; les parties des autres quiz sont intactes.
-- **Réponse** : `204` sans corps, même quand des parties sont supprimées ; aucun compteur. Angular compte les parties terminées d'un quiz par `GET /api/v1/games` (`quiz_id`, `status`, #159).
-- **Atomicité** : la garde, la suppression des parties, celle des liaisons (CA-37) et celle du quiz dans une seule transaction.
+- **Quiz joué (CA-39, décision #304, remplace la cascade de #175)** : le quiz est masqué, pas effacé ; aucune partie n'est touchée. Son nom passe dans `QUZ_HIDDEN_NAME` et `QUZ_NAME` prend son identifiant, qu'aucun nom valide ne peut égaler (une majuscule initiale est exigée) : la contrainte `UNIQUE` laisse le nom libre. Il est effacé pour de bon avec la dernière partie qui le porte (US-010 CA-47). Un quiz sans partie est effacé tout de suite.
+- **Réponse** : `204` sans corps, que le quiz soit effacé ou masqué.
+- **Atomicité** : la garde, puis le masquage ou la suppression des liaisons (CA-37) et du quiz, dans une seule transaction.
 - **Corps ignoré (CA-42, #82)** : ni le corps ni le `Content-Type` ne sont lus. Un `Content-Type` présent mais vide répond pourtant `415`, comme le `DELETE` d'une question et celui d'une partie (dette existante, `DEBTS.md`).
-- **Aucun message WebSocket** ; le sync de l'admin montre ensuite la plus récente partie terminée restante (décision #178, US-019).
-- **Questions libérées** : les questions du quiz ne sont pas supprimées ; elles redeviennent supprimables si aucun autre quiz ne les porte et si aucune autre partie n'a de réponse pour elles (US-005 CA-44a).
+- **Aucun message WebSocket** ; le sync de l'admin montre toujours la dernière partie, même si son quiz est supprimé (décision #304, US-019).
+- **Questions** : elles ne sont pas supprimées. Celles d'un quiz effacé redeviennent supprimables si aucun autre quiz ne les porte et si aucune partie ne les a jouées ; celles d'un quiz masqué répondent `409 QUESTION_IN_GAME`, jouées ou non, tant qu'une partie de ce quiz existe : les résultats les listent (US-005 CA-44a, décision #304).
 - `Allow` de `/api/v1/quizzes/:id` : `GET, PUT, DELETE` depuis cette tranche (#182, tableau « Headers `Allow` par ressource »).
 
 ### Suppression d'une question — constats reportés (décisions #177 et #179)
@@ -481,7 +481,8 @@ CREATE TABLE IF NOT EXISTS T_QUIZ_QUZ
     QUZ_ID              TEXT PRIMARY KEY,
     QUZ_NAME            TEXT NOT NULL UNIQUE COLLATE NOCASE,
     QUZ_CREATED_AT      TEXT NOT NULL,
-    QUZ_LAST_UPDATED_AT TEXT DEFAULT NULL
+    QUZ_LAST_UPDATED_AT TEXT DEFAULT NULL,
+    QUZ_HIDDEN_NAME     TEXT DEFAULT NULL -- le nom d'un quiz supprimé mais joué (CA-39, décision #304) ; ajoutée au démarrage si elle manque
 );
 
 CREATE TABLE IF NOT EXISTS T_QUIZ_QUESTION_QQN
@@ -628,7 +629,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 
 ### Intégrité référentielle en cascade
 
-La suppression d'un quiz doit supprimer les lignes correspondantes dans `T_QUIZ_QUESTION_QQN` **dans la même transaction** pour garantir la cohérence. La vérification métier (partie active) est effectuée **avant** la suppression, côté application. Décision #175 : ni `ON DELETE CASCADE` ni migration ; le code supprime, dans une seule transaction, après la garde, les parties terminées du quiz (leurs participants et leurs réponses partent par l'`ON DELETE CASCADE` existant de `T_GAME_GAM`), puis les liaisons, puis le quiz.
+La suppression d'un quiz doit supprimer les lignes correspondantes dans `T_QUIZ_QUESTION_QQN` **dans la même transaction** pour garantir la cohérence. La vérification métier (partie active) est effectuée **avant** la suppression, côté application. Pas d'`ON DELETE CASCADE` (décision #175) : le code supprime, dans une seule transaction, après la garde, les liaisons puis le quiz. Un quiz joué est masqué avec ses liaisons (CA-39, décision #304).
 
 ### Remplacement de la liste des questions (PUT)
 

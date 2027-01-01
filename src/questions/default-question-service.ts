@@ -158,7 +158,7 @@ export class DefaultQuestionService implements QuestionService {
             throw new QuestionInQuizError();
         }
 
-        if (this.questionUsage.hasAnswers(question.id)) {
+        if (this.questionUsage.wasPlayed(question.id)) {
             throw new QuestionInGameError();
         }
 

@@ -44,7 +44,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-15 | Récupérer la liste de toutes les parties avec pagination | `200 OK` avec objet paginé (`data`, `page`, `limit`, `total`, `total_pages`) |
+| CA-15 | Récupérer la liste de toutes les parties avec pagination | `200 OK` avec objet paginé (`data`, `page`, `limit`, `total`, `total_pages`) ; chaque partie porte aussi `quiz_name` (décision #304) |
 | CA-16 | Aucune partie en base | `200 OK` avec `data: []`, `total: 0`, `total_pages: 0` |
 | CA-17 | Tri par date de création décroissante dans le tableau `data` (plus récentes en premier) | Ordre garanti |
 | CA-18 | Chaque partie du tableau `data` contient tous les champs enregistrés en base | `id`, `quiz_id`, `status`, `created_at`, `last_updated_at`, `participants` (tableau ordonné) |
@@ -117,7 +117,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-47 | Supprimer une partie quel que soit son statut | `204 No Content` sans body |
+| CA-47 | Supprimer une partie quel que soit son statut | `204 No Content` sans body ; si son quiz était supprimé et qu'elle était la dernière à le porter, il est effacé avec elle (décision #304) |
 | CA-48 | La suppression efface en cascade les entrées dans `T_GAME_PARTICIPANT_GPA` | Les participants sont supprimés |
 | CA-49 | ID inexistant | `404 NOT_FOUND` |
 | CA-50 | ID mal formé | `400 INVALID_UUID` |
@@ -127,7 +127,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 > ⚠️ **Activation de la garde définie en US-008** — Les CA-38 et CA-39 de l'US-008 définissent la garde `QUIZ_IN_USE` qui empêche la suppression d'un quiz référencé par une partie active. Cette US-010, qui introduit les parties et leurs états `PENDING` et `OPEN`, doit **activer cette garde** côté implémentation pour que les CA-38 et CA-39 de l'US-008 soient effectifs.
 
-> **Jalon « préparer ses quiz » ([JALON-preparer-ses-quiz.md](JALON-preparer-ses-quiz.md), décisions #175 et #179).** Aucun CA n'est supprimé ni renuméroté. CA-52 est livré avec `DELETE /api/v1/quizzes/:id` (tranche 3 du jalon) : `403 QUIZ_IN_USE` seulement quand la partie active (`PENDING` comprise, #117) porte ce quiz, et rien n'est alors supprimé. Un quiz que ne portent que des parties `COMPLETED` ou `IN_ERROR` est supprimé avec elles, leurs participants et leurs réponses (cascade par le code, dans une transaction, sans migration ni `ON DELETE` ajouté, US-008 CA-39) ; `204` sans corps, sans compteur. Ordre et autres constats : US-008, « Suppression — constats reportés ».
+> **Jalon « préparer ses quiz » ([JALON-preparer-ses-quiz.md](JALON-preparer-ses-quiz.md), décisions #175 et #179).** Aucun CA n'est supprimé ni renuméroté. CA-52 est livré avec `DELETE /api/v1/quizzes/:id` (tranche 3 du jalon) : `403 QUIZ_IN_USE` seulement quand la partie active (`PENDING` comprise, #117) porte ce quiz, et rien n'est alors supprimé. Un quiz que ne portent que des parties `COMPLETED` ou `IN_ERROR` est supprimé et elles restent (US-008 CA-39, décision #304, qui remplace la cascade de #175) ; `204` sans corps, sans compteur. Ordre et autres constats : US-008, « Suppression — constats reportés ».
 
 | # | Critère | Résultat attendu |
 |---|---|---|
@@ -219,7 +219,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-53 à 55) |
 | 2 | `page` et `limit` (entiers positifs écrits en chiffres, `limit` ≤ 100) | `400 INVALID_PAGINATION` (CA-18b, CA-18c) |
 
-**Réponse.** `200` avec l'objet paginé de CA-15 (`data`, `page`, `limit`, `total`, `total_pages`) ; `page` et `limit` valent `1` et `20` quand ils sont omis (CA-18a), comme pour les quiz et les questions. Chaque élément de `data` porte les six champs de CA-1 et CA-18 : `id`, `quiz_id`, `status`, `created_at`, `last_updated_at` et `participants`, un tableau trié par `order` croissant dont chaque élément porte `order` et `name`, comme `GET /api/v1/games/:id`. Ni `GAM_CURRENT_QUESTION_INDEX` ni `GPA_BUZZER_SUB` ne sont rendus (CA-68 réserve `buzzer_username` à `POST /start`). Toutes les parties comptent, quel que soit leur statut (`COMPLETED` et `IN_ERROR` comprises). Aucune partie : `200`, `data: []`, `total: 0`, `total_pages: 0` (CA-16).
+**Réponse.** `200` avec l'objet paginé de CA-15 (`data`, `page`, `limit`, `total`, `total_pages`) ; `page` et `limit` valent `1` et `20` quand ils sont omis (CA-18a), comme pour les quiz et les questions. Chaque élément de `data` porte les six champs de CA-1 et CA-18, `id`, `quiz_id`, `status`, `created_at`, `last_updated_at` et `participants`, et `quiz_name`, le nom de son quiz, même supprimé depuis (décision #304 ; la liste seule le porte). `participants` est un tableau trié par `order` croissant dont chaque élément porte `order` et `name`, comme `GET /api/v1/games/:id`. Ni `GAM_CURRENT_QUESTION_INDEX` ni `GPA_BUZZER_SUB` ne sont rendus (CA-68 réserve `buzzer_username` à `POST /start`). Toutes les parties comptent, quel que soit leur statut (`COMPLETED` et `IN_ERROR` comprises). Aucune partie : `200`, `data: []`, `total: 0`, `total_pages: 0` (CA-16).
 
 **Tri (CA-17).** Par `created_at` décroissant. **À égalité de `created_at`, le CDC est muet : le code départage par `id` décroissant** (les identifiants sont des UUIDv7, croissants avec le temps), comme la liste des quiz, ce qui garde l'ordre d'une page à l'autre.
 
@@ -237,7 +237,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | 4 | Suppression | `204 No Content`, sans corps (CA-47) |
 
 - **Quel que soit le statut (CA-47).** `PENDING` (annuler un lobby), `OPEN`, `QUESTION_TITLE`, `QUESTION_OPEN`, `QUESTION_BUZZED`, `QUESTION_CLOSED` (abandonner une partie en cours), `COMPLETED` et `IN_ERROR`. La partie supprimée n'est plus active : une nouvelle partie peut être créée (CA-7).
-- **Cascade (CA-48).** Les participants de `T_GAME_PARTICIPANT_GPA` et les réponses de `T_GAME_ANSWER_GAA` (`GAA_GAME_ID` déclare lui aussi `ON DELETE CASCADE`) partent avec la partie. Les clés étrangères reposent sur le réglage par défaut de `better-sqlite3` (actives) : le code n'écrit aucun `PRAGMA foreign_keys`.
+- **Cascade (CA-48).** Les participants de `T_GAME_PARTICIPANT_GPA` et les réponses de `T_GAME_ANSWER_GAA` (`GAA_GAME_ID` déclare lui aussi `ON DELETE CASCADE`) partent avec la partie. Le quiz supprimé qu'elle était la dernière à porter part aussi, dans la même transaction (décision #304). Les clés étrangères reposent sur le réglage par défaut de `better-sqlite3` (actives) : le code n'écrit aucun `PRAGMA foreign_keys`.
 - **Corps ignoré (CA-51).** Le corps n'est jamais lu, quel que soit le `Content-Type` annoncé : JSON (même mal formé ou vide), `text/plain`, XML ou formulaire répondent `204`.
 - **Ce que le hub oublie.** Supprimer la partie active fait oublier au hub la question qu'il tenait en mémoire (MCQ : les réponses reçues et le drapeau « expiré » ; SPEED : le buzz, les invalidés et le temps couru), avant que la ligne disparaisse. Supprimer une autre partie, une partie terminée par exemple, ne lui fait rien oublier : la question de la partie active reste jouable.
 - **Règle du chrono.** Chaque chrono est lancé pour une question, que le hub identifie par sa partie et son index. À son terme, `timer_end` (MCQ) et la clôture d'une SPEED sans buzz n'ont d'effet que si cette partie est la partie active, à cette question, en `QUESTION_OPEN` ; sinon le chrono est ignoré : la question n'est pas expirée ni clôturée et **aucun message** ne part, ni aux buzzers ni à l'admin. Conséquence : une partie abandonnée puis remplacée n'a aucun effet sur la question de la nouvelle partie, même si son chrono arrive à terme après l'ouverture de la première question de la nouvelle partie. Le chrono de la question en cours d'une partie démarrée supprimée est arrêté à la suppression (CA-70, décision #299) ; un chrono déjà dû à cet instant arrive à terme sans rien faire, par la règle ci-dessus.
@@ -679,6 +679,7 @@ CREATE TABLE IF NOT EXISTS T_GAME_PARTICIPANT_GPA
     {
       "id": "018e4f5d-0000-7000-8000-000000000001",
       "quiz_id": "018e4f5c-0000-7000-8000-000000000001",
+      "quiz_name": "Culture générale",
       "status": "PENDING",
       "created_at": "2026-03-14T10:00:00.000Z",
       "last_updated_at": null,

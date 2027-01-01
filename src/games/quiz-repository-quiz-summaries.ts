@@ -8,7 +8,7 @@ export class QuizRepositoryQuizSummaries implements QuizSummaries {
     }
 
     summaryOf(quizId: QuizId): QuizSummary {
-        const quiz = this.repository.getById(quizId);
+        const quiz = this.repository.getEvenHidden(quizId);
         if (quiz === undefined) {
             throw new NotFoundError();
         }

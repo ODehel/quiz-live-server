@@ -38,7 +38,7 @@ describe("QuestionId - the identifier of a question", () => {
             // @ts-expect-error a plain string is not a QuestionId: the quizzes of a question are asked by its QuestionId.
             usage.isInQuiz("019d6cdd-0000-7000-8000-000000000003");
             // @ts-expect-error a plain string is not a QuestionId: the answers of a question are asked by its QuestionId.
-            usage.hasAnswers("019d6cdd-0000-7000-8000-000000000003");
+            usage.wasPlayed("019d6cdd-0000-7000-8000-000000000003");
             // @ts-expect-error a plain string is not a QuestionId: the quizzes holding a question are asked by its QuestionId.
             quizzes.containsQuestion("019d6cdd-0000-7000-8000-000000000003");
             // @ts-expect-error a plain string is not a QuestionId: the answers to a question are asked by its QuestionId.

@@ -51,12 +51,12 @@ describe("QuizId - the identifier of a quiz, as the quizzes, the games and the p
         const asks = (quizGames: QuizGames, gameRepository: GameRepository) => {
             // @ts-expect-error a plain string is not a QuizId: the games of a quiz are asked by its QuizId.
             quizGames.hasActiveGameOf("0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c");
-            // @ts-expect-error a plain string is not a QuizId: the finished games of a quiz are removed by its QuizId.
-            quizGames.deleteFinishedOf("0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c");
+            // @ts-expect-error a plain string is not a QuizId: whether a quiz has a game is asked by its QuizId.
+            quizGames.hasGameOf("0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c");
             // @ts-expect-error a plain string is not a QuizId: the repository of the games is asked by a QuizId.
             gameRepository.hasActiveGameOf("0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c");
-            // @ts-expect-error a plain string is not a QuizId: the repository of the games removes by a QuizId.
-            gameRepository.deleteFinishedOf("0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c");
+            // @ts-expect-error a plain string is not a QuizId: the repository of the games is asked for any game by a QuizId.
+            gameRepository.hasGameOf("0190f2a0-7b5c-7d3e-9a1b-2c3d4e5f6a7c");
         };
         expect(asks).toBeTypeOf("function");
     });

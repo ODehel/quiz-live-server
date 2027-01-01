@@ -43,7 +43,7 @@ let service: DefaultGameService;
 beforeEach(() => {
     clock = { now: vi.fn().mockReturnValue(new Date("2026-11-28T10:00:00Z")) };
     uuidGenerator = { generate: vi.fn().mockReturnValue(GAME_ID) };
-    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), transition: vi.fn(), replaceParticipants: vi.fn(), renameParticipants: vi.fn(), delete: vi.fn(), getAll: vi.fn(), deleteFinishedOf: vi.fn(), hasActiveGameOf: vi.fn(), hasAnswerFor: vi.fn(), count: vi.fn() };
+    gameRepository = { insertIfNoActiveGame: vi.fn().mockReturnValue(true), getById: vi.fn(), start: vi.fn(), transition: vi.fn(), replaceParticipants: vi.fn(), renameParticipants: vi.fn(), delete: vi.fn(), getAll: vi.fn(), hasGameOf: vi.fn(), hasActiveGameOf: vi.fn(), hasAnswerFor: vi.fn(), count: vi.fn() };
     quizExistenceChecker = { exists: vi.fn().mockReturnValue(true) };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
     gameMemory = { forgetGame: vi.fn() };
@@ -51,7 +51,7 @@ beforeEach(() => {
     gameStartAnnouncer = { announce: vi.fn() };
     gameAbandonmentAnnouncer = { announce: vi.fn() };
     gameCompletionAnnouncer = { announce: vi.fn() };
-    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer, gameAbandonmentAnnouncer, gameCompletionAnnouncer);
+    service = new DefaultGameService(clock, uuidGenerator, gameRepository, quizExistenceChecker, new UuidFormatValidator(), connectedBuzzers, gameMemory, quizSummaries, gameStartAnnouncer, gameAbandonmentAnnouncer, gameCompletionAnnouncer, gameRepository);
 });
 
 function create(participants: string[], quizId: string = QUIZ_ID) {
@@ -617,7 +617,7 @@ describe("US-010/CA-15 and CA-16 - DefaultGameService.getAll(page, limit)", () =
         vi.mocked(gameRepository.getAll).mockReturnValue([GAME]);
         vi.mocked(gameRepository.count).mockReturnValue(41);
 
-        expect(service.getAll(2, 20)).toEqual({ data: [GAME], page: 2, limit: 20, total: 41, total_pages: 3 });
+        expect(service.getAll(2, 20)).toEqual({ data: [{ ...GAME, quiz_name: "Culture générale" }], page: 2, limit: 20, total: 41, total_pages: 3 });
         expect(gameRepository.getAll).toHaveBeenCalledExactlyOnceWith(2, 20);
     });
     it("should answer no page at all when no game is stored", () => {
@@ -625,6 +625,13 @@ describe("US-010/CA-15 and CA-16 - DefaultGameService.getAll(page, limit)", () =
         vi.mocked(gameRepository.count).mockReturnValue(0);
 
         expect(service.getAll(1, 20)).toEqual({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
+    });
+    it("should give each game the name of its own quiz", () => {
+        const names: Record<string, string> = { [QUIZ_ID]: "Culture générale", "019d6cdd-30db-7437-ac57-5826c0695333": "Histoire de France" };
+        vi.mocked(quizSummaries.summaryOf).mockImplementation(id => ({ name: names[id] ?? "", question_count: 10 }));
+        vi.mocked(gameRepository.getAll).mockReturnValue([{ ...GAME, quiz_id: quizIdOf("019d6cdd-30db-7437-ac57-5826c0695333") }, GAME]);
+
+        expect(service.getAll(1, 20).data.map(game => game.quiz_name)).toEqual(["Histoire de France", "Culture générale"]);
     });
 });
 

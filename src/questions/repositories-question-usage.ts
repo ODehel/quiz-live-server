@@ -11,7 +11,7 @@ export class RepositoriesQuestionUsage implements QuestionUsage {
         return this.quizLookup.containsQuestion(questionId);
     }
 
-    hasAnswers(questionId: QuestionId): boolean {
-        return this.answerLookup.hasAnswerFor(questionId);
+    wasPlayed(questionId: QuestionId): boolean {
+        return this.answerLookup.hasAnswerFor(questionId) || this.quizLookup.isInHiddenQuiz(questionId);
     }
 }

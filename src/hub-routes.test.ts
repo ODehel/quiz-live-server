@@ -823,9 +823,9 @@ describe('hub quizzes (US-008)', () => {
 // US-008/CA-43 and CA-44, US-005/CA-44 and CA-44a on the real process: index.ts wires the quiz repository and the game repository of the hub (one database,
 // foreign keys active) to the deletion of a question. The rules are proved by src/questions/; here the real API creates the questions and the quiz, and a
 // question is played by writing its answer in the database the way a game leaves it (the update of a quiz retires questions from it).
-describe('hub deletion of a quiz with its finished games (US-008 CA-36 to CA-42, US-010 CA-52)', () => {
+describe('hub deletion of a quiz that keeps its finished games (US-008 CA-36 to CA-42, US-010 CA-52)', () => {
     const STATUS_OF_A_GAME = 'UPDATE T_GAME_GAM SET GAM_STATUS = ? WHERE GAM_ID = ?'
-    const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'Paris', 3100, '2026-11-29T10:00:32.000Z')"
+    const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'A', 3100, '2026-11-29T10:00:32.000Z')"
 
     // The game gets the status and an answer to the question, written in the database file of the running hub.
     function finish(gameId: string, status: string, questionId: string): void {
@@ -855,31 +855,48 @@ describe('hub deletion of a quiz with its finished games (US-008 CA-36 to CA-42,
         expect([quiz.status, game.status]).toEqual([200, 200])
     }, TEST_TIMEOUT_MS)
 
-    it('US-008/CA-36, CA-39 and US-005/CA-44a deletes with 204 and no body a quiz whose only game is finished, removes the game with it, and frees its questions', async () => {
+    it('US-008/CA-36, CA-39 and US-013/CA-21 deletes with 204 and no body a quiz whose only game is finished, and still gives the results of the game, every question of the quiz included, but starts no new game on it', async () => {
         const { request, ids, quizId, gameId } = await startWithAQuizAndItsGame()
         finish(gameId, 'COMPLETED', ids[0] ?? '')
 
         const deleted = await request('DELETE', '/api/v1/quizzes/' + quizId)
         const quiz = await request('GET', '/api/v1/quizzes/' + quizId)
-        const game = await request('GET', '/api/v1/games/' + gameId)
-        const question = await request('DELETE', '/api/v1/questions/' + ids[0])
+        const results = await request('GET', '/api/v1/games/' + gameId + '/results')
+        const replayed = await request('POST', '/api/v1/games', { quiz_id: quizId, participants: ['Alice'] })
 
         expect([deleted.status, await deleted.text()]).toEqual([204, ''])
-        expect([quiz.status, game.status, question.status]).toEqual([404, 404, 204])
+        expect([quiz.status, results.status]).toEqual([404, 200])
+        expect([replayed.status, (await replayed.json() as { error: string }).error]).toEqual([404, 'QUIZ_NOT_FOUND'])
+        expect((await results.json() as { questions: { question_id: string }[] }).questions.map(question => question.question_id)).toEqual(ids)
     }, TEST_TIMEOUT_MS)
 
-    it('US-008/decision 175 keeps the finished game when the quiz itself cannot be removed, and answers the standard 500', async () => {
+    it('US-010/CA-15, CA-47 and US-005/CA-44a names the deleted quiz in the list of the games, keeps its questions as long as its game, then frees them with the game', async () => {
+        const { request, ids, quizId, gameId } = await startWithAQuizAndItsGame()
+        finish(gameId, 'COMPLETED', ids[0] ?? '')
+        await request('DELETE', '/api/v1/quizzes/' + quizId)
+
+        const games = await (await request('GET', '/api/v1/games')).json() as { data: { id: string, quiz_name: string }[] }
+        const kept = await request('DELETE', '/api/v1/questions/' + ids[1])
+        const game = await request('DELETE', '/api/v1/games/' + gameId)
+        const freed = await request('DELETE', '/api/v1/questions/' + ids[1])
+
+        expect(games.data).toMatchObject([{ id: gameId, quiz_name: 'Culture générale' }])
+        expect([kept.status, (await kept.json() as { error: string }).error]).toEqual([409, 'QUESTION_IN_GAME'])
+        expect([game.status, freed.status]).toEqual([204, 204])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-008/decision 175 keeps the quiz when it cannot be hidden, and answers the standard 500', async () => {
         const { request, ids, quizId, gameId } = await startWithAQuizAndItsGame()
         finish(gameId, 'COMPLETED', ids[0] ?? '')
         const database = new Database(join(workDirectory, 'hub.db'))
-        database.prepare("CREATE TRIGGER T_QUIZ_REFUSES_DELETE BEFORE DELETE ON T_QUIZ_QUZ BEGIN SELECT RAISE(ABORT, 'refused'); END").run()
+        database.prepare("CREATE TRIGGER T_QUIZ_REFUSES_UPDATE BEFORE UPDATE ON T_QUIZ_QUZ BEGIN SELECT RAISE(ABORT, 'refused'); END").run()
         database.close()
 
         const failed = await request('DELETE', '/api/v1/quizzes/' + quizId)
-        const game = await request('GET', '/api/v1/games/' + gameId)
+        const quiz = await request('GET', '/api/v1/quizzes/' + quizId)
 
         expect([failed.status, (await failed.json() as { error: string }).error]).toEqual([500, 'INTERNAL_SERVER_ERROR'])
-        expect(game.status).toBe(200)
+        expect(quiz.status).toBe(200)
     }, TEST_TIMEOUT_MS)
 
     it('US-008/CA-40 and CA-41 answers 404 NOT_FOUND to the id of no quiz and 400 INVALID_UUID to a malformed id, and names DELETE among the methods of a quiz', async () => {
@@ -1056,7 +1073,7 @@ describe('hub jingles (US-017)', () => {
 })
 
 describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-44a)', () => {
-    const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'Paris', 3100, '2026-11-29T10:00:32.000Z')"
+    const ANSWER_OF_A_GAME = "INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS, GAA_CREATED_AT) VALUES ('019d9a00-0000-7000-8000-0000000000b1', ?, ?, 1, 'A', 3100, '2026-11-29T10:00:32.000Z')"
 
     // Eleven questions of the real API, the first ten in a quiz: the last one belongs to no quiz.
     async function startWithAQuizOfTenOfElevenQuestions(): Promise<{ request: HubRequest, inQuiz: string, outside: string, quizId: string }> {

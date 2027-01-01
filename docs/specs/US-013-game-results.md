@@ -48,6 +48,12 @@ Actuellement, les resultats sont diffuses question par question via WebSocket (`
 | CA-19 | Question ou la partie s'est arretee | Listee si ses reponses ont ete enregistrees avant l'erreur, absente sinon (voir « Points de vigilance » pour la SPEED sans gagnant) |
 | CA-20 | Partie passee en `IN_ERROR` avant toute question enregistree | `200 OK` avec tous les participants a score 0 et `questions` vide, comme CA-10 |
 
+### Resultats d'une partie dont le quiz est supprime (decision #304)
+
+| # | Critere | Resultat attendu |
+|---|---|---|
+| CA-21 | Recuperer les resultats d'une partie dont le quiz a ete supprime depuis (US-008 CA-39) | `200 OK`, reponse identique a celle d'avant la suppression : classement, questions du quiz dans leur ordre, reponses |
+
 ### Securite et transversalite
 
 Voir [Annexe — Criteres de securite transversaux](../shared/SECURITE-TRANSVERSALE.md)

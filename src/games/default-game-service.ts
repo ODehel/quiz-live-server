@@ -12,12 +12,14 @@ import { GameId, gameIdOf } from "./game-id";
 import { QuizId, quizIdOf } from "../quizzes/quiz-id";
 import { GameMemory } from "./game-memory.interface";
 import { GameRepository } from "./game-repository.interface";
+import { GameRemoval } from "./game-removal.interface";
 import { GameStartAnnouncer } from "./game-start-announcer.interface";
 import { GameAbandonmentAnnouncer } from "./game-abandonment-announcer.interface";
 import { GameCompletionAnnouncer } from "./game-completion-announcer.interface";
 import { GameStatus } from "./game-status.interface";
 import { GameService } from "./game-service.interface";
 import { Game } from "./game.interface";
+import { ListedGame } from "./listed-game.interface";
 import { ImmutableFieldError } from "./immutable-field-error";
 import { InvalidTransitionError } from "./invalid-transition-error";
 import { InvalidUuidError } from "../common/invalid-uuid-error";
@@ -58,7 +60,7 @@ export class DefaultGameService implements GameService {
     constructor(private clock: Clock, private uuidGenerator: UuidGenerator, private gameRepository: GameRepository,
         private quizExistenceChecker: QuizExistenceChecker, private uuidValidator: UuidValidator, private connectedBuzzers: ConnectedBuzzers, private gameMemory: GameMemory,
         private quizSummaries: QuizSummaries, private gameStartAnnouncer: GameStartAnnouncer, private gameAbandonmentAnnouncer: GameAbandonmentAnnouncer,
-        private gameCompletionAnnouncer: GameCompletionAnnouncer) {
+        private gameCompletionAnnouncer: GameCompletionAnnouncer, private gameRemoval: GameRemoval) {
     }
 
     createGame(input: CreateGameInput): Game {
@@ -146,7 +148,7 @@ export class DefaultGameService implements GameService {
         const gameId = this.validGameId(id);
         const status = this.gameRepository.getById(gameId)?.status;
         this.gameMemory.forgetGame(gameId);
-        if (!this.gameRepository.delete(gameId)) {
+        if (!this.gameRemoval.delete(gameId)) {
             throw new NotFoundError();
         }
         // A game started and not finished leaves the buzzers on its last question (CA-70); the others have nothing of it on a buzzer.
@@ -155,8 +157,12 @@ export class DefaultGameService implements GameService {
         }
     }
 
-    getAll(page: number, limit: number): Pagination<Game> {
-        return paginate(this.gameRepository, page, limit);
+    getAll(page: number, limit: number): Pagination<ListedGame> {
+        return paginate({ getAll: (pageAsked, limitAsked) => this.gameRepository.getAll(pageAsked, limitAsked).map(game => this.listed(game)), count: () => this.gameRepository.count() }, page, limit);
+    }
+
+    private listed(game: Game): ListedGame {
+        return { ...game, quiz_name: this.quizSummaries.summaryOf(game.quiz_id).name };
     }
 
     private getStoredGame(id: string): Game {

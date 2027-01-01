@@ -71,12 +71,16 @@ export class DefaultQuizService implements QuizService {
         return this.summarise(quiz);
     }
 
+    // A quiz that was played is hidden, not removed: the results of its games are read from its questions (US-013).
     deleteQuiz(id: QuizId): void {
         const quiz = this.getQuizById(id);
         this.transaction.run(() => {
             this.rejectQuizOfActiveGame(quiz.id);
-            this.quizGames.deleteFinishedOf(quiz.id);
-            this.quizRepository.delete(quiz.id);
+            if (this.quizGames.hasGameOf(quiz.id)) {
+                this.quizRepository.hide(quiz.id);
+            } else {
+                this.quizRepository.delete(quiz.id);
+            }
         });
     }
 

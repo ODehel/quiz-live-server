@@ -485,28 +485,39 @@ function readGameIds(): unknown[] {
     return database.prepare("SELECT GAM_ID FROM T_GAME_GAM ORDER BY GAM_ID").pluck().all();
 }
 
-describe("US-008/CA-36, CA-37 and CA-39 - A quiz is deleted with its links and its finished games on the assembled server", () => {
-    it("answers 204 without a body, and removes the quiz, its links, its finished games with their participants and their answers, and nothing else", async () => {
+describe("US-008/CA-36, CA-37 and CA-39 - A deleted quiz leaves the quizzes and keeps its finished games on the assembled server", () => {
+    it("answers 204 without a body, takes the quiz out of the quizzes, and keeps every game with its participants and its answers, and the links of the quiz", async () => {
         await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
         await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T10:30:00Z", "Histoire de France", [...questionIds].reverse());
         addGame(1, QUIZ_ID, "COMPLETED");
         addGame(2, QUIZ_ID, "IN_ERROR");
-        const keptFinished = addGame(3, OTHER_QUIZ_ID, "COMPLETED");
-        const keptActive = addGame(4, OTHER_QUIZ_ID, "QUESTION_OPEN");
+        addGame(3, OTHER_QUIZ_ID, "QUESTION_OPEN");
+        const [, ...othersBefore] = storedRows();
 
         const response = await deleteQuiz(QUIZ_ID);
 
         expect(response.statusCode).toBe(204);
         expect(response.body).toBe("");
-        expect(database.prepare("SELECT QUZ_ID FROM T_QUIZ_QUZ").pluck().all()).toEqual([OTHER_QUIZ_ID]);
-        expect(database.prepare("SELECT DISTINCT QQN_QUIZ_ID FROM T_QUIZ_QUESTION_QQN").pluck().all()).toEqual([OTHER_QUIZ_ID]);
-        expect(readGameIds()).toEqual([keptFinished, keptActive]);
-        expect(database.prepare("SELECT GPA_GAME_ID FROM T_GAME_PARTICIPANT_GPA ORDER BY 1").pluck().all()).toEqual([keptFinished, keptActive]);
-        expect(database.prepare("SELECT GAA_GAME_ID FROM T_GAME_ANSWER_GAA ORDER BY 1").pluck().all()).toEqual([keptFinished, keptActive]);
-        expect(database.prepare("SELECT COUNT(*) FROM T_QUESTION_QST").pluck().get()).toBe(12);
+        const [, ...others] = storedRows();
+        expect(others).toEqual(othersBefore);
+        expect((await readQuizzes()).json<{ data: { id: string }[], total: number }>()).toMatchObject({ data: [{ id: OTHER_QUIZ_ID }], total: 1 });
+        expect((await server.inject({ method: "GET", url: `/api/v1/quizzes/${QUIZ_ID}`, headers: ADMIN })).statusCode).toBe(404);
     });
-    it("deletes a quiz that has no game, and lets its name be taken again", async () => {
+    it("answers 404 NOT_FOUND to the update and to a second deletion of a deleted quiz that was played", async () => {
         await createQuiz("Culture générale", questionIds);
+        addGame(1, QUIZ_ID, "COMPLETED");
+        await deleteQuiz(QUIZ_ID);
+        const before = storedRows();
+
+        const answers = [await updateQuiz(QUIZ_ID, { name: "Culture révisée", question_ids: questionIds }), await deleteQuiz(QUIZ_ID)];
+
+        expect(answers.map(response => response.statusCode)).toEqual([404, 404]);
+        expect(storedRows()).toEqual(before);
+    });
+    it.each([["that has no game", 0], ["that was played", 1]])("deletes a quiz %s, and lets its name be taken again", async (_case, games) => {
+        await createQuiz("Culture générale", questionIds);
+        Array.from({ length: games }, () => addGame(1, QUIZ_ID, "COMPLETED"));
+        nextQuizId = OTHER_QUIZ_ID;
 
         const response = await deleteQuiz(QUIZ_ID);
         const again = await createQuiz("Culture générale", questionIds);
@@ -528,16 +539,16 @@ describe("US-008/CA-38 and US-010/CA-52 - A quiz that the active game carries is
         expect(response.json()).toEqual({ status: 403, error: "QUIZ_IN_USE", message: "Cannot delete this quiz: it is referenced by an active game." });
         expect(storedRows()).toEqual(before);
     });
-    it("deletes the quiz, and keeps the active game, when the active game carries another quiz", async () => {
+    it("deletes the quiz, and keeps its finished game and the active game, when the active game carries another quiz", async () => {
         await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
         await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T10:30:00Z", "Histoire de France");
-        addGame(1, QUIZ_ID, "COMPLETED");
+        const finished = addGame(1, QUIZ_ID, "COMPLETED");
         const active = addGame(2, OTHER_QUIZ_ID, "OPEN");
 
         const response = await deleteQuiz(QUIZ_ID);
 
         expect(response.statusCode).toBe(204);
-        expect(readGameIds()).toEqual([active]);
+        expect(readGameIds()).toEqual([finished, active]);
     });
 });
 
@@ -605,9 +616,8 @@ describe("US-008/CA-45, CA-46 and CA-47 - The deletion of a quiz is protected an
 });
 
 describe("US-008/decision 175 - A deletion that fails removes nothing on the assembled server", () => {
-    it("answers the standard 500 and keeps the quiz, its links, its finished games, their participants and their answers, when the quiz itself cannot be removed", async () => {
+    it("answers the standard 500 and keeps the quiz and its links when the quiz itself cannot be removed", async () => {
         await createQuiz("Culture générale", questionIds);
-        addGame(1, QUIZ_ID, "COMPLETED");
         database.prepare("CREATE TRIGGER T_QUIZ_REFUSES_DELETE BEFORE DELETE ON T_QUIZ_QUZ BEGIN SELECT RAISE(ABORT, 'refused'); END").run();
         const before = storedRows();
 

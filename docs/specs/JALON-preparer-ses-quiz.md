@@ -8,7 +8,7 @@
 Depuis Angular, l'administrateur prépare une soirée :
 - il corrige une question existante (`PUT`, déjà livré) et supprime une question inutile : une question d'un quiz est refusée en `409 QUESTION_IN_QUIZ`, une question déjà jouée en `409 QUESTION_IN_GAME`, jamais en `500` ;
 - il renomme un quiz et change ses questions et leur ordre (`PUT /api/v1/quizzes/:id`) ;
-- il supprime un quiz : les parties terminées qui le portent partent avec lui ; le quiz de la partie active est refusé en `403 QUIZ_IN_USE`.
+- il supprime un quiz : les parties terminées qui le portent partent avec lui (**remplacé par la décision #304** : elles restent, avec leurs résultats) ; le quiz de la partie active est refusé en `403 QUIZ_IN_USE`.
 
 **Tout le reste est repoussé après le jalon** : filtres de la liste des questions (US-006), médias (US-016), `PATCH` des questions (US-007). Les filtres de la liste des quiz (US-008 CA-18 et CA-19) sont déjà livrés au hub ; c'est Angular qui ne les affiche pas (décision Q9 du cadrage, hors de ce dépôt).
 

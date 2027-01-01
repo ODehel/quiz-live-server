@@ -7,7 +7,7 @@ import { FinalRanking, GameResults, QuestionAnswerOutcome, QuestionOutcome } fro
 import { GameResultsService } from "./game-results-service.interface";
 import { gameIdOf } from "./game-id";
 import { InvalidUuidError } from "../common/invalid-uuid-error";
-import { QuizQuestionOrderLookup } from "./quiz-question-order-lookup.interface";
+import { PlayedQuizLookup } from "./played-quiz-lookup.interface";
 import { ParticipantScore } from "./game-pilot-repository.interface";
 import { placeParticipants } from "./ranking";
 
@@ -15,7 +15,7 @@ import { placeParticipants } from "./ranking";
 const SPEED_WIN = "SPEED_WIN";
 
 export class DefaultGameResultsService implements GameResultsService {
-    constructor(private readonly games: GameRepository, private readonly reader: GameResultsReader, private readonly quizOrders: QuizQuestionOrderLookup,
+    constructor(private readonly games: GameRepository, private readonly reader: GameResultsReader, private readonly playedQuizzes: PlayedQuizLookup,
         private readonly uuidValidator: UuidValidator) {
     }
 
@@ -31,7 +31,7 @@ export class DefaultGameResultsService implements GameResultsService {
         if (game.status !== "COMPLETED" && game.status !== "IN_ERROR") {
             throw new GameNotCompletedError();
         }
-        const questionIds: string[] = this.quizOrders.getById(game.quiz_id)?.question_ids ?? [];
+        const questionIds: string[] = this.playedQuizzes.getEvenHidden(game.quiz_id)?.question_ids ?? [];
         const questions = questionsOf(questionIds, this.reader.answersOf(gameId));
         return {
             game_id: game.id, quiz_id: game.quiz_id, status: game.status,

@@ -12,7 +12,7 @@ describe("US-008/CA-43 and US-005/CA-44a - Question usage read from the quizzes 
     let usage: RepositoriesQuestionUsage;
 
     beforeEach(() => {
-        quizLookup = { containsQuestion: vi.fn().mockReturnValue(false) };
+        quizLookup = { containsQuestion: vi.fn().mockReturnValue(false), isInHiddenQuiz: vi.fn().mockReturnValue(false) };
         answerLookup = { hasAnswerFor: vi.fn().mockReturnValue(false) };
         usage = new RepositoriesQuestionUsage(quizLookup, answerLookup);
     });
@@ -24,16 +24,23 @@ describe("US-008/CA-43 and US-005/CA-44a - Question usage read from the quizzes 
         expect(usage.isInQuiz(questionIdOf("019d6c17-1c08-7161-9358-fe4a116fb301"))).toBe(false);
     });
 
-    it("should tell that a question with a recorded answer has answers, asking the answers about that question", () => {
+    it("should tell that a question with a recorded answer was played, asking the answers about that question", () => {
         vi.mocked(answerLookup.hasAnswerFor).mockImplementation(id => id === QUESTION_ID);
 
-        expect(usage.hasAnswers(QUESTION_ID)).toBe(true);
-        expect(usage.hasAnswers(questionIdOf("019d6c17-1c08-7161-9358-fe4a116fb301"))).toBe(false);
+        expect(usage.wasPlayed(QUESTION_ID)).toBe(true);
+        expect(usage.wasPlayed(questionIdOf("019d6c17-1c08-7161-9358-fe4a116fb301"))).toBe(false);
+    });
+
+    it("should tell that a question of a deleted quiz whose games are kept was played, though it has no answer, and is in no quiz", () => {
+        vi.mocked(quizLookup.isInHiddenQuiz).mockImplementation(id => id === QUESTION_ID);
+
+        expect([usage.wasPlayed(QUESTION_ID), usage.isInQuiz(QUESTION_ID)]).toEqual([true, false]);
+        expect(usage.wasPlayed(questionIdOf("019d6c17-1c08-7161-9358-fe4a116fb301"))).toBe(false);
     });
 
     it("should not mix the two answers up", () => {
         vi.mocked(quizLookup.containsQuestion).mockReturnValue(true);
 
-        expect(usage.hasAnswers(QUESTION_ID)).toBe(false);
+        expect(usage.wasPlayed(QUESTION_ID)).toBe(false);
     });
 });

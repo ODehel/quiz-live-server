@@ -51,7 +51,7 @@ function buildServer(maxRequestsPerMinute: number): QuizServer {
         ...adminProtection,
         gameService: new DefaultGameService({ now: () => new Date(now) }, { generate: () => nextGameId }, new SqliteGameRepository(memoryDatabase),
             new QuizRepositoryExistenceChecker(new SqliteQuizRepository(memoryDatabase)), new UuidFormatValidator(), new ConnectionRegistryConnectedBuzzers(registry), { forgetGame: () => { } },
-            new QuizRepositoryQuizSummaries(new SqliteQuizRepository(memoryDatabase)), new ConnectionRegistryGameStartAnnouncer(registry, new SystemSounds(registry, { systemSoundSent: () => { }, systemSoundNoTargets: () => { }, systemSoundSendFailed: () => { }, systemSoundTargetNotConnected: () => { } })), new ConnectionRegistryGameAbandonmentAnnouncer(registry, new QuestionTimer()), new ConnectionRegistryGameCompletionAnnouncer(registry, new SqliteGameRepository(memoryDatabase), { usernameOf: () => Promise.resolve('quiz_buzzer_01') })),
+            new QuizRepositoryQuizSummaries(new SqliteQuizRepository(memoryDatabase)), new ConnectionRegistryGameStartAnnouncer(registry, new SystemSounds(registry, { systemSoundSent: () => { }, systemSoundNoTargets: () => { }, systemSoundSendFailed: () => { }, systemSoundTargetNotConnected: () => { } })), new ConnectionRegistryGameAbandonmentAnnouncer(registry, new QuestionTimer()), new ConnectionRegistryGameCompletionAnnouncer(registry, new SqliteGameRepository(memoryDatabase), { usernameOf: () => Promise.resolve('quiz_buzzer_01') }), new SqliteGameRepository(memoryDatabase)),
         gameResultsService: new DefaultGameResultsService(new SqliteGameRepository(memoryDatabase), new SqliteGameRepository(memoryDatabase), new SqliteQuizRepository(memoryDatabase), new UuidFormatValidator()),
         uuidValidator: new UuidFormatValidator()
     };
@@ -254,7 +254,7 @@ describe("US-010/CA-53, CA-54 and CA-56 - The game resource is protected and nam
 });
 
 describe("US-010/CA-15 to CA-18 - The games are listed, on the assembled server", () => {
-    it("answers the games, whatever their status, the most recent first, each with its six fields and its participants in the order of the request", async () => {
+    it("answers the games, whatever their status, the most recent first, each with its six fields, the name of its quiz and its participants in the order of the request", async () => {
         const first = await createGame(["Zoé", "Alice"]);
         memoryDatabase.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED', GAM_LAST_UPDATED_AT = ?").run("2026-11-28T11:30:00.000Z");
         now = "2026-11-28T12:00:00Z";
@@ -265,10 +265,10 @@ describe("US-010/CA-15 to CA-18 - The games are listed, on the assembled server"
 
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual({
-            data: [second.json(), { ...first.json<object>(), status: "COMPLETED", last_updated_at: "2026-11-28T11:30:00.000Z" }],
+            data: [{ ...second.json<object>(), quiz_name: "Culture générale" }, { ...first.json<object>(), quiz_name: "Culture générale", status: "COMPLETED", last_updated_at: "2026-11-28T11:30:00.000Z" }],
             page: 1, limit: 20, total: 2, total_pages: 1
         });
-        expect(response.json<{ data: object[] }>().data.map(game => Object.keys(game).sort())).toEqual(Array(2).fill(["created_at", "id", "last_updated_at", "participants", "quiz_id", "status"]));
+        expect(response.json<{ data: object[] }>().data.map(game => Object.keys(game).sort())).toEqual(Array(2).fill(["created_at", "id", "last_updated_at", "participants", "quiz_id", "quiz_name", "status"]));
     });
     it("answers the page and the limit asked for, with the total of the games and of the pages", async () => {
         await createGame(["Alice"]);

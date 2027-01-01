@@ -368,3 +368,95 @@ describe("US-008/CA-18 - SqliteQuizRepository.getAll(page, limit, name) keeps th
         expect(repository.getAll(1, 20, name)).toEqual([]);
     });
 });
+
+describe("US-008/CA-39 - SqliteQuizRepository.hide(id) takes a played quiz out of the quizzes and keeps it for its games", () => {
+    it("should no longer read, list nor count the quiz, and keep the others", () => {
+        const other = quizOf({ id: ANOTHER_QUIZ_ID, name: "Autre quiz" });
+        repository.insert(quizOf());
+        repository.insert(other);
+
+        repository.hide(QUIZ_ID);
+
+        expect(repository.getById(QUIZ_ID)).toBeUndefined();
+        expect(repository.getById(ANOTHER_QUIZ_ID)).toEqual(other);
+        expect(repository.getAll(1, 20, "").map(quiz => quiz.id)).toEqual([ANOTHER_QUIZ_ID]);
+        expect(repository.count("")).toBe(1);
+    });
+    it("should find the hidden quiz by no name, neither its own nor its id", () => {
+        repository.insert(quizOf());
+
+        repository.hide(QUIZ_ID);
+
+        expect(["Culture", QUIZ_ID].map(name => [repository.getAll(1, 20, name), repository.count(name)])).toEqual([[[], 0], [[], 0]]);
+    });
+    it("should free the name of the quiz, for a new quiz then for the same name hidden a second time", () => {
+        repository.insert(quizOf());
+        repository.hide(QUIZ_ID);
+
+        expect(repository.isNameTaken("Culture générale", ANOTHER_QUIZ_ID)).toBe(false);
+        repository.insert(quizOf({ id: ANOTHER_QUIZ_ID }));
+        expect(() => repository.hide(ANOTHER_QUIZ_ID)).not.toThrow();
+    });
+    it("should still give the quiz, with its name and its ordered questions, to who asks for the hidden ones too", () => {
+        const quiz = quizOf({ question_ids: [...QUESTION_IDS].reverse() });
+        repository.insert(quiz);
+        repository.hide(QUIZ_ID);
+
+        expect(repository.getEvenHidden(QUIZ_ID)).toEqual(quiz);
+    });
+    it("should give a quiz that is not hidden too, and nothing for the id of no quiz", () => {
+        repository.insert(quizOf());
+
+        expect(repository.getEvenHidden(QUIZ_ID)).toEqual(quizOf());
+        expect(repository.getEvenHidden(ANOTHER_QUIZ_ID)).toBeUndefined();
+    });
+});
+
+describe("US-008/CA-43 and US-005/CA-44a - SqliteQuizRepository tells the questions of the quizzes from those of the hidden ones", () => {
+    it("should tell a question of a quiz in a quiz, and not in a hidden one", () => {
+        repository.insert(quizOf());
+
+        expect(QUESTION_IDS.slice(0, 1).map(id => [repository.containsQuestion(id), repository.isInHiddenQuiz(id)])).toEqual([[true, false]]);
+    });
+    it("should tell a question of a hidden quiz in a hidden quiz, and no longer in a quiz", () => {
+        repository.insert(quizOf({ question_ids: QUESTION_IDS.slice(0, 9) }));
+        repository.hide(QUIZ_ID);
+
+        expect(QUESTION_IDS.slice(8).map(id => [repository.containsQuestion(id), repository.isInHiddenQuiz(id)])).toEqual([[false, true], [false, false]]);
+    });
+});
+
+describe("US-010/CA-47 - SqliteQuizRepository.purgeHidden(id) removes a hidden quiz for good", () => {
+    it("should remove the hidden quiz and its links, and no other hidden quiz", () => {
+        repository.insert(quizOf());
+        repository.insert(quizOf({ id: ANOTHER_QUIZ_ID, name: "Autre quiz" }));
+        repository.hide(QUIZ_ID);
+        repository.hide(ANOTHER_QUIZ_ID);
+
+        repository.purgeHidden(QUIZ_ID);
+
+        expect(repository.getEvenHidden(QUIZ_ID)).toBeUndefined();
+        expect(repository.getEvenHidden(ANOTHER_QUIZ_ID)?.question_ids).toEqual(QUESTION_IDS);
+        expect(database.prepare("SELECT COUNT(*) FROM T_QUIZ_QUESTION_QQN WHERE QQN_QUIZ_ID = ?").pluck().get(QUIZ_ID)).toBe(0);
+    });
+    it("should leave a quiz that is not hidden as it is", () => {
+        repository.insert(quizOf());
+
+        repository.purgeHidden(QUIZ_ID);
+
+        expect(repository.getById(QUIZ_ID)).toEqual(quizOf());
+    });
+});
+
+describe("US-008/schema - SqliteQuizRepository opens a database made before a quiz could be hidden", () => {
+    it("should keep the quizzes already stored, hide them like the others, and open the database again", () => {
+        repository.insert(quizOf());
+        database.prepare("ALTER TABLE T_QUIZ_QUZ DROP COLUMN QUZ_HIDDEN_NAME").run();
+
+        const reopened = new SqliteQuizRepository(database);
+
+        expect(reopened.getById(QUIZ_ID)).toEqual(quizOf());
+        reopened.hide(QUIZ_ID);
+        expect(new SqliteQuizRepository(database).getEvenHidden(QUIZ_ID)).toEqual(quizOf());
+    });
+});
