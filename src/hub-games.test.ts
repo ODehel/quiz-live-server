@@ -736,8 +736,8 @@ describe('hub games (US-010, US-011)', () => {
             const gameCompleted = {
                 type: 'game_completed',
                 ranking: [
-                    { rank: 1, participant_name: 'Alice', cumulative_score: 100, total_time_ms: expect.any(Number) as unknown },
-                    { rank: 2, participant_name: 'Bob', cumulative_score: 0, total_time_ms: expect.any(Number) as unknown }
+                    { rank: 1, participant_name: 'Alice', cumulative_score: 100, total_time_ms: expect.any(Number) as unknown, buzzer_username: 'quiz_buzzer_01' },
+                    { rank: 2, participant_name: 'Bob', cumulative_score: 0, total_time_ms: expect.any(Number) as unknown, buzzer_username: 'quiz_buzzer_02' }
                 ]
             }
             expect(stateBefore).toEqual({ index: 9, status: 'QUESTION_CLOSED' })
@@ -1099,7 +1099,7 @@ describe('hub games (US-010, US-011)', () => {
                 }
 
                 await send(hall, hall.admin, { type: 'trigger_next_question' })
-                const gameCompleted = { type: 'game_completed', ranking: rankingOf(defined(TURNS.at(-1)).scores, mcqPlayed) }
+                const gameCompleted = { type: 'game_completed', ranking: rankingOf(defined(TURNS.at(-1)).scores, mcqPlayed).map(line => ({ ...line, buzzer_username: buzzerNameOf(line.participant_name) })) }
                 const completed = takeReceived(hall)
                 expect(completed).toEqual([[gameCompleted], ...hall.players.map(() => [gameCompleted, playSound('GAME_END')])])
                 expect(await statusOf(hall.request, hall.gameId)).toBe('COMPLETED')

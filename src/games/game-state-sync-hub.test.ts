@@ -414,7 +414,7 @@ describe("US-019/CA-15 - The state of a game that is COMPLETED, when no game is 
             type: "game_state_sync", status: "COMPLETED", question_index: 1, quiz_id: MCQ_QUIZ_ID, connected_buzzers: ["quiz_buzzer_01", "quiz_buzzer_02"],
             participants: [{ order: 1, name: "Alice", cumulative_score: 20, buzzer_username: "quiz_buzzer_01" }, { order: 2, name: "Bob", cumulative_score: 0, buzzer_username: "quiz_buzzer_02" }]
         });
-        expect(state.ranking).toEqual(completed.ranking);
+        expect(completed.ranking).toMatchObject(state.ranking as object);
         expect(state.ranking).toMatchObject([{ rank: 1, participant_name: "Alice", cumulative_score: 20 }, { rank: 2, participant_name: "Bob", cumulative_score: 0 }]);
         expectNoQuestionTime(state);
     });

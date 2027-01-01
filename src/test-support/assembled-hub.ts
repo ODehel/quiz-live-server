@@ -117,7 +117,7 @@ export function buildHub(parts: HubParts): QuizServer {
         game: {
             ...adminProtection,
             gameService: new DefaultGameService(clock, uuids, gameRepository, new QuizRepositoryExistenceChecker(new SqliteQuizRepository(database)), new UuidFormatValidator(), connectedBuzzers, pilot,
-                new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer), new ConnectionRegistryGameCompletionAnnouncer(registry, gameRepository)),
+                new QuizRepositoryQuizSummaries(new SqliteQuizRepository(database)), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer), new ConnectionRegistryGameCompletionAnnouncer(registry, gameRepository, parts.buzzerUsernames)),
             gameResultsService: new DefaultGameResultsService(gameRepository, gameRepository, new SqliteQuizRepository(database), new UuidFormatValidator()),
             uuidValidator: new UuidFormatValidator()
         },

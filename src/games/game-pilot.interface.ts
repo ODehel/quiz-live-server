@@ -5,6 +5,7 @@ import { ParticipantOrder } from "./participant-order";
 import { AnswerValue } from "./question-answers";
 import { QuizId } from "../quizzes/quiz-id";
 import { McqQuestionResult, SpeedQuestionResult } from "./question-result";
+import { FinalRankingRow } from "./final-ranking";
 import { RankedParticipant } from "./ranking";
 
 export interface QuestionTitle {
@@ -135,7 +136,7 @@ export type QuestionCorrection =
 
 export type NextQuestionMove =
     | { kind: "moved" }
-    | { kind: "completed", ranking: RankedParticipant[] }
+    | { kind: "completed", ranking: FinalRankingRow[] }
     | { kind: "invalid_state" };
 
 // The question a timer is started for: its game and its index. The end of that timer concerns this question only, whatever is open when it ends.
@@ -194,7 +195,7 @@ export type ReplayedMessage =
     | McqQuestionResult
     | SpeedQuestionResult
     | { type: "intermediate_ranking", ranking: IntermediateRankingRow[] }
-    | { type: "game_completed", ranking: RankedParticipant[] };
+    | { type: "game_completed", ranking: FinalRankingRow[] };
 
 // A line of the intermediate ranking: the place of a participant with its order and the username of its buzzer, null when it has none.
 export interface IntermediateRankingRow extends RankedParticipant {
@@ -234,7 +235,7 @@ export interface GamePilot {
     // What the buzzer with that subject is sent again of the question in play now, in the order it is sent. Read in one step, without waiting.
     replayOf(sub: BuzzerSub): ReplayedMessage[];
     // What a buzzer is told when it authenticates while no game is in progress: the final ranking of the last game, when it is over; undefined otherwise. Read in one step, without waiting.
-    completionReplay(): ReplayedMessage | undefined;
+    completionReplay(): Promise<ReplayedMessage | undefined>;
     announceTitle(): TitleAnnouncement;
     revealChoices(): ChoicesRevelation;
     // The answer of the buzzer with that subject to the question open now; the value is whatever the buzzer sent.
@@ -260,7 +261,7 @@ export interface GamePilot {
     // Closes the question open now: scores it, saves the result of every participant and moves the game to QUESTION_CLOSED.
     correctQuestion(): QuestionCorrection;
     // Opens the next question of the quiz: the game goes back to OPEN with the next question index.
-    moveToNextQuestion(): NextQuestionMove;
+    moveToNextQuestion(): Promise<NextQuestionMove>;
     // The ranking of the game between two questions, read from the scores saved: nothing is written and the status of the game does not change.
     intermediateRanking(): Promise<IntermediateRankingOutcome>;
     // The file of the image or of the sound of the question to come, which the master announces: the media found is kept in memory, as the one replayed from then on

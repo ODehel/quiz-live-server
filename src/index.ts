@@ -144,8 +144,10 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     };
     // The questions of a quiz, as the pilot plays them and as the recovery of a game reads whether one follows.
     const quizQuestions = new RepositoryQuizQuestions(quizRepository, questionRepository);
+    // The usernames of the buzzers, as the pilot and the announcer of a game completed by force name them.
+    const buzzerUsernames = new UserRepositoryBuzzerUsernames(userRepository);
     // One pilot for the whole hub: the WebSocket route drives it, and the deletion of a game has it forget the question.
-    const gamePilot = new DefaultGamePilot(clock, new RetryingGamePilotRepository(gameRepository, new SystemPause()), quizQuestions, connectedBuzzers, new Uuidv7Generator(), new UserRepositoryBuzzerUsernames(userRepository));
+    const gamePilot = new DefaultGamePilot(clock, new RetryingGamePilotRepository(gameRepository, new SystemPause()), quizQuestions, connectedBuzzers, new Uuidv7Generator(), buzzerUsernames);
     // The timer of the question open now: the route drives it, and the deletion of a game cancels it.
     const questionTimer = new QuestionTimer();
     const wsRouteConfiguration: WsRouteConfiguration = {
@@ -192,7 +194,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const gameRouteConfiguration: GameRouteConfiguration = {
         ...adminProtection,
         gameService: new DefaultGameService(clock, new Uuidv7Generator(), gameRepository, new QuizRepositoryExistenceChecker(quizRepository), gameUuidValidator, connectedBuzzers, gamePilot,
-            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer), new ConnectionRegistryGameCompletionAnnouncer(registry, gameRepository)),
+            new QuizRepositoryQuizSummaries(quizRepository), new ConnectionRegistryGameStartAnnouncer(registry, systemSounds), new ConnectionRegistryGameAbandonmentAnnouncer(registry, questionTimer), new ConnectionRegistryGameCompletionAnnouncer(registry, gameRepository, buzzerUsernames)),
         gameResultsService: new DefaultGameResultsService(gameRepository, gameRepository, quizRepository, gameUuidValidator),
         uuidValidator: gameUuidValidator
     };

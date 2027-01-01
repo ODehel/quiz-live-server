@@ -392,7 +392,7 @@ describe("US-010/CA-71 - A game completed by force tells the buzzers the ranking
         await complete("PUT", gameId);
 
         await Promise.all([hall.alice, hall.bob, hall.admin].map(client => receivedSince(client)));
-        const completed = { type: "game_completed", ranking: [{ rank: 1, participant_name: "Alice", cumulative_score: 0, total_time_ms: 0 }, { rank: 1, participant_name: "Bob", cumulative_score: 0, total_time_ms: 0 }] };
+        const completed = { type: "game_completed", ranking: [{ rank: 1, participant_name: "Alice", cumulative_score: 0, total_time_ms: 0, buzzer_username: "alice" }, { rank: 1, participant_name: "Bob", cumulative_score: 0, total_time_ms: 0, buzzer_username: "bob" }] };
         expect(hall.alice.inbox.slice(marks.alice)[0]).toEqual(completed);
         expect(hall.bob.inbox.slice(marks.bob)[0]).toEqual(completed);
         expect(await receivedSince(hall.admin, marks.admin)).toEqual([]);

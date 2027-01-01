@@ -10,6 +10,7 @@ import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, Buzz
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
+import { FinalRankingRow, finalRankingOf } from "./final-ranking";
 import { placeParticipants, rankingOf, rankParticipants, standingOf } from "./ranking";
 import { QuestionId } from "../questions/question-id";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
@@ -83,9 +84,9 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     }
 
     // The final ranking of the last game once it is over, as game_completed sent it, read from the scores saved: it survives a restart of the hub.
-    completionReplay(): ReplayedMessage | undefined {
+    async completionReplay(): Promise<ReplayedMessage | undefined> {
         const game = this.games.getLast();
-        return game?.status === "COMPLETED" ? { type: "game_completed", ranking: rankingOf(this.games.participantScores(game.id)) } : undefined;
+        return game?.status === "COMPLETED" ? { type: "game_completed", ranking: await this.finalRankingOf(game.id) } : undefined;
     }
 
     // The ranking that the master had shown, while the game is still in the status and at the question where it was shown; nothing once either has changed.
@@ -167,6 +168,10 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
                 order, name, cumulative_score: score, buzzer_username: await this.usernameOfBuzzer(buzzer_sub)
             })))
         };
+    }
+
+    private finalRankingOf(gameId: GameId): Promise<FinalRankingRow[]> {
+        return finalRankingOf(this.games.participantScores(gameId), this.buzzerUsernames);
     }
 
     // The username of the buzzer assigned to a participant, null when it has none.
@@ -352,7 +357,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         };
     }
 
-    moveToNextQuestion(): NextQuestionMove {
+    async moveToNextQuestion(): Promise<NextQuestionMove> {
         const game = this.activeGameIn("QUESTION_CLOSED");
         if (game === undefined) {
             return { kind: "invalid_state" };
@@ -362,8 +367,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
             this.games.moveToQuestion(game.id, nextIndex, this.clock.now().toISOString());
             return { kind: "moved" };
         }
-        // The scores are saved by the correction, so they are read before the write: a read that fails leaves the game QUESTION_CLOSED.
-        const ranking = rankingOf(this.games.participantScores(game.id));
+        // The scores are saved by the correction, so they are read, and the usernames of the buzzers with them, before the write: a read that fails leaves the game QUESTION_CLOSED.
+        const ranking = await this.finalRankingOf(game.id);
         this.games.transition(game.id, "COMPLETED", this.clock.now().toISOString());
         return { kind: "completed", ranking };
     }

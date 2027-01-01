@@ -708,13 +708,15 @@
             "rank": 1,
             "participant_name": "Alice",
             "cumulative_score": 30,
-            "total_time_ms": 7500
+            "total_time_ms": 7500,
+            "buzzer_username": "quiz_buzzer_01"
           },
           {
             "rank": 2,
             "participant_name": "Bob",
             "cumulative_score": 0,
-            "total_time_ms": 7000
+            "total_time_ms": 7000,
+            "buzzer_username": "quiz_buzzer_02"
           }
         ]
       }
@@ -1102,13 +1104,15 @@
             "rank": 1,
             "participant_name": "Alice",
             "cumulative_score": 30,
-            "total_time_ms": 7500
+            "total_time_ms": 7500,
+            "buzzer_username": "quiz_buzzer_01"
           },
           {
             "rank": 2,
             "participant_name": "Bob",
             "cumulative_score": 0,
-            "total_time_ms": 7000
+            "total_time_ms": 7000,
+            "buzzer_username": "quiz_buzzer_02"
           }
         ]
       }

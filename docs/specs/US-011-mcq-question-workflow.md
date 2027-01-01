@@ -104,7 +104,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-30 | Le maître du jeu envoie `trigger_next_question` depuis Angular | Si questions restantes : `GAM_CURRENT_QUESTION_INDEX` incrémenté, partie repasse en `OPEN` |
-| CA-31 | Si c'était la dernière question, la partie passe en `COMPLETED`, puis le serveur diffuse `game_completed` à tous les buzzers connectés et à Angular (décision #120) | `GAM_STATUS` mis à jour en base à `COMPLETED` avant la diffusion ; `game_completed` porte le classement final calculé sur les scores persistés (format ci-dessous) |
+| CA-31 | Si c'était la dernière question, la partie passe en `COMPLETED`, puis le serveur diffuse `game_completed` à tous les buzzers connectés et à Angular (décision #120) | `GAM_STATUS` mis à jour en base à `COMPLETED` avant la diffusion ; `game_completed` porte le classement final calculé sur les scores persistés (format ci-dessous) ; **décision #303** : chaque ligne porte aussi `buzzer_username` (le compte du buzzer du participant, `null` sans siège), comme `intermediate_ranking` (US-014) ; les usernames sont lus avant l'écriture de `COMPLETED` : une lecture qui échoue laisse la partie `QUESTION_CLOSED` |
 | CA-32 | `trigger_next_question` reçu alors que l'état n'est pas `QUESTION_CLOSED` | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 
 > **Précisions du code (décision #142).**

@@ -60,7 +60,7 @@ beforeEach(() => {
         questionAt: vi.fn().mockReturnValue({ id: QUESTION_ID, type: "MCQ", title: "Quelle est la capitale de la France ?", time_limit: 30, choices: CHOICES, correct_answer: "Paris", points: 10 })
     };
     connectedBuzzers = { inConnectionOrder: vi.fn().mockReturnValue([]) };
-    buzzerUsernames = { usernameOf: vi.fn() };
+    buzzerUsernames = { usernameOf: vi.fn((sub: string) => Promise.resolve(`user of ${sub}`)) };
     let generated = 0;
     uuids = { generate: vi.fn(() => `019d9a00-0000-7000-8000-00000000010${++generated}`) };
     pilot = new DefaultGamePilot(clock, games, quizQuestions, connectedBuzzers, uuids, buzzerUsernames);
@@ -1423,10 +1423,10 @@ describe("US-011/CA-26 and decision #136 - DefaultGamePilot.correctQuestion() ra
 });
 
 describe("US-011/CA-30 - DefaultGamePilot.moveToNextQuestion() opens the next question of the quiz", () => {
-    it("should move the game to the next index, OPEN, at the date of the message, and report that it moved, when the quiz has a question at that place", () => {
+    it("should move the game to the next index, OPEN, at the date of the message, and report that it moved, when the quiz has a question at that place", async () => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
 
-        expect(pilot.moveToNextQuestion()).toEqual({ kind: "moved" });
+        expect(await pilot.moveToNextQuestion()).toEqual({ kind: "moved" });
 
         expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 3);
         expect(games.moveToQuestion).toHaveBeenCalledExactlyOnceWith(GAME_ID, 3, "2026-11-29T10:00:00.000Z");
@@ -1441,11 +1441,11 @@ function closeLastQuestion(): void {
 }
 
 describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() completes the game after the last question", () => {
-    it("should write the COMPLETED status at the date of the message, keep the question index, and report that the game is completed, when the quiz has no question at the next place", () => {
+    it("should write the COMPLETED status at the date of the message, keep the question index, and report that the game is completed, when the quiz has no question at the next place", async () => {
         closeLastQuestion();
         standingsBefore({ score: 10, total_time_ms: 1000 });
 
-        expect(pilot.moveToNextQuestion().kind).toBe("completed");
+        expect((await pilot.moveToNextQuestion()).kind).toBe("completed");
 
         expect(quizQuestions.hasQuestionAt).toHaveBeenCalledExactlyOnceWith(QUIZ_ID, 3);
         expect(games.transition).toHaveBeenCalledExactlyOnceWith(GAME_ID, "COMPLETED", "2026-11-29T10:00:00.000Z");
@@ -1454,19 +1454,19 @@ describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() completes the gam
 });
 
 describe("US-011/CA-31 and decision #136 - DefaultGamePilot.moveToNextQuestion() gives the final ranking of the scores saved", () => {
-    it("should rank every participant by score then by total time, with the same rank for a tie, from the scores saved, read before the game is written COMPLETED", () => {
+    it("should rank every participant by score then by total time, with the same rank for a tie, from the scores saved, read before the game is written COMPLETED", async () => {
         closeLastQuestion();
         standingsBefore({ score: 20, total_time_ms: 38000 }, { score: 30, total_time_ms: 104000 }, { score: 30, total_time_ms: 15000 }, { score: 30, total_time_ms: 15000 });
 
-        const move = pilot.moveToNextQuestion();
+        const move = await pilot.moveToNextQuestion();
 
         expect(move).toEqual({
             kind: "completed",
             ranking: [
-                { rank: 1, participant_name: "Charlie", cumulative_score: 30, total_time_ms: 15000 },
-                { rank: 1, participant_name: "Dave", cumulative_score: 30, total_time_ms: 15000 },
-                { rank: 3, participant_name: "Bob", cumulative_score: 30, total_time_ms: 104000 },
-                { rank: 4, participant_name: "Alice", cumulative_score: 20, total_time_ms: 38000 }
+                { rank: 1, participant_name: "Charlie", cumulative_score: 30, total_time_ms: 15000, buzzer_username: null },
+                { rank: 1, participant_name: "Dave", cumulative_score: 30, total_time_ms: 15000, buzzer_username: null },
+                { rank: 3, participant_name: "Bob", cumulative_score: 30, total_time_ms: 104000, buzzer_username: "user of sub-B" },
+                { rank: 4, participant_name: "Alice", cumulative_score: 20, total_time_ms: 38000, buzzer_username: "user of sub-A" }
             ]
         });
         expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
@@ -1478,7 +1478,6 @@ describe("US-011/CA-31 and US-018 - DefaultGamePilot.moveToNextQuestion() names 
     it("should give the username of the buzzer of each participant, null for a participant without a seat, read before the game is written COMPLETED", async () => {
         closeLastQuestion();
         standingsBefore({ score: 10, total_time_ms: 1000 }, { score: 30, total_time_ms: 2000 }, { score: 20, total_time_ms: 3000 });
-        vi.mocked(buzzerUsernames.usernameOf).mockImplementation(sub => Promise.resolve(`user of ${sub}`));
 
         const move = await pilot.moveToNextQuestion();
 
@@ -1503,50 +1502,50 @@ describe("US-011/CA-31 and US-018 - DefaultGamePilot.moveToNextQuestion() names 
 });
 
 describe("US-011/CA-32 - DefaultGamePilot.moveToNextQuestion() refuses a game whose question is not closed", () => {
-    function expectNextQuestionRefusedWithoutReadOrWrite(): void {
-        expect(pilot.moveToNextQuestion()).toEqual({ kind: "invalid_state" });
+    async function expectNextQuestionRefusedWithoutReadOrWrite(): Promise<void> {
+        expect(await pilot.moveToNextQuestion()).toEqual({ kind: "invalid_state" });
         expect(quizQuestions.hasQuestionAt).not.toHaveBeenCalled();
         expect(games.participantScores).not.toHaveBeenCalled();
         expect(games.moveToQuestion).not.toHaveBeenCalled();
         expect(games.transition).not.toHaveBeenCalled();
     }
 
-    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED"])("should refuse the next question of a game whose status is %s, read nothing and write nothing", (status) => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED"])("should refuse the next question of a game whose status is %s, read nothing and write nothing", async (status) => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status }));
 
-        expectNextQuestionRefusedWithoutReadOrWrite();
+        await expectNextQuestionRefusedWithoutReadOrWrite();
     });
-    it("should refuse the next question when there is no active game, read nothing and write nothing", () => {
+    it("should refuse the next question when there is no active game, read nothing and write nothing", async () => {
         vi.mocked(games.getActive).mockReturnValue(undefined);
 
-        expectNextQuestionRefusedWithoutReadOrWrite();
+        await expectNextQuestionRefusedWithoutReadOrWrite();
     });
 });
 
 describe("US-011/CA-31 - DefaultGamePilot.moveToNextQuestion() leaves the game QUESTION_CLOSED when the scores cannot be read", () => {
-    it("should let the error out and write nothing, so that the game is not COMPLETED without anyone being told", () => {
+    it("should let the error out and write nothing, so that the game is not COMPLETED without anyone being told", async () => {
         closeLastQuestion();
         vi.mocked(games.participantScores).mockImplementation(() => { throw new Error("disk unreadable"); });
 
-        expect(() => pilot.moveToNextQuestion()).toThrow("disk unreadable");
+        await expect(pilot.moveToNextQuestion()).rejects.toThrow("disk unreadable");
         expect(games.transition).not.toHaveBeenCalled();
         expect(games.moveToQuestion).not.toHaveBeenCalled();
     });
 });
 
 describe("US-011/CA-30 and CA-31 - DefaultGamePilot.moveToNextQuestion() leaves the game as it was when it cannot write", () => {
-    it("should let the error out, and give no ranking, when the next question cannot be opened", () => {
+    it("should let the error out, and give no ranking, when the next question cannot be opened", async () => {
         vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED" }));
         vi.mocked(games.moveToQuestion).mockImplementation(() => { throw new Error("disk full"); });
 
-        expect(() => pilot.moveToNextQuestion()).toThrow("disk full");
+        await expect(pilot.moveToNextQuestion()).rejects.toThrow("disk full");
     });
-    it("should let the error out, and give no ranking, when the game cannot be completed", () => {
+    it("should let the error out, and give no ranking, when the game cannot be completed", async () => {
         closeLastQuestion();
         standingsBefore({ score: 10, total_time_ms: 1000 });
         vi.mocked(games.transition).mockImplementation(() => { throw new Error("disk full"); });
 
-        expect(() => pilot.moveToNextQuestion()).toThrow("disk full");
+        await expect(pilot.moveToNextQuestion()).rejects.toThrow("disk full");
     });
 });
 
@@ -1688,13 +1687,14 @@ describe("US-019/CA-54 - DefaultGamePilot.completionReplay() is the final rankin
         { order: participantOrderOf(2), name: "Bob", buzzer_sub: null, score: 20, total_time_ms: 12000 }
     ];
 
-    it("should be game_completed with the ranking of the scores saved, when the last game is COMPLETED", () => {
+    it("should be game_completed with the ranking of the scores saved, when the last game is COMPLETED", async () => {
         vi.mocked(games.getLast).mockReturnValue(activeGame({ status: "COMPLETED" }));
         vi.mocked(games.participantScores).mockReturnValue(STANDINGS);
+        vi.mocked(buzzerUsernames.usernameOf).mockResolvedValue("quiz_buzzer_01");
 
-        expect(pilot.completionReplay()).toEqual({
+        expect(await pilot.completionReplay()).toEqual({
             type: "game_completed",
-            ranking: [{ rank: 1, participant_name: "Bob", cumulative_score: 20, total_time_ms: 12000 }, { rank: 2, participant_name: "Alice", cumulative_score: 10, total_time_ms: 9000 }]
+            ranking: [{ rank: 1, participant_name: "Bob", cumulative_score: 20, total_time_ms: 12000, buzzer_username: null }, { rank: 2, participant_name: "Alice", cumulative_score: 10, total_time_ms: 9000, buzzer_username: "quiz_buzzer_01" }]
         });
         expect(games.participantScores).toHaveBeenCalledExactlyOnceWith(GAME_ID);
     });
@@ -1713,17 +1713,17 @@ describe("US-019/CA-54 - DefaultGamePilot.completionReplay() is the final rankin
         });
     });
 
-    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_CLOSED", "IN_ERROR"])("should be nothing when the last game is %s, whose scores are not read", (status) => {
+    it.each<GameStatus>(["PENDING", "OPEN", "QUESTION_CLOSED", "IN_ERROR"])("should be nothing when the last game is %s, whose scores are not read", async (status) => {
         vi.mocked(games.getLast).mockReturnValue(activeGame({ status }));
 
-        expect(pilot.completionReplay()).toBeUndefined();
+        expect(await pilot.completionReplay()).toBeUndefined();
         expect(games.participantScores).not.toHaveBeenCalled();
     });
 
-    it("should be nothing when there is no game", () => {
+    it("should be nothing when there is no game", async () => {
         vi.mocked(games.getLast).mockReturnValue(undefined);
 
-        expect(pilot.completionReplay()).toBeUndefined();
+        expect(await pilot.completionReplay()).toBeUndefined();
     });
 });
 
