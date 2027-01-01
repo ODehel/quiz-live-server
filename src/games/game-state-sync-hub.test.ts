@@ -343,6 +343,41 @@ async function answerOf(buzzer: Client, value: string, admin: Client): Promise<o
     return answer;
 }
 
+describe("US-019/CA-56 - The state of a game whose SPEED question is open tells the admin who holds it and who is out of it, on the assembled hub", () => {
+    it("holds nobody while nobody has buzzed", async () => {
+        const { admin } = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(admin);
+
+        expect(questionToldBy(await requestGameState(admin))).toEqual({ buzz_holder: null, invalidated_orders: [] });
+    });
+
+    it("names the buzzer as buzz_locked told it, then the participant invalidated, to an admin that authenticates in the middle of the question", async () => {
+        const { admin, alice, bob } = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(admin);
+        const { type: _locked, remaining_seconds, ...holder } = await buzzOf(bob, admin);
+
+        const buzzed = await receive(await connect("admin"), "game_state_sync", 0);
+        const adminAgain = await connect("admin");
+        await send(adminAgain, { type: "invalidate_answer" }, "buzz_unlocked");
+        const reopened = await requestGameState(adminAgain);
+        await buzzOf(alice, adminAgain);
+        const buzzedAgain = await requestGameState(adminAgain);
+
+        expect(holder).toEqual({ buzzer_username: "quiz_buzzer_02", participant_order: 2, participant_name: "Bob" });
+        expect(buzzed).toMatchObject({ status: "QUESTION_BUZZED", remaining_seconds });
+        expect(questionToldBy(buzzed)).toEqual({ buzz_holder: holder, invalidated_orders: [] });
+        expect(questionToldBy(reopened)).toEqual({ buzz_holder: null, invalidated_orders: [2] });
+        expect(questionToldBy(buzzedAgain)).toEqual({ buzz_holder: { buzzer_username: "quiz_buzzer_01", participant_order: 1, participant_name: "Alice" }, invalidated_orders: [2] });
+    });
+});
+
+// The buzzer buzzes, and the admin is told who holds the question.
+function buzzOf(buzzer: Client, admin: Client): Promise<Message> {
+    const told = receive(admin, "buzz_locked", admin.inbox.length);
+    buzzer.socket.send(JSON.stringify({ type: "buzz" }));
+    return told;
+}
+
 describe("US-019/CA-58 - A buzzer that asks for the state of the game is not told the answers, the buzz nor the result, on the assembled hub", () => {
     it("holds nothing of the answers received while an MCQ is open", async () => {
         const { admin, alice, bob } = await startGameOf(MCQ_QUIZ_ID);
@@ -352,6 +387,17 @@ describe("US-019/CA-58 - A buzzer that asks for the state of the game is not tol
         const state = await requestGameState(bob);
 
         expect(state).toMatchObject({ status: "QUESTION_OPEN", remaining_seconds: 30 });
+        expect(questionToldBy(state)).toEqual({});
+    });
+
+    it("holds nothing of the buzz while a buzzer holds a SPEED question", async () => {
+        const { admin, alice, bob } = await startGameOf(SPEED_QUIZ_ID);
+        await openSpeedQuestion(admin);
+        await buzzOf(alice, admin);
+
+        const state = await requestGameState(bob);
+
+        expect(state).toMatchObject({ status: "QUESTION_BUZZED" });
         expect(questionToldBy(state)).toEqual({});
     });
 });
