@@ -6,7 +6,7 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer } from "./correct-answer";
 import { GameId } from "./game-id";
 import { GameMemory } from "./game-memory.interface";
-import { AdminGameState, AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, QuestionChoices, QuestionOpen, QuestionProgress, QuestionTitle, QuestionMediaFile, ReplayedMessage, ResumedGame, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingRow, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AdminGameState, AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzHolder, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, QuestionChoices, QuestionOpen, QuestionProgress, QuestionTitle, QuestionMediaFile, ReplayedMessage, ResumedGame, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingRow, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -194,10 +194,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
 
     // How far the question of the game is; nothing when the hub does not remember it (it was restarted since).
     private progressOf(game: PilotedGame): QuestionProgress {
-        if (!hasQuestionOpen(game) || this.question === undefined) {
+        if (!hasQuestionOpen(game)) {
             return {};
         }
-        return this.mcqProgressOf(game, this.question);
+        if (this.speed !== undefined) {
+            return speedProgressOf(this.speed);
+        }
+        return this.question === undefined ? {} : this.mcqProgressOf(game, this.question);
     }
 
     private mcqProgressOf(game: PilotedGame, question: QuestionAnswers): QuestionProgress {
@@ -543,7 +546,17 @@ function lockReplayedTo(sub: BuzzerSub, holder: Buzz | undefined, remainingSecon
     if (holder.sub === sub) {
         return [{ type: "buzz_accepted", remaining_seconds: remainingSeconds }];
     }
-    return [{ type: "buzz_locked", buzzer_username: holder.username, participant_order: holder.participant_order, participant_name: holder.participant_name, remaining_seconds: remainingSeconds }];
+    return [{ type: "buzz_locked", ...buzzHolderOf(holder), remaining_seconds: remainingSeconds }];
+}
+
+function buzzHolderOf({ username, participant_order, participant_name }: Buzz): BuzzHolder {
+    return { buzzer_username: username, participant_order, participant_name };
+}
+
+// Who holds the SPEED question, null while nobody does, and who is out of it.
+function speedProgressOf(speed: SpeedQuestion): QuestionProgress {
+    const holder = speed.lockedOn();
+    return { buzz_holder: holder === undefined ? null : buzzHolderOf(holder), invalidated_orders: speed.invalidatedBuzzes().map(buzz => buzz.participant_order) };
 }
 
 // The path of the file of the image or of the sound of the question, as stored; null when the question has none.

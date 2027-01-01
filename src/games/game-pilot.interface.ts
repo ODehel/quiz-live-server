@@ -191,11 +191,21 @@ interface PlayerAnswer {
     time_ms: number;
 }
 
+// The buzzer that holds the SPEED question, as buzz_locked tells it.
+export interface BuzzHolder {
+    buzzer_username: string;
+    participant_order: ParticipantOrder;
+    participant_name: string;
+}
+
 // What only the admin is told of the question that the game is at, for the screen of a master that lost it: a buzzer never is, it would read the answers of the others.
 export interface QuestionProgress {
     // For an MCQ open only: the answers received, by order of the participants, and whether every player required has answered, as all_answered tells it.
     player_answers?: PlayerAnswer[];
     all_answered?: boolean;
+    // For a SPEED question open only: the buzzer that holds it, as buzz_locked tells it, null while nobody does, and the participants invalidated on it, the first invalidated first.
+    buzz_holder?: BuzzHolder | null;
+    invalidated_orders?: ParticipantOrder[];
 }
 
 export type AdminGameState = GameState & QuestionProgress;
@@ -221,7 +231,7 @@ export type ReplayedMessage =
     | { type: "answer_received" }
     | { type: "buzz_invalidated" }
     | { type: "buzz_accepted", remaining_seconds: number }
-    | { type: "buzz_locked", buzzer_username: string, participant_order: ParticipantOrder, participant_name: string, remaining_seconds: number }
+    | { type: "buzz_locked", remaining_seconds: number } & BuzzHolder
     | { type: "question_open", remaining_seconds: number } & QuestionOpen
     | McqQuestionResult
     | SpeedQuestionResult
