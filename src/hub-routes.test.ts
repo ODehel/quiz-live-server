@@ -855,16 +855,18 @@ describe('hub deletion of a quiz that keeps its finished games (US-008 CA-36 to 
         expect([quiz.status, game.status]).toEqual([200, 200])
     }, TEST_TIMEOUT_MS)
 
-    it('US-008/CA-36, CA-39 and US-013/CA-21 deletes with 204 and no body a quiz whose only game is finished, and still gives the results of the game, every question of the quiz included', async () => {
+    it('US-008/CA-36, CA-39 and US-013/CA-21 deletes with 204 and no body a quiz whose only game is finished, and still gives the results of the game, every question of the quiz included, but starts no new game on it', async () => {
         const { request, ids, quizId, gameId } = await startWithAQuizAndItsGame()
         finish(gameId, 'COMPLETED', ids[0] ?? '')
 
         const deleted = await request('DELETE', '/api/v1/quizzes/' + quizId)
         const quiz = await request('GET', '/api/v1/quizzes/' + quizId)
         const results = await request('GET', '/api/v1/games/' + gameId + '/results')
+        const replayed = await request('POST', '/api/v1/games', { quiz_id: quizId, participants: ['Alice'] })
 
         expect([deleted.status, await deleted.text()]).toEqual([204, ''])
         expect([quiz.status, results.status]).toEqual([404, 200])
+        expect([replayed.status, (await replayed.json() as { error: string }).error]).toEqual([404, 'QUIZ_NOT_FOUND'])
         expect((await results.json() as { questions: { question_id: string }[] }).questions.map(question => question.question_id)).toEqual(ids)
     }, TEST_TIMEOUT_MS)
 
