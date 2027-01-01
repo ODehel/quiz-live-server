@@ -1625,6 +1625,21 @@ describe("US-019/CA-13 - DefaultGamePilot.gameState() reads the game and the tim
     });
 });
 
+describe("US-019/CA-13 and CA-33 - An MCQ whose timer is over has no second left, whatever the clock says", () => {
+    beforeEach(() => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:29.500Z");
+        standingsBefore({ score: 0, total_time_ms: 0 });
+        pilot.expireQuestion(OPEN_QUESTION);
+    });
+
+    it("should hold remaining_seconds: 0 in the state of the game", async () => {
+        await expect(pilot.gameState()).resolves.toMatchObject({ status: "QUESTION_OPEN", remaining_seconds: 0 });
+    });
+    it("should hold remaining_seconds: 0 in the choices replayed to a buzzer", () => {
+        expect(pilot.replayOf(buzzerSubOf("sub-A"))).toContainEqual(expect.objectContaining({ type: "question_choices", remaining_seconds: 0 }));
+    });
+});
+
 describe("US-019/CA-10, CA-15 and CA-20 - DefaultGamePilot.adminGameState() is the state the admin is told", () => {
     const STANDINGS = [
         { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 10, total_time_ms: 9000 },
