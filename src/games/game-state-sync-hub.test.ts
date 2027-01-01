@@ -301,6 +301,61 @@ describe("US-019/CA-13 (hub restarted) - The state of a game whose question was 
     });
 });
 
+const TOLD_TO_THE_ADMIN_ONLY = ["player_answers", "all_answered", "buzz_holder", "invalidated_orders", "question_result_summary"];
+
+// What the state tells the admin of the question, beyond the game and its time.
+function questionToldBy(state: Message): Partial<Message> {
+    return Object.fromEntries(Object.entries(state).filter(([key]) => TOLD_TO_THE_ADMIN_ONLY.includes(key)));
+}
+
+describe("US-019/CA-55 - The state of a game whose MCQ question is open tells the admin the answers received, on the assembled hub", () => {
+    it("holds no answer and all_answered: false before the first answer", async () => {
+        const { admin } = await startGameOf(MCQ_QUIZ_ID);
+        await openMcqQuestion(admin);
+
+        expect(questionToldBy(await requestGameState(admin))).toEqual({ player_answers: [], all_answered: false });
+    });
+
+    it("holds each answer as player_answered told it, by order of the participants, to an admin that authenticates in the middle of the question", async () => {
+        const { admin, alice, bob } = await startGameOf(MCQ_QUIZ_ID);
+        await openMcqQuestion(admin);
+        nowMs += 2_000;
+        const bobAnswered = await answerOf(bob, "B", admin);
+
+        const afterOne = await receive(await connect("admin"), "game_state_sync", 0);
+        nowMs += 1_000;
+        const adminAgain = await connect("admin");
+        const aliceAnswered = await answerOf(alice, "A", adminAgain);
+        const afterAll = await receive(await connect("admin"), "game_state_sync", 0);
+
+        expect(questionToldBy(afterOne)).toEqual({ player_answers: [bobAnswered], all_answered: false });
+        expect(questionToldBy(afterAll)).toEqual({ player_answers: [aliceAnswered, bobAnswered], all_answered: true });
+        expect(bobAnswered).toEqual({ participant_order: 2, participant_name: "Bob", answer: "B", time_ms: 2_000 });
+    });
+});
+
+// The buzzer answers, and the admin is told: the fields of player_answered without its type.
+async function answerOf(buzzer: Client, value: string, admin: Client): Promise<object> {
+    const told = receive(admin, "player_answered", admin.inbox.length);
+    buzzer.socket.send(JSON.stringify({ type: "answer", value }));
+    const { type, ...answer } = await told;
+    expect(type).toBe("player_answered");
+    return answer;
+}
+
+describe("US-019/CA-58 - A buzzer that asks for the state of the game is not told the answers, the buzz nor the result, on the assembled hub", () => {
+    it("holds nothing of the answers received while an MCQ is open", async () => {
+        const { admin, alice, bob } = await startGameOf(MCQ_QUIZ_ID);
+        await openMcqQuestion(admin);
+        await send(alice, { type: "answer", value: "A" }, "answer_received");
+
+        const state = await requestGameState(bob);
+
+        expect(state).toMatchObject({ status: "QUESTION_OPEN", remaining_seconds: 30 });
+        expect(questionToldBy(state)).toEqual({});
+    });
+});
+
 describe("US-019/CA-15 and US-009/CA-29 - The answer to request_game_state holds the buzzers connected only when no game is in progress, on the assembled hub", () => {
     it("holds the buzzers connected only when the active game is PENDING (decision of the slice: the waiting room polls the buzzers)", async () => {
         await connect("alice");

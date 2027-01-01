@@ -1714,6 +1714,25 @@ describe("US-019/CA-10, CA-15 and CA-20 - DefaultGamePilot.adminGameState() is t
     });
 });
 
+describe("US-019/CA-55 - DefaultGamePilot.adminGameState() says whether every player required has answered the MCQ, as all_answered does", () => {
+    it("should be false when no buzzer of a participant is connected: no player is required", async () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        standingsBefore({ score: 0, total_time_ms: 0 });
+
+        await expect(pilot.adminGameState()).resolves.toMatchObject({ player_answers: [], all_answered: false });
+    });
+    it("should still be true once all_answered was told, and not count as telling it", async () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        standingsBefore({ score: 0, total_time_ms: 0 });
+        connectBuzzers("sub-A");
+        pilot.recordAnswer(buzzerSubOf("sub-A"), "A");
+
+        await expect(pilot.adminGameState()).resolves.toMatchObject({ all_answered: true });
+        expect(pilot.announceAllAnswered()).toBe(true);
+        await expect(pilot.adminGameState()).resolves.toMatchObject({ all_answered: true });
+    });
+});
+
 describe("US-019/CA-54 - DefaultGamePilot.completionReplay() is the final ranking of the last game once it is over", () => {
     const STANDINGS = [
         { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 10, total_time_ms: 9000 },
