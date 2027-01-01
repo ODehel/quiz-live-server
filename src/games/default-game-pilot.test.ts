@@ -1733,6 +1733,21 @@ describe("US-019/CA-55 - DefaultGamePilot.adminGameState() says whether every pl
     });
 });
 
+describe("US-019/CA-57 - DefaultGamePilot.adminGameState() tells the result of the question closed now, not of another one", () => {
+    it.each([
+        ["the game and the question closed", {}, true],
+        ["another question of the game", { current_question_index: 3 }, false],
+        ["another game", { id: OTHER_GAME_ID }, false]
+    ])("when the active game is QUESTION_CLOSED at %s", async (_name, game, told) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        standingsBefore({ score: 0, total_time_ms: 0 });
+        corrected();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED", ...game }));
+
+        expect("question_result_summary" in (await pilot.adminGameState() ?? {})).toBe(told);
+    });
+});
+
 describe("US-019/CA-54 - DefaultGamePilot.completionReplay() is the final ranking of the last game once it is over", () => {
     const STANDINGS = [
         { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 10, total_time_ms: 9000 },

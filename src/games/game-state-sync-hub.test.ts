@@ -214,6 +214,13 @@ describe("US-019/CA-13 - The state of a game whose MCQ question is open carries 
     });
 });
 
+const TOLD_TO_THE_ADMIN_ONLY = ["player_answers", "all_answered", "buzz_holder", "invalidated_orders", "question_result_summary"];
+
+// What the state tells the admin of the question, beyond the game and its time.
+function questionToldBy(state: Message): Partial<Message> {
+    return Object.fromEntries(Object.entries(state).filter(([key]) => TOLD_TO_THE_ADMIN_ONLY.includes(key)));
+}
+
 function expectNoQuestionTime(state: Message): void {
     expect(state).not.toHaveProperty("started_at");
     expect(state).not.toHaveProperty("time_limit");
@@ -298,15 +305,9 @@ describe("US-019/CA-13 (hub restarted) - The state of a game whose question was 
 
         expect(state).toMatchObject({ status: "QUESTION_OPEN", question_index: 0 });
         expectNoQuestionTime(state);
+        expect(questionToldBy(state)).toEqual({});
     });
 });
-
-const TOLD_TO_THE_ADMIN_ONLY = ["player_answers", "all_answered", "buzz_holder", "invalidated_orders", "question_result_summary"];
-
-// What the state tells the admin of the question, beyond the game and its time.
-function questionToldBy(state: Message): Partial<Message> {
-    return Object.fromEntries(Object.entries(state).filter(([key]) => TOLD_TO_THE_ADMIN_ONLY.includes(key)));
-}
 
 describe("US-019/CA-55 - The state of a game whose MCQ question is open tells the admin the answers received, on the assembled hub", () => {
     it("holds no answer and all_answered: false before the first answer", async () => {
@@ -354,7 +355,8 @@ describe("US-019/CA-56 - The state of a game whose SPEED question is open tells 
     it("names the buzzer as buzz_locked told it, then the participant invalidated, to an admin that authenticates in the middle of the question", async () => {
         const { admin, alice, bob } = await startGameOf(SPEED_QUIZ_ID);
         await openSpeedQuestion(admin);
-        const { type: _locked, remaining_seconds, ...holder } = await buzzOf(bob, admin);
+        const holder = { buzzer_username: "quiz_buzzer_02", participant_order: 2, participant_name: "Bob" };
+        const locked = await buzzOf(bob, admin);
 
         const buzzed = await receive(await connect("admin"), "game_state_sync", 0);
         const adminAgain = await connect("admin");
@@ -363,8 +365,8 @@ describe("US-019/CA-56 - The state of a game whose SPEED question is open tells 
         await buzzOf(alice, adminAgain);
         const buzzedAgain = await requestGameState(adminAgain);
 
-        expect(holder).toEqual({ buzzer_username: "quiz_buzzer_02", participant_order: 2, participant_name: "Bob" });
-        expect(buzzed).toMatchObject({ status: "QUESTION_BUZZED", remaining_seconds });
+        expect(locked).toEqual({ type: "buzz_locked", ...holder, remaining_seconds: 15 });
+        expect(buzzed).toMatchObject({ status: "QUESTION_BUZZED", remaining_seconds: 15 });
         expect(questionToldBy(buzzed)).toEqual({ buzz_holder: holder, invalidated_orders: [] });
         expect(questionToldBy(reopened)).toEqual({ buzz_holder: null, invalidated_orders: [2] });
         expect(questionToldBy(buzzedAgain)).toEqual({ buzz_holder: { buzzer_username: "quiz_buzzer_01", participant_order: 1, participant_name: "Alice" }, invalidated_orders: [2] });
@@ -378,6 +380,48 @@ function buzzOf(buzzer: Client, admin: Client): Promise<Message> {
     return told;
 }
 
+// Alice's buzz is invalidated, then Bob's is validated or invalidated too: nobody is left and the question closes.
+async function closeSpeedQuestion(hall: { admin: Client, alice: Client, bob: Client }, lastDecision: "validate_answer" | "invalidate_answer"): Promise<Message> {
+    await openSpeedQuestion(hall.admin);
+    await buzzOf(hall.alice, hall.admin);
+    await send(hall.admin, { type: "invalidate_answer" }, "buzz_unlocked");
+    nowMs += 2_000;
+    await buzzOf(hall.bob, hall.admin);
+    return send(hall.admin, { type: lastDecision }, "question_result_summary");
+}
+
+describe("US-019/CA-57 - The state of a game whose question is closed tells the admin its result, on the assembled hub", () => {
+    it.each([
+        ["an MCQ", MCQ_QUIZ_ID, async (hall: { admin: Client, alice: Client, bob: Client }) => {
+            await correctQuestionOf(hall);
+            return receive(hall.admin, "question_result_summary", 0);
+        }, { correct_answer: "A" }],
+        ["a SPEED question won", SPEED_QUIZ_ID, (hall: { admin: Client, alice: Client, bob: Client }) => closeSpeedQuestion(hall, "validate_answer"), { winner: { participant_name: "Bob" } }],
+        ["a SPEED question that nobody won", SPEED_QUIZ_ID, (hall: { admin: Client, alice: Client, bob: Client }) => closeSpeedQuestion(hall, "invalidate_answer"), { winner: null }]
+    ])("holds the summary that question_result_summary carried for %s, to an admin that authenticates afterwards", async (_name, quizId, close, expected) => {
+        const summary = await close(await startGameOf(quizId));
+
+        const state = await receive(await connect("admin"), "game_state_sync", 0);
+
+        expect(state.status).toBe("QUESTION_CLOSED");
+        expect({ type: "question_result_summary", ...questionToldBy(state).question_result_summary as object }).toEqual(summary);
+        expect(summary).toMatchObject(expected);
+        expect(Object.keys(questionToldBy(state))).toEqual(["question_result_summary"]);
+    });
+
+    it("holds nothing of the question before once the next one is to come, then announced", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await correctQuestionOf(hall);
+        hall.admin.socket.send(JSON.stringify({ type: "trigger_next_question" }));
+        const open = await requestGameState(hall.admin);
+        await send(hall.admin, { type: "trigger_title" }, "question_title");
+        const titled = await requestGameState(hall.admin);
+
+        expect([open.status, titled.status]).toEqual(["OPEN", "QUESTION_TITLE"]);
+        expect([open, titled].map(questionToldBy)).toEqual([{}, {}]);
+    });
+});
+
 describe("US-019/CA-58 - A buzzer that asks for the state of the game is not told the answers, the buzz nor the result, on the assembled hub", () => {
     it("holds nothing of the answers received while an MCQ is open", async () => {
         const { admin, alice, bob } = await startGameOf(MCQ_QUIZ_ID);
@@ -387,6 +431,16 @@ describe("US-019/CA-58 - A buzzer that asks for the state of the game is not tol
         const state = await requestGameState(bob);
 
         expect(state).toMatchObject({ status: "QUESTION_OPEN", remaining_seconds: 30 });
+        expect(questionToldBy(state)).toEqual({});
+    });
+
+    it("holds nothing of the result once the question is corrected", async () => {
+        const hall = await startGameOf(MCQ_QUIZ_ID);
+        await correctQuestionOf(hall);
+
+        const state = await requestGameState(hall.bob);
+
+        expect(state).toMatchObject({ status: "QUESTION_CLOSED" });
         expect(questionToldBy(state)).toEqual({});
     });
 
