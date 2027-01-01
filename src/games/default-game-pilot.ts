@@ -369,6 +369,10 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         }
         // The scores are saved by the correction, so they are read, and the usernames of the buzzers with them, before the write: a read that fails leaves the game QUESTION_CLOSED.
         const ranking = await this.finalRankingOf(game.id);
+        // Another ask may have completed the game while the usernames were read: the status is judged again, without waiting, before the write.
+        if (this.activeGameIn("QUESTION_CLOSED")?.id !== game.id) {
+            return { kind: "invalid_state" };
+        }
         this.games.transition(game.id, "COMPLETED", this.clock.now().toISOString());
         return { kind: "completed", ranking };
     }
