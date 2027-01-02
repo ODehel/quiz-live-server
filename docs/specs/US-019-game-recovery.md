@@ -1,5 +1,3 @@
-![Page de couverture — US-019](diagrams/covers/US-019-cover.png)
-
 # US-019 — Reprise de partie après crash serveur
 
 ## 📋 Contexte projet
@@ -18,11 +16,9 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 > **Jalon « partie réelle fiable » ([JALON-partie-reelle-fiable.md](JALON-partie-reelle-fiable.md), décisions #161 à #166).** Aucun CA n'est supprimé ni renuméroté.
 > - **Livrés le 2026-12-23 (décision #276) par `feat(games): recover the game left in a question at startup`** : CA-1 à CA-9 et CA-21 à CA-23 (reprise au démarrage après un crash). Constats d'office dans la décision #276 et `DEBTS.md` : le décompte comptait les questions dont des réponses sont enregistrées (`COUNT(DISTINCT GAA_QUESTION_ID)`), si bien qu'une SPEED sans gagnant, qui n'en laisse aucune, se rejouait ; **corrigé le 2026-12-24 (décision #279)** : la reprise lit le statut et l'indice de la partie ; une partie reprise en `QUESTION_CLOSED` sur la dernière question rouvrait à un indice sans question (`NO_MORE_QUESTIONS` au titre) ; **corrigé le 2026-12-24 (décision #281)** : elle reste fermée sur cette question.
-> - **Autres** : CA-24 (journal de `game_state_sync`) et CA-25 (journal de `game_resumed`) sont livrés (décisions #262 et #263) ; CA-26 est un critère de couverture (décision #54).
+> - **Autres** : CA-24 (journal de `game_state_sync`) et CA-25 (journal de `game_resumed`) sont livrés (décisions #262 et #263) ; CA-26, critère de couverture, est retiré (décisions #54 et #320).
 > - **Livrés par le jalon** : CA-10 à CA-20, amendés ci-dessous (voir « Précisions du jalon »).
 >
 > **Amendée le 2026-12-12 (décision #220, `docs(specs): specify replaying the current question to a reconnecting buzzer`, choix d'Olivier).** CA-17 et CA-18 sont amendés, CA-27 à CA-40 sont ajoutés (aucun CA renuméroté) : un buzzer qui s'authentifie en pleine partie reçoit, après `game_resumed`, le rejeu de la question courante et de son état personnel. **Livrés le 2026-12-12 (décision #221) par `feat(websocket): replay the current question to a reconnecting buzzer`** : CA-17, CA-18, CA-27 à CA-33 et CA-36 à CA-40, hors `question_result`. **Livrés le 2026-12-12 (décision #222) par `feat(websocket): replay the question result to a reconnecting buzzer`** : CA-34, CA-35 et la part `question_result` de CA-37 et CA-38 ; en `QUESTION_CLOSED`, un buzzer avec siège reçoit, après `game_resumed`, son `question_result`. Les passages « Pas de rejeu » des Précisions du jalon et « Pas de retransmission des événements manqués » sont amendés en conséquence. **Amendée le 2026-12-14 (décision #233, choix d'Olivier)** : CA-28, CA-38 et CA-40 sont amendés, CA-41 à CA-48 sont ajoutés : un buzzer qui s'authentifie en `OPEN` reçoit, après `game_resumed`, le dernier `question_media` annoncé pour la question à venir. **Livrés le 2026-12-14 (décision #234) par `feat(websocket): replay the question media to a reconnecting buzzer`** : CA-41 à CA-48, et la part média de CA-27, CA-28, CA-38 et CA-40.
@@ -71,7 +67,8 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-23 | Échec de la mise à jour en base lors de la reprise | Log `ERROR GAME_RECOVERY_FAILED` avec `game_id` et détail de l'erreur |
 | CA-24 | Envoi de `game_state_sync` à Angular | Log `INFO GAME_STATE_SYNC_SENT` avec `game_id` et `status`. Livré (décision #262) : un journal par `game_state_sync` envoyé qui nomme une partie, à l'admin comme à un buzzer ; la réponse sans partie (partie absente ou `PENDING`, CA-15) n'en écrit aucun. |
 | CA-25 | Envoi de `game_resumed` à un buzzer | Log `INFO GAME_RESUMED_SENT` avec `game_id` et `username`. Livré (décision #263) : un journal par `game_resumed` envoyé à l'authentification initiale d'un buzzer, avec ou sans siège ; `username` est celui du buzzer ; rien sans partie à reprendre (absente ou `PENDING`), pour l'admin, ni à un `auth_refresh` |
-| CA-26 | Tests unitaires et d'intégration | Couverture ≥ 90% |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-26 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-26.
 
 ### Rejeu de la question courante à un buzzer qui s'authentifie (décision #220)
 
@@ -79,7 +76,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-27 | **Déclencheur et ordre.** À l'authentification initiale d'un client de rôle `buzzer`, quand `game_resumed` est envoyé (CA-17), le hub rejoue ensuite la question courante selon CA-28 à CA-38 et, en `OPEN`, le dernier média annoncé selon CA-41 à CA-48 | Ordre des messages reçus par le buzzer : `auth_success`, `token_expiring_soon` s'il est dû (comme aujourd'hui, devant), `game_resumed`, le rejeu (CA-28 à CA-38), puis seulement `buzzer_connected` part à l'admin. Un `auth_refresh` réussi ne rejoue rien (US-021 CA-11, décision #163). Un remplacement en `4004` du même `sub` est une authentification initiale : rejeu complet. L'admin ne reçoit jamais de rejeu |
+| CA-27 | **Déclencheur et ordre.** À l'authentification initiale d'un client de rôle `buzzer`, quand `game_resumed` est envoyé (CA-17), le hub rejoue ensuite la question courante selon CA-28 à CA-38 et, en `OPEN`, le dernier média annoncé selon CA-41 à CA-48 | Ordre des messages reçus par le buzzer : `auth_success`, `game_resumed`, le rejeu (CA-28 à CA-38), puis `token_expiring_soon` s'il est dû (l'annonce est complète avant les échéances du jeton, décision #259) ; `buzzer_connected` part à l'admin après le rejeu, avant ces échéances. Un `auth_refresh` réussi ne rejoue rien (US-021 CA-11, décision #163). Un remplacement en `4004` du même `sub` est une authentification initiale : rejeu complet. L'admin ne reçoit jamais de rejeu |
 | CA-28 | Partie `OPEN` (entre deux questions) | Rien de plus que `game_resumed` : ni titre ni résultat. **Amendé le 2026-12-14 (décision #233)** : si le maître a annoncé un média de la question à venir (US-016 CA-41 à CA-43), le buzzer reçoit en plus ce média (CA-41 à CA-48) ; ni titre ni résultat dans tous les cas |
 | CA-29 | Partie `QUESTION_TITLE` | `question_title` (`question_index`, `question_type`, `title`, `time_limit`) |
 | CA-30 | Partie `QUESTION_OPEN`, question MCQ | `question_title` puis `question_choices` (`question_index`, `choices`, `started_at`, `time_limit`, plus `remaining_seconds`, CA-33) |
@@ -100,7 +97,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-41 | **Déclencheur.** Un buzzer s'authentifie (CA-27) alors que la partie est en `OPEN` et que le maître a fait une annonce acceptée de la question à venir (`trigger_media`, US-016 CA-41 à CA-43) | Ordre des messages reçus : `auth_success`, `token_expiring_soon` s'il est dû, `game_resumed`, `question_media`, puis seulement `buzzer_connected` part à l'admin. `question_media` porte `type`, `question_index` (celui de la question à venir), `media` (`image` ou `sound`) et `url` (US-016 CA-50, CA-51) |
+| CA-41 | **Déclencheur.** Un buzzer s'authentifie (CA-27) alors que la partie est en `OPEN` et que le maître a fait une annonce acceptée de la question à venir (`trigger_media`, US-016 CA-41 à CA-43) | Ordre des messages reçus : `auth_success`, `game_resumed`, `question_media`, puis `token_expiring_soon` s'il est dû (décision #259) ; `buzzer_connected` part à l'admin après le rejeu, avant les échéances du jeton. `question_media` porte `type`, `question_index` (celui de la question à venir), `media` (`image` ou `sound`) et `url` (US-016 CA-50, CA-51) |
 | CA-42 | **Le dernier média annoncé seulement** | Le hub retient le dernier média annoncé **et accepté** pour la question à venir : un `trigger_media` refusé (US-016 CA-44 à CA-47) ne remplace pas la rétention (image acceptée, puis `sound` refusé en `MEDIA_NOT_FOUND` : l'image est rejouée). Image puis son : le buzzer reçoit le son seul ; son puis image : l'image seule ; le même média annoncé plusieurs fois : un seul message rejoué. Ce sont les écrans qu'ont déjà les autres buzzers (US-FW-020 CA-5) ; un seul `question_media` est rejoué, jamais plusieurs |
 | CA-43 | **Média relu au rejeu** | Au rejeu, le hub relit le chemin du média annoncé dans la question à venir (comme US-016 CA-41, CA-42) et en calcule l'URL à ce moment. Média supprimé ou absent depuis l'annonce (US-016 CA-15, CA-16, suppression de la question), ou question disparue du quiz au rang courant : rien n'est rejoué, sans erreur ni repli sur l'autre média de la question. Fichier remplacé : l'URL du fichier actuel |
 | CA-44 | **Seulement pour la question à venir** | Le média retenu vaut pour la partie active et la question au rang `current_question_index` au moment de l'annonce ; il n'est jamais rejoué pour une autre question ni une autre partie (partie supprimée ou remplacée, puis nouvelle partie en `OPEN` : rien de plus que `game_resumed`). Après `trigger_title`, l'annonce n'est plus rejouée : la partie ne revient pas en `OPEN` au même rang. Aucune annonce pour la question à venir : rien de plus que `game_resumed` (CA-28) |
@@ -128,7 +125,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ### Précisions du jalon « partie réelle fiable » (décisions #161 à #163)
 
-> Les diagrammes ci-dessous et leurs images décrivent la reprise après crash et le sync d'origine ; ils ne sont pas réalignés par le jalon (dette `DEBTS.md`, section `spec`).
+> Les diagrammes ci-dessous (sources Mermaid ; les liens vers des images absentes sont retirés, décision #320) décrivent la reprise après crash et le sync d'origine ; ils ne sont pas réalignés par le jalon (dette `DEBTS.md`, section `spec`).
 >
 > - **Déclencheurs** : le sync part à l'authentification de l'admin et en réponse à `request_game_state` (US-009 CA-29, même contenu) ; à l'authentification d'un buzzer, `game_resumed`. Rien après un `auth_refresh` réussi (US-021 CA-11) : le sync répond à une connexion, pas à un renouvellement de session. À l'authentification d'Angular, le sync poussé et la réponse à son `request_game_state` font deux syncs identiques, inoffensifs (constat reporté d'office).
 > - **Partie terminée (CA-15, CA-20)** : seul l'admin reçoit le sync d'une partie `COMPLETED` ou `IN_ERROR`. Un buzzer ne reçoit rien pour `PENDING`, `COMPLETED` ni `IN_ERROR` (CA-20 inchangé). **Amendé (décision #300)** : `game_completed` est rejoué au buzzer (CA-54), jamais le sync.
@@ -147,8 +144,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 ---
 
 ## 🔄 Diagramme de flux
-
-![Diagramme de flux — US-019 — Reprise de partie après crash serveur](diagrams/US-019-game-recovery.png)
 
 ```mermaid
 flowchart TD
@@ -179,8 +174,6 @@ flowchart TD
 ---
 
 ## 🔀 Diagramme de séquences
-
-![Diagramme de séquences — US-019 — Reprise de partie après crash serveur](diagrams/US-019-game-recovery-sequence.png)
 
 ```mermaid
 sequenceDiagram
@@ -510,7 +503,7 @@ Statut `QUESTION_OPEN` ou `QUESTION_BUZZED` — avec `started_at` et `time_limit
 | Envoi de `game_state_sync` à Angular après reconnexion | Interface Angular de reprise |
 | Envoi de `game_resumed` à chaque buzzer après reconnexion | Reprise du chronomètre côté serveur (le maître du jeu re-déclenche la question depuis `OPEN`) |
 | Logging structuré des événements de reprise | Refresh token JWT (US dédiée) |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | Déploiement / CI-CD |
+| | Déploiement / CI-CD |
 
 ---
 

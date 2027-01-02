@@ -18,15 +18,13 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Déclenchement du classement — `trigger_intermediate_ranking`
 
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-1 | Le maître du jeu envoie `trigger_intermediate_ranking` depuis Angular en état `OPEN` (avant une question) ou `QUESTION_CLOSED` (une question corrigée, avant la suivante) | Le serveur calcule le classement intermédiaire basé sur les scores cumulés à ce jour (question précédente terminée), diffuse `intermediate_ranking` à tous les buzzers et à Angular |
 | CA-2 | **Réécrit (décision #185).** Le maître du jeu envoie `trigger_intermediate_ranking` en état `QUESTION_TITLE`, `QUESTION_OPEN` ou `QUESTION_BUZZED` (une question est en cours) | Le serveur envoie `error` à Angular avec code `INVALID_STATE` ; rien n'est diffusé, la question continue (un buzzer armé n'est jamais interrompu) |
-| CA-3 | Le message `intermediate_ranking` contient le classement complet (rang, nom, score cumulé, temps total, ordre du participant, `buzzer_username`), dans l'ordre de VISION.md | Données cohérentes avec les scores persistés en base. `participant_order` et `buzzer_username` sont portés par chaque ligne de ce message seulement : `game_completed` et `question_result_summary` ne les portent pas (décision #186). `buzzer_username` est le username du buzzer assigné au participant (US-010 CA-65, CA-68), `null` pour un participant sans buzzer (CA-66) ; il reste porté si ce buzzer est déconnecté |
+| CA-3 | Le message `intermediate_ranking` contient le classement complet (rang, nom, score cumulé, temps total, ordre du participant, `buzzer_username`), dans l'ordre de VISION.md | Données cohérentes avec les scores persistés en base. `participant_order` est porté par chaque ligne de ce message seulement, et `buzzer_username` par chaque ligne de celui-ci et de `game_completed` (décision #303) : `question_result_summary` ne porte ni l'un ni l'autre (décision #186). `buzzer_username` est le username du buzzer assigné au participant (US-010 CA-65, CA-68), `null` pour un participant sans buzzer (CA-66) ; il reste porté si ce buzzer est déconnecté |
 | CA-4 | `trigger_intermediate_ranking` reçu alors que la partie est en état `PENDING`, `COMPLETED`, ou `IN_ERROR`, ou qu'aucune partie n'est active (décision #185) | Serveur envoie `error` à Angular avec code `INVALID_STATE` |
 | CA-5 | `trigger_intermediate_ranking` reçu alors qu'aucune question n'a encore été jouée (aucune persistance en base) | Le serveur envoie un classement complet incluant tous les participants avec `cumulative_score: 0` et `total_time_ms: 0` pour chacun |
 
@@ -66,10 +64,11 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-17 | Seul le client authentifié avec le rôle `admin` peut envoyer `trigger_intermediate_ranking` | Buzzer envoyant ce message → ignoré silencieusement, log `WARN` |
-| CA-18 | Tout message reçu d'un client non authentifié est ignoré | Ignoré silencieusement, log `WARN` |
+| CA-18 | Tout message reçu d'un client non authentifié est ignoré | Ignoré silencieusement, log `WARN`. **Précisé** (US-009 CA-22, décision #314) : la règle vaut pour un message lu avant l'enregistrement du client ; l'exception est le premier message de la connexion, qui, s'il n'est pas un `auth` valide, ferme la connexion en `4001` (US-009 CA-10, CA-11) |
 | CA-19 | Tout message avec un `type` inconnu est ignoré | Ignoré silencieusement, log `WARN` |
 | CA-20 | Tout message avec un JSON invalide est ignoré | Ignoré silencieusement, log `WARN` |
-| CA-21 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-21 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-21.
 
 ---
 
@@ -168,7 +167,7 @@ Le gabarit JavaScript de la version 1.0 est périmé : le hub est en TypeScript 
 | Diffusion du classement simultanée à tous les buzzers et à Angular | Interface Angular d'affichage du classement |
 | Calcul du classement basé sur les règles de scoring et de départage | Affichage sur les écrans des buzzers (firmware ESP32-S3) |
 | Gestion du classement quelle que soit l'étape de la question (entre questions ou en cours de question) | Historique des classements intermédiaires |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | Déploiement / CI-CD |
+| | Déploiement / CI-CD |
 
 ---
 

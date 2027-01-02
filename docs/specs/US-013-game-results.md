@@ -22,8 +22,6 @@ Actuellement, les resultats sont diffuses question par question via WebSocket (`
 
 ## Criteres d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Lecture des resultats — `GET /api/v1/games/:id/results`
 
 | # | Critere | Resultat attendu |
@@ -37,7 +35,7 @@ Actuellement, les resultats sont diffuses question par question via WebSocket (`
 | CA-7 | Partie en statut autre que `COMPLETED` ou `IN_ERROR` (ex: `PENDING`, `OPEN`) | `409 GAME_NOT_COMPLETED` (**reecrit, decision #297** : une partie `IN_ERROR` a des resultats partiels, CA-17 a CA-20) |
 | CA-8 | ID inexistant | `404 NOT_FOUND` |
 | CA-9 | ID mal forme | `400 INVALID_UUID` |
-| CA-10 | Partie terminee sans reponses (aucune question jouee) | `200 OK` avec classement a score 0 et `questions` vide |
+| CA-10 | Partie terminee sans reponses (aucune question jouee) | `200 OK` avec classement a score 0. `questions` liste toutes les questions du quiz, chacune avec `answers: []` (decision #273) ; il est vide seulement si le quiz n'a aucune question |
 
 ### Resultats partiels d'une partie `IN_ERROR` (decision #297)
 
@@ -67,7 +65,8 @@ Les criteres suivants s'appliquent a cette route :
 | CA-13 | Rate limiting (voir annexe CA-RateLimit) | Depassement -> `429 RATE_LIMIT_EXCEEDED` avec header `Retry-After: 60` |
 | CA-14 | Methode HTTP (voir annexe CA-MethodNotAllowed) | Seul `GET` est autorise -> `405 METHOD_NOT_ALLOWED` avec header `Allow: GET` |
 | CA-15 | Erreur serveur (voir annexe CA-InternalError) | `500 INTERNAL_SERVER_ERROR` sans details techniques |
-| CA-16 | Tests unitaires et d'integration | Couverture >= 90% |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-16 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-16.
 
 ---
 
@@ -253,7 +252,6 @@ Voir le [Catalogue centralise des codes d'erreur](error-codes.md#1%EF%B8%8F%E2%8
 | Detail des reponses par question | Modification des resultats |
 | Validation du statut (`COMPLETED` ou `IN_ERROR`) | Resultats partiels d'une partie en cours |
 | Resultats partiels d'une partie `IN_ERROR` (decision #297) | |
-| Tests d'integration (couverture >= 90%) | |
 
 ---
 

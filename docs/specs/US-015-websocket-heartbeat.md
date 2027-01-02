@@ -16,8 +16,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Démarrage et arrêt du heartbeat
 
 | # | Critère | Résultat attendu |
@@ -49,18 +47,19 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-11 | Si la connexion est fermée normalement par le client entre deux pings, le heartbeat timeout ne se déclenche pas | Le timer est annulé lors du traitement de l'événement `close` de l'US-009 |
 | CA-12 | Erreur serveur inattendue lors du heartbeat | Log `INTERNAL_ERROR` niveau `ERROR`, connexion fermée avec code `1011` |
-| CA-13 | Tests unitaires et d'intégration | Couverture ≥ 90%, timers injectables pour les tests |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-13 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). La partie « timers injectables » reste tenue par les ports `Scheduler` et `Clock`. Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-13.
 
 ### Précisions du jalon « partie réelle fiable » (décision #164)
 
-> Aucun CA n'est supprimé ni renuméroté. Le jalon livre CA-1 à CA-12 ([JALON-partie-reelle-fiable.md](JALON-partie-reelle-fiable.md)) ; CA-13 est un critère de couverture (décision #54), il ne se livre pas par tranche.
+> Aucun CA n'est supprimé ni renuméroté. Le jalon livre CA-1 à CA-12 ([JALON-partie-reelle-fiable.md](JALON-partie-reelle-fiable.md)) ; CA-13, critère de couverture, est retiré (décisions #54 et #320).
 >
 > - **Valeurs** : 30 s, 3 pings, aucune variable d'environnement. Détection d'un buzzer mort : environ 90 à 120 s après son dernier pong (le troisième ping part à 90 s, son absence de pong se constate au tick suivant). Elle ne libère pas la question en cours (5 à 60 s) : le maître passe par `timer_end` (US-011, décision #133) ; elle libère les questions suivantes.
 > - **Fermeture (CA-7, CA-9, CA-10)** : `close(1000)` puis `terminate()` aussitôt. La bibliothèque `ws` attend sinon le handshake de fermeture d'un pair mort (30 s par défaut) avant d'émettre `close` : le retrait du registre, le recomptage et la réévaluation de `all_answered` (US-011, décision #134) seraient retardés d'autant. Le client reconnecte sur `1000` (Angular et firmware : aucun code de fermeture n'est terminal sauf `4004` côté Angular).
-> - **Timers (CA-3, CA-13)** : le `Scheduler` du hub est à usage unique ; le heartbeat est une chaîne de `schedule` (un timer par connexion, pas de `setInterval` ni de timer global). Le nettoyage des timers d'une connexion (heartbeat et jetons, US-021) a lieu dans le handler `close` **avant** son retour anticipé pour une socket remplacée (`4004`), quelle que soit la cause de fermeture.
+> - **Timers (CA-3)** : le `Scheduler` du hub est à usage unique ; le heartbeat est une chaîne de `schedule` (un timer par connexion, pas de `setInterval` ni de timer global). Le nettoyage des timers d'une connexion (heartbeat et jetons, US-021) a lieu dans le handler `close` **avant** son retour anticipé pour une socket remplacée (`4004`), quelle que soit la cause de fermeture.
 > - **CA-12** : le callback d'un timer est hors du `try/catch` de `handleMessage` ; une exception y est rapportée (`INTERNAL_ERROR`, `ERROR`) et ferme la connexion concernée en `1011`, elle ne fait jamais tomber le processus.
 > - **Constat reporté d'office** : un pong est lu sur l'événement `pong` de la socket ; un buzzer vivant mais trop lent à répondre (plus de 90 s) est fermé comme un mort. Seul un buzzer réel prouve qu'un ESP32 répond aux pings (smoke de la tranche).
-> - **Livré (décision #164)** : CA-1 à CA-12 le sont, CA-13 relève de la couverture (#54). `src/websocket/heartbeat.ts` porte `startHeartbeat(socket, scheduler, reporter, peer)`, qui rend un `CancelHandle` : `ConnectionSession` le démarre dans `announce`, juste après l'`auth_success`, et l'annule au début de `close()`. Le registre n'est pas enrichi d'un `heartbeatTimer` (la session garde le handle). À chaque tick : trois pings déjà envoyés sans pong, journal `WEBSOCKET_HEARTBEAT_TIMEOUT` puis `close(1000)` puis `terminate()` ; sinon un ping et un pong manqué de plus. Un tick qui lève est rapporté (`INTERNAL_ERROR`) et ferme la connexion en `1011`. Quatre constats reportés : `DEBTS.md`, zone `websocket/`.
+> - **Livré (décision #164)** : CA-1 à CA-12 le sont, CA-13, critère de couverture, est retiré (#54, #320). `src/websocket/heartbeat.ts` porte `startHeartbeat(socket, scheduler, reporter, peer)`, qui rend un `CancelHandle` : `ConnectionSession` le démarre dans `announce`, juste après l'`auth_success`, et l'annule au début de `close()`. Le registre n'est pas enrichi d'un `heartbeatTimer` (la session garde le handle). À chaque tick : trois pings déjà envoyés sans pong, journal `WEBSOCKET_HEARTBEAT_TIMEOUT` puis `close(1000)` puis `terminate()` ; sinon un ping et un pong manqué de plus. Un tick qui lève est rapporté (`INTERNAL_ERROR`) et ferme la connexion en `1011`. Quatre constats reportés : `DEBTS.md`, zone `websocket/`.
 
 ---
 
@@ -121,7 +120,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | Fermeture code `1000` après 3 pings manqués | Nouveau code de fermeture custom |
 | Log `WEBSOCKET_HEARTBEAT_TIMEOUT` niveau `WARN` | Log verbeux par ping/pong |
 | Timers injectables pour la testabilité | Timer global partagé entre connexions |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | Déploiement / CI-CD |
+| | Déploiement / CI-CD |
 
 ---
 

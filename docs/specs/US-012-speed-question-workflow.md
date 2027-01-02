@@ -16,8 +16,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Machine à états de la partie — Extension pour SPEED
 
 | # | Critère | Résultat attendu |
@@ -106,7 +104,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-41 | `trigger_correction` reçu alors que la question courante est de type `SPEED` et que l'état est `QUESTION_OPEN` | Serveur envoie `error` à Angular avec code `INVALID_STATE` ; rien n'est lu ni écrit. La seule sortie d'une SPEED sans buzze est l'expiration du chrono (CA-10) : le maître ne peut pas la clore plus tôt (décision #147). Hors `QUESTION_OPEN`, US-011 CA-28 s'applique déjà |
 
-> Le numéro CA-41 vient après CA-40, le critère de couverture, que la numérotation conserve (JALON, § Règle entre l'ordre numérique et le jalon).
+> Le numéro CA-41 vient après CA-39 : CA-40, le critère de couverture, est retiré et la numérotation le conserve (JALON, § Règle entre l'ordre numérique et le jalon).
 
 ### Sécurité et transversalité
 
@@ -117,7 +115,8 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-37 | Le premier message d'un client non authentifié qui n'est pas un `auth` valide ferme la connexion (aligné sur US-009 CA-10 et CA-11, décision #129) | Code de fermeture `4001` avec raison "Invalid token." |
 | CA-38 | Tout message avec un `type` inconnu est ignoré | Ignoré silencieusement, log `WARN` |
 | CA-39 | Tout message avec un JSON invalide est ignoré | Ignoré silencieusement, log `WARN` |
-| CA-40 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-40 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-40.
 
 ---
 
@@ -496,7 +495,6 @@ Ce que le CDC ne disait pas et qu'aucun client conforme n'observe en jeu : le co
 | Persistance du gagnant uniquement dans `T_GAME_ANSWER_GAA` | Déploiement / CI-CD |
 | Résultats individuels par buzzer et résumé complet Angular | |
 | Retry x3 sur erreur SQLite avant passage en `IN_ERROR` | |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
 

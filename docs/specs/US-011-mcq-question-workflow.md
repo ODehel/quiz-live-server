@@ -1,5 +1,3 @@
-![Page de couverture — US-011](diagrams/covers/US-011-cover.png)
-
 # US-011 — Workflow d'une question MCQ
 
 ## 📋 Contexte projet
@@ -17,8 +15,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 ---
 
 ## ✅ Critères d'acceptance
-
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
 
 ### Machine à états de la partie
 
@@ -134,19 +130,8 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-41 | Tout message avec un `type` inconnu est ignoré | Ignoré silencieusement, log `WARN` |
 | CA-42 | Tout message avec un JSON invalide est ignoré | Ignoré silencieusement, log `WARN` |
 | CA-43 | Tout message avec des champs manquants ou invalides | Serveur envoie `error` au client émetteur avec code `INVALID_MESSAGE` |
-| CA-44 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
 
----
-
-## 🔄 Diagramme de flux
-
-![Diagramme de flux — US-011 — Workflow d'une question MCQ](diagrams/US-011-mcq-question-workflow.png)
-
----
-
-## 🔀 Diagramme de séquences
-
-![Diagramme de séquences — US-011 — Workflow d'une question MCQ](diagrams/US-011-mcq-question-workflow-sequence.png)
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-44 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-44.
 
 ---
 
@@ -591,7 +576,6 @@ Message answer/buzz reçu via WebSocket
 | Retry x3 sur erreur SQLite avant passage en IN_ERROR | |
 | Reprise après crash à la dernière question terminée | |
 | Gestion complète des cas d'erreur (E-01 à E-21) | |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
 

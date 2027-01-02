@@ -18,8 +18,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Création — `POST /api/v1/games`
 
 | # | Critère | Résultat attendu |
@@ -146,7 +144,8 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | CA-55 | Rate limiting (voir annexe CA-RateLimit) | Dépassement → `429 RATE_LIMIT_EXCEEDED` avec header `Retry-After: 60` |
 | CA-56 | Méthode HTTP (voir annexe CA-MethodNotAllowed) | `405 METHOD_NOT_ALLOWED` avec header `Allow` adapté |
 | CA-57 | Erreur serveur (voir annexe CA-InternalError) | `500 INTERNAL_SERVER_ERROR` sans détails techniques |
-| CA-58 | Tests unitaires et d'intégration | Couverture ≥ 90% |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-58 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-58.
 
 ### Création — constats reportés (décision #126)
 
@@ -828,7 +827,6 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 | Statut `IN_ERROR` réservé au serveur | |
 | **Activation de la garde `QUIZ_IN_USE`** (définie en US-008 CA-38 et CA-39) — implémentation côté application pour vérifier qu'un quiz ne peut pas être supprimé si une partie active (statut ni `COMPLETED` ni `IN_ERROR`) le référence | |
 | **Assignation buzzer → participant** au démarrage de la partie (CA-65 à CA-67) — colonne `GPA_BUZZER_SUB` persistée pour la résolution `sub → participant_order` lors du traitement des réponses et la reprise après crash | |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
 

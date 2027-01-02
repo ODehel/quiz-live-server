@@ -16,8 +16,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Upload d'un média — `POST /api/v1/questions/:id/media`
 
 | # | Critère | Résultat attendu |
@@ -70,7 +68,8 @@ Voir [Annexe — Critères de sécurité transversaux](../shared/SECURITE-TRANSV
 | CA-27 | Rate limiting (voir annexe CA-RateLimit) | Dépassement → `429 RATE_LIMIT_EXCEEDED` avec header `Retry-After: 60` |
 | CA-28 | Méthode HTTP (voir annexe CA-MethodNotAllowed) | `405 METHOD_NOT_ALLOWED` avec header `Allow` adapté |
 | CA-29 | Erreur serveur (voir annexe CA-InternalError) | `500 INTERNAL_SERVER_ERROR` sans détails techniques |
-| CA-30 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% (livré : tests du service, de la route, du stockage, de l'adaptateur de journal, du serveur assemblé avec un vrai multipart et un vrai disque, et du processus réel) |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-30 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-30.
 
 ### Service des fichiers — `GET /uploads/questions/:filename` (décisions #193 et #199)
 
@@ -107,18 +106,6 @@ Le maître du jeu fait afficher la photo, ou jouer le son, de la question à ven
 | CA-50 | `SERVER_BASE_URL` est définie (ex. `https://192.168.1.10:3000`, [US-024](US-024-https-serving.md) CA-13) | `url` = la valeur de `SERVER_BASE_URL` suivie du chemin stocké en base (`/uploads/questions/<question_uuid>-image.jpg` ou `-audio.wav`), sans autre transformation |
 | CA-51 | `SERVER_BASE_URL` est absente | `url` = `https://<première IPv4 non interne>:<PORT>` suivi du chemin stocké : même calcul que la ligne d'écoute du démarrage (US-001 CA-3, `quiz-server.ts`) ; sans IPv4 non interne, `https://localhost:<PORT>`, comme le repli du démarrage (US-001 CA-4) |
 | CA-52 | Une diffusion de `question_media` est faite (CA-41, CA-42) | Log `INFO QUESTION_MEDIA_SENT` (`question_index`, `media`, `targets_reached` : nombre de buzzers connectés à qui le message est envoyé, 0 compris). Sans buzzer connecté, l'admin émetteur reçoit quand même `question_media` |
-
----
-
-## 🔄 Diagramme de flux
-
-![Diagramme de flux — US-016 — Upload et gestion des fichiers médias des questions](diagrams/US-016-media-upload-questions.png)
-
----
-
-## 🔀 Diagramme de séquences
-
-![Diagramme de séquences — US-016 — Upload et gestion des fichiers médias des questions](diagrams/US-016-media-upload-questions-sequence.png)
 
 ---
 
@@ -473,7 +460,6 @@ Envoyés dans un message `error` (`{ type, code, message }`) à l'admin émetteu
 | Logging structuré des opérations de fichiers | Déclencheur côté Angular (cadrage Angular) ; affichage et lecture côté buzzer (US-FW-020, US-FW-021) |
 | Service des fichiers `GET /uploads/questions/:filename` aux rôles `admin` et `buzzer` (CA-31 à CA-40, tranche 5 de `JALON-images-et-sons.md`, décisions #193 et #199) | |
 | Message `trigger_media` et diffusion de `question_media` aux buzzers et à l'admin (CA-41 à CA-52) ; URL absolue par `SERVER_BASE_URL` ou son défaut | |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
 

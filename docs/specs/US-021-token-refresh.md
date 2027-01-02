@@ -1,5 +1,3 @@
-![Page de couverture — US-021](diagrams/covers/US-021-cover.png)
-
 # US-021 — Refresh du token JWT (WebSocket)
 
 ## 📋 Contexte projet
@@ -18,11 +16,9 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 > **Jalon « partie réelle fiable » ([JALON-partie-reelle-fiable.md](JALON-partie-reelle-fiable.md), décisions #163 et #165).** Aucun CA n'est supprimé ni renuméroté.
-> - **Hors tranches** : CA-22 est un critère de couverture (décision #54).
-> - **Livrés** : CA-1 à CA-12, CA-14, CA-15, CA-18 (voir ci-dessous), CA-19 à CA-21. CA-1 à CA-4, CA-10 à CA-12, CA-14, CA-15, CA-19 et CA-21 (pour `auth_refresh`) sont livrés par les tranches 8 et 9 ; CA-5 à CA-9 par la tranche 10 (décision #173) ; CA-13 par la décision #313.
+> - **Hors tranches** : CA-22, critère de couverture, est retiré (décisions #54 et #320) ; les timers injectables restent tenus par les ports `Scheduler` et `Clock`.
+> - **Livrés** : CA-1 à CA-12, CA-14 à CA-21 (CA-18 : voir ci-dessous). CA-1 à CA-4, CA-10 à CA-12, CA-14, CA-15, CA-19 et CA-21 (pour `auth_refresh`) sont livrés par les tranches 8 et 9 ; CA-5 à CA-9 par la tranche 10 (décision #173) ; CA-13 par la décision #313 ; CA-16 et CA-17 par la décision #287.
 
 ### Avertissement d'expiration — `token_expiring_soon`
 
@@ -64,9 +60,10 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-20 | Tout message WebSocket avec un JSON invalide est ignoré silencieusement | Log `WARN`, connexion maintenue |
 | CA-21 | Erreur serveur inattendue lors du traitement de `auth_refresh` | Log `ERROR INTERNAL_ERROR`, connexion fermée avec code `1011` |
-| CA-22 | Tests unitaires et d'intégration | Couverture ≥ 90%, timers injectables pour les tests |
 | CA-23 | Un `auth_refresh` est lu sur une connexion que le remplacement par une nouvelle (même `sub` pour un buzzer, second admin) vient de fermer en `4004` (US-009 CA-13, CA-17), avant que son client ait lu la fermeture | Ignoré : ni `auth_success`, ni journal, ni timer relancé ; les timers et l'entrée du registre de la nouvelle connexion ne sont pas touchés (décision #260) |
 | CA-24 | Un `auth_refresh` est lu sur une connexion pendant que la nouvelle du même `sub` s'authentifie encore (pas encore enregistrée) | Traité comme tout `auth_refresh` (CA-10, CA-11) : `auth_success`, `WEBSOCKET_TOKEN_REFRESHED`, timers relancés ; la fermeture `4004` qui suit annule ces timers (décision #260) |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-22 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). La partie « timers injectables » reste tenue par les ports `Scheduler` et `Clock`. Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-22.
 
 ### Précisions du jalon « partie réelle fiable » (décisions #163 et #165)
 
@@ -88,8 +85,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 ---
 
 ## 🔄 Diagramme de flux
-
-![Diagramme de flux — US-021 — Refresh du token JWT WebSocket](diagrams/US-021-token-refresh.png)
 
 ```mermaid
 flowchart TD
@@ -116,8 +111,6 @@ flowchart TD
 ---
 
 ## 🔀 Diagramme de séquences
-
-![Diagramme de séquences — US-021 — Refresh du token JWT WebSocket](diagrams/US-021-token-refresh-sequence.png)
 
 ```mermaid
 sequenceDiagram
@@ -345,7 +338,6 @@ Format identique à l'`auth_success` de l'US-009 :
 | Validation `sub` + `role` lors du refresh | Interface Angular (hors périmètre serveur) |
 | Reprogrammation des timers après refresh réussi | Déploiement / CI-CD |
 | Nettoyage des timers à la déconnexion (extension US-009) | |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
 

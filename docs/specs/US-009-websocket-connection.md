@@ -18,8 +18,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Initialisation du serveur WebSocket
 
 | # | Critère | Résultat attendu |
@@ -92,7 +90,8 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-24 | Erreur serveur inattendue lors du traitement WebSocket | Log `INTERNAL_ERROR` niveau `ERROR`, connexion fermée avec code `1011` (Internal Error). **Précisé (décision #310)** : une erreur de pilotage ou de son qui ne peut pas être envoyée à l'admin n'en est pas une, elle est journalisée (`BROADCAST_SEND_FAILED`, `WARN`) et la connexion reste ouverte |
-| CA-25 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-25 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-25.
 
 ---
 
@@ -353,7 +352,6 @@ Map<sub (UUIDv7), { ws, role, username, connectedAt }>
 | Logging structuré JSON (4 événements) | Déploiement / CI-CD |
 | Codes de fermeture WebSocket personnalisés (4001–4006) | |
 | Rate limiting des connexions (15 par minute par IP par défaut, réglable par `MAX_WS_CONNECTIONS_PER_MINUTE`) | Rate limiting au niveau du reverse proxy |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
 
