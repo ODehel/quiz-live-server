@@ -386,10 +386,16 @@ describe("US-010/CA-15 and CA-18a - List the games", () => {
         expect(response.statusCode).toBe(200);
         expect(gameService.getAll).toHaveBeenCalledExactlyOnceWith(1, 100);
     });
+    it("should accept the greatest page, the largest safe integer", async () => {
+        const response = await app.inject({ method: "GET", url: "/api/v1/games?page=9007199254740991" });
+
+        expect(response.statusCode).toBe(200);
+        expect(gameService.getAll).toHaveBeenCalledExactlyOnceWith(9007199254740991, 20);
+    });
 });
 
 describe("US-010/CA-18b and CA-18c - The pagination of the list of games is checked before the service is called", () => {
-    it.each(["limit=101", "limit=0", "limit=-3", "limit=A", "limit=1.5", "limit=", "page=0", "page=-1", "page=A", "page=1.5", "page="])(
+    it.each(["limit=101", "limit=0", "limit=-3", "limit=A", "limit=1.5", "limit=", "page=0", "page=-1", "page=A", "page=1.5", "page=", "page=9007199254740992"])(
         "should answer 400 INVALID_PAGINATION to ?%s without calling the service", async (query) => {
             const response = await app.inject({ method: "GET", url: `/api/v1/games?${query}` });
 
