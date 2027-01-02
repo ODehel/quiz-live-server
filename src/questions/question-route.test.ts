@@ -1,4 +1,5 @@
 import { INTERNAL_ERROR_BODY } from "../test-support/internal-error-body";
+import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
 import Fastify, { FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import questionRoute from './question-route';
@@ -1077,25 +1078,14 @@ describe('US-005/CA-46 - Delete a question by a malformed id', () => {
     });
 });
 
-describe('US-005/CA-47 - The body of a question deletion is ignored', () => {
+describe('US-005/CA-47 (decision #82) - The body and the content type of a question deletion are ignored', () => {
     const id = '019d92d2-e1f6-7d05-9803-3948dbc4c416';
 
-    it('should ignore a JSON content type without a body', async () => {
-        const response = await app.inject({ method: 'DELETE', url: `/api/v1/questions/${id}`, headers: { 'content-type': 'application/json' } });
+    it.each(IGNORED_REQUEST_BODIES)('should delete the question and answer 204 with %s, and read nothing of it', async (_label, init) => {
+        const response = await app.inject({ method: 'DELETE', url: `/api/v1/questions/${id}`, ...init });
 
         expect(response.statusCode).toBe(204);
-        expect(mockQuestionService.deleteQuestion).toHaveBeenCalledWith(id);
-    });
-
-    it.each([
-        ['a valid JSON body', 'application/json', '{"x":1}'],
-        ['a malformed JSON body', 'application/json', '{not json'],
-        ['a plain text body', 'text/plain', 'ignored']
-    ])('should ignore %s', async (_label, contentType, body) => {
-        const response = await app.inject({ method: 'DELETE', url: `/api/v1/questions/${id}`, headers: { 'content-type': contentType }, body });
-
-        expect(response.statusCode).toBe(204);
-        expect(mockQuestionService.deleteQuestion).toHaveBeenCalledWith(id);
+        expect(mockQuestionService.deleteQuestion).toHaveBeenCalledExactlyOnceWith(id);
     });
 });
 
