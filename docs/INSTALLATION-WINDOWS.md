@@ -2,6 +2,7 @@
 
 Cette notice s'adresse à la personne qui emprunte les buzzers et lance le hub sur son PC. Elle explique
 pourquoi un buzzer ne trouve pas le hub, et quoi sauvegarder pour ne pas avoir à réappairer les buzzers.
+Pour lancer le hub avec Docker : [INSTALLATION-DOCKER.md](INSTALLATION-DOCKER.md).
 
 Dans les exemples, `192.168.1.42` est l'adresse du PC sur le Wi-Fi de la maison et `3000` le port du hub
 (`PORT`). `47000` est le port de recherche du hub (`DISCOVERY_PORT`).
