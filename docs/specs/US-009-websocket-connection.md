@@ -83,7 +83,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-26 | Si une adresse IP dépasse 15 tentatives de connexion WebSocket par minute (plafond par défaut, réglable par `MAX_WS_CONNECTIONS_PER_MINUTE`, décision #250), la connexion est détruite | La connexion est fermée immédiatement sans upgrade WebSocket, l'événement `WEBSOCKET_RATE_LIMITED` est loggé au niveau `WARN` |
+| CA-26 | Si une adresse IP dépasse 15 tentatives de connexion WebSocket par minute (plafond par défaut, réglable par `MAX_WS_CONNECTIONS_PER_MINUTE`, décision #250), la connexion est refusée (décision #321) | La connexion est acceptée puis fermée aussitôt avec le code `4006` « Rate limit exceeded. » (le client lit la raison du refus), l'événement `WEBSOCKET_RATE_LIMITED` est loggé au niveau `WARN` |
 
 ### Sécurité et transversalité
 
@@ -395,7 +395,7 @@ Le serveur WebSocket (`ws.WebSocketServer`) doit être créé avec l'option `{ n
 Pour prévenir les attaques par déni de service (DoS) où un client malveillant ouvrirait/fermerait des connexions WebSocket en boucle, un rate limiter en mémoire est appliqué au niveau du `upgrade` HTTP. Chaque adresse IP est limitée à **15 tentatives de connexion par minute (60 secondes)**, plafond par défaut : `MAX_WS_CONNECTIONS_PER_MINUTE` le remplace quand elle est définie.
 
 **Comportement:**
-- Si une adresse IP dépasse la limite, la connexion est détruite immédiatement (`socket.destroy()`) sans upgrade vers WebSocket.
+- Si une adresse IP dépasse la limite, la connexion est acceptée puis fermée immédiatement avec le code `4006` « Rate limit exceeded. » (décision #321 : l'ancien texte, `socket.destroy()` sans upgrade, n'a jamais été livré ; le client reçoit ainsi une raison lisible, pas une coupure).
 - L'événement `WEBSOCKET_RATE_LIMITED` est loggé au niveau `WARN`.
 - La fenêtre de temps est glissante (timestamps en mémoire).
 - Après 60 secondes, les tentatives expirées sont supprimées de la limite, autorisant de nouvelles connexions.

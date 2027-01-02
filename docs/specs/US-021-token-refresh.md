@@ -51,7 +51,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-15 | Le nouveau token a une signature invalide | Le serveur envoie `error` avec code `TOKEN_INVALID` et ferme la connexion avec code `4001` |
 | CA-16 | Le message `auth_refresh` ne contient pas le champ `token` | Le serveur envoie `error` avec code `INVALID_MESSAGE` — la connexion reste ouverte |
 | CA-17 | Le message `auth_refresh` contient un `token` qui n'est pas une chaîne JSON valide | Le serveur envoie `error` avec code `INVALID_MESSAGE` — la connexion reste ouverte |
-| CA-18 | `auth_refresh` reçu d'un client non authentifié | Ignoré silencieusement, log `WARN` |
+| CA-18 | `auth_refresh` reçu d'un client non authentifié (décision #321) | Hors première trame (session pas encore enregistrée) : ignoré silencieusement, log `WARN`. **En première trame** : c'est une première trame qui n'est pas `auth`, la connexion est fermée en `4001` « Invalid token. » (US-009 CA-10 et CA-11 l'emportent) |
 | CA-19 | Les timers heartbeat (US-015) ne sont pas réinitialisés lors d'un `auth_refresh` réussi | Les timers heartbeat sont indépendants des timers JWT |
 
 ### Sécurité et transversalité
@@ -79,7 +79,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 > - **Constats reportés d'office (tranche 9, #172)** : (1) le CDC est muet sur les champs de `WEBSOCKET_TOKEN_REFRESHED` : ceux de `WEBSOCKET_TOKEN_EXPIRING_SOON` (`username`, `role`) ; (2) « met à jour le registre » (CA-11) : rien à mettre à jour, le registre ne porte aucune donnée de jeton ; (3) ordre d'examen d'un jeton (le CDC ne règle pas un jeton expiré d'un autre `sub`) : illisible ou signature invalide, puis expiré, puis `sub` et `role` (#313) ; (4) un `auth_refresh` reçu avant la fin de l'authentification (session non enregistrée) est ignoré (`messageIgnored`, `not_permitted_for_role`) ; (5) `WEBSOCKET_TOKEN_REFRESH_FAILED` n'est pas écrit (`DEBTS.md`).
 > - **Messages de CA-12, CA-14, CA-15** : un message `error` puis la fermeture (`4001`, `4002`) ; `TOKEN_MISMATCH`, `TOKEN_EXPIRED` et `TOKEN_INVALID` entrent dans `src/common/error-codes.ts` avec la tranche. Aucun client ne les provoque (`auth_refresh` suit un login frais du même compte).
 > - **Rôles** : `auth_refresh` est accepté des deux rôles, comme `request_game_state`.
-> - **CA-18** : un `auth_refresh` en première trame est une première trame qui n'est pas `auth` : le code ferme en `4001` (US-009 CA-11), gardé ; « ignoré, `WARN` » n'est pas appliqué (constat reporté d'office, aucun client ne l'envoie).
+> - **CA-18** (décision #321) : un `auth_refresh` en première trame est une première trame qui n'est pas `auth` : le code ferme en `4001` (US-009 CA-11), gardé ; le CA est précisé en ce sens. « Ignoré, `WARN` » vaut pour un `auth_refresh` lu après la première trame, session pas encore enregistrée (constat 4 ci-dessus).
 > - **Clients** : Angular et le firmware reconnectent après `4002` avec un login frais ; leur refresh sur un vrai hub est prouvé par le smoke de la tranche 9, validé par Olivier (confirmation du 2026-12-05).
 
 ---

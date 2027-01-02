@@ -35,7 +35,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-11 | Les horodatages sont en ISO 8601 UTC, générés côté Node.js | `created_at` rempli, `last_updated_at` à `null` |
 | CA-12 | Le body ne doit contenir que les champs `name` et `question_ids` | Champs inconnus → `400 UNKNOWN_FIELDS` |
 | CA-13 | Le `Content-Type` doit être `application/json` | Sinon → `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` |
-| CA-14 | Body non parseable | `400 INVALID_BODY` |
+| CA-14 | Body non parseable (JSON tronqué, ou corps vide sous `application/json`) | `400 INVALID_JSON` (décision #321). Un JSON valide qui n'est pas un objet reste `400 INVALID_BODY` (rang 4 ci-dessous) |
 
 ### Lecture de la liste — `GET /api/v1/quizzes`
 
@@ -129,7 +129,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 |---|---|---|
 | 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-45 à 47) |
 | 2 | `Content-Type` autre que `application/json` en `utf-8`, ou absent | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` (CA-13) |
-| 3 | Corps non parseable | corps natif de Fastify (voir CA-14 ci-dessous) |
+| 3 | Corps non parseable | `400 INVALID_JSON` (CA-14) |
 | 4 | Corps JSON qui n'est pas un objet (tableau, `null`, nombre, chaîne, booléen) | `400 INVALID_BODY` |
 | 5 | `name` présent et non `null` qui n'est pas une chaîne, puis `question_ids` présent et non `null` qui n'est pas un tableau | `400 VALIDATION_ERROR` |
 | 6 | `name` manquant ou `null`, puis `question_ids` manquant ou `null` | `400 VALIDATION_ERROR` |
@@ -143,7 +143,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 
 **Messages des `400 VALIDATION_ERROR`** (le CDC n'en prescrit aucun ; libellés de l'agent) : `Quiz name must be a string.` (rang 5), `Quiz question_ids must be an array.` (rang 5), `Quiz name is required.` et `Quiz question_ids is required.` (rang 6, un seul champ nommé, `name` d'abord), `Quiz name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.` (rang 8, même texte que les thèmes), `Quiz question_ids must contain at least 10 entries.` (rang 9), `Quiz question_ids must not contain duplicates.` (rang 10). `null` compte comme manquant (comme #22, #86 et #100).
 
-**CA-14, « body non parseable → `400 INVALID_BODY` »** contredit [le catalogue des codes](error-codes.md) (`INVALID_JSON` pour un corps non parseable, `INVALID_BODY` pour du JSON valide qui n'est pas un objet). Le code répond `INVALID_BODY` au JSON valide qui n'est pas un objet et, pour un corps non parseable, le corps natif de Fastify (`400 FST_ERR_CTP_INVALID_JSON_BODY`), comme `themes/` et `questions/` (dette `INVALID_JSON`, `DEBTS.md`).
+**CA-14, « body non parseable → `400 INVALID_JSON` »** (décision #321, qui remplace l'ancien `INVALID_BODY`) : aligné sur le catalogue des codes ([error-codes.md](error-codes.md)) et sur `POST /api/v1/token` (US-003 CA-11) ; `INVALID_BODY` reste le code du JSON valide qui n'est pas un objet. **Non livré** : le code répond encore le corps natif de Fastify (`400 FST_ERR_CTP_INVALID_JSON_BODY`), comme `themes/` et `questions/` ; le gestionnaire d'erreurs commun qui le livre est un `fix`, session à part (`DEBTS.md`).
 
 **CA-4, « insensible à la casse »** (décision #319) : le service demande au repository si le nom est pris ; celui-ci compare en JavaScript les noms des quiz avec la règle des thèmes, casse ignorée sur toutes les lettres, accents distincts, locale `fr` fixe. `"CULTURE GÉNÉRALE"` est refusé quand `"Culture générale"` existe ; `"Culture generale"` est créé. `COLLATE NOCASE` de la DDL reste comme filet : il refuse en base ce que la règle refuse déjà. Les quiz déjà en base dont les noms ne diffèrent que par la casse d'une lettre accentuée coexistent toujours.
 
@@ -183,7 +183,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 |---|---|---|
 | 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-45 à 47) |
 | 2 | `Content-Type` autre que `application/json` en `utf-8`, absent ou vide (#82) | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` (CA-35) |
-| 3 | Corps non parseable | corps natif de Fastify, comme le `POST` (dette `INVALID_JSON`) |
+| 3 | Corps non parseable | `400 INVALID_JSON`, comme le `POST` (CA-14) |
 | 4 | `:id` du chemin mal formé ; un `:id` vide (`/api/v1/quizzes/`, `/` final) l'est aussi (#93) | `400 INVALID_UUID` (CA-34) |
 | 5 | Corps JSON qui n'est pas un objet | `400 INVALID_BODY` |
 | 6 | `id` du corps présent mais mal formé, non chaîne ou `null`, puis bien formé et différent de l'`:id` | `400 INVALID_UUID`, puis `400 ID_MISMATCH` (CA-32, #30) |

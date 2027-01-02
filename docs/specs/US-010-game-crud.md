@@ -35,7 +35,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-10 | Les participants sont insérés dans `T_GAME_PARTICIPANT_GPA` avec leur ordre (1-based) | Garanti par la colonne `GPA_ORDER` |
 | CA-11 | Le body ne doit contenir que les champs `quiz_id` et `participants` | Champs inconnus → `400 UNKNOWN_FIELDS` |
 | CA-12 | Le `Content-Type` doit être `application/json` | Sinon → `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` |
-| CA-13 | Body non parseable | `400 INVALID_BODY` |
+| CA-13 | Body non parseable (JSON tronqué, ou corps vide sous `application/json`) | `400 INVALID_JSON` (décision #321). Un JSON valide qui n'est pas un objet reste `400 INVALID_BODY` (rang 4 ci-dessous) |
 | CA-14 | `quiz_id` ou `participants` absent du body | `400 VALIDATION_ERROR` avec message explicite |
 
 ### Lecture de la liste — `GET /api/v1/games`
@@ -157,7 +157,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 |---|---|---|
 | 1 | Limite de débit, authentification, rôle | `429`, `401`, `403` (CA-53 à 55) |
 | 2 | `Content-Type` autre que `application/json` en `utf-8`, ou absent | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` (CA-12) |
-| 3 | Corps non parseable | corps natif de Fastify (voir CA-13 ci-dessous) |
+| 3 | Corps non parseable | `400 INVALID_JSON` (CA-13) |
 | 4 | Corps JSON qui n'est pas un objet (tableau, `null`, nombre, chaîne, booléen) | `400 INVALID_BODY` |
 | 5 | `quiz_id` présent et non `null` qui n'est pas une chaîne, puis `participants` présent et non `null` qui n'est pas un tableau | `400 VALIDATION_ERROR` |
 | 6 | `quiz_id` manquant ou `null`, puis `participants` manquant ou `null` | `400 VALIDATION_ERROR` (CA-14) |
@@ -171,7 +171,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 
 **Messages des `400 VALIDATION_ERROR`** (libellés de l'agent, sauf celui de CA-9a qui est normatif) : `Game quiz_id must be a string.` et `Game participants must be an array.` (rang 5), `Game quiz_id is required.` et `Game participants is required.` (rang 6, un seul champ nommé, `quiz_id` d'abord), `Game participants must contain 1 to 10 entries.` (rang 9), `Participant name must be a string of 1 to 50 characters.` (rang 10), `Participant name "X" is not unique.` (rang 11, `X` est le premier nom, dans l'ordre du tableau, déjà vu plus tôt). `null` compte comme manquant (comme #22, #86, #100 et #124). Les messages du `404` et du `409` sont ceux du catalogue.
 
-**CA-13, « body non parseable → `400 INVALID_BODY` »** contredit [le catalogue des codes](error-codes.md) (`INVALID_JSON` pour un corps non parseable, `INVALID_BODY` pour du JSON valide qui n'est pas un objet), comme CA-14 d'US-008. Le code répond `INVALID_BODY` au JSON valide qui n'est pas un objet et, pour un corps non parseable, le corps natif de Fastify (`400 FST_ERR_CTP_INVALID_JSON_BODY`), comme `themes/`, `questions/` et `quizzes/`. Ce dernier cas n'est pas testé.
+**CA-13, « body non parseable → `400 INVALID_JSON` »** (décision #321) : le catalogue des codes ([error-codes.md](error-codes.md)) réserve `INVALID_JSON` au corps non parseable et `INVALID_BODY` au JSON valide qui n'est pas un objet ; le CA disait `INVALID_BODY` pour les deux, il est aligné sur le catalogue et sur `POST /api/v1/token` (US-003 CA-11). **Non livré** : le code répond encore le corps natif de Fastify (`400 FST_ERR_CTP_INVALID_JSON_BODY`, ou `FST_ERR_CTP_EMPTY_JSON_BODY` pour un corps vide), comme `themes/`, `questions/` et `quizzes/` ; ce cas n'est pas testé. Le gestionnaire d'erreurs commun qui le livre pour les quatre plugins est un `fix`, session à part (`DEBTS.md`).
 
 **Autres constats.**
 - Les noms de participants sont comparés et stockés tels que reçus : pas de retrait des blancs de bordure, pas de repli de la casse ni des accents (`"Alice"`, `"alice"`, `"Alicé"` et `"Alice "` sont quatre noms), comme la contrainte `UNIQUE (GPA_GAME_ID, GPA_NAME)` de la DDL. Un nom de blancs seuls (`"   "`) n'est pas vide : il est accepté.
