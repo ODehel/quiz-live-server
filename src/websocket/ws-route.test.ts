@@ -2424,6 +2424,15 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[BUZZ_ACCEPTED_MESSAGE, playSound("BUZZ_PRESSED"), GAME_STATE_SYNC], [BUZZ_LOCKED_MESSAGE, playSound("BUZZ_LOCKED"), GAME_STATE_SYNC]]);
     });
+    it("decision #310, US-012/CA-16, US-019/CA-49 sends buzz_locked to the other buzzer and to the admin, and closes with 1011 the socket of the buzzer, when that socket throws as buzz_accepted is sent", async () => {
+        const { adminMessages, buzzerMessages, closeCodes } = await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE, ["token-B"], "buzz_accepted");
+
+        expect(adminMessages).toEqual([BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[], [BUZZ_LOCKED_MESSAGE, playSound("BUZZ_LOCKED"), GAME_STATE_SYNC]]);
+        expect(closeCodes).toEqual([1011, undefined]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "buzz_accepted", username: "user of token-B", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
     it("US-012/CA-14 reports the buzz received, with its game, its question, its participant and its time, when the pilot locks the question on it", async () => {
         await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE);
 
@@ -3869,9 +3878,9 @@ describe("WebSocket", () => {
         await reception;
         return { admin };
     }
-    async function buzzWithTwoBuzzers(outcome: ReturnType<GamePilot["buzz"]>) {
+    async function buzzWithTwoBuzzers(outcome: ReturnType<GamePilot["buzz"]>, failing: string[] = [], onlyType?: string) {
         vi.mocked(gamePilot.buzz).mockReturnValue(outcome);
-        return await sendWithTwoBuzzers("buzzer", { type: "buzz" });
+        return await sendWithTwoBuzzers("buzzer", { type: "buzz" }, failing, onlyType);
     }
     // The admin opens a SPEED question, which starts a timer whose cancellation is the spy, then a buzzer buzzes, which the pilot answers as given.
     async function openSpeedQuestionThenBuzz(outcome: ReturnType<GamePilot["buzz"]>, timerCancel: () => void, tickCancel: () => void = () => { }) {
