@@ -2,6 +2,7 @@ import { useInvalidJsonErrorHandler } from "./common/invalid-json-error-handler"
 import Fastify, { FastifyInstance, LogController, InjectOptions, LightMyRequestResponse } from 'fastify';
 import fastifyWebsocket from '@fastify/websocket';
 import { QuizServerConfigurations } from './quiz-server-configuration.interface';
+import applicationRoute from './routes/application-route';
 import healthRoute from './routes/health-route';
 import wsRoute from './websocket/ws-route';
 import tokenRoute from './authentication/token-route';
@@ -66,7 +67,8 @@ export class QuizServer {
         this.app.register(fastifyWebsocket);
         this.app.register(healthRoute, { clock: this.configurations.server.clock, uptime: this.configurations.server.uptime, version: this.configurations.server.version });
         this.app.register(wsRoute, this.configurations.ws);
-        // /api/v1/health et /ws sont enregistrés avant le compteur : ils n'en héritent pas (#160 pour la santé, #96 (a) reste ouvert pour /ws).
+        this.app.register(applicationRoute, { files: this.configurations.application });
+        // /api/v1/health, /ws et les fichiers de l'application sont enregistrés avant le compteur : ils n'en héritent pas (#160 pour la santé, #96 (a) reste ouvert pour /ws, US-025 CA-6 pour les fichiers).
         // Le compteur est posé avant tout autre plugin de l'API : son hook `onRequest` passe avant l'authentification, le rôle, le 405 et le 404.
         this.app.register(async (api) => {
             await this.configurations.server.rateLimitMiddleware(api);
