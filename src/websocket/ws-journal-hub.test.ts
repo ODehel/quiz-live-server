@@ -121,11 +121,15 @@ describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-
     ])("CA-38 journals %s replaced by a newer connection, with its username and role, and no disconnection for it", async (_who, token, username, role) => {
         const replaced = await connectClient(port, clients, token);
         const closed = new Promise<void>(resolve => replaced.socket.once("close", () => resolve()));
-        await connectClient(port, clients, token);
+        const newer = await connectClient(port, clients, token);
         await closed;
+        // The newer connection leaves after the replaced one: its line is the only disconnection once it is written, so that the absence of the other one is not a line still to come.
+        newer.socket.close(1000);
+        await vi.waitFor(() => expect(events("WEBSOCKET_DISCONNECTED")).toHaveLength(1));
         const arrivals = events("WEBSOCKET_CONNECTED");
-        expect(events("WEBSOCKET_SESSION_REPLACED")).toEqual([{ ...events("WEBSOCKET_SESSION_REPLACED")[0], level: 30, event: "WEBSOCKET_SESSION_REPLACED", username, role, ip: arrivals[1]?.ip }]);
-        expect(events("WEBSOCKET_DISCONNECTED")).toEqual([]);
+        expect(events("WEBSOCKET_SESSION_REPLACED")).toEqual([expect.objectContaining({ level: 30, username, role, ip: arrivals[1]?.ip })]);
+        expect(events("WEBSOCKET_SESSION_REPLACED")[0]).not.toHaveProperty("close_code");
+        expect(events("WEBSOCKET_DISCONNECTED")).toEqual([expect.objectContaining({ username, role, close_code: 1000, buzzers_connected: 0 })]);
     });
 
     it.each([
