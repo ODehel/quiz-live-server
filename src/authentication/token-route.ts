@@ -1,4 +1,3 @@
-import { useInvalidJsonErrorHandler } from "../common/invalid-json-error-handler";
 import Ajv from "ajv";
 import { FastifyInstance } from "fastify";
 import { INVALID_CREDENTIALS, VALIDATION_ERROR } from "../common/error-codes";
@@ -37,8 +36,6 @@ export default function tokenRoute(app: FastifyInstance, options: TokenRouteConf
 
     const ajv = new Ajv({ allErrors: true });
     app.setValidatorCompiler(({ schema }) => ajv.compile(schema));
-
-    useInvalidJsonErrorHandler(app);
 
     app.post('/api/v1/token', { schema, attachValidation: true, onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         const sendValidationError = (message: string) => reply.status(400).send({
