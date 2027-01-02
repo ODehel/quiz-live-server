@@ -21,7 +21,7 @@ const EXPIRED_TOKEN = "an-expired-token-that-must-never-be-journaled";
 
 // US-022 CA-23, CA-24, CA-10 and CA-36 to CA-39 on the assembled hub: the real routes and WebSockets, the real reporter writing JSON lines to a stream that the test reads.
 // The real scheduler runs the timers, but the heartbeat is made to tick at once: a line of a timer is one that no message is treating.
-describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-23, CA-24, CA-10)", () => {
+describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-23, CA-24, CA-10, CA-36 to CA-39)", () => {
     let database: Database.Database;
     let server: QuizServer;
     let clients: HubClient[];
@@ -91,8 +91,6 @@ describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-
         await connectClient(port, clients, ADMIN_TOKEN);
         expect(JSON.stringify(journal)).not.toContain(ADMIN_TOKEN);
     });
-    const journalOfConnections = () => journal.filter(line => typeof line.event === "string" && /^WEBSOCKET_(AUTHENTICATED|DISCONNECTED|SESSION_REPLACED|TOKEN_REFRESH_FAILED)$/.test(line.event));
-
     it("CA-36 says who arrives: username, role and IP, beside the summary of the connections", async () => {
         await connectClient(port, clients, "buzzer");
         await connectClient(port, clients, ADMIN_TOKEN);
@@ -106,6 +104,7 @@ describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-
 
     it.each([
         ["a goodbye", 1000, (client: HubClient) => client.socket.close(1000)],
+        ["no code", 1005, (client: HubClient) => client.socket.close()],
         ["no goodbye", 1006, (client: HubClient) => client.socket.terminate()]
     ])("CA-37 says who leaves and how: the close code of a connection that ended with %s is %s", async (_ending, closeCode, end) => {
         const client = await connectClient(port, clients, "buzzer");
@@ -143,10 +142,5 @@ describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-
         await closed;
         expect(events("WEBSOCKET_TOKEN_REFRESH_FAILED")).toEqual([expect.objectContaining({ level: 40, username: "buzzer", role: "buzzer", reason })]);
         expect(JSON.stringify(journal)).not.toContain(token);
-    });
-
-    it("CA-36 to CA-39 write no password and no token on the lines of the connections", async () => {
-        await connectClient(port, clients, ADMIN_TOKEN);
-        expect(JSON.stringify(journalOfConnections())).not.toContain(ADMIN_TOKEN);
     });
 });
