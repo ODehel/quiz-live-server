@@ -5682,3 +5682,19 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartées** : rejouer à l'admin les messages d'origine (`player_answered` un par un, `buzz_locked`, `question_result_summary`) : Angular demande un second sync à chaque authentification et compterait les votes deux fois ; reconstruire le résultat depuis la base : les buzzers invalidés d'une SPEED n'y sont pas ; porter le titre et les propositions : Angular les relit par REST.
 
 **Conséquences.** Les gardes `messages.json` d'Angular et du firmware rougissent jusqu'à la recopie du fichier ; le firmware n'a rien d'autre à faire. Angular ignore les champs nouveaux jusqu'à sa session, sauf `remaining_seconds`, qu'il lit déjà.
+
+---
+
+## #306 — fix(authentication): accept only tokens signed with HS256
+
+*US-009 CA-5 précisé, CA-7 et CA-8 prouvés par de vrais jetons. Cible n°3 du lot d'audit du hub, accordé par Olivier le 2027-01-01 ; elle y était titrée `test(websocket)`, mais une ligne de production change, donc `fix` (`CLAUDE.md`).*
+
+**Contexte.** Aucun test n'envoyait de jeton falsifié : ceux de `JwtValidator` remplaçaient `jwt.verify`. De vrais jetons ont montré que le hub acceptait aussi HS384 et HS512, les deux autres algorithmes que `jsonwebtoken` permet par défaut à un secret. Il fallait connaître `JWT_SECRET` pour en profiter : c'est un écart au CA-5, pas une faille ouverte.
+
+**Décision.**
+1. La vérification n'accepte que HS256, pour l'API REST comme pour le WebSocket. L'algorithme est écrit une fois (`jwt-algorithm.ts`), lu par l'émission et par la vérification.
+2. Constats reportés d'office (aucun client du projet n'envoie ces jetons ; le code ne change pas) : sur le WebSocket, le claim `role` n'est pas lu, le rôle vient du compte désigné par `sub` ; un jeton signé sans `exp` est accepté (`DEBTS.md`).
+
+- **Écartée** : exiger `role` et `exp` dans la vérification (seul le hub signe des jetons, et il les écrit toujours).
+
+**Conséquences.** Aucune pour les clients : tous les jetons émis par le hub sont signés en HS256.
