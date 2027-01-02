@@ -34,7 +34,6 @@ jobs:
     env:
       IMAGE: ghcr.io/odehel/quiz-live-server
       VERSION: ${{ needs.release-please.outputs.version }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -43,6 +42,8 @@ jobs:
       - name: Start the hub from its image
         run: sh scripts/check-hub-image.sh check
       - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
       # Ce constructeur sait réunir les deux processeurs (PC et Raspberry Pi) sous une même étiquette.
       - name: Publish the image for the PC and the Raspberry Pi
