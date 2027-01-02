@@ -5790,6 +5790,6 @@ Preuve : tests nés verts. Sur chacune des quatre routes, une copie de `sendPage
 **Décision.** Seul le lockfile change : `cross-spawn` 7.1.2, `typed-rest-client` ramené de 2.3.1 à 2.3.0, qui accepte `qs` `^6.14.1`, et `qs` 6.17.2. C'est ce que propose `npm audit fix` (npm 12). Entre 2.3.0 et 2.3.1, seul le `package.json` du paquet diffère.
 
 - **Écartée** : un `overrides` sur `qs` dans `package.json`. Il garderait la 2.3.1, mais imposerait une version que le paquet refuse, et serait à retirer à la main plus tard.
-- **Écartée** : monter aussi `minimatch` à 11.0.33, que `npm audit fix` propose dans le même geste. La version a deux jours, moins que le délai de 7 jours de Dependabot (`DEBTS.md`).
+- **Écartée** : monter aussi `minimatch` à 11.0.33, que `npm audit fix` propose dans le même geste. La version a deux jours, moins que le délai de 7 jours de Dependabot. Elle ne corrigerait que les copies d'ESLint et de `typescript-eslint` : celle de Stryker est bornée à `~10.2.4` (10.3.0 comprise), sans correctif, et npm ne propose qu'un retour de Stryker à la version 7 (`DEBTS.md`).
 
 **Conséquences.** Aucun paquet de production ne change. Une montée groupée peut ramener `typed-rest-client` 2.3.1, donc la faille de `qs` : relire `npm audit` sur ces PR.
