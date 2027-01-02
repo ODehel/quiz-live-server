@@ -8,7 +8,7 @@ export class JwtValidator implements TokenValidator {
     }
     validateToken(token: string): boolean {
         try {
-            jwt.verify(token, this.secretKey);
+            jwt.verify(token, this.secretKey, { algorithms: ["HS256"] });
             return true;
         } catch {
             return false;
@@ -16,7 +16,7 @@ export class JwtValidator implements TokenValidator {
     }
     inspectToken(token: string): { valid: boolean, reason: string } {
         try {
-            jwt.verify(token, this.secretKey);
+            jwt.verify(token, this.secretKey, { algorithms: ["HS256"] });
             return { valid: true, reason: "valid" };
         } catch (error) {
             if (error instanceof jwt.TokenExpiredError)
