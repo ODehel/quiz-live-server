@@ -39,12 +39,13 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-17 | ID inexistant | `404 NOT_FOUND` |
 | CA-18 | Le `Content-Type` doit être `application/json` | Sinon → `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` |
 | CA-19 | Body vide `{}` | `200 OK` avec la question inchangée (aucune modification) |
+| CA-19a | **Ajouté (décision #317).** Modifier une question du quiz de la partie active | `409 QUESTION_IN_GAME`, rien n'est écrit ; une requête sans changement réel reste en `200` (CA-16, CA-19) |
 
 > **Note du 2026-12-19 (décisions #54, #258 et #268)** — CA-14 et CA-15 (`image_path` et `audio_path` modifiables par `PATCH`) sont retirés, sur choix d'Olivier : les médias ne se gèrent que par les routes d'envoi d'US-016, comme au `PUT` (US-005 CA-42 et CA-43) ; `image_path` ou `audio_path` présent dans le body, quelle que soit la valeur (`null`, chaîne vide, chemin), répond `400 UNKNOWN_FIELDS`. CA-25 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré comme CA-18 d'US-006 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée) ; le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc ni CA-14, ni CA-15, ni CA-25.
 
 ### Ordre des contrôles du `PATCH` et constats reportés (décision #268)
 
-> Constats reportés d'office. Un seul touche des données de partie : une question déjà jouée ou dans un quiz reste modifiable (comme le `PUT`, voir plus bas), reporté d'office et à challenger ; les autres ne touchent ni joueur, ni maître du jeu, ni buzzer, ni écran, ni score. **Aucun CA n'est ajouté, retiré ni renuméroté** (hors la note ci-dessus). Le code fait ce qui est écrit ici.
+> Constats reportés d'office. Un seul touche des données de partie : une question déjà jouée ou dans un quiz reste modifiable, sauf pendant une partie de ce quiz (CA-19a) (comme le `PUT`, voir plus bas), reporté d'office et à challenger ; les autres ne touchent ni joueur, ni maître du jeu, ni buzzer, ni écran, ni score. **Aucun CA n'est ajouté, retiré ni renuméroté** (hors la note ci-dessus). Le code fait ce qui est écrit ici.
 
 L'ordre est celui du `PUT` (US-005, décisions #102, #30, #96) là où le CDC ne tranche pas ; une requête peut cumuler plusieurs erreurs, une réponse ne porte qu'un code.
 
@@ -62,11 +63,12 @@ L'ordre est celui du `PUT` (US-005, décisions #102, #30, #96) là où le CDC ne
 | 10 | Contrôles de la question résultante, dans l'ordre du `PUT` (décisions #19 à #29) : forme du `theme_id` (`INVALID_UUID`), types, titre, `choices`, `correct_answer`, plages ; `choices` sur une question `SPEED` (CA-11) ; thème inexistant (CA-8, décision #26) | `400` |
 | 11 | Titre déjà pris par une autre question | `409 QUESTION_ALREADY_EXISTS` |
 | 12 | Aucun changement réel (CA-16, CA-19) : aucun `UPDATE`, `last_updated_at` inchangé | `200` |
+| 13 | La question appartient au quiz de la partie active (CA-19a) | `409 QUESTION_IN_GAME` |
 
 - **L'`id` du body n'est pas comparé à l'URL** : il est un champ inconnu (CA-6), jamais `ID_MISMATCH` ni `INVALID_UUID` (le `PUT`, lui, accepte un `id` identique, US-005 CA-38).
 - **Les champs inconnus passent avant `type`**, comme au `PUT` ; `type` passe avant les `null` (CA-5 : « immédiatement »).
 - **Le `404` passe avant les contrôles des valeurs** : la question résultante demande la question stockée. Au `PUT`, les valeurs sont jugées avant le `404`.
-- **Pas de refus sur une question déjà jouée ni dans un quiz** : comme le `PUT`, le `PATCH` modifie le contenu d'une question jouée ou rattachée à un quiz (les réponses enregistrées gardent leur `question_id`). À rouvrir avec la partie jouée si l'on veut figer une question jouée.
+- **Pas de refus sur une question déjà jouée ni dans un quiz, hors partie active** (CA-19a, décision #317) : comme le `PUT`, le `PATCH` modifie le contenu d'une question jouée ou rattachée à un quiz (les réponses enregistrées gardent leur `question_id`). À rouvrir avec la partie jouée si l'on veut figer une question jouée.
 - **La question résultante est jugée comme celle d'un `PUT`** : même validateur, mêmes messages ; la comparaison avec la question stockée se fait après normalisation (espaces du titre, de la réponse et des `choices`), l'ordre des `choices` compte (US-005 CA-37).
 - **`choices: null` sur une `SPEED`** : `VALIDATION_ERROR` du `null` (rang 8), avant la règle de la `SPEED` (CA-11) ; même code, message différent.
 

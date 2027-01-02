@@ -916,13 +916,13 @@ describe('hub deletion of a quiz that keeps its finished games (US-008 CA-36 to 
         database.close()
     }
 
-    async function startWithAQuizAndItsGame(): Promise<{ request: HubRequest, ids: string[], quizId: string, gameId: string }> {
+    async function startWithAQuizAndItsGame(): Promise<{ request: HubRequest, upload: (questionId: string) => Promise<Response>, ids: string[], quizId: string, gameId: string }> {
         const { port, token } = await startHubForAdmin({})
         const request = requestAs(port, token)
         const ids = await createQuestions(request, Array<QuestionType>(10).fill('MCQ'), 30)
         const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: ids })).json() as { id: string }
         const game = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
-        return { request, ids, quizId: quiz.id, gameId: game.id }
+        return { request, upload: questionId => uploadAs(port, token, questionId, 'image', JPEG, 'image/jpeg'), ids, quizId: quiz.id, gameId: game.id }
     }
 
     it('US-008/CA-38 and US-010/CA-52 refuses with 403 QUIZ_IN_USE to delete the quiz of the active game, and keeps the quiz and the game', async () => {
@@ -934,6 +934,27 @@ describe('hub deletion of a quiz that keeps its finished games (US-008 CA-36 to 
 
         expect([refused.status, await refused.json()]).toEqual([403, { status: 403, error: 'QUIZ_IN_USE', message: 'Cannot delete this quiz: it is referenced by an active game.' }])
         expect([quiz.status, game.status]).toEqual([200, 200])
+    }, TEST_TIMEOUT_MS)
+
+    it('US-008/CA-35a, US-005/CA-43a, US-007/CA-19a and US-016/CA-14a refuses with 409 to change the quiz, a question or a media of the active game, and accepts once the game is deleted', async () => {
+        const { request, upload, ids, quizId, gameId } = await startWithAQuizAndItsGame()
+        const question = { type: 'MCQ', theme_id: (await (await request('GET', '/api/v1/questions/' + ids[0])).json() as { theme_id: string }).theme_id, title: 'Quelle est la capitale de la France ?', correct_answer: 'Paris', choices: ['Paris', 'Lyon', 'Nice', 'Lille'], level: 1, time_limit: 30, points: 10 }
+        const change = async () => {
+            const answers = [
+                await request('PUT', '/api/v1/quizzes/' + quizId, { name: 'Culture révisée', question_ids: ids }),
+                await request('PUT', '/api/v1/questions/' + ids[0], question),
+                await request('PATCH', '/api/v1/questions/' + ids[0], { points: 20 }),
+                await upload(ids[0] ?? '')
+            ]
+            return Promise.all(answers.map(async answer => [answer.status, (await answer.json() as { error?: string }).error]))
+        }
+
+        const refused = await change()
+        await request('DELETE', '/api/v1/games/' + gameId)
+        const accepted = await change()
+
+        expect(refused).toEqual([[409, 'QUIZ_IN_USE'], [409, 'QUESTION_IN_GAME'], [409, 'QUESTION_IN_GAME'], [409, 'QUESTION_IN_GAME']])
+        expect(accepted).toEqual(Array(4).fill([200, undefined]))
     }, TEST_TIMEOUT_MS)
 
     it('US-008/CA-36, CA-39 and US-013/CA-21 deletes with 204 and no body a quiz whose only game is finished, and still gives the results of the game, every question of the quiz included, but starts no new game on it', async () => {
@@ -1175,6 +1196,13 @@ describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-4
         database.close()
     }
 
+    // The quiz of an active game cannot be updated (US-008 CA-35a): the game is finished, in the database file of the running hub.
+    function complete(gameId: string): void {
+        const database = new Database(join(workDirectory, 'hub.db'))
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(gameId)
+        database.close()
+    }
+
     it('US-008/CA-43 refuses with 409 QUESTION_IN_QUIZ to delete a question that belongs to a quiz, and keeps it', async () => {
         const { request, inQuiz } = await startWithAQuizOfTenOfElevenQuestions()
 
@@ -1217,6 +1245,7 @@ describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-4
         const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: ids.slice(0, 10) })).json() as { id: string }
         const game = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
         playQuestion(game.id, ids[0] ?? '')
+        complete(game.id)
 
         const updated = await request('PUT', '/api/v1/quizzes/' + quiz.id, { name: 'Culture générale', question_ids: [...ids.slice(2, 10), ...ids.slice(10)] })
         const playedRefused = await request('DELETE', '/api/v1/questions/' + ids[0])

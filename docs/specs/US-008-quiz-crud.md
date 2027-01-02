@@ -78,6 +78,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-33 | ID inexistant dans l'URL | `404 NOT_FOUND` |
 | CA-34 | ID mal formé dans l'URL | `400 INVALID_UUID` |
 | CA-35 | Le `Content-Type` doit être `application/json` | Sinon → `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` |
+| CA-35a | **Ajouté (décision #317).** Modifier le quiz de la partie active (`PENDING` comprise, #117) | `409 QUIZ_IN_USE`, rien n'est écrit ; une requête identique reste en `200` (CA-31) |
 
 ### Suppression — `DELETE /api/v1/quizzes/:id`
 
@@ -198,7 +199,8 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | 15 | Un identifiant qui n'est pas celui d'une question (CA-8) | `404 QUESTION_NOT_FOUND` (CA-29) |
 | 16 | Requête identique au quiz stocké (CA-31) | `200`, le quiz inchangé, sans écriture |
 | 17 | Nom déjà pris par un **autre** quiz (CA-4) | `409 QUIZ_ALREADY_EXISTS` (CA-29) |
-| 18 | Écriture | `200` (CA-27) |
+| 18 | La partie active (`PENDING` comprise, #117) porte ce quiz | `409 QUIZ_IN_USE` (CA-35a) ; rien n'est écrit |
+| 19 | Écriture | `200` (CA-27) |
 
 - **Messages** : ceux du `POST` (rangs 7, 8, 10 à 12, `INVALID_UUID`, `QUESTION_NOT_FOUND`, `QUIZ_ALREADY_EXISTS`) ; `ID_MISMATCH` : `The ID in the request body does not match the URL parameter.` (le texte des thèmes et des questions) ; `null` compte comme manquant, sauf pour `id`, où il est mal formé (#30).
 - **Rang 14 avant le rang 15** : choix de l'agent, à challenger ; il suit #26 (le `404` de la ressource avant l'existence de ce qu'elle référence).
@@ -209,7 +211,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - **Réponse** : le format de la création (`id`, `name`, `question_count`, `created_at`, `last_updated_at`), pour une écriture comme pour une requête identique.
 - **Atomicité** : le nom, `last_updated_at`, la suppression des liaisons et leur réinsertion s'écrivent dans une seule transaction : un échec ne laisse aucune ligne changée.
 - **Parties terminées** : un `PUT` ne touche pas les parties (terminées ou non) qui portent le quiz ; leurs réponses et leurs scores restent.
-- **Partie active** : aucune garde (décision #176) ; un `PUT` du quiz de la partie active change ce que le pilote lira ensuite (`DEBTS.md`).
+- **Partie active** : le quiz qu'elle porte ne se modifie pas (CA-35a, décision #317, qui remplace #176) ; la partie active d'un autre quiz n'empêche rien. `409` ici, `403` au `DELETE` (CA-38, inchangé) : même code, le message dit l'opération refusée.
 - `Allow` de `/api/v1/quizzes/:id` : `GET, PUT` après cette tranche ; `GET, PUT, DELETE` depuis celle du `DELETE` (#182).
 
 ### Suppression — constats reportés (décision #179)
@@ -600,6 +602,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 | `QUESTION_NOT_FOUND` | `404` | `"Question not found: <id>."` | Question référencée dans le quiz inexistante |
 | `QUESTION_IN_QUIZ` | `409` | `"Cannot delete this question: it belongs to one or more quizzes."` | Suppression d'une question utilisée dans un quiz |
 | `QUIZ_IN_USE` | `403` | `"Cannot delete this quiz: it is referenced by an active game."` | Suppression d'un quiz référencé par une partie active (statut ni `COMPLETED` ni `IN_ERROR`) |
+| `QUIZ_IN_USE` | `409` | `"Cannot update this quiz: it is referenced by an active game."` | Modification du quiz de la partie active (CA-35a) |
 
 ---
 

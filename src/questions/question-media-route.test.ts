@@ -7,6 +7,7 @@ import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
 import { multipartRequest, MultipartPart } from "../test-support/multipart-payload";
 import { InvalidMediaTypeError } from "../common/invalid-media-type-error";
 import { MediaNotFoundError } from "./media-not-found-error";
+import { QuestionBeingPlayedError } from "./question-being-played-error";
 import { MediaService } from "./media-service.interface";
 import questionRoute from "./question-route";
 import { Question } from "./question.interface";
@@ -210,6 +211,21 @@ describe("US-016/CA-12 - The question of an upload must exist", () => {
 
         expect(response.statusCode).toBe(404);
         expect(response.json()).toEqual({ status: 404, error: "NOT_FOUND", message: "The requested question was not found." });
+    });
+});
+
+describe("US-016/CA-14a and CA-21a - The media of a question of the quiz of the active game are not changed", () => {
+    it.each([
+        ["an upload", () => upload([{ name: "type", value: "image" }, image()])],
+        ["a deletion", () => app.inject({ method: "DELETE", url: `${UPLOAD_URL}/image` })]
+    ])("answers 409 QUESTION_IN_GAME to %s that the service refuses", async (_case, send) => {
+        vi.mocked(mediaService.upload).mockRejectedValue(new QuestionBeingPlayedError());
+        vi.mocked(mediaService.remove).mockRejectedValue(new QuestionBeingPlayedError());
+
+        const response = await send();
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toEqual({ status: 409, error: "QUESTION_IN_GAME", message: "Cannot update this question: it belongs to the quiz of an active game." });
     });
 });
 

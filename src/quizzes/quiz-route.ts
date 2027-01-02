@@ -13,6 +13,7 @@ import { CreateQuizInput } from "./create-quiz-input.interface";
 import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { QuestionNotFoundError } from "./question-not-found-error";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizBeingPlayedError } from "./quiz-being-played-error";
 import { QuizId, quizIdOf } from "./quiz-id";
 import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizRouteConfiguration } from "./quiz-route-configuration.interface";
@@ -98,6 +99,8 @@ export default async function quizRoute(app: FastifyInstance, options: QuizRoute
             sendErrorBody(reply, { status: 404, error: QUESTION_NOT_FOUND, message: `Question not found: ${error.questionId}.` });
         } else if (error instanceof QuizAlreadyExistsError) {
             sendErrorBody(reply, { status: 409, error: QUIZ_ALREADY_EXISTS, message: 'A quiz with this name already exists.' });
+        } else if (error instanceof QuizBeingPlayedError) {
+            sendErrorBody(reply, { status: 409, error: QUIZ_IN_USE, message: 'Cannot update this quiz: it is referenced by an active game.' });
         } else if (error instanceof QuizInUseError) {
             sendErrorBody(reply, { status: 403, error: QUIZ_IN_USE, message: 'Cannot delete this quiz: it is referenced by an active game.' });
         } else if (error instanceof NotFoundError) {

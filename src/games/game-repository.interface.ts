@@ -25,6 +25,8 @@ export interface GameRepository {
     hasGameOf(quizId: QuizId): boolean;
     // Whether the game that is neither COMPLETED nor IN_ERROR is a game of the quiz.
     hasActiveGameOf(quizId: QuizId): boolean;
+    // Whether the quiz of the game that is neither COMPLETED nor IN_ERROR holds the question.
+    isInActiveGame(questionId: QuestionId): boolean;
     // Whether at least one answer is recorded for the question, in any game.
     hasAnswerFor(questionId: QuestionId): boolean;
     // Every game stored, whatever its status.

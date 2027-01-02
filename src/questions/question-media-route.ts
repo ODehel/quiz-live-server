@@ -9,6 +9,8 @@ import { ErrorBody } from "../common/send-error-body";
 import { InvalidUuidError } from "../common/invalid-uuid-error";
 import { isMediaType, MediaType } from "./media-format";
 import { MediaNotFoundError } from "./media-not-found-error";
+import { QuestionBeingPlayedError } from "./question-being-played-error";
+import { QUESTION_BEING_PLAYED_REFUSAL } from "./question-being-played-refusal";
 import { QuestionRouteConfiguration } from "./question-route-configuration.interface";
 import { ValidationError } from "../common/validation-error";
 
@@ -16,7 +18,8 @@ import { ValidationError } from "../common/validation-error";
 const REFUSALS: { type: new () => Error, body: ErrorBody }[] = [
     { type: InvalidUuidError, body: { status: 400, error: INVALID_UUID, message: 'The provided ID is not a valid UUID.' } },
     { type: NotFoundError, body: { status: 404, error: NOT_FOUND, message: 'The requested question was not found.' } },
-    { type: MediaNotFoundError, body: { status: 404, error: NOT_FOUND, message: 'The question has no media of this type.' } }
+    { type: MediaNotFoundError, body: { status: 404, error: NOT_FOUND, message: 'The question has no media of this type.' } },
+    { type: QuestionBeingPlayedError, body: QUESTION_BEING_PLAYED_REFUSAL }
 ];
 
 const refusalFor = (error: FastifyError): ErrorBody | undefined => {

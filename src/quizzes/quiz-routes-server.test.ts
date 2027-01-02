@@ -552,6 +552,44 @@ describe("US-008/CA-38 and US-010/CA-52 - A quiz that the active game carries is
     });
 });
 
+describe("US-008/CA-35a - A quiz that the active game carries is not updated on the assembled server", () => {
+    const ACTIVE_QUIZ_REFUSAL = { status: 409, error: "QUIZ_IN_USE", message: "Cannot update this quiz: it is referenced by an active game." };
+
+    it.each(["PENDING", "OPEN", "QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"])("answers 409 QUIZ_IN_USE when the game is %s, and writes nothing", async (status) => {
+        await createQuiz("Culture générale", questionIds);
+        addGame(1, QUIZ_ID, status);
+        const before = storedRows();
+
+        const response = await updateQuiz(QUIZ_ID, { name: "Culture générale", question_ids: [...questionIds].reverse() });
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toEqual(ACTIVE_QUIZ_REFUSAL);
+        expect(storedRows()).toEqual(before);
+    });
+    it("answers 200 to an update that repeats the quiz, which changes nothing of the game", async () => {
+        await createQuiz("Culture générale", questionIds);
+        addGame(1, QUIZ_ID, "OPEN");
+
+        expect((await updateQuiz(QUIZ_ID, { name: "Culture générale", question_ids: questionIds })).statusCode).toBe(200);
+    });
+    it("answers 409 QUIZ_ALREADY_EXISTS first to a name that another quiz holds", async () => {
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T10:30:00Z", "Histoire de France");
+        addGame(1, QUIZ_ID, "OPEN");
+
+        expect((await updateQuiz(QUIZ_ID, { name: "Histoire de France", question_ids: questionIds })).json()).toMatchObject({ error: "QUIZ_ALREADY_EXISTS" });
+    });
+    it("updates a quiz whose games are finished while the active game carries another quiz", async () => {
+        await createQuizAt(QUIZ_ID, "2026-11-28T10:00:00Z", "Culture générale");
+        await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T10:30:00Z", "Histoire de France");
+        addGame(1, QUIZ_ID, "COMPLETED");
+        addGame(2, QUIZ_ID, "IN_ERROR");
+        addGame(3, OTHER_QUIZ_ID, "OPEN");
+
+        expect((await updateQuiz(QUIZ_ID, { name: "Culture révisée", question_ids: questionIds })).statusCode).toBe(200);
+    });
+});
+
 describe("US-008/CA-40 and CA-41 - The id of a deletion is judged before anything is deleted on the assembled server", () => {
     it("answers 404 NOT_FOUND to the id of no quiz, and removes nothing", async () => {
         await createQuizAt(OTHER_QUIZ_ID, "2026-11-28T10:30:00Z", "Histoire de France");

@@ -58,6 +58,7 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 | `INVALID_FILTER` | `400` | `"Invalid filter parameters."` | Filtres invalides (type inconnu, UUID mal formé, thème inexistant, plage incohérente, conflit exact/plage) — US-006 |
 | `QUESTION_ALREADY_EXISTS` | `409` | `"A question with this title already exists."` | Doublon de titre (comparaison insensible à la casse) |
 | `QUESTION_IN_GAME` | `409` | `"Cannot delete this question: it was played in a game."` | Suppression d'une question hors de tout quiz qui a des réponses enregistrées dans une partie, ou que porte un quiz supprimé dont une partie existe encore (US-005 CA-44a, décisions #177 et #304) ; jugé après `QUESTION_IN_QUIZ` |
+| `QUESTION_IN_GAME` | `409` | `"Cannot update this question: it belongs to the quiz of an active game."` | Modification d'une question du quiz de la partie active, ou de ses médias (US-005 CA-43a, US-007 CA-19a, US-016 CA-14a et CA-21a, décision #317) |
 
 ---
 
@@ -92,6 +93,7 @@ Spécifiés par la décision #201 (tranches 6 et 7 de `JALON-images-et-sons.md`)
 | `QUESTION_NOT_FOUND` | `404` | `"Question not found: <id>."` | Question référencée dans le quiz inexistante |
 | `QUESTION_IN_QUIZ` | `409` | `"Cannot delete this question: it belongs to one or more quizzes."` | Suppression d'une question utilisée dans un quiz |
 | `QUIZ_IN_USE` | `403` | `"Cannot delete this quiz: it is referenced by an active game."` | Suppression d'un quiz référencé par une partie active (tous les états sauf `COMPLETED` ou `IN_ERROR`) |
+| `QUIZ_IN_USE` | `409` | `"Cannot update this quiz: it is referenced by an active game."` | Modification du quiz de la partie active (US-008 CA-35a, décision #317) |
 
 ---
 
@@ -269,7 +271,7 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `INVALID_CREDENTIALS` | 401 | US-003 | Auth |
 | `UNAUTHORIZED` | 401 | Toutes | Standard |
 | `FORBIDDEN` | 403 | Toutes | Standard |
-| `QUIZ_IN_USE` | 403 | US-008/010 | Quiz |
+| `QUIZ_IN_USE` | 403 (`DELETE`), 409 (`PUT`) | US-008/010 | Quiz |
 | `NOT_FOUND` | 404 | Toutes | Standard |
 | `QUESTION_NOT_FOUND` | 404 | US-008 | Quiz |
 | `QUIZ_NOT_FOUND` | 404 | US-010 | Game |
@@ -283,7 +285,7 @@ Pour une vue d'ensemble rapide, voici tous les codes documentés :
 | `QUESTION_ALREADY_EXISTS` | 409 | US-005/006 | Questions |
 | `QUIZ_ALREADY_EXISTS` | 409 | US-008 | Quiz |
 | `QUESTION_IN_QUIZ` | 409 | US-008 | Quiz |
-| `QUESTION_IN_GAME` | 409 | US-005 | Questions |
+| `QUESTION_IN_GAME` | 409 | US-005/007/016 | Questions |
 | `ACTIVE_GAME_EXISTS` | 409 | US-010 | Game |
 | `INVALID_TRANSITION` | 422 | US-010 | Game |
 | `GAME_ALREADY_STARTED` | 409 | US-010 | Game (décisions #223 et #224) |

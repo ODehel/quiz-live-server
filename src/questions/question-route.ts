@@ -10,6 +10,8 @@ import { ValidationError } from "../common/validation-error";
 import { ConflictError } from "../common/conflict-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionInGameError } from "./question-in-game-error";
+import { QuestionBeingPlayedError } from "./question-being-played-error";
+import { QUESTION_BEING_PLAYED_REFUSAL } from "./question-being-played-refusal";
 import { TypeChangeNotAllowedError } from "./type-change-not-allowed-error";
 import { UnknownFieldsError } from "./unknown-fields-error";
 import { QuestionFilterQuery } from "./question-filter.interface";
@@ -29,7 +31,8 @@ import Ajv from "ajv";
 const CONFLICT_RESPONSES = [
     { type: ConflictError, body: { error: 'QUESTION_ALREADY_EXISTS', message: 'A question with this title already exists.' } },
     { type: QuestionInQuizError, body: { error: QUESTION_IN_QUIZ, message: 'Cannot delete this question: it belongs to one or more quizzes.' } },
-    { type: QuestionInGameError, body: { error: QUESTION_IN_GAME, message: 'Cannot delete this question: it was played in a game.' } }
+    { type: QuestionInGameError, body: { error: QUESTION_IN_GAME, message: 'Cannot delete this question: it was played in a game.' } },
+    { type: QuestionBeingPlayedError, body: QUESTION_BEING_PLAYED_REFUSAL }
 ];
 
 type SchemaViolation = { keyword: string, instancePath: string, params: { missingProperty?: string, additionalProperty?: string } };

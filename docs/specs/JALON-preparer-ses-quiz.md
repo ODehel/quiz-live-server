@@ -43,7 +43,7 @@ Q2, Q6, Q7 et Q10 tranchées par Olivier au cadrage du 2026-12-05, sur la recomm
 |---|---|---|
 | #174 | Périmètre B2, tranches hub, smoke, dépendances, dettes ; dette du pong d'un ESP32 soldée | ce document, `DEBTS.md` |
 | #175 | Q6 : supprimer un quiz supprime ses parties terminées, par le code, dans une transaction ; ni migration ni `ON DELETE` | US-008 CA-37, CA-39 ; US-010 CA-52 (encadré) |
-| #176 | Q7 : pas de garde hub contre l'édition du contenu de la partie active | `DEBTS.md` |
+| #176 | Q7 : pas de garde hub contre l'édition du contenu de la partie active (**remplacée par #317**) | `DEBTS.md` |
 | #177 | A : `409 QUESTION_IN_GAME` pour une question hors de tout quiz qui a des réponses enregistrées | US-005 CA-44, CA-44a ; US-008 (garde) ; `error-codes.md` |
 | #178 | B : après la suppression en cascade, le sync montre la plus récente partie terminée restante ; aucun code | US-019 ; `DEBTS.md` |
 | #179 | Constats reportés d'office du `PUT` et du `DELETE` d'un quiz et du `DELETE` d'une question | US-008 (blocs de constats), US-010, US-005 |

@@ -15,6 +15,7 @@ import { UnknownFieldsError } from './unknown-fields-error';
 import { NotFoundError } from '../common/not-found-error';
 import { QuestionInQuizError } from './question-in-quiz-error';
 import { QuestionInGameError } from './question-in-game-error';
+import { QuestionBeingPlayedError } from './question-being-played-error';
 import authenticationMiddleware from '../authentication/authentication-middleware';
 import { TokenValidator } from '../authentication/token-validator.interface';
 import { TokenDecoder } from '../authentication/token-decoder.interface';
@@ -1101,6 +1102,19 @@ describe('US-005/CA-47 (decision #107) - The body of a question deletion stays u
 
         expect(response.statusCode).toBe(status);
         expect(mockQuestionService.deleteQuestion).toHaveBeenCalledTimes(status === 204 ? 1 : 0);
+    });
+});
+
+describe('US-005/CA-43a and US-007/CA-19a - Update a question of the quiz of the active game', () => {
+    it.each(['PUT', 'PATCH'] as const)('should reply 409 QUESTION_IN_GAME with the standard error body to a %s', async (method) => {
+        const refuse = vi.fn(() => { throw new QuestionBeingPlayedError(); });
+        mockQuestionService.updateQuestion = refuse;
+        mockQuestionService.patchQuestion = refuse;
+
+        const response = await app.inject({ method, url: '/api/v1/questions/019d92d2-e1f6-7d05-9803-3948dbc4c416', payload: { level: 4 } });
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toEqual({ status: 409, error: 'QUESTION_IN_GAME', message: 'Cannot update this question: it belongs to the quiz of an active game.' });
     });
 });
 
