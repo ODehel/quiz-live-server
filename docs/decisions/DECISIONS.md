@@ -5905,4 +5905,6 @@ Preuve : un `red:` par garde, et un vrai hub qui refuse les modifications puis l
 - **Écartées par Olivier** : ignorer aussi les accents ; garder le repli ASCII.
 - **Écartée** : une colonne du nom replié avec `UNIQUE` (migration, pour une course impossible dans un processus synchrone).
 
+La locale de comparaison est fixée à `fr` : sous une locale turque, « Histoire » et « HISTOIRE » seraient deux noms.
+
 **Conséquences.** Les doublons déjà en base restent : chacun garde son nom tant qu'on ne le renomme pas. Questions et quiz gardent `COLLATE NOCASE` (dette réduite à eux).
