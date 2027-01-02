@@ -1256,6 +1256,25 @@ describe('US-006/CA-8 and CA-9 - Translate the filter refused by the service', (
     });
 });
 
+describe('US-005/CA-30 - The page of the list of questions is bounded by the largest safe integer', () => {
+    const EMPTY_PAGE = { data: [], page: 9007199254740991, limit: 20, total: 0, total_pages: 0 };
+    const REFUSAL = { status: 400, error: 'INVALID_PAGINATION', message: 'Invalid pagination parameters.' };
+
+    it.each([
+        { page: '9007199254740991', status: 200, body: EMPTY_PAGE, asked: [[9007199254740991, 20, expect.anything()]] },
+        { page: '9007199254740992', status: 400, body: REFUSAL, asked: [] }
+    ])('should answer $status to the page $page, the service asked only for a page within the bound', async ({ page, status, body, asked }) => {
+        const getAll = vi.fn().mockReturnValue(EMPTY_PAGE);
+        mockQuestionService.getAll = getAll;
+
+        const response = await app.inject({ method: 'GET', url: `/api/v1/questions?page=${page}` });
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json()).toEqual(body);
+        expect(getAll.mock.calls).toEqual(asked);
+    });
+});
+
 describe('US-005/CA-30 - Reject invalid pagination parameters of the list of questions', () => {
     it('should reject a limit of 0 with a 400 INVALID_PAGINATION response and not ask the service', async () => {
         mockQuestionService.getAll = vi.fn();
