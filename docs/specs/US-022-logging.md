@@ -106,7 +106,7 @@ La reprise d'une partie après un arrêt garde son propre événement, `GAME_REC
 | CA-3, CA-15 | Journal muet et aucun fichier sous `NODE_ENV=test` | Le code de production n'a pas à savoir qu'il est testé : le logger est injecté (CA-5) et un hub lancé par un test écrit dans son dossier de travail jetable |
 | CA-22 | Corps des requêtes HTTP en `DEBUG` | Pas de mode `DEBUG` : éteint le soir de l'incident, il n'aide pas à le relire. Le corps de `POST /api/v1/token` porte un mot de passe |
 | CA-25, CA-26 | Contenu brut des messages WebSocket reçus et envoyés, en `DEBUG` | Même raison ; les messages portent des jetons. Les événements de CA-36 à CA-41 et ceux d'US-009 à US-021 disent déjà ce qui s'est passé |
-| CA-27, CA-28 | Chaque requête SQL en `DEBUG`, avec masquage du hash | Beaucoup de lignes pour peu de diagnostic : une requête SQL qui échoue laisse une ligne `ERROR` avec sa cause, par l'API comme en partie (CA-41). Sans journal SQL, il n'y a plus de hash à masquer |
+| CA-27, CA-28 | Chaque requête SQL en `DEBUG`, avec masquage du hash | Beaucoup de lignes pour peu de diagnostic : une requête SQL qui échoue laisse déjà une ligne `ERROR` avec sa cause quand elle vient de l'API (erreur d'un `500`, [Sécurité transversale](../shared/SECURITE-TRANSVERSALE.md), « Erreurs serveur (500) »), et la laissera en partie avec CA-41. Sans journal SQL, il n'y a plus de hash à masquer |
 
 ---
 
