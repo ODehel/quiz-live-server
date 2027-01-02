@@ -1,6 +1,7 @@
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { Clock } from "../common/clock.interface";
+import { journalFileNameStartedAt } from "./journal-file-name";
 
 type LineSink = { write(line: string): void };
 
@@ -39,7 +40,7 @@ export class JournalDestination {
         const waiting = this.waiting.splice(0);
         this.tryFile(() => {
             mkdirSync(directory, { recursive: true });
-            this.descriptor = openSync(join(directory, nameOfFileStartedAt(this.clock.now())), "a");
+            this.descriptor = openSync(join(directory, journalFileNameStartedAt(this.clock.now())), "a");
             waiting.forEach(line => this.writeToFile(this.descriptor!, line));
         });
     }
@@ -61,9 +62,4 @@ export class JournalDestination {
             if (descriptor !== undefined) closeSync(descriptor);
         } catch { /* nothing more can be done with this file */ }
     }
-}
-
-// `hub-2027-01-02T19-15-03Z.log`: the UTC time of the start, with dashes in place of the colons that Windows forbids.
-function nameOfFileStartedAt(start: Date): string {
-    return "hub-" + start.toISOString().slice(0, 19).replaceAll(":", "-") + "Z.log";
 }

@@ -1,9 +1,9 @@
 import { readdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { Clock } from "../common/clock.interface";
+import { isJournalFileName } from "./journal-file-name";
 
 const RETENTION_MS = 30 * 86_400_000;
-const JOURNAL_FILE = /^hub-.+\.log$/;
 
 export interface JournalCleanupReporter {
     done(deletedCount: number): void;
@@ -49,7 +49,7 @@ export class JournalCleanup {
 
 function journalsIn(directory: string): string[] {
     try {
-        return readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isFile() && JOURNAL_FILE.test(entry.name)).map(entry => entry.name);
+        return readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isFile() && isJournalFileName(entry.name)).map(entry => entry.name);
     } catch {
         return [];
     }
