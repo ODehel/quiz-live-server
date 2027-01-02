@@ -134,7 +134,7 @@ src/
 
 ### Encadré « Exigence de couverture » dans les US
 
-L'encadré « Exigence de couverture » est conservé tel quel dans les US existantes qui le portent, jusqu'à leur alignement sur la décision #67.
+Aucune US ne porte l'encadré « Exigence de couverture » ni de CA de couverture : ils sont retirés de toutes (décisions #54, #67 et #320). Les nouvelles US ne les recopient pas.
 
 ---
 

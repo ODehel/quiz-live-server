@@ -18,8 +18,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Upload d'un jingle — `POST /api/v1/sounds`
 
 | # | Critère | Résultat attendu |
@@ -88,7 +86,8 @@ Voir [Annexe — Critères de sécurité transversaux](../shared/SECURITE-TRANSV
 | CA-33 | Rate limiting (voir annexe CA-RateLimit) : compteur commun, `429` avant tout autre contrôle | Dépassement → `429 RATE_LIMIT_EXCEEDED` avec header `Retry-After: 60` |
 | CA-34 | Méthode HTTP non supportée (voir annexe CA-MethodNotAllowed, décisions #92 et #93) | `405 METHOD_NOT_ALLOWED` : `Allow: GET, POST` sur `/api/v1/sounds`, `Allow: GET, DELETE` sur `/api/v1/sounds/:id` ; `/api/v1/sounds/` est un `:id` vide, jugé comme mal formé |
 | CA-35 | Erreur serveur (voir annexe CA-InternalError) | `500 INTERNAL_SERVER_ERROR` sans détails techniques |
-| CA-36 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-36 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-36.
 
 ### Service du fichier d'un jingle — `GET /uploads/sounds/:filename` (décision #201)
 
@@ -105,22 +104,6 @@ Calqué sur US-016 CA-31 à 40 (décision #199). La route sert en lecture les fi
 | CA-43 | Dépassement du compteur commun (annexe CA-RateLimit) | `429 RATE_LIMIT_EXCEEDED` avec `Retry-After: 60`, avant tout autre contrôle ; chaque requête de cette route compte dans le compteur commun |
 | CA-44 | `:filename` ne suit pas le motif `<uuid>.wav` (forme d'UUID jugée comme `UuidFormatValidator`, décision #1) : `..`, un nom encodé, une autre extension, un nom de média de question (`<uuid>-audio.wav`), un nom qui n'est pas un UUID | `404 NOT_FOUND`, après le `401` et le `403` ; aucun accès au disque hors de `uploads/sounds/`. Une URL qui n'atteint pas la route (`/uploads/sounds/` sans nom, un segment de plus) est une route inconnue : `404` sans jeton exigé (décision #35) |
 | CA-45 | Une méthode autre que `GET` (`POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) sur `/uploads/sounds/:filename` | `404 NOT_FOUND`, pas `405` : le catalogue des `405` ne couvre que les URL de `/api/v1/` (comme US-016 CA-40) |
-
----
-
-## 🔄 Diagramme de flux
-
-![Diagramme de flux — US-017 — Gestion des jingles et sons personnalisés](diagrams/US-017-jingles-management.png)
-
-> Le diagramme date du CDC d'origine (formats et middleware d'upload d'avant les décisions #194 et #198) : il n'est pas réaligné sur la décision #201. Le texte fait foi.
-
----
-
-## 🔀 Diagramme de séquences
-
-![Diagramme de séquences — US-017 — Gestion des jingles et sons personnalisés](diagrams/US-017-jingles-management-sequence.png)
-
-> Même réserve : le texte fait foi (décision #201).
 
 ---
 
@@ -504,7 +487,6 @@ Envoyés dans un message `error` (`{ type, code, message }`) à l'admin émetteu
 | URL absolue par `SERVER_BASE_URL` ou son défaut | Prévenir les buzzers d'un jingle supprimé après diffusion |
 | Pagination de la liste (défaut : page=1, limit=20, max 100) | `GET` restreint aux jingles diffusés (`DEBTS.md`) |
 | Logging structuré des opérations REST et WebSocket | Déploiement / CI-CD |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
 

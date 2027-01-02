@@ -5922,3 +5922,22 @@ La locale de comparaison est fixée à `fr` : sous une locale turque, « Histoir
 - Un quiz masqué tient son identifiant à la place de son nom : il n'est pas filtré, comme avant (aucun nom valide ne peut égaler un identifiant).
 
 **Conséquences.** Les doublons déjà en base restent, comme pour les thèmes. La recherche `?name=` des quiz reste sensible aux accents et à la casse non ASCII (dette). Les `choices` d'une question suivent `toLowerCase()` (#105), qui donne le même résultat hors cas exotiques (`İ`).
+
+## #320 — docs(specs): remove the coverage criteria and the obsolete CA texts
+
+*Cible n°11 du lot d'audit du hub. Aligne dix-sept US sur #54 et #67 ; corrige des textes de CA que des décisions ultérieures avaient périmés. Aucun code, aucun test.*
+
+**Contexte.** #54 avait retiré le CA de couverture d'US-001 et annoncé le retrait des autres « par lot », et #67 avait fait du seuil de 90 % un réglage global de la CI ; dix-sept US portaient encore un CA « Couverture ≥ 90 % », son bandeau et sa ligne de périmètre. L'audit du 2027-01-01 les comptait comme CA « sans test » : aucun `*.test.ts` ne peut les affirmer, le seuil est tenu par `vitest.config.ts`. D'autres CA disaient l'inverse du code livré ou renvoyaient à des images absentes.
+
+**Décision.**
+1. **Couverture retirée de toutes les US** (US-004 CA-37, US-005 CA-55, US-008 CA-50, US-009 CA-25, US-010 CA-58, US-011 CA-44, US-012 CA-40, US-013 CA-16, US-014 CA-21, US-015 CA-13, US-016 CA-30, US-017 CA-36, US-018 CA-21, US-019 CA-26, US-020 CA-9, US-021 CA-22, US-022 CA-33) : ligne du tableau, bandeau « Exigence de couverture », ligne du périmètre, et section de cas cURL d'US-005 CA-55. Une note datée sous chaque tableau dit que le CA est retiré ; **la numérotation est conservée**, comme pour US-001 (#54). « Timers injectables » (US-015 CA-13, US-021 CA-22) reste tenu par les ports `Scheduler` et `Clock`. `CONVENTIONS-TECHNIQUES.md` dit qu'aucune US ne porte plus l'encadré.
+2. **Ordre de `token_expiring_soon` (US-019 CA-27, CA-41)** : il part après le rejeu, pas devant `game_resumed` (#259).
+3. **US-014 CA-3** : `game_completed` porte `buzzer_username` (#303) ; `participant_order` reste propre à `intermediate_ranking`. **CA-18** : précisé par US-009 CA-22 (#314), le premier message qui n'authentifie pas ferme en `4001`.
+4. **US-013 CA-10** : « aucune question jouée » liste toutes les questions du quiz avec `answers: []` (#273) ; `questions` est vide seulement pour un quiz sans question.
+5. **US-021** : CA-16 et CA-17 sont livrés (#287) et figurent dans l'encadré.
+6. **Liens d'images absents retirés** (couvertures et diagrammes d'US-011 et d'US-016 à US-022, 21 liens) ; les sources Mermaid d'US-019 à US-022 restent.
+
+- **Écartées.** Garder un CA de couverture par US (contredit #67) ; générer les images manquantes (les sources d'US-019 et d'US-021 ne sont pas alignées, dette gardée).
+- **Hors de cette décision** (choix d'Olivier, cible n°10) : JSON invalide au `POST`/`PUT` (US-008 CA-14, US-010 CA-13), `INVALID_MESSAGE` (US-011 CA-43), fermeture `4006` (US-009 CA-26), `auth_refresh` en première trame (US-021 CA-18).
+
+**Conséquences.** `DEBTS.md` : la dette « Les autres US portent encore un CA de couverture » est supprimée ; celle des diagrammes est réduite aux sources d'US-019 et d'US-021 ; « Sons système » ne cite plus CA-21. Les références à ces CA dans les décisions passées et dans `ETAT-DES-LIEUX-socle-hub.md` (relevé daté) sont laissées en l'état. **À challenger** : le retrait des dix-sept d'un coup (l'audit ne demandait que les cinq sans test, mais #54 les avait tous annoncés).

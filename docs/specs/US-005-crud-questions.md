@@ -18,8 +18,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 > **Note :** Le filtrage avancé de la liste (`theme_id`, `type`, `level`, `level_min`/`max`, `time_limit_min`/`max`, `points_min`/`max`) est spécifié dans **[US-006 — Filtrage avancé de la liste des questions](US-006-questions-filtrage.md)**. La modification partielle PATCH (JSON Merge Patch RFC 7396) est spécifiée dans **[US-007 — Modification partielle des questions](US-007-questions-patch.md)**.
 
 ### Création — `POST /api/v1/questions`
@@ -144,7 +142,8 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 | CA-52 | Rate limiting (voir annexe CA-RateLimit) | Dépassement → `429 RATE_LIMIT_EXCEEDED` avec header `Retry-After: 60` |
 | CA-53 | Méthode HTTP (voir annexe CA-MethodNotAllowed ; corps JSON invalide, vide ou valide sans effet : jugé après le `401` et le `403`, jamais jugé pour le `405`, décision #92 ; URL à segment vide : `:id` vide, jugé comme un `:id` mal formé, décision #93) | `405 METHOD_NOT_ALLOWED` avec header `Allow` adapté |
 | CA-54 | Erreur serveur (voir annexe CA-InternalError) | `500 INTERNAL_SERVER_ERROR` sans détails techniques |
-| CA-55 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-55 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-55.
 
 ---
 
@@ -915,14 +914,6 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X GET "$BASE_URL/api/v1/questions" \
 Consulter l'annexe pour les autres cas (rate limiting, méthode non supportée, erreur serveur).
 ```
 
-**CA-55** — Couverture de tests ≥ 90%
-
-```bash
-# Depuis le répertoire du serveur Node.js
-npm run test -- --coverage
-# Inspecter le rapport Jest : lignes, fonctions et branches couvertes ≥ 90%
-```
-
 ---
 
 ## 🔧 Spécifications techniques
@@ -1143,7 +1134,6 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 | Gestion complète des erreurs | |
 | Réutilisation des middlewares `authenticate` et `authorize` | |
 | Rate limiting (100 req/min) | |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
 

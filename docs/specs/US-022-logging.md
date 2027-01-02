@@ -1,5 +1,3 @@
-![Page de couverture — US-022](diagrams/covers/US-022-cover.png)
-
 # US-022 — Logging et observabilité
 
 ## 📋 Contexte projet
@@ -17,8 +15,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 ---
 
 ## ✅ Critères d'acceptance
-
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
 
 ### Configuration du logger
 
@@ -91,13 +87,12 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-32 | Les mots de passe, tokens JWT et secrets ne sont jamais présents dans les logs | Aucune donnée sensible loggée, que la requête réussisse, soit refusée ou échoue : un test le prouve sur un vrai hub (`src/hub-secrets.test.ts`, décision #315), et un autre pour le jeton du message WebSocket (`src/websocket/ws-journal-hub.test.ts`) |
-| CA-33 | Tests unitaires et d'intégration | Couverture ≥ 90% |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-33 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-33.
 
 ---
 
 ## 🔄 Diagramme de flux
-
-![Diagramme de flux — US-022 — Logging et observabilité](diagrams/US-022-logging.png)
 
 ```mermaid
 flowchart TD
@@ -125,8 +120,6 @@ flowchart TD
 ---
 
 ## 🔀 Diagramme de séquences
-
-![Diagramme de séquences — US-022 — Logging et observabilité](diagrams/US-022-logging-sequence.png)
 
 ```mermaid
 sequenceDiagram
@@ -438,7 +431,7 @@ logs/                            ← répertoire créé automatiquement, non ver
 | Corrélation des messages WebSocket | |
 | Messages WebSocket bruts en `DEBUG` | |
 | Requêtes SQL en `DEBUG` avec masquage des données sensibles | |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | Déploiement / CI-CD |
+| | Déploiement / CI-CD |
 
 ---
 

@@ -16,8 +16,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Catalogue des sons système
 
 | Identifiant | Événement déclencheur | Déclenchement | Cible |
@@ -72,19 +70,8 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-19 | Tout message `trigger_system_sound` reçu d'un client non authentifié | Même comportement que CA-16 : aligné sur US-009, le comportement actuel du hub (amendé, décision #197) |
 | CA-20 | Erreur serveur inattendue lors du traitement | Log `INTERNAL_ERROR` niveau `ERROR`, connexion fermée avec code `1011` si applicable |
-| CA-21 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
 
----
-
-## 🔄 Diagramme de flux
-
-![Diagramme de flux — US-018 — Déclenchement des sons système préchargés](diagrams/US-018-system-sounds-trigger.png)
-
----
-
-## 🔀 Diagramme de séquences
-
-![Diagramme de séquences — US-018 — Déclenchement des sons système préchargés](diagrams/US-018-system-sounds-trigger-sequence.png)
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-21 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-21.
 
 ---
 
@@ -201,7 +188,6 @@ La classe `SystemSounds` (`src/websocket/system-sounds.ts`) porte les envois : `
 | Ciblage par username ou broadcast | Ajout/suppression dynamique de sons via REST (YAGNI) |
 | Classe `SystemSounds` partagée (DRY) | Déploiement / CI-CD |
 | Logging structuré des envois | |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | |
 
 ---
 

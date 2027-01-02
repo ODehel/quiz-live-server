@@ -1,5 +1,3 @@
-![Page de couverture — US-020](diagrams/covers/US-020-cover.png)
-
 # US-020 — Health check
 
 > **Livré** (`feat(health): report the server health without a token`, décision #160). CA-1 à CA-8 sont dans le code ; CA-9 est tenu par la CI. Voir « Constats reportés » en bas de page. **Aucun CA n'est ajouté, retiré ni renuméroté.**
@@ -20,8 +18,6 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 ## ✅ Critères d'acceptance
 
-> 🧪 **Exigence de couverture** — Voir [Conventions techniques — Couverture des tests](../shared/CONVENTIONS-TECHNIQUES.md#-exigence-de-couverture-des-tests). Chaque CA doit être couvert par au moins un test automatisé. Couverture globale ≥ 90 %.
-
 ### Health check — `GET /api/v1/health`
 
 | # | Critère | Résultat attendu |
@@ -34,13 +30,12 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-6 | Un body éventuel dans la requête est ignoré silencieusement | Aucune erreur |
 | CA-7 | Le `Content-Type` de la requête est ignoré | Aucune validation, quelle que soit sa valeur |
 | CA-8 | Méthode HTTP autre que `GET` sur `/api/v1/health` | `405 METHOD_NOT_ALLOWED` avec header `Allow: GET` |
-| CA-9 | Tests unitaires et d'intégration | Couverture ≥ 90% |
+
+> **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-9 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-9.
 
 ---
 
 ## 🔄 Diagramme de flux
-
-![Diagramme de flux — US-020 — Health check](diagrams/US-020-health-check.png)
 
 ```mermaid
 flowchart TD
@@ -53,8 +48,6 @@ flowchart TD
 ---
 
 ## 🔀 Diagramme de séquences
-
-![Diagramme de séquences — US-020 — Health check](diagrams/US-020-health-check-sequence.png)
 
 ```mermaid
 sequenceDiagram
@@ -174,7 +167,7 @@ src/
 | Endpoint public `GET /api/v1/health` | Vérification de la connexion SQLite (YAGNI) |
 | Réponse `status`, `uptime_seconds`, `version`, `timestamp` | Vérification de l'espace disque (YAGNI) |
 | Aucune authentification requise | Métriques détaillées (YAGNI) |
-| Tests unitaires et d'intégration (couverture ≥ 90%) | Déploiement / CI-CD |
+| | Déploiement / CI-CD |
 
 ---
 
