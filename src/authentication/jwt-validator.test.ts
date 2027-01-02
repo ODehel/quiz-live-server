@@ -20,7 +20,9 @@ describe("JWT validator (US-009/CA-5)", () => {
     it.each([
         ["is not a JWT", "atoken"],
         ["is signed with another secret", jwt.sign(CLAIMS, OTHER_SECRET, { algorithm: "HS256", expiresIn: 60 })],
-        ["is not signed (alg none)", jwt.sign(CLAIMS, null, { algorithm: "none", expiresIn: 60 })]
+        ["is not signed (alg none)", jwt.sign(CLAIMS, null, { algorithm: "none", expiresIn: 60 })],
+        ["is signed with the secret, but with HS384", jwt.sign(CLAIMS, SECRET, { algorithm: "HS384", expiresIn: 60 })],
+        ["is signed with the secret, but with HS512", jwt.sign(CLAIMS, SECRET, { algorithm: "HS512", expiresIn: 60 })]
     ])("refuses as invalid a token that %s", (_name, token) => {
         expect(validator.validateToken(token)).toBe(false);
         expect(validator.inspectToken(token)).toEqual({ valid: false, reason: "invalid" });
