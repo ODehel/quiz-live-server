@@ -148,6 +148,10 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return this.db.prepare(`SELECT EXISTS (SELECT 1 FROM T_GAME_GAM WHERE GAM_QUIZ_ID = ? AND ${IS_ACTIVE})`).pluck().get(quizId) === 1;
     }
 
+    isInActiveGame(questionId: QuestionId): boolean {
+        return this.db.prepare(`SELECT EXISTS (SELECT 1 FROM T_GAME_GAM JOIN T_QUIZ_QUESTION_QQN ON QQN_QUIZ_ID = GAM_QUIZ_ID WHERE QQN_QUESTION_ID = ? AND ${IS_ACTIVE})`).pluck().get(questionId) === 1;
+    }
+
     hasAnswerFor(questionId: QuestionId): boolean {
         return this.db.prepare("SELECT EXISTS (SELECT 1 FROM T_GAME_ANSWER_GAA WHERE GAA_QUESTION_ID = ?)").pluck().get(questionId) === 1;
     }
