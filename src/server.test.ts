@@ -1638,12 +1638,6 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 		expect(response.statusCode).toBe(405)
 		expect(response.headers['allow']).toBe('GET, POST')
 	})
-	it('keeps the native 400 of a POST with an invalid JSON body on a supported method of questions (control, INVALID_JSON debt kept)', async () => {
-		await server.start()
-		const response = await server.inject({ method: 'POST', url: '/api/v1/questions', headers: { 'content-type': 'application/json', authorization: 'Bearer admin' }, payload: '{bad' })
-		expect(response.statusCode).toBe(400)
-		expect(response.json()).toMatchObject({ error: 'Bad Request' })
-	})
 	it('keeps the 415 of a POST with a Content-Type other than application/json on a supported method (control)', async () => {
 		await server.start()
 		const response = await server.inject({ method: 'POST', url: '/api/v1/questions', headers: { 'content-type': 'application/xml', authorization: 'Bearer admin' }, payload: '<bad' })

@@ -1,8 +1,7 @@
-import { sendInternalError } from "../common/send-internal-error";
+import { useInvalidJsonErrorHandler } from "../common/invalid-json-error-handler";
 import Ajv from "ajv";
-import { FastifyError, FastifyInstance } from "fastify";
-import { INVALID_CREDENTIALS, INVALID_JSON, VALIDATION_ERROR } from "../common/error-codes";
-import { isClientError } from "../common/is-client-error";
+import { FastifyInstance } from "fastify";
+import { INVALID_CREDENTIALS, VALIDATION_ERROR } from "../common/error-codes";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { removeTextPlainParser } from "../common/remove-text-plain-parser";
 import { TokenRouteConfiguration } from "./token-route-configuration.interface";
@@ -19,8 +18,6 @@ const fields = [
 ];
 
 const notAnObjectMessage = 'Request body must be a JSON object.';
-
-const invalidJsonBodyCodes = ['FST_ERR_CTP_INVALID_JSON_BODY', 'FST_ERR_CTP_EMPTY_JSON_BODY'];
 
 export default function tokenRoute(app: FastifyInstance, options: TokenRouteConfiguration) {
     const { authenticationService, tokenGenerator } = options;
@@ -41,21 +38,7 @@ export default function tokenRoute(app: FastifyInstance, options: TokenRouteConf
     const ajv = new Ajv({ allErrors: true });
     app.setValidatorCompiler(({ schema }) => ajv.compile(schema));
 
-    const inheritedErrorHandler = app.errorHandler;
-    app.setErrorHandler<FastifyError>((error, request, reply) => {
-        if (error.code && invalidJsonBodyCodes.includes(error.code)) {
-            return reply.status(400).send({
-                status: 400,
-                error: INVALID_JSON,
-                message: 'Request body must be valid JSON.'
-            });
-        }
-        if (!isClientError(error)) {
-            request.log.error(error);
-            return sendInternalError(reply);
-        }
-        return inheritedErrorHandler.call(app, error, request, reply);
-    });
+    useInvalidJsonErrorHandler(app);
 
     app.post('/api/v1/token', { schema, attachValidation: true, onRequest: rejectUnsupportedContentType }, async (request, reply) => {
         const sendValidationError = (message: string) => reply.status(400).send({

@@ -1,3 +1,4 @@
+import { useInvalidJsonErrorHandler } from "./common/invalid-json-error-handler";
 import Fastify, { FastifyInstance, LogController, InjectOptions, LightMyRequestResponse } from 'fastify';
 import fastifyWebsocket from '@fastify/websocket';
 import { QuizServerConfigurations } from './quiz-server-configuration.interface';
@@ -69,6 +70,7 @@ export class QuizServer {
         // Le compteur est posé avant tout autre plugin de l'API : son hook `onRequest` passe avant l'authentification, le rôle, le 405 et le 404.
         this.app.register(async (api) => {
             await this.configurations.server.rateLimitMiddleware(api);
+            useInvalidJsonErrorHandler(api);
             api.register(tokenRoute, this.configurations.token);
             api.register(certificateRoute, this.configurations.certificate);
             this.registerResourceRoutes(api);
