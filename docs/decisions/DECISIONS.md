@@ -5764,3 +5764,17 @@ Preuve : trois `red:` dans `ws-route.test.ts` (20 cas, une socket qui lève sur 
 **Conséquences.**
 - `DEBTS.md` : la dette des réponses directes est remplacée par une plus petite (point 3).
 - US-009 CA-24 et US-019 CA-49 précisés.
+
+## #311 — test(pagination): prove the page bound on the quiz, question, sound and game lists
+
+*Solde la dette laissée par #265. Cible n°8 du lot d'audit du hub, accordé par Olivier le 2027-01-01.*
+
+**Contexte.** La borne de `page` (`9007199254740991`) vaut pour les cinq routes de liste, mais seuls les tests des thèmes la prouvaient : une autre route aurait pu perdre cette borne sans rien faire rougir.
+
+**Décision.** Chaque route prouve les deux côtés de la borne : `page=9007199254740991` répond `200`, `page=9007199254740992` répond `400 INVALID_PAGINATION`. Aucun code de production ne change.
+
+- **Écartée** : un test unique qui parcourt les cinq routes du serveur assemblé. Un échec n'y désignerait pas le dossier fautif, et les tests de chaque route ont déjà leur tableau de refus.
+
+Preuve : tests nés verts. Sur chacune des quatre routes, une copie de `sendPage` sans la borne fait rougir le refus de cette route seule.
+
+**Conséquences.** La dette est supprimée. US-008 disait encore la réponse à une `page` géante « à décider » : elle renvoie à #265.
