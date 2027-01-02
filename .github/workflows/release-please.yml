@@ -11,9 +11,41 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - name: Open or update the release pull request
+        id: release
         uses: googleapis/release-please-action@v4
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # Dans ce workflow et pas sur l'événement « release » : une release créée avec GITHUB_TOKEN n'en déclenche aucun autre.
+  publish-image:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/odehel/quiz-live-server
+      VERSION: ${{ needs.release-please.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Build the hub image
+        run: docker build --tag "$IMAGE:check" .
+      - name: Start the hub from its image
+        run: sh scripts/check-hub-image.sh check
+      - name: Log in to GHCR
+        run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      # Ce constructeur sait réunir les deux processeurs (PC et Raspberry Pi) sous une même étiquette.
+      - name: Publish the image for the PC and the Raspberry Pi
+        run: |
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 --tag "$IMAGE:$VERSION" --tag "$IMAGE:latest" --push .
