@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/ODehel/quiz-live-server/compare/quiz-live-server-v0.2.0...quiz-live-server-v0.3.0) (2027-01-02)
+
+
+### Features
+
+* **logging:** delete the journals older than 30 days at startup ([#494](https://github.com/ODehel/quiz-live-server/issues/494)) ([431a56d](https://github.com/ODehel/quiz-live-server/commit/431a56d8cd98200c9fcd404313a6b82ba90b4c0e))
+
 ## [0.2.0](https://github.com/ODehel/quiz-live-server/compare/quiz-live-server-v0.1.1...quiz-live-server-v0.2.0) (2027-01-02)
 
 
