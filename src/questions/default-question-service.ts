@@ -13,6 +13,7 @@ import { UuidValidator } from "../common/uuid-validator.interface";
 import { ThemeIdRule } from "./theme-id-rule";
 import { questionIdOf } from "./question-id";
 import { readQuestionFilter } from "./read-question-filter";
+import { QuestionBeingPlayedError } from "./question-being-played-error";
 import { QuestionInGameError } from "./question-in-game-error";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionMediaRemover } from "./question-media-remover.interface";
@@ -111,6 +112,10 @@ export class DefaultQuestionService implements QuestionService {
 
         if (this.carriesTheStoredData(input, existing, title, correctAnswer)) {
             return existing;
+        }
+
+        if (this.questionUsage.isInActiveGame(existing.id)) {
+            throw new QuestionBeingPlayedError();
         }
 
         const updatedFields = {
