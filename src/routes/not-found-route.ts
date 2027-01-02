@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { FORBIDDEN, METHOD_NOT_ALLOWED, NOT_FOUND, UNAUTHORIZED } from "../common/error-codes";
 import { ErrorBody, sendErrorBody } from "../common/send-error-body";
+import { isApplicationAddress, sendApplicationPage } from "./application-route";
 import { RouteCatalog } from "./route-catalog";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { TokenDecoder } from "../authentication/token-decoder.interface";
@@ -15,6 +16,8 @@ interface NotFoundRouteOptions {
     tokenValidator: TokenValidator;
     tokenDecoder: TokenDecoder;
     publicUrls: string[];
+    // The page of the application, undefined when the hub has none to serve.
+    applicationPage: Buffer | undefined;
 }
 
 export default function notFoundRoute(app: FastifyInstance, options: NotFoundRouteOptions) {
@@ -33,7 +36,10 @@ export default function notFoundRoute(app: FastifyInstance, options: NotFoundRou
         }
         return reply;
     });
-    app.setNotFoundHandler((_request, reply) => {
+    app.setNotFoundHandler((request, reply) => {
+        if (options.applicationPage && isApplicationAddress(request.method, pathOf(request))) {
+            return sendApplicationPage(reply, options.applicationPage);
+        }
         sendErrorBody(reply, { status: 404, error: NOT_FOUND, message: 'The requested resource was not found.' });
     });
 }

@@ -261,7 +261,7 @@ describe("WebSocket", () => {
         ({ server, port } = await startOnFreePort(free => new QuizServer({
             server: serverConfiguration({ clock: mockClock, network: mockNetwork, port: free, rateLimitMiddleware: rateLimitedTo(1000) }), token: mockTokenRouteConfiguration, theme: mockThemeRouteConfiguration, ws: mockWsRouteConfiguration,
             question: mockQuestionRouteConfiguration, mediaFile: mockMediaFileRouteConfiguration, quiz: mockQuizRouteConfiguration, game: mockGameRouteConfiguration, sound: mockSoundRouteConfiguration,
-            certificate: { fingerprint: inject("hubCertificate").fingerprint, tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, middleware: mockMiddleware }
+            certificate: { fingerprint: inject("hubCertificate").fingerprint, tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, middleware: mockMiddleware }, application: new Map()
         })));
     });
     it("can connect to web socket", async () => {

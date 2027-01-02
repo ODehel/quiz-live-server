@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify'
+import { ApplicationFiles } from './common/application-files.interface'
 import { Clock } from './common/clock.interface'
 import { Network } from './common/network.interface'
 import { Uptime } from './common/uptime.interface'
@@ -44,4 +45,5 @@ export interface QuizServerConfigurations {
     game : GameRouteConfiguration
     sound : SoundRouteConfiguration
     certificate : CertificateRouteConfiguration
+    application : ApplicationFiles
 }

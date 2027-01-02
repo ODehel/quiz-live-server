@@ -234,7 +234,8 @@ const mockConfigurations: QuizServerConfigurations = {
 	quiz: mockQuizRouteConfiguration,
 	game: mockGameRouteConfiguration,
 	sound: mockSoundRouteConfiguration,
-	certificate: { fingerprint: inject('hubCertificate').fingerprint, tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, middleware: mockMiddleware }
+	certificate: { fingerprint: inject('hubCertificate').fingerprint, tokenValidator: mockTokenValidator, tokenDecoder: mockTokenDecoder, middleware: mockMiddleware },
+	application: new Map()
 }
 
 // The standard body of a request over the rate limit, and the native body of Fastify for an unsupported content type.

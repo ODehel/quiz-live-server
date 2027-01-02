@@ -6025,3 +6025,21 @@ Onze des 21 CA restent à coder, dont CA-5, 6, 11, 12, 13 et 14 réécrits. Déc
 - **Écartées.** Juger d'après la date du nom (un `touch` ou une copie fausserait la règle, et le CA dit « dernière écriture ») ; nettoyer avant l'ouverture du fichier (la ligne ne serait pas dans le fichier du jour) ; un minuteur qui nettoie pendant la soirée (YAGNI : un hub qui tourne plus de 30 jours est hors usage).
 
 **Conséquences.** Aucune dépendance. `docs/INSTALLATION-WINDOWS.md` dit la durée de conservation. CA-31 est prouvé à l'unité (suppression injectée) et pas sur le hub réel : `DEBTS.md`.
+
+## #327 — feat(application): serve the Angular build from the hub
+
+*Étape 3 du chantier de livraison continue (2027-01-02). Nouvelle [US-025](../specs/US-025-application-serving.md).*
+
+**Contexte.** L'application ne se lançait que par `ng serve`. But : une seule image à lancer, hub et application compris.
+
+**Choix d'Olivier** (cartes du 2027-01-02).
+1. **Trois PR, le hub d'abord** : le hub sait servir un build (celle-ci) ; Angular déduit ses adresses de la page et publie son build ; l'image du hub l'embarque.
+2. **L'image du hub prendra le build dans une image Angular sur GHCR, à une version figée** que Dependabot fait monter. Écartés : un zip joint à la release, la compilation d'Angular dans l'image du hub.
+3. **Le jeton durera 12 h dans l'image** (`JWT_EXPIRATION=43200` dans `compose.yaml`) ; `npm start` garde 1 h.
+
+Les points 2 et 3 sont mis en œuvre par la troisième PR.
+
+- **Choix de l'agent, à corriger si Olivier les veut autres.** Une variable `APPLICATION_DIRECTORY` plutôt qu'un dossier au nom fixe : le dossier courant du hub est le volume des données dans l'image, et un dossier fixe cacherait un oubli ; une valeur qui ne mène pas à un build arrête le démarrage. Les fichiers sont lus en mémoire au démarrage (trois fichiers, moins d'1 Mo) : chacun a sa route, aucun chemin reçu n'atteint le disque. Les fichiers sortent du compteur de requêtes, pas les adresses de l'application, qui passent par la réponse des URL inconnues.
+- **Écartées.** `@fastify/static` (une dépendance de plus pour trois fichiers) ; un cache long des fichiers au nom haché (gain nul sur le réseau local).
+
+**Conséquences.** Sans la variable, rien ne change. Aucune dépendance. La dette « Publication de l'image non prouvée (#323) » est retirée : l'image 0.2.0 est publiée.

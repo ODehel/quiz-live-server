@@ -10,6 +10,7 @@ import { checkDatabaseWritable } from "./infrastructure/check-database-writable"
 import { SystemClock } from "./infrastructure/system-clock";
 import { OsNetwork } from "./infrastructure/os-network";
 import { ProcessUptime } from "./infrastructure/process-uptime";
+import { readApplicationFiles } from "./infrastructure/read-application-files";
 import { readPackageVersion } from "./infrastructure/read-package-version";
 import { resolve } from 'node:path';
 import { SqliteUserRepository } from "./users/sqlite-user-repository";
@@ -90,7 +91,7 @@ function exitWithStartupFailure(error: unknown): never {
     process.exit(1);
 }
 
-// Every check and every use of the database happens here, in the order of US-003/CA-21 (JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, MAX_WS_CONNECTIONS_PER_MINUTE, DISCOVERY_PORT, the certificate (US-024/CA-16), SQLITE_DB_PATH, then the database),
+// Every check and every use of the database happens here, in the order of US-003/CA-21 (JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, MAX_WS_CONNECTIONS_PER_MINUTE, DISCOVERY_PORT, APPLICATION_DIRECTORY (US-025/CA-7), the certificate (US-024/CA-16), SQLITE_DB_PATH, then the database),
 // so that a single failure, whichever the step, leaves through exitWithStartupFailure. The first statement addressed to the database
 // is the creation of a table in a repository constructor: an error of a file that is not a SQLite database comes from there.
 async function createServer(): Promise<{ server: QuizServer, reportRecovery: () => void, logger: FastifyBaseLogger, version: string, port: number }> {
@@ -99,6 +100,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const maxRequestsPerMinute: number = readMaxRequestsPerMinute(process.env);
     const maxWsConnectionsPerMinute: number = readMaxWsConnectionsPerMinute(process.env);
     const discoveryPort: number = readDiscoveryPort(process.env);
+    const application = readApplicationFiles(process.env.APPLICATION_DIRECTORY);
     const network = new OsNetwork();
     // Read again at each send: the box can change the address of the hub without a restart.
     const mediaBaseUrl = (): string => readServerBaseUrl(process.env, port, network);
@@ -234,7 +236,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const server = new QuizServer({
         server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
         question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration,
-        certificate: { ...adminProtection, fingerprint: certificate.fingerprint }
+        certificate: { ...adminProtection, fingerprint: certificate.fingerprint }, application
     });
     return { server, reportRecovery, logger, version, port };
 }

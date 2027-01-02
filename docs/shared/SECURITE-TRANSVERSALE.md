@@ -70,6 +70,8 @@ Le préfixe est `Bearer` exact (casse stricte : `B` majuscule, le reste en minus
 
 **La santé (décision #160)** : `GET /api/v1/health` (US-020, publique) est **hors du compteur commun** : elle n'y compte pas et n'est jamais refusée en `429`. Une méthode autre que `GET` sur la même URL répond `405` par le gestionnaire de route inconnue de l'API : elle **compte** dans le compteur, et le `429` passe avant elle. `/health`, ancienne URL, n'existe plus : `404`, compté.
 
+**L'application Angular (décision #327)** : quand le hub la sert ([US-025](../specs/US-025-application-serving.md)), ses fichiers sont publics et **hors du compteur commun**. Ses adresses (`/pilot/play`) sont publiques aussi, mais **comptent**, comme toute URL inconnue.
+
 **Le service des fichiers médias (décisions #199 et #201)** : `GET /uploads/questions/:filename` ([US-016](../specs/US-016-media-upload-questions.md) CA-31 à CA-40) et `GET /uploads/sounds/:filename` ([US-017](../specs/US-017-jingles-management.md) CA-43) sont **dans** le compteur commun, bien qu'hors de `/api/v1/` : il y compte, et le `429` passe avant son `401`, son `403` et son `404`.
 
 **Non décidé** (décision #96, `DEBTS.md`) : `/ws` (US-009, qui fixe sa propre limite de 15 tentatives par minute par défaut, réglable par `MAX_WS_CONNECTIONS_PER_MINUTE`, CA-26) est-il dans ou hors du compteur commun. Tant que ce n'est pas décidé, aucun texte ne dit que cette route y compte ou non. La fenêtre et l'adresse comptée sont décidées (décision #97).
@@ -166,6 +168,8 @@ Content-Type: application/json
   "message": "The requested resource was not found."
 }
 ```
+
+**Exception (décision #327)** : quand le hub sert l'application, un `GET` inconnu hors de `/api`, `/uploads` et `/ws`, sans extension, répond la page de l'application en `200` ([US-025](../specs/US-025-application-serving.md) CA-4 et CA-5).
 
 Sur `GET /uploads/questions/:filename` (US-016 CA-37, CA-38, décision #199), un nom hors du motif `<uuid>-(image|audio).(jpg|wav)` ou un fichier absent répond `404 NOT_FOUND` **après** le `401` et le `403` ; de même sur `GET /uploads/sounds/:filename` (US-017 CA-40, CA-44, décision #201) pour un nom hors du motif `<uuid>.wav` : la route existe, c'est son nom qui est jugé. Une URL qui n'atteint pas la route (sans nom, segment de plus) reste une route inconnue, `404` sans jeton.
 

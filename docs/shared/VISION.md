@@ -104,6 +104,7 @@ Voir [CONVENTIONS-TECHNIQUES.md](CONVENTIONS-TECHNIQUES.md) pour les détails d'
 | US-021 | Refresh du token JWT (WebSocket) | ✅ Documentée |
 | US-022 | Logging et observabilité | ✅ Documentée |
 | US-024 | Servir le hub en HTTPS avec un certificat épinglé | ✅ Documentée |
+| US-025 | Servir l'application Angular depuis le hub | ✅ Documentée |
 
 ---
 
