@@ -2482,6 +2482,15 @@ describe("WebSocket", () => {
         expect(buzzerMessages).toEqual([[ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
         expect(gamePilot.recordAnswer).toHaveBeenCalledExactlyOnceWith("token-B", "A");
     });
+    it("decision #310, US-011/CA-16, US-019/CA-49 sends player_answered to the admin, and closes with 1011 the socket of the buzzer, when that socket throws as answer_received is sent", async () => {
+        const { adminMessages, buzzerMessages, closeCodes } = await answerWithTwoBuzzers(RECORDED_ANSWER, "A", ["token-B"], "answer_received");
+
+        expect(adminMessages).toEqual([PLAYER_ANSWERED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[], [GAME_STATE_SYNC]]);
+        expect(closeCodes).toEqual([1011, undefined]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "answer_received", username: "user of token-B", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
     it("US-011/CA-17 sends all_answered to the admin alone, after player_answered, when the pilot says that every required player has answered", async () => {
         vi.mocked(gamePilot.announceAllAnswered).mockReturnValue(true);
 
