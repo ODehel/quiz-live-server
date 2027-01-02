@@ -5812,3 +5812,22 @@ Preuve : tests nés verts. Sur chacune des quatre routes, une copie de `sendPage
 Preuve : un `red:` (buzzer et admin), et un vrai hub qui accepte le renouvellement d'un jeton du même rôle puis refuse l'autre.
 
 **Conséquences.** La dette CA-13 est supprimée ; celle du résolveur de participants est réécrite. Le protocole ne change pas.
+
+---
+
+## #314 — fix(websocket): ignore request_game_state before the session is registered
+
+*US-009 CA-22. Cible n°13 du lot d'audit du hub, accordé par Olivier le 2027-01-01.*
+
+**Contexte.** Le premier message d'une connexion lance son authentification, qui attend des lectures (compte, état de la partie) avant l'enregistrement. Pendant cette attente, le hub ignorait le pilotage et `auth_refresh`, mais répondait à `request_game_state` : un client dont le compte n'était pas encore vérifié pouvait lire les joueurs connectés et l'état de la partie.
+
+**Décision.**
+1. `request_game_state` suit la règle d'`auth_refresh` (#172) : sans identité, il est ignoré avec `not_permitted_for_role`. Aucune réponse n'est mise en attente.
+2. Le verdict porte l'identité de l'émetteur : la route choisit l'état à dire d'après elle, sans relire la session.
+
+- **Écartée** : garder la demande et y répondre après l'`auth_success`. L'admin reçoit déjà l'état à son authentification (#168), et le CDC dit « ignoré ».
+- **Écartée** : un motif de journal propre (« pas encore authentifié »). Il toucherait aussi `auth_refresh` et le pilotage ; gardé en dette.
+
+Preuve : un `red:` (le hub répondait `game_state_sync` avant l'`auth_success`), et le pilotage (`trigger_title`) prouvé ignoré dans le même cas.
+
+**Conséquences.** Angular n'envoie sa demande qu'après `auth_success` et le firmware ne l'envoie jamais : aucun client ne change. La dette des messages reçus pendant l'authentification se réduit au motif du journal.
