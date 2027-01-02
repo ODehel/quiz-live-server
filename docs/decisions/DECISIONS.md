@@ -5834,7 +5834,24 @@ Preuve : un `red:` (le hub répondait `game_state_sync` avant l'`auth_success`),
 
 ---
 
-## #315 — chore(release): version the hub with release-please, starting at 0.1.0
+## #315 — test(logging): prove that no secret reaches the HTTP journal
+
+*US-022 CA-32 et US-024 CA-15. Cible n°14 du lot d'audit du hub, accordé par Olivier le 2027-01-01.*
+
+**Contexte.** Le CDC interdit tout mot de passe, jeton ou secret dans le journal, et la clé privée dans le journal comme dans une réponse. Le code le respectait, mais seuls le jeton du message WebSocket et l'absence des mots « PRIVATE KEY » au premier démarrage étaient prouvés. CA-32 s'en remettait à la revue de code.
+
+**Décision.** La preuve lit la console d'un vrai hub (`src/hub-secrets.test.ts`) : elle contient toutes les lignes, quel que soit l'objet qui les écrit. Sont cherchés les mots de passe bon et faux, le hash en base, la signature d'un jeton émis et d'un jeton refusé, `JWT_SECRET` et chaque ligne de la clé privée, sur des requêtes acceptées, refusées et en panne (`500`). Le refus de démarrer sur une clé illisible est couvert aussi. Aucun code de production ne change.
+
+- **Écartée** : un test par route sur un journal capturé. Il ne verrait ni les autres journaux du hub, ni ce qu'écrit `index.ts`.
+- **Écartée** : chercher le nom des champs (`password`, `authorization`). Un secret peut sortir sous un autre nom ; c'est sa valeur qui compte.
+
+Preuve : tests nés verts, dix mutants tués à la main (en-têtes, corps, mot de passe, jeton, hash, secret ou clé ajoutés au journal, à un refus ou à une réponse).
+
+**Conséquences.** Le nom de compte saisi reste journalisé (US-003 CA-14 et CA-15) : un mot de passe tapé par erreur dans ce champ y serait écrit. L'URL l'est aussi, paramètres compris (`DEBTS.md`). Le test lit le niveau par défaut : les lignes `DEBUG` à venir (US-022 CA-22, CA-25, CA-26) devront le rejouer au niveau `DEBUG`.
+
+---
+
+## #316 — chore(release): version the hub with release-please, starting at 0.1.0
 
 *Demande d'Olivier du 2027-01-02 : un numéro de version conventionnel dans les trois dépôts.*
 
