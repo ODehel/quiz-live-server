@@ -1625,6 +1625,21 @@ describe("US-019/CA-13 - DefaultGamePilot.gameState() reads the game and the tim
     });
 });
 
+describe("US-019/CA-13 and CA-33 - An MCQ whose timer is over has no second left, whatever the clock says", () => {
+    beforeEach(() => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:29.500Z");
+        standingsBefore({ score: 0, total_time_ms: 0 });
+        pilot.expireQuestion(OPEN_QUESTION);
+    });
+
+    it("should hold remaining_seconds: 0 in the state of the game", async () => {
+        await expect(pilot.gameState()).resolves.toMatchObject({ status: "QUESTION_OPEN", remaining_seconds: 0 });
+    });
+    it("should hold remaining_seconds: 0 in the choices replayed to a buzzer", () => {
+        expect(pilot.replayOf(buzzerSubOf("sub-A"))).toContainEqual(expect.objectContaining({ type: "question_choices", remaining_seconds: 0 }));
+    });
+});
+
 describe("US-019/CA-10, CA-15 and CA-20 - DefaultGamePilot.adminGameState() is the state the admin is told", () => {
     const STANDINGS = [
         { order: participantOrderOf(1), name: "Alice", buzzer_sub: buzzerSubOf("sub-1"), score: 10, total_time_ms: 9000 },
@@ -1696,6 +1711,40 @@ describe("US-019/CA-10, CA-15 and CA-20 - DefaultGamePilot.adminGameState() is t
         vi.mocked(buzzerUsernames.usernameOf).mockRejectedValue(new NotFoundError());
 
         await expect(pilot.adminGameState()).rejects.toThrow(NotFoundError);
+    });
+});
+
+describe("US-019/CA-55 - DefaultGamePilot.adminGameState() says whether every player required has answered the MCQ, as all_answered does", () => {
+    it("should be false when no buzzer of a participant is connected: no player is required", async () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        standingsBefore({ score: 0, total_time_ms: 0 });
+
+        await expect(pilot.adminGameState()).resolves.toMatchObject({ player_answers: [], all_answered: false });
+    });
+    it("should still be true once all_answered was told, and not count as telling it", async () => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        standingsBefore({ score: 0, total_time_ms: 0 });
+        connectBuzzers("sub-A");
+        pilot.recordAnswer(buzzerSubOf("sub-A"), "A");
+
+        await expect(pilot.adminGameState()).resolves.toMatchObject({ all_answered: true });
+        expect(pilot.announceAllAnswered()).toBe(true);
+        await expect(pilot.adminGameState()).resolves.toMatchObject({ all_answered: true });
+    });
+});
+
+describe("US-019/CA-57 - DefaultGamePilot.adminGameState() tells the result of the question closed now, not of another one", () => {
+    it.each([
+        ["the game and the question closed", {}, true],
+        ["another question of the game", { current_question_index: 3 }, false],
+        ["another game", { id: OTHER_GAME_ID }, false]
+    ])("when the active game is QUESTION_CLOSED at %s", async (_name, game, told) => {
+        openQuestionAnsweredAt("2026-11-29T10:00:00.000Z", "2026-11-29T10:00:01.000Z");
+        standingsBefore({ score: 0, total_time_ms: 0 });
+        corrected();
+        vi.mocked(games.getActive).mockReturnValue(activeGame({ status: "QUESTION_CLOSED", ...game }));
+
+        expect("question_result_summary" in (await pilot.adminGameState() ?? {})).toBe(told);
     });
 });
 

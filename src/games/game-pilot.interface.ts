@@ -129,6 +129,20 @@ export interface CorrectedQuestion {
     ranking: RankedParticipant[];
 }
 
+// What the admin is told of an MCQ that was corrected (US-011 CA-26): the letter of the right proposition, null when none is, what every participant got and the ranking.
+export interface McqResultSummary {
+    correct_answer: CorrectedQuestion["correct_answer"];
+    results: Omit<ParticipantOutcome, "buzzer_sub">[];
+    ranking: RankedParticipant[];
+}
+
+// What the admin is told of a SPEED question that was closed (US-012 CA-32): its winner, null when nobody won, the buzzers that buzzed and the ranking.
+export interface SpeedResultSummary {
+    winner: Omit<SpeedBuzzer, "status"> | null;
+    buzzers: SpeedBuzzer[];
+    ranking: RankedParticipant[];
+}
+
 export type QuestionCorrection =
     | CorrectedQuestion
     | { kind: "answers_pending" }
@@ -163,11 +177,40 @@ export interface GameState {
     // When the question open was started and how long it lasts, in seconds; absent unless a question is open.
     started_at?: string;
     time_limit?: number;
-    // For a SPEED question only: the seconds left on its timer, rounded up; the timer is suspended while a buzzer holds the question.
+    // The seconds left on the timer of the question open, rounded up, by the clock of the hub; the timer of a SPEED question is suspended while a buzzer holds it.
     remaining_seconds?: number;
     // For a game that is COMPLETED only: its final ranking.
     ranking?: RankedParticipant[];
 }
+
+// The answer of a participant to the MCQ open, as player_answered tells it.
+interface PlayerAnswer {
+    participant_order: ParticipantOrder;
+    participant_name: string;
+    answer: AnswerValue;
+    time_ms: number;
+}
+
+// The buzzer that holds the SPEED question, as buzz_locked tells it.
+export interface BuzzHolder {
+    buzzer_username: string;
+    participant_order: ParticipantOrder;
+    participant_name: string;
+}
+
+// What only the admin is told of the question that the game is at, for the screen of a master that lost it: a buzzer never is, it would read the answers of the others.
+export interface QuestionProgress {
+    // For an MCQ open only: the answers received, by order of the participants, and whether every player required has answered, as all_answered tells it.
+    player_answers?: PlayerAnswer[];
+    all_answered?: boolean;
+    // For a SPEED question open only: the buzzer that holds it, as buzz_locked tells it, null while nobody does, and the participants invalidated on it, the first invalidated first.
+    buzz_holder?: BuzzHolder | null;
+    invalidated_orders?: ParticipantOrder[];
+    // For a question closed only: its result, as question_result_summary told it.
+    question_result_summary?: McqResultSummary | SpeedResultSummary;
+}
+
+export type AdminGameState = GameState & QuestionProgress;
 
 // What a buzzer that authenticates while a game is in progress is told of it: the question the game is at, its own score, the status of the game and the name of its participant, null without a seat.
 interface GameResumption {
@@ -190,7 +233,7 @@ export type ReplayedMessage =
     | { type: "answer_received" }
     | { type: "buzz_invalidated" }
     | { type: "buzz_accepted", remaining_seconds: number }
-    | { type: "buzz_locked", buzzer_username: string, participant_order: ParticipantOrder, participant_name: string, remaining_seconds: number }
+    | { type: "buzz_locked", remaining_seconds: number } & BuzzHolder
     | { type: "question_open", remaining_seconds: number } & QuestionOpen
     | McqQuestionResult
     | SpeedQuestionResult
@@ -228,8 +271,8 @@ export interface QuestionMediaFile {
 export interface GamePilot {
     // The state of the game in progress now.
     gameState(): Promise<GameState | undefined>;
-    // The state that the admin is told: the one of the game in progress, or, when none is active, the one of the last game when it is over.
-    adminGameState(): Promise<GameState | undefined>;
+    // The state that the admin is told: the one of the game in progress with the progress of its question, or, when none is active, the one of the last game when it is over.
+    adminGameState(): Promise<AdminGameState | undefined>;
     // What the buzzer with that subject is told of the game in progress now; undefined when there is none and when it is PENDING. Read in one step, without waiting.
     resumptionOf(sub: BuzzerSub): ResumedGame | undefined;
     // What the buzzer with that subject is sent again of the question in play now, in the order it is sent. Read in one step, without waiting.

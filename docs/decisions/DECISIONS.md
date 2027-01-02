@@ -5663,3 +5663,22 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartées** : refuser la suppression d'un quiz joué (les vieux quiz encombrent la liste) ; `SET NULL` sur `GAM_QUIZ_ID` et copie du nom et des questions dans la partie (reconstruit la table des parties, et copie ce que le quiz tient déjà) ; un indicateur booléen seul (le nom resterait pris, ou la table du quiz serait à reconstruire).
 
 **Conséquences.** Angular annonce encore « Supprimer le quiz et ses N parties terminées ? » et affiche l'identifiant d'un quiz supprimé tant qu'il ne lit pas `quiz_name` : session `fix` à faire dans `quiz-live-angular`. Une base ouverte par ce hub puis par une version antérieure montrerait les quiz masqués, nommés par leur identifiant.
+
+---
+
+## #305 — feat(websocket): sync votes and buzzer after a reload
+
+*US-019 CA-13 et CA-14 amendés, CA-55 à CA-58 ajoutés ; solde les dettes « `player_answered` non rejoué à un admin qui se reconnecte » (#138) et « Le sync d'une SPEED en `QUESTION_BUZZED` ne dit pas quel buzzer tient la question » (#162) ; `docs/protocol/messages.json` change. Cible accordée par Olivier le 2027-01-01 ; la forme des champs est un choix de l'agent.*
+
+**Contexte.** Angular reprend une partie démarrée après un F5 (sa décision #346), mais le sync ne portait ni les votes, ni le détenteur du buzz, ni la correction. Si tous avaient voté avant le F5, `all_answered` n'était jamais redit et le maître attendait la fin du chrono pour corriger. Le temps restant d'une MCQ se calculait sur l'horloge du poste d'Angular.
+
+**Décision.**
+1. Le `game_state_sync` de l'admin porte `player_answers` et `all_answered` (MCQ ouverte), `buzz_holder` et `invalidated_orders` (SPEED ouverte ou tenue), `question_result_summary` (question close). Chacun reprend les champs du message d'origine.
+2. `remaining_seconds` vaut aussi pour une MCQ, dans tout sync, avec la règle du rejeu aux buzzers (CA-33) ; il vaut `0` dès que le chrono est fini, même si l'horloge lit encore quelques millisecondes.
+3. Un buzzer qui demande l'état ne reçoit pas ces champs : `gameState()` ne change pas, seul `adminGameState()` les ajoute.
+4. `all_answered` est l'état au moment du sync (un buzzer arrivé depuis le rend `false`), donc ce que `trigger_correction` accepterait ; ce n'est pas la mémoire du message déjà envoyé.
+5. Le résultat est gardé tel qu'envoyé, en mémoire du pilote, et ne vaut que pour la partie et le rang où il a été rendu.
+
+- **Écartées** : rejouer à l'admin les messages d'origine (`player_answered` un par un, `buzz_locked`, `question_result_summary`) : Angular demande un second sync à chaque authentification et compterait les votes deux fois ; reconstruire le résultat depuis la base : les buzzers invalidés d'une SPEED n'y sont pas ; porter le titre et les propositions : Angular les relit par REST.
+
+**Conséquences.** Les gardes `messages.json` d'Angular et du firmware rougissent jusqu'à la recopie du fichier ; le firmware n'a rien d'autre à faire. Angular ignore les champs nouveaux jusqu'à sa session, sauf `remaining_seconds`, qu'il lit déjà.

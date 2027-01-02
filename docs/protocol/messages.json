@@ -420,6 +420,9 @@
         ],
         "started_at": "2026-12-15T10:00:01.000Z",
         "time_limit": 20,
+        "remaining_seconds": 20,
+        "player_answers": [],
+        "all_answered": false,
         "connected_buzzers": [
           "quiz_buzzer_01",
           "quiz_buzzer_02",
@@ -541,6 +544,43 @@
             "buzzer_username": "quiz_buzzer_02"
           }
         ],
+        "question_result_summary": {
+          "correct_answer": "A",
+          "results": [
+            {
+              "participant_order": 1,
+              "participant_name": "Alice",
+              "answer": "A",
+              "time_ms": 5500,
+              "correct": true,
+              "points_earned": 10,
+              "cumulative_score": 10
+            },
+            {
+              "participant_order": 2,
+              "participant_name": "Bob",
+              "answer": "B",
+              "time_ms": 7000,
+              "correct": false,
+              "points_earned": 0,
+              "cumulative_score": 0
+            }
+          ],
+          "ranking": [
+            {
+              "rank": 1,
+              "participant_name": "Alice",
+              "cumulative_score": 10,
+              "total_time_ms": 5500
+            },
+            {
+              "rank": 2,
+              "participant_name": "Bob",
+              "cumulative_score": 0,
+              "total_time_ms": 7000
+            }
+          ]
+        },
         "connected_buzzers": [
           "quiz_buzzer_01",
           "quiz_buzzer_03",
@@ -588,6 +628,8 @@
         "started_at": "2026-12-15T10:00:21.000Z",
         "time_limit": 15,
         "remaining_seconds": 15,
+        "buzz_holder": null,
+        "invalidated_orders": [],
         "connected_buzzers": [
           "quiz_buzzer_01",
           "quiz_buzzer_03",
@@ -634,6 +676,12 @@
         "started_at": "2026-12-15T10:00:21.000Z",
         "time_limit": 15,
         "remaining_seconds": 14,
+        "buzz_holder": {
+          "buzzer_username": "quiz_buzzer_02",
+          "participant_order": 2,
+          "participant_name": "Bob"
+        },
+        "invalidated_orders": [],
         "connected_buzzers": [
           "quiz_buzzer_01",
           "quiz_buzzer_03",
@@ -959,6 +1007,7 @@
         ],
         "started_at": "2026-12-15T10:00:01.000Z",
         "time_limit": 20,
+        "remaining_seconds": 20,
         "connected_buzzers": [
           "quiz_buzzer_01",
           "quiz_buzzer_02",

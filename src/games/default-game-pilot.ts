@@ -6,7 +6,7 @@ import { ConnectedBuzzers } from "./connected-buzzers.interface";
 import { isCorrectMcqAnswer, isCorrectSpeedAnswer } from "./correct-answer";
 import { GameId } from "./game-id";
 import { GameMemory } from "./game-memory.interface";
-import { AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, QuestionChoices, QuestionOpen, QuestionTitle, QuestionMediaFile, ReplayedMessage, ResumedGame, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, IntermediateRankingRow, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
+import { AdminGameState, AnnouncedMedia, AnswerIgnoredReason, AnswerRecording, MediaLookup, BuzzHolder, BuzzIgnoredReason, BuzzOutcome, ChoicesRevelation, GamePilot, GameState, QuestionChoices, QuestionOpen, QuestionProgress, QuestionTitle, QuestionMediaFile, ReplayedMessage, ResumedGame, IgnoredMessage, OpenQuestion, NextQuestionMove, ParticipantOutcome, QuestionCorrection, ClosedSpeedQuestion, CorrectedQuestion, McqResultSummary, SpeedResultSummary, IntermediateRankingRow, IntermediateRankingOutcome, SpeedAnswerInvalidation, SpeedAnswerValidation, SpeedQuestionClosing, TitleAnnouncement } from "./game-pilot.interface";
 import { PilotedGame, BuzzerParticipant, GamePilotRepository, ParticipantScore, QuestionResult } from "./game-pilot-repository.interface";
 import { GameStatus } from "./game-status.interface";
 import { AnswerValue, correctAnswerOf, GivenAnswer, isAnswerValue, QuestionAnswers } from "./question-answers";
@@ -16,6 +16,7 @@ import { QuestionId } from "../questions/question-id";
 import { QuizQuestion, QuizQuestions } from "./quiz-questions.interface";
 import { questionResultIdOf } from "./question-result-id";
 import { mcqQuestionResultOf, speedQuestionResultOf } from "./question-result";
+import { mcqResultSummaryOf, speedResultSummaryOf } from "./question-result-summary";
 import { letterOf, RecordedAnswer, recordedAnswerOf } from "./recorded-answer";
 import { ParticipantOrder } from "./participant-order";
 import { speedResultOf } from "./speed-result";
@@ -31,6 +32,8 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     private announcedMedia: OpenQuestion & { media: AnnouncedMedia } | undefined;
     // The last ranking shown to the buzzers, with the game, the question and the status it was shown at: replayed to a buzzer that authenticates while they are unchanged.
     private shownRanking: OpenQuestion & { status: GameStatus, ranking: IntermediateRankingRow[] } | undefined;
+    // The result of the question that this hub closed last, with the game and the index of that question: told to an admin that comes back while the game is still at it.
+    private closedQuestion: OpenQuestion & { summary: McqResultSummary | SpeedResultSummary } | undefined;
 
     constructor(private readonly clock: Clock, private readonly games: GamePilotRepository, private readonly quizQuestions: QuizQuestions,
         private readonly connectedBuzzers: ConnectedBuzzers, private readonly uuids: UuidGenerator, private readonly buzzerUsernames: BuzzerUsernames) {
@@ -53,9 +56,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         return { ...await this.stateOf(game, this.games.participantScores(game.id)), ...timing };
     }
 
-    async adminGameState(): Promise<GameState | undefined> {
-        if (this.games.getActive() !== undefined) {
-            return this.gameState();
+    async adminGameState(): Promise<AdminGameState | undefined> {
+        const active = this.games.getActive();
+        if (active !== undefined) {
+            // Read in the same step as the state, which waits for the usernames of the buzzers only afterwards.
+            const progress = this.progressOf(active);
+            const state = await this.gameState();
+            return state === undefined ? undefined : { ...state, ...progress };
         }
         const game = this.games.getLast();
         if (game === undefined) {
@@ -151,10 +158,9 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
     // The MCQ open as it was announced and revealed, with the seconds left on its timer, then whether the participant of the buzzer answered it.
     private replayedMcq(game: PilotedGame, question: QuestionAnswers, sub: BuzzerSub): ReplayedMessage[] {
         const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
-        const remainingMs = TimeLimit.ofSeconds(quizQuestion.time_limit).milliseconds - question.elapsedAt(this.clock.now());
         const replayed: ReplayedMessage[] = [
             { type: "question_title", ...titleOf(game, quizQuestion) },
-            { type: "question_choices", ...choicesOf(game, quizQuestion, question), remaining_seconds: Math.max(0, secondsLeftOf(remainingMs)) }
+            { type: "question_choices", ...choicesOf(game, quizQuestion, question), remaining_seconds: this.remainingSecondsOfMcq(quizQuestion, question) }
         ];
         const participant = this.games.participantOfBuzzer(game.id, sub);
         return participant !== undefined && question.hasAnswered(participant.order) ? [...replayed, { type: "answer_received" }] : replayed;
@@ -185,7 +191,37 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (this.question === undefined) {
             return {};
         }
-        return { started_at: this.question.startedAt.toISOString(), time_limit: this.quizQuestions.questionAt(game.quiz_id, game.current_question_index).time_limit };
+        const quizQuestion = this.quizQuestions.questionAt(game.quiz_id, game.current_question_index);
+        return { started_at: this.question.startedAt.toISOString(), time_limit: quizQuestion.time_limit, remaining_seconds: this.remainingSecondsOfMcq(quizQuestion, this.question) };
+    }
+
+    // How far the question of the game is; nothing when the hub does not remember it (it was restarted since).
+    private progressOf(game: PilotedGame): QuestionProgress {
+        if (game.status === "QUESTION_CLOSED") {
+            const closed = this.closedQuestion;
+            return closed !== undefined && isAt(game, closed) ? { question_result_summary: closed.summary } : {};
+        }
+        if (!hasQuestionOpen(game)) {
+            return {};
+        }
+        if (this.speed !== undefined) {
+            return speedProgressOf(this.speed);
+        }
+        return this.question === undefined ? {} : this.mcqProgressOf(game, this.question);
+    }
+
+    private mcqProgressOf(game: PilotedGame, question: QuestionAnswers): QuestionProgress {
+        const answers = this.games.participantScores(game.id).flatMap(({ order, name }) => {
+            const given = question.answerOf(order);
+            return given === undefined ? [] : [{ participant_order: order, participant_name: name, ...given }];
+        });
+        return { player_answers: answers, all_answered: this.hasEveryAnswer(game, question) };
+    }
+
+    // The seconds left on the timer of the MCQ, rounded up; 0 once it is over.
+    private remainingSecondsOfMcq({ time_limit }: QuizQuestion, question: QuestionAnswers): number {
+        const remainingMs = TimeLimit.ofSeconds(time_limit).milliseconds - question.elapsedAt(this.clock.now());
+        return question.isExpired() ? 0 : Math.max(0, secondsLeftOf(remainingMs));
     }
 
     // The seconds left on the timer of the SPEED question, rounded up; the timer is suspended while a buzzer holds the question.
@@ -328,8 +364,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         if (game === undefined || question === undefined || question.isExpired()) {
             return false;
         }
+        return this.hasEveryAnswer(game, question) && question.announceCompletion();
+    }
+
+    // Whether every player required has answered the MCQ; false when no player is required.
+    private hasEveryAnswer(game: PilotedGame, question: QuestionAnswers): boolean {
         const required = this.requiredParticipants(game.id);
-        return required.length > 0 && question.haveAllAnswered(required) && question.announceCompletion();
+        return required.length > 0 && question.haveAllAnswered(required);
     }
 
     correctQuestion(): QuestionCorrection {
@@ -345,11 +386,13 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const correctAnswer = correctAnswerOf(quizQuestion.choices, quizQuestion.correct_answer);
         const rows = this.games.participantScores(game.id).map(standing => outcomeOf(standing, question.answerOf(standing.order), correctAnswer, quizQuestion));
         this.games.closeQuestion(game.id, rows.map(({ outcome }) => this.resultOf(outcome, recordedAnswerOf(outcome.answer), quizQuestion.id)), this.clock.now().toISOString());
-        return {
+        const correction: CorrectedQuestion = {
             kind: "corrected", game_id: game.id, question_index: game.current_question_index, participants_count: rows.length,
             correct_answer: correctAnswer ?? null, results: rows.map(({ outcome }) => outcome),
             ranking: rankParticipants(rows.map(({ outcome, total_time_ms }) => ({ ...outcome, total_time_ms })))
         };
+        this.closedQuestion = { ...openQuestionOf(game), summary: mcqResultSummaryOf(correction) };
+        return correction;
     }
 
     async moveToNextQuestion(): Promise<NextQuestionMove> {
@@ -438,6 +481,7 @@ export class DefaultGamePilot implements GamePilot, GameMemory {
         const closed = speedResultOf(game.id, game.current_question_index, this.games.participantScores(game.id), question, invalidated, winner);
         const saved = closed.winner === null ? [] : [this.resultOf(closed.winner, { kind: "speed_win" }, question.id)];
         this.games.closeQuestion(game.id, saved, this.clock.now().toISOString());
+        this.closedQuestion = { ...openQuestionOf(game), summary: speedResultSummaryOf(closed) };
         return closed;
     }
 
@@ -512,7 +556,17 @@ function lockReplayedTo(sub: BuzzerSub, holder: Buzz | undefined, remainingSecon
     if (holder.sub === sub) {
         return [{ type: "buzz_accepted", remaining_seconds: remainingSeconds }];
     }
-    return [{ type: "buzz_locked", buzzer_username: holder.username, participant_order: holder.participant_order, participant_name: holder.participant_name, remaining_seconds: remainingSeconds }];
+    return [{ type: "buzz_locked", ...buzzHolderOf(holder), remaining_seconds: remainingSeconds }];
+}
+
+function buzzHolderOf({ username, participant_order, participant_name }: Buzz): BuzzHolder {
+    return { buzzer_username: username, participant_order, participant_name };
+}
+
+// Who holds the SPEED question, null while nobody does, and who is out of it.
+function speedProgressOf(speed: SpeedQuestion): QuestionProgress {
+    const holder = speed.lockedOn();
+    return { buzz_holder: holder === undefined ? null : buzzHolderOf(holder), invalidated_orders: speed.invalidatedBuzzes().map(buzz => buzz.participant_order) };
 }
 
 // The path of the file of the image or of the sound of the question, as stored; null when the question has none.
