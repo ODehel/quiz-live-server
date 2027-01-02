@@ -24,10 +24,10 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu | État |
 |---|---|---|---|
-| CA-5 | Le hub n'a qu'un logger `pino`, créé par la composition (`src/index.ts`) et injecté à ceux qui journalisent, Fastify compris | Aucun autre `pino()` dans le code de production ; aucun module n'importe le logger comme une variable globale | À coder (PR 1) |
-| CA-6 | Toute ligne contient `timestamp` et `level`, et au moins `event` ou `msg` | `event` pour les événements nommés par les US ; `msg` seul pour les lignes qui n'en ont pas (erreur d'un `500`, lignes de Fastify, `Authentication failed` d'US-003) | À coder (PR 1) |
-| CA-7 | `timestamp` est au format ISO 8601 UTC avec millisecondes, et remplace le champ `time` de pino | `"2027-01-02T20:30:00.000Z"` | À coder (PR 1) |
-| CA-8 | `level` est une chaîne lisible, pas le code numérique de pino | `"INFO"`, `"WARN"`, `"ERROR"` | À coder (PR 1) |
+| CA-5 | Le hub n'a qu'un logger `pino`, créé par la composition (`src/index.ts`) et injecté à ceux qui journalisent, Fastify compris | Aucun autre `pino()` dans le code de production ; aucun module n'importe le logger comme une variable globale | Livré |
+| CA-6 | Toute ligne contient `timestamp` et `level`, et au moins `event` ou `msg` | `event` pour les événements nommés par les US ; `msg` seul pour les lignes qui n'en ont pas (erreur d'un `500`, lignes de Fastify, `Authentication failed` d'US-003) | Livré |
+| CA-7 | `timestamp` est au format ISO 8601 UTC avec millisecondes, et remplace le champ `time` de pino | `"2027-01-02T20:30:00.000Z"` | Livré |
+| CA-8 | `level` est une chaîne lisible, pas le code numérique de pino | `"INFO"`, `"WARN"`, `"ERROR"` | Livré |
 | CA-9 | Le champ `event` est en `SCREAMING_SNAKE_CASE` | Cohérent avec les événements des autres US | Livré |
 | CA-10 | Les lignes écrites dans le contexte d'une requête HTTP ou d'un message WebSocket portent `correlation_id` | Absent des lignes hors contexte (démarrage, nettoyage, heartbeat, minuteurs) | Livré (réserve : `DEBTS.md`, #280) |
 
