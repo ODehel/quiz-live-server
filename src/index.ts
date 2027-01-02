@@ -36,6 +36,7 @@ import { PinoGameRecoveryReporter } from './games/pino-game-recovery-reporter';
 import { PinoWsEventReporter } from './websocket/pino-ws-event-reporter';
 import { SystemSounds } from './websocket/system-sounds';
 import { createJournalLogger } from './common/journal-logger';
+import { JournalCleanup } from './infrastructure/journal-cleanup';
 import { JournalDestination } from './infrastructure/journal-destination';
 import { WsConnectionPolicy } from './websocket/ws-connection-policy';
 import { ConnectionRegistry } from './websocket/connection-registry';
@@ -122,6 +123,11 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     checkDatabaseWritable(database);
     // Opened once every check has passed, so that a start that they refuse leaves no file (US-022 CA-11); `logs` is in the working directory like `uploads` and `tls` (CA-12).
     journal.open(resolve('logs'));
+    // The journals of more than 30 days go before the hub listens, once the file of this start is open so that the line of the cleanup is in it (US-022 CA-13, CA-29 to CA-31).
+    new JournalCleanup(clock, {
+        done: deletedCount => logger.info({ event: "LOGS_CLEANUP_DONE", deleted_count: deletedCount }),
+        failed: (file, error) => logger.warn({ event: "LOGS_CLEANUP_FILE_ERROR", file, error })
+    }).run(resolve('logs'));
     const registry = new ConnectionRegistry(clock);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
     const wsEventReporter = new PinoWsEventReporter(logger);

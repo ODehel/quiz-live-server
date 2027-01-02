@@ -6010,3 +6010,18 @@ Onze des 21 CA restent à coder, dont CA-5, 6, 11, 12, 13 et 14 réécrits. Déc
 - **Écartées.** `pino.multistream` (pas d'ouverture différée ni d'échec isolé) ; une écriture asynchrone (la ligne de plantage risquerait de se perdre) ; poser `HUB_CRASHED` dès la création du logger (aucune erreur non attrapée n'y est probable, et le démarrage refusé a déjà son message).
 
 **Conséquences.** Aucune dépendance. `docs/INSTALLATION-WINDOWS.md` dit où sont les journaux et `docs/INSTALLATION-DOCKER.md` comment les copier hors du volume.
+
+## #325 — feat(logging): delete the journals older than 30 days at startup
+
+*Choix de conception de Claude (pas d'Olivier), à corriger si Olivier les veut autres. Mise en œuvre de #322, PR 3 sur 6. Les 30 jours sont le choix d'Olivier (#322).*
+
+**Décision.**
+1. **`JournalCleanup`** (`src/infrastructure/`) parcourt `logs/`, supprime les fichiers `hub-*.log` dont la dernière écriture (`mtime`) est **strictement** plus vieille que 30 jours (exactement 30 jours : gardé), et rapporte par un petit port (`done`, `failed`). La composition (`index.ts`) le branche sur le logger unique : `LOGS_CLEANUP_DONE`, `LOGS_CLEANUP_FILE_ERROR`.
+2. **Âge = dernière écriture, pas la date du nom** : un fichier copié ou retouché à la main garde ses 30 jours à partir de là. Seuls les fichiers ordinaires au nom `hub-<quelque chose>.log` sont concernés (un dossier, un lien symbolique, un `.bak`, un autre nom, `hub-.log` restent : le nom réel porte toujours une date). Un journal qui disparaît ou dont la date est illisible entre la liste et la lecture est laissé, sans `WARN`.
+3. **Le nettoyage passe après l'ouverture du fichier de ce démarrage** et avant l'écoute : sa ligne est dans le fichier du jour et dans la console, avant `HUB_STARTED`. Le fichier du démarrage est neuf, il n'est jamais candidat.
+4. **`logs/` absent ou illisible (fichier à la place du dossier, droits) : rien à supprimer**, `deleted_count: 0`, sans `WARN` de plus : le cas d'un dossier inutilisable est déjà dit par `LOGS_FILE_ERROR` (CA-14) et un deuxième message dirait la même chose.
+5. **Un échec de suppression n'arrête rien** : `WARN` avec `file` (le nom, pas le chemin) et `error`, fichier non compté.
+
+- **Écartées.** Juger d'après la date du nom (un `touch` ou une copie fausserait la règle, et le CA dit « dernière écriture ») ; nettoyer avant l'ouverture du fichier (la ligne ne serait pas dans le fichier du jour) ; un minuteur qui nettoie pendant la soirée (YAGNI : un hub qui tourne plus de 30 jours est hors usage).
+
+**Conséquences.** Aucune dépendance. `docs/INSTALLATION-WINDOWS.md` dit la durée de conservation. CA-31 est prouvé à l'unité (suppression injectée) et pas sur le hub réel : `DEBTS.md`.

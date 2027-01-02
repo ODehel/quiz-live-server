@@ -54,7 +54,7 @@ La ligne `Listening on` de `docker compose logs` montre l'adresse du conteneur :
 | Arrêter le hub | `docker compose stop` |
 | Le relancer | `docker compose up -d` |
 | Lire son journal en direct | `docker compose logs -f` |
-| Copier les journaux des soirées passées (un fichier par démarrage) | `docker compose cp hub:/data/logs .` |
+| Copier les journaux des soirées passées (un fichier par démarrage, supprimé après 30 jours sans écriture) | `docker compose cp hub:/data/logs .` |
 | Passer à la dernière version | `docker compose pull`, puis `docker compose up -d` |
 | Revenir à une version | ajouter `HUB_VERSION=0.2.0` au `.env`, puis `docker compose up -d` |
 
