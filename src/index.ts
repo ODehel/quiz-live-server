@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import pino from 'pino';
 import { RetryingGamePilotRepository } from "./games/retrying-game-pilot-repository";
 import { SystemPause } from "./infrastructure/system-pause";
 import { JwtAuthenticationService } from "./authentication/jwt-authentication-service";
@@ -102,7 +103,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const mediaBaseUrl = (): string => readServerBaseUrl(process.env, port, network);
     const clock = new SystemClock();
     // The only logger of the hub (US-022 CA-5): every reporter and Fastify write through it, to the console and to the file of this start (CA-11), which is opened below.
-    const journal = new JournalDestination(clock);
+    const journal = new JournalDestination(clock, pino.destination({ dest: 1, sync: true }));
     const logger = createJournalLogger(clock, journal);
     // A file that cannot be opened or written leaves the console and the game as they are (CA-14): the journal says so once, on the console only.
     journal.onFailure(cause => logger.error({ event: "LOGS_FILE_ERROR", error: cause }));

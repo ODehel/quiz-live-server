@@ -103,6 +103,14 @@ describe("JournalDestination", () => {
         expect(console).toEqual(["after\n"]);
     });
 
+    it("CA-14 goes on without a word when no one asked to hear of a failure", () => {
+        writeFileSync(logs(), "not a directory");
+        const journal = new JournalDestination({ now: () => STARTED_AT }, { write: (line: string) => { console.push(line); } });
+        journal.open(logs());
+        journal.write("after\n");
+        expect(console).toEqual(["after\n"]);
+    });
+
     it("CA-14 reports a failure of the open that comes after the callback is registered, even if the callback writes to the journal", () => {
         writeFileSync(logs(), "not a directory");
         const journal = new JournalDestination({ now: () => STARTED_AT }, { write: (line: string) => { console.push(line); } });

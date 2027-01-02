@@ -1,6 +1,5 @@
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import pino from "pino";
 import { Clock } from "../common/clock.interface";
 
 type LineSink = { write(line: string): void };
@@ -11,12 +10,13 @@ type LineSink = { write(line: string): void };
 // A file that cannot be opened or written stops the file only: the failure is reported once, and the console goes on.
 export class JournalDestination {
     private descriptor: number | undefined;
-    private waiting: string[] | undefined = [];
+    private readonly waiting: string[] = [];
+    private opened = false;
     private report: (cause: string) => void = () => {};
 
     constructor(
         private readonly clock: Clock,
-        private readonly console: LineSink = pino.destination({ dest: 1, sync: true }),
+        private readonly console: LineSink,
         private readonly writeToFile: (descriptor: number, line: string) => void = writeSync
     ) {}
 
@@ -27,7 +27,7 @@ export class JournalDestination {
 
     write(line: string): void {
         this.console.write(line);
-        if (this.waiting !== undefined) {
+        if (!this.opened) {
             this.waiting.push(line);
         } else if (this.descriptor !== undefined) {
             this.tryFile(() => this.writeToFile(this.descriptor!, line));
@@ -35,12 +35,11 @@ export class JournalDestination {
     }
 
     open(directory: string): void {
-        const waiting = this.waiting ?? [];
-        this.waiting = undefined;
+        this.opened = true;
         this.tryFile(() => {
             mkdirSync(directory, { recursive: true });
             this.descriptor = openSync(join(directory, nameOfFileStartedAt(this.clock.now())), "a");
-            waiting.forEach(line => this.writeToFile(this.descriptor!, line));
+            this.waiting.forEach(line => this.writeToFile(this.descriptor!, line));
         });
     }
 
