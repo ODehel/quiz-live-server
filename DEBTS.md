@@ -392,6 +392,7 @@ Laissé par la tranche 7 (décision #203) :
 ## spec — application (`docs/specs/US-025-application-serving.md`)
 
 - **Bluetooth sur le certificat accepté, jamais essayé avec un vrai adaptateur (#327)** — sondé dans Chromium sous Linux, sans adaptateur : l'interface est permise, l'appairage n'a pas été joué. *Réouverture* : smoke de l'image complète (suite 3), sous Windows.
+- **Chemins du hub écrits à la main dans `application-route.ts` (#327)** — `api`, `uploads` et `ws` y sont recopiés : sous un nouveau préfixe, une URL inconnue rendrait la page de l'application au lieu d'un `404`. *Réouverture* : une route du hub hors de ces trois préfixes. *Pas séparé* : les lire des routes enregistrées.
 - **Une adresse de l'application au-delà de la limite répond un `429` en JSON (#327)** — le navigateur l'affiche tel quel. *Réouverture* : le cas vu pendant une partie. *Pas séparé* : sortir ces adresses du compteur.
 
 ## release/
