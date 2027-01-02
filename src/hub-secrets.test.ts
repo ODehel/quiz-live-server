@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { describe, expect, it, vi } from 'vitest'
-import { JWT_SECRET, KEY_FILE, refusedHub, requestAs, seedAccounts, startHubOnFreePort, TEST_TIMEOUT_MS, useHubWorkDirectory, WAIT_MS, workDirectory, type Hub } from './test-support/hub-process'
+import { JWT_SECRET, journalText, KEY_FILE, refusedHub, requestAs, seedAccounts, startHubOnFreePort, TEST_TIMEOUT_MS, useHubWorkDirectory, WAIT_MS, workDirectory, type Hub } from './test-support/hub-process'
 import { signedToken } from './test-support/signed-token'
 
 // US-022 CA-32 and US-024 CA-15 on the real process, whose console holds every line of its journal: no secret that the hub receives, makes or reads is on it.
@@ -59,6 +59,9 @@ describe('the secrets and the journal of the HTTP requests', () => {
         expect(hub.console()).toContain('no such table: T_USER_USR')
         const secrets = { PASSWORD, WRONG_PASSWORD, hash, token: signatureOf(token), forged: signatureOf(forged), JWT_SECRET }
         expect(Object.entries(secrets).filter(([, secret]) => hub.console().includes(secret)).map(([name]) => name)).toEqual([])
+        // The file of the journal (US-022 CA-11) holds the same lines, so the same absence (CA-32).
+        await vi.waitFor(() => expect(journalText()).toContain('no such table: T_USER_USR'), { timeout: WAIT_MS, interval: 50 })
+        expect(Object.entries(secrets).filter(([, secret]) => journalText().includes(secret)).map(([name]) => name)).toEqual([])
     }, TEST_TIMEOUT_MS)
 })
 
@@ -78,6 +81,7 @@ describe('the private key of the hub', () => {
         const sent = await Promise.all(answers.map(async answer => JSON.stringify([...answer.headers]) + await answer.text()))
         expect(keyLines(key)).not.toEqual([])
         expect(keyLinesIn(hub.console() + sent.join(''), key)).toEqual([])
+        expect(keyLinesIn(journalText(), key)).toEqual([])
     }, TEST_TIMEOUT_MS)
 
     it('US-024/CA-15 is not in the message of a hub that refuses to start because it cannot read it', async () => {

@@ -122,3 +122,13 @@ Copy-Item -Recurse tls "$HOME\Documents\buzzolive-tls"
 - `hub-key.pem` est une clé secrète : ne pas l'envoyer par courriel ni la publier.
 - Si un seul des deux fichiers est là, ou s'ils ne vont pas ensemble, le hub refuse de démarrer. Restaurer la
   sauvegarde ; à défaut, supprimer les deux fichiers et réappairer les buzzers.
+
+## 6. Retrouver ce qui s'est passé pendant la soirée
+
+À chaque démarrage, le hub écrit son journal dans un nouveau fichier du dossier `logs/`, à côté de `tls/` : par exemple
+`logs/hub-2027-01-02T19-15-03Z.log`. Les lignes sont celles de la fenêtre du hub, une par événement, au format JSON.
+
+- L'heure du nom et celles des lignes sont en **UTC** : en France, ajouter une heure l'hiver et deux l'été.
+- Un fichier qui s'arrête sans ligne `HUB_CRASHED` veut dire : hub arrêté à la main, fenêtre fermée ou coupure de courant.
+- Si le fichier ne peut pas être écrit (dossier interdit, disque plein), le hub continue et le dit une fois dans sa fenêtre
+  (`LOGS_FILE_ERROR`) : la soirée n'est pas touchée.

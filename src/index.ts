@@ -35,6 +35,7 @@ import { PinoGameRecoveryReporter } from './games/pino-game-recovery-reporter';
 import { PinoWsEventReporter } from './websocket/pino-ws-event-reporter';
 import { SystemSounds } from './websocket/system-sounds';
 import { createJournalLogger } from './common/journal-logger';
+import { JournalDestination } from './infrastructure/journal-destination';
 import { WsConnectionPolicy } from './websocket/ws-connection-policy';
 import { ConnectionRegistry } from './websocket/connection-registry';
 import { QuestionTimer } from './websocket/question-timer';
@@ -71,6 +72,7 @@ import { SqliteSoundRepository } from './sounds/sqlite-sound-repository';
 import { PinoSoundReporter } from './sounds/pino-sound-reporter';
 import { SoundRepositoryJinglePaths } from './sounds/sound-repository-jingle-paths';
 import Database from 'better-sqlite3';
+import { FastifyBaseLogger } from 'fastify';
 import { JwtSettings, readJwtSettings } from './authentication/jwt-settings';
 import { readDiscoveryPort, readPort } from './common/read-port';
 import { answerToDiscovery } from './common/discovery-answer';
@@ -89,7 +91,7 @@ function exitWithStartupFailure(error: unknown): never {
 // Every check and every use of the database happens here, in the order of US-003/CA-21 (JWT_*, PORT, MAX_REQUESTS_PER_MINUTE, MAX_WS_CONNECTIONS_PER_MINUTE, DISCOVERY_PORT, the certificate (US-024/CA-16), SQLITE_DB_PATH, then the database),
 // so that a single failure, whichever the step, leaves through exitWithStartupFailure. The first statement addressed to the database
 // is the creation of a table in a repository constructor: an error of a file that is not a SQLite database comes from there.
-async function createServer(): Promise<{ server: QuizServer, reportRecovery: () => void }> {
+async function createServer(): Promise<{ server: QuizServer, reportRecovery: () => void, logger: FastifyBaseLogger, version: string, port: number }> {
     const jwtSettings: JwtSettings = readJwtSettings(process.env);
     const port: number = readPort(process.env);
     const maxRequestsPerMinute: number = readMaxRequestsPerMinute(process.env);
@@ -99,8 +101,11 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     // Read again at each send: the box can change the address of the hub without a restart.
     const mediaBaseUrl = (): string => readServerBaseUrl(process.env, port, network);
     const clock = new SystemClock();
-    // The only logger of the hub (US-022 CA-5): every reporter and Fastify write through it.
-    const logger = createJournalLogger(clock);
+    // The only logger of the hub (US-022 CA-5): every reporter and Fastify write through it, to the console and to the file of this start (CA-11), which is opened below.
+    const journal = new JournalDestination(clock);
+    const logger = createJournalLogger(clock, journal);
+    // A file that cannot be opened or written leaves the console and the game as they are (CA-14): the journal says so once, on the console only.
+    journal.onFailure(cause => logger.error({ event: "LOGS_FILE_ERROR", error: cause }));
     // Made on the first start, in the working directory of the hub like the database and the uploads, then reused (US-024/CA-1 and CA-2).
     const certificate = await new DiskHubCertificate(resolve('tls'), () => selfSignedCertificate(clock)).read();
     const processEnvironment: ProcessEnvironment = new ProcessEnvironment();
@@ -114,16 +119,19 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const soundRepository = new SqliteSoundRepository(database);
     // Every table is there, and creating a table that already exists writes nothing: a hub that cannot write its database refuses to start here (US-001 CA-9).
     checkDatabaseWritable(database);
+    // Opened once every check has passed, so that a start that they refuse leaves no file (US-022 CA-11); `logs` is in the working directory like `uploads` and `tls` (CA-12).
+    journal.open(resolve('logs'));
     const registry = new ConnectionRegistry(clock);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
     const wsEventReporter = new PinoWsEventReporter(logger);
     const systemSounds = new SystemSounds(registry, wsEventReporter);
 
+    const version = readPackageVersion(resolve(__dirname, '..', 'package.json'), logger);
     const quizServerConfiguration: QuizServerConfiguration = {
         clock: clock,
         network,
         uptime: new ProcessUptime(),
-        version: readPackageVersion(resolve(__dirname, '..', 'package.json'), logger),
+        version,
         port: port,
         certificate,
         rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) },
@@ -221,12 +229,15 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
         question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration,
         certificate: { ...adminProtection, fingerprint: certificate.fingerprint }
     });
-    return { server, reportRecovery };
+    return { server, reportRecovery, logger, version, port };
 }
 
 async function startHub(): Promise<void> {
-    const { server, reportRecovery } = await createServer();
+    const { server, reportRecovery, logger, version, port } = await createServer();
+    // An error that nothing catches is written before the hub stops as it does without this (US-022 CA-35): the monitor changes neither the stack shown nor the exit code.
+    process.on('uncaughtExceptionMonitor', error => logger.error({ event: "HUB_CRASHED", err: error }));
     await server.start();
+    logger.info({ event: "HUB_STARTED", version, port });
     reportRecovery();
 }
 

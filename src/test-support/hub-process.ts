@@ -93,9 +93,29 @@ export function startHub(port: string, overrides: Record<string, string | undefi
     return hub
 }
 
-// What the hub left in its working directory, besides the directory of the uploads that it always creates (US-016) and the one of its certificate (US-024).
+// The directory of the journals of the hub, in its working directory (US-022 CA-12).
+export const JOURNAL_DIRECTORY = 'logs'
+
+// What the hub left in its working directory, besides the directory of the uploads that it always creates (US-016), the one of its certificate (US-024) and the one of its journals (US-022).
 export function filesOfWorkDirectory(): string[] {
-    return readdirSync(workDirectory).filter(name => name !== 'uploads' && name !== CERTIFICATE_DIRECTORY)
+    return readdirSync(workDirectory).filter(name => name !== 'uploads' && name !== CERTIFICATE_DIRECTORY && name !== JOURNAL_DIRECTORY)
+}
+
+// The files that the hub made in its journal directory, by name.
+export function journalFiles(): string[] {
+    return readdirSync(join(workDirectory, JOURNAL_DIRECTORY)).sort()
+}
+
+// The text of the journal file of the single hub of the test.
+export function journalText(): string {
+    const [name, ...others] = journalFiles()
+    if (name === undefined || others.length > 0) throw new Error('Expected one journal file, found: ' + [name, ...others].join(', '))
+    return readFileSync(join(workDirectory, JOURNAL_DIRECTORY, name), 'utf8')
+}
+
+// Its lines, parsed.
+export function journalLines(): Record<string, unknown>[] {
+    return journalText().split('\n').filter(line => line !== '').map(line => JSON.parse(line) as Record<string, unknown>)
 }
 
 // tsx starts the program in a second process: the whole tree must go, or a hub would stay on its port.
