@@ -60,7 +60,7 @@ export interface ConnectionsSummary {
     buzzersMax: number;
 }
 
-// A connection that ended: who it was, the code of its closing (1006 when it ended without one) and the connections left.
+// A connection that ended: who it was, the code of its closing (1005 when the client closed without one, 1006 when the connection dropped without a goodbye) and the connections left.
 export interface ClosedConnection extends ConnectedClient, ConnectionsSummary {
     closeCode: number;
 }

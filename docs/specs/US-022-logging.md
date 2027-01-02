@@ -60,7 +60,7 @@ Un fichier qui s'arrête sans `HUB_CRASHED` veut dire : hub arrêté à la main,
 | # | Critère | Résultat attendu | État |
 |---|---|---|---|
 | CA-36 | `WEBSOCKET_AUTHENTICATED` dit qui arrive | `username`, `role` et `ip`, en plus du récapitulatif d'US-009 CA-19 | Livré |
-| CA-37 | `WEBSOCKET_DISCONNECTED` dit qui part, et comment | `username`, `role`, `ip` et `close_code` (code de fermeture WebSocket, `1006` pour une coupure sans adieu), en plus du récapitulatif d'US-009 CA-21 | Livré |
+| CA-37 | `WEBSOCKET_DISCONNECTED` dit qui part, et comment | `username`, `role`, `ip` et `close_code` (code de fermeture WebSocket, `1006` pour une coupure sans adieu, `1005` si le client ferme sans code), en plus du récapitulatif d'US-009 CA-21 | Livré |
 | CA-38 | Une connexion remplacée par une plus récente (`4004`) est journalisée, pour l'admin comme pour un buzzer | `INFO` `WEBSOCKET_SESSION_REPLACED` avec `username` et `role` de la connexion remplacée, et `ip` de la nouvelle ; pas de `WEBSOCKET_DISCONNECTED` en plus | Livré |
 | CA-39 | Un `auth_refresh` refusé est journalisé | `WARN` `WEBSOCKET_TOKEN_REFRESH_FAILED` avec `username`, `role` et `reason` (`TOKEN_MISMATCH`, `TOKEN_EXPIRED` ou `TOKEN_INVALID`) ; jamais le jeton | Livré |
 
