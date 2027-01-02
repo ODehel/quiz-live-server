@@ -108,6 +108,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | 5 | Corps non objet | `400 INVALID_BODY` |
 | 6 | `id` du corps mal formé, puis différent de l'URL (CA-38) | `400 INVALID_UUID`, puis `400 ID_MISMATCH` |
 | 7 et suivants | Contrôles du corps dans l'ordre déjà décidé (décisions #19 à #29) | inchangé |
+| Dernier, avant l'écriture | La question appartient au quiz de la partie active (CA-43a) | `409 QUESTION_IN_GAME` |
 
 
 ### Suppression — `DELETE /api/v1/questions/:id`
