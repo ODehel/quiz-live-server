@@ -2424,6 +2424,15 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[BUZZ_ACCEPTED_MESSAGE, playSound("BUZZ_PRESSED"), GAME_STATE_SYNC], [BUZZ_LOCKED_MESSAGE, playSound("BUZZ_LOCKED"), GAME_STATE_SYNC]]);
     });
+    it("decision #310, US-012/CA-16, US-019/CA-49 sends buzz_locked to the other buzzer and to the admin, and closes with 1011 the socket of the buzzer, when that socket throws as buzz_accepted is sent", async () => {
+        const { adminMessages, buzzerMessages, closeCodes } = await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE, ["token-B"], "buzz_accepted");
+
+        expect(adminMessages).toEqual([BUZZ_LOCKED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[], [BUZZ_LOCKED_MESSAGE, playSound("BUZZ_LOCKED"), GAME_STATE_SYNC]]);
+        expect(closeCodes).toEqual([1011, undefined]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "buzz_accepted", username: "user of token-B", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
+    });
     it("US-012/CA-14 reports the buzz received, with its game, its question, its participant and its time, when the pilot locks the question on it", async () => {
         await buzzWithTwoBuzzers(LOCKED_ON_CHARLIE);
 
@@ -2472,6 +2481,15 @@ describe("WebSocket", () => {
         expect(adminMessages).toEqual([PLAYER_ANSWERED_MESSAGE, GAME_STATE_SYNC]);
         expect(buzzerMessages).toEqual([[ANSWER_RECEIVED_MESSAGE, GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
         expect(gamePilot.recordAnswer).toHaveBeenCalledExactlyOnceWith("token-B", "A");
+    });
+    it("decision #310, US-011/CA-16, US-019/CA-49 sends player_answered to the admin, and closes with 1011 the socket of the buzzer, when that socket throws as answer_received is sent", async () => {
+        const { adminMessages, buzzerMessages, closeCodes } = await answerWithTwoBuzzers(RECORDED_ANSWER, "A", ["token-B"], "answer_received");
+
+        expect(adminMessages).toEqual([PLAYER_ANSWERED_MESSAGE, GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[], [GAME_STATE_SYNC]]);
+        expect(closeCodes).toEqual([1011, undefined]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "answer_received", username: "user of token-B", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
     it("US-011/CA-17 sends all_answered to the admin alone, after player_answered, when the pilot says that every required player has answered", async () => {
         vi.mocked(gamePilot.announceAllAnswered).mockReturnValue(true);
@@ -2911,6 +2929,35 @@ describe("WebSocket", () => {
 
         expectRefusedToTheAdminAlone(outcome, error);
         expect(mockWsEventReporter.questionMediaSent).not.toHaveBeenCalled();
+    });
+    it.each<[string, object, () => void]>([
+        ["US-011/CA-6, INVALID_STATE", { type: "trigger_title" }, () => { vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "invalid_state" }); }],
+        ["US-011/CA-8, NO_MORE_QUESTIONS", { type: "trigger_title" }, () => { vi.mocked(gamePilot.announceTitle).mockReturnValue({ kind: "no_more_questions" }); }],
+        ["US-011/CA-13, INVALID_STATE", { type: "trigger_choices" }, () => { vi.mocked(gamePilot.revealChoices).mockReturnValue({ kind: "invalid_state" }); }],
+        ["US-011/CA-28, INVALID_STATE", { type: "trigger_correction" }, () => { vi.mocked(gamePilot.correctQuestion).mockReturnValue({ kind: "invalid_state" }); }],
+        ["US-011/CA-29, ANSWERS_PENDING", { type: "trigger_correction" }, () => { vi.mocked(gamePilot.correctQuestion).mockReturnValue({ kind: "answers_pending" }); }],
+        ["US-011/CA-32, INVALID_STATE", { type: "trigger_next_question" }, () => { vi.mocked(gamePilot.moveToNextQuestion).mockResolvedValue({ kind: "invalid_state" }); }],
+        ["US-012/CA-21, INVALID_STATE", { type: "validate_answer" }, () => { vi.mocked(gamePilot.validateAnswer).mockReturnValue({ kind: "invalid_state" }); }],
+        ["US-012/CA-26, INVALID_STATE", { type: "invalidate_answer" }, () => { vi.mocked(gamePilot.invalidateAnswer).mockReturnValue({ kind: "invalid_state" }); }],
+        ["US-014/CA-2, INVALID_STATE", { type: "trigger_intermediate_ranking" }, () => { vi.mocked(gamePilot.intermediateRanking).mockResolvedValue({ kind: "invalid_state" }); }],
+        ["US-016/CA-44, INVALID_STATE", { type: "trigger_media", media: "image" }, () => { vi.mocked(gamePilot.announceMedia).mockReturnValue({ kind: "invalid_state" }); }],
+        ["US-016/CA-45, NO_MORE_QUESTIONS", { type: "trigger_media", media: "image" }, () => { vi.mocked(gamePilot.announceMedia).mockReturnValue({ kind: "no_more_questions" }); }],
+        ["US-016/CA-46, INVALID_MESSAGE", { type: "trigger_media" }, () => { }],
+        ["US-016/CA-47, MEDIA_NOT_FOUND", { type: "trigger_media", media: "image" }, () => { vi.mocked(gamePilot.announceMedia).mockReturnValue({ kind: "media_not_found" }); }],
+        ["US-017/CA-25, SOUND_NOT_FOUND", { type: "play_sound", sound_id: JINGLE_ID }, () => { jinglePaths.pathOf.mockReturnValue(undefined); }],
+        ["US-017/CA-28, INVALID_MESSAGE on targets", { type: "play_sound", sound_id: JINGLE_ID, targets: 42 }, () => { }],
+        ["US-017/CA-28, INVALID_MESSAGE on a sound_id that is not a UUID", { type: "play_sound", sound_id: "not-a-uuid" }, () => { }],
+        ["US-018/CA-12, INVALID_MESSAGE on sound_id", { type: "trigger_system_sound" }, () => { }],
+        ["US-018/CA-13, UNKNOWN_SYSTEM_SOUND", { type: "trigger_system_sound", sound_id: "NOT_A_SOUND" }, () => { }]
+    ])("decision #310, %s keeps the admin connected, and reports the error it could not send, when the socket of the admin throws as %o is refused", async (_criteria, message, refuse) => {
+        refuse();
+
+        const { adminMessages, buzzerMessages } = await sendWithTwoBuzzers("admin", message, ["token-A"], "error");
+
+        expect(adminMessages).toEqual([GAME_STATE_SYNC]);
+        expect(buzzerMessages).toEqual([[GAME_STATE_SYNC], [GAME_STATE_SYNC]]);
+        expect(mockWsEventReporter.broadcastSendFailed).toHaveBeenCalledExactlyOnceWith({ message_type: "error", username: "user of token-A", error: "socket broken" });
+        expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
     });
     it("US-012/CA-27 reports the scores saved, the winner's row alone, when the pilot validates the answer", async () => {
         await validateWithTwoBuzzers({ kind: "validated", question: SPEED_WON_BY_CHARLIE });
@@ -3869,9 +3916,9 @@ describe("WebSocket", () => {
         await reception;
         return { admin };
     }
-    async function buzzWithTwoBuzzers(outcome: ReturnType<GamePilot["buzz"]>) {
+    async function buzzWithTwoBuzzers(outcome: ReturnType<GamePilot["buzz"]>, failing: string[] = [], onlyType?: string) {
         vi.mocked(gamePilot.buzz).mockReturnValue(outcome);
-        return await sendWithTwoBuzzers("buzzer", { type: "buzz" });
+        return await sendWithTwoBuzzers("buzzer", { type: "buzz" }, failing, onlyType);
     }
     // The admin opens a SPEED question, which starts a timer whose cancellation is the spy, then a buzzer buzzes, which the pilot answers as given.
     async function openSpeedQuestionThenBuzz(outcome: ReturnType<GamePilot["buzz"]>, timerCancel: () => void, tickCancel: () => void = () => { }) {

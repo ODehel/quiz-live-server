@@ -91,7 +91,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-24 | Erreur serveur inattendue lors du traitement WebSocket | Log `INTERNAL_ERROR` niveau `ERROR`, connexion fermée avec code `1011` (Internal Error) |
+| CA-24 | Erreur serveur inattendue lors du traitement WebSocket | Log `INTERNAL_ERROR` niveau `ERROR`, connexion fermée avec code `1011` (Internal Error). **Précisé (décision #310)** : une erreur de pilotage ou de son qui ne peut pas être envoyée à l'admin n'en est pas une, elle est journalisée (`BROADCAST_SEND_FAILED`, `WARN`) et la connexion reste ouverte |
 | CA-25 | Tests unitaires et d'intégration | Couverture de tests ≥ 90% |
 
 ---
