@@ -59,3 +59,22 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # L'image est publiée par release-please.yml, sur la release : ici elle est construite et essayée, jamais poussée.
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Le PC, puis le Raspberry Pi (arm64).
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Build the hub image
+        run: docker build --tag ghcr.io/odehel/quiz-live-server:check .
+      - name: Start the hub from its image
+        run: sh scripts/check-hub-image.sh check
