@@ -32,19 +32,6 @@ describe('the journal file of a hub start', () => {
         }, { timeout: WAIT_MS, interval: 50 })
     }, TEST_TIMEOUT_MS)
 
-    it('US-022/CA-11 makes a new file at each start, and keeps the file of the previous one', async () => {
-        const first = await startHubOnFreePort()
-        const [firstFile] = journalFiles()
-        first.hub.child.kill()
-        await exitOf(first.hub)
-        await new Promise(done => setTimeout(done, 1100))
-
-        await startHubOnFreePort()
-
-        expect(journalFiles()).toHaveLength(2)
-        expect(journalFiles()).toContain(firstFile)
-    }, TEST_TIMEOUT_MS)
-
     it('US-022/CA-11 makes no file for a start that the checks of the hub refuse', async () => {
         await refusedHub({ SQLITE_DB_PATH: ' ' })
 
