@@ -1,0 +1,7 @@
+# Tout est exclu, sauf ce que le Dockerfile copie : .env, tls/, uploads/ et quiz.db n'atteignent jamais l'image.
+*
+!package.json
+!package-lock.json
+!src
+src/**/*.test.ts
+src/test-support

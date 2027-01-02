@@ -1,0 +1,29 @@
+# Le hub dans un conteneur : docs/INSTALLATION-DOCKER.md. Le .env est à côté de ce fichier.
+name: buzzolive
+services:
+  hub:
+    image: ghcr.io/odehel/quiz-live-server:${HUB_VERSION:-latest}
+    init: true # sans lui, le hub n'entend pas l'arrêt et Docker le tue après 10 s
+    environment: # l'emporte sur le .env
+      # Le buzzer reçoit le port du hub : il doit être le même dans le conteneur et sur le PC.
+      PORT: "3000"
+      DISCOVERY_PORT: "47000"
+      SQLITE_DB_PATH: quiz.db
+      # Sans elle, le hub annoncerait aux buzzers l'adresse du conteneur, qu'ils ne peuvent pas joindre.
+      SERVER_BASE_URL: ${SERVER_BASE_URL:?à écrire dans le .env, par exemple https://192.168.1.42:3000}
+      # Derrière Docker Desktop, tous les appareils ont la même adresse : les limites par adresse (100 et 15) valent pour 11 (dix buzzers et l'application).
+      MAX_REQUESTS_PER_MINUTE: ${MAX_REQUESTS_PER_MINUTE:-1100}
+      MAX_WS_CONNECTIONS_PER_MINUTE: ${MAX_WS_CONNECTIONS_PER_MINUTE:-165}
+    ports:
+      - "3000:3000"
+      - "47000:47000/udp"
+    volumes:
+      - data:/data
+      - type: bind
+        source: ./.env
+        target: /data/.env
+        read_only: true
+        bind:
+          create_host_path: false # un .env absent est une erreur, pas un dossier vide
+volumes:
+  data: # quiz.db, uploads/ et tls/
