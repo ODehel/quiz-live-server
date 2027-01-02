@@ -24,7 +24,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-1 | La machine à états de la partie est étendue avec l'état `QUESTION_BUZZED` | Transitions valides : `OPEN → QUESTION_OPEN → QUESTION_BUZZED → QUESTION_OPEN` (invalidation), `QUESTION_OPEN → QUESTION_CLOSED` (expiration du chrono sans buzze en cours, CA-10) ou `QUESTION_BUZZED → QUESTION_CLOSED` (validation, dernier joueur invalidé ou temps restant nul, CA-25) puis `QUESTION_CLOSED → OPEN` (question suivante) ou `QUESTION_CLOSED → COMPLETED` (dernière question) |
 | CA-2 | L'état courant et l'index de la question en cours sont persistés en base à chaque transition | `GAM_STATUS` et `GAM_CURRENT_QUESTION_INDEX` mis à jour |
-| CA-3 | La progression est strictement linéaire et irréversible (hors cycle invalidation) | Aucune transition non documentée n'est possible |
+| CA-3 | La progression est strictement linéaire et irréversible (hors cycle invalidation) | Aucune transition non documentée n'est possible, y compris à l'écriture en base (décision #309) |
 
 ### Déclenchement de la question SPEED — `trigger_title`
 

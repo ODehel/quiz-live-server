@@ -26,7 +26,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 |---|---|---|
 | CA-1 | La machine à états complète de la partie est étendue avec les nouveaux états | Transitions valides : `PENDING → OPEN → QUESTION_TITLE → QUESTION_OPEN → QUESTION_CLOSED → OPEN` (question suivante) ou `QUESTION_CLOSED → COMPLETED` (dernière question) |
 | CA-2 | L'état courant de la partie et l'index de la question en cours sont persistés en base | `GAM_STATUS` et `GAM_CURRENT_QUESTION_INDEX` mis à jour à chaque transition |
-| CA-3 | La progression est strictement linéaire et irréversible | Aucune transition vers un état précédent n'est possible |
+| CA-3 | La progression est strictement linéaire et irréversible | Aucune transition vers un état précédent n'est possible. **Précisé (décision #309)** : l'écriture en base refuse elle aussi une transition absente de la machine ; ce refus n'est pas une erreur SQLite, CA-35 et CA-36 ne s'y appliquent pas |
 
 ### Déclenchement du titre — `trigger_title`
 

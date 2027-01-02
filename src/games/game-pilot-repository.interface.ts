@@ -1,6 +1,6 @@
 import { BuzzerSub } from "./buzzer-sub";
 import { GameId } from "./game-id";
-import { GameStatus } from "./game-status.interface";
+import { GameStatus, TransitionTarget } from "./game-status.interface";
 import { ParticipantOrder } from "./participant-order";
 import { QuestionId } from "../questions/question-id";
 import { QuestionResultId } from "./question-result-id";
@@ -42,12 +42,13 @@ export interface ParticipantScore {
     total_time_ms: number;
 }
 
+// A write of the status throws InvalidTransitionError when the game is not in a status it can leave for the new one, NotFoundError when no game has that id; nothing is written.
 export interface GamePilotRepository {
     // The one game whose status is neither COMPLETED nor IN_ERROR; undefined when there is none.
     getActive(): PilotedGame | undefined;
     // The game created last, whatever its status; undefined when there is none.
     getLast(): PilotedGame | undefined;
-    transition(id: GameId, status: GameStatus, updatedAt: string): void;
+    transition(id: GameId, status: TransitionTarget, updatedAt: string): void;
     // Sets the question index and moves the game to OPEN, in one write.
     moveToQuestion(id: GameId, index: number, updatedAt: string): void;
     // The participant of the game the buzzer with that subject was assigned to at the start; undefined when there is none.

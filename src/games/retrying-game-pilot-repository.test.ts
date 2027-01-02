@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RetryingGamePilotRepository } from "./retrying-game-pilot-repository";
 import { GameInErrorError } from "./game-in-error-error";
+import { InvalidTransitionError } from "./invalid-transition-error";
+import { NotFoundError } from "../common/not-found-error";
 import { GamePilotRepository } from "./game-pilot-repository.interface";
 import { gameIdOf } from "./game-id";
 import { buzzerSubOf } from "./buzzer-sub";
@@ -80,6 +82,17 @@ describe.each(WRITES)("US-011/CA-35 and US-012/CA-29 the %s of the pilot is trie
         failing(write, 3);
         inner.transition.mockImplementationOnce(() => { throw new Error("SQLITE_IOERR: still failing"); });
         expect(() => call(repository)).toThrow(SQLITE_FAILURE);
+    });
+
+    it.each([
+        ["a transition that the machine does not have", new InvalidTransitionError("COMPLETED", "QUESTION_OPEN")],
+        ["a game that is not stored", new NotFoundError()]
+    ])("throws the refusal of %s at once, without trying again nor putting the game in IN_ERROR (CA-3)", (_case, refusal) => {
+        inner[write].mockImplementationOnce(() => { throw refusal; });
+        expect(() => call(repository)).toThrow(refusal);
+        expect(inner[write]).toHaveBeenCalledTimes(1);
+        expect(inner.transition).toHaveBeenCalledTimes(write === "transition" ? 1 : 0);
+        expect(pauses).toEqual([]);
     });
 });
 

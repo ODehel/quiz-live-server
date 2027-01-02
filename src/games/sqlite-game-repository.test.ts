@@ -3,9 +3,11 @@ import Database from "better-sqlite3";
 import { SqliteGameRepository } from "./sqlite-game-repository";
 import { buzzerSubOf } from "./buzzer-sub";
 import { participantOrderOf } from "./participant-order";
-import { gameIdOf } from "./game-id";
+import { GameId, gameIdOf } from "./game-id";
 import { questionIdOf } from "../questions/question-id";
 import { questionResultIdOf } from "./question-result-id";
+import { InvalidTransitionError } from "./invalid-transition-error";
+import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
 import { QuestionResult } from "./game-pilot-repository.interface";
 import { letter, NO_ANSWER, SPEED_WIN } from "../test-support/recorded-answers";
@@ -19,6 +21,7 @@ const OTHER_QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695333");
 const GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000001");
 const OTHER_GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000002");
 const THEME_ID = "019d6cdd-0000-7000-8000-0000000000a1";
+const WRITTEN_AT = "2026-11-28T11:00:00.000Z";
 const QUESTION_ID = questionIdOf("019d6cdd-0000-7000-8000-000000000001");
 const OTHER_QUESTION_ID = questionIdOf("019d6cdd-0000-7000-8000-000000000002");
 
@@ -396,9 +399,15 @@ function resultOf(overrides: Partial<QuestionResult> = {}): QuestionResult {
     };
 }
 
+// A question of the game saved as the pilot saves it, once the game is QUESTION_OPEN, whatever status the test left it in.
+function closeOpenQuestion(gameId: GameId, results: QuestionResult[], closedAt: string): void {
+    database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'QUESTION_OPEN' WHERE GAM_ID = ?").run(gameId);
+    repository.closeQuestion(gameId, results, closedAt);
+}
+
 describe("US-011/CA-33 and CA-34 - SqliteGameRepository.closeQuestion(gameId, results, closedAt) saves one row per result", () => {
     it("should store the id, the game, the question, the participant, the answer (the letter, SPEED_WIN or NULL), the time, the points, the cumulative score and the date of each result", () => {
-        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        repository.insertIfNoActiveGame(gameOf({ status: "QUESTION_OPEN" }));
 
         repository.closeQuestion(GAME_ID, [
             resultOf(),
@@ -471,7 +480,7 @@ describe("US-011/CA-30 - SqliteGameRepository.moveToQuestion(id, index, updatedA
     it("should leave another game untouched", () => {
         repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
         database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED', GAM_CURRENT_QUESTION_INDEX = 9 WHERE GAM_ID = ?").run(OTHER_GAME_ID);
-        repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
+        repository.insertIfNoActiveGame(gameOf({ status: "QUESTION_CLOSED" }));
 
         repository.moveToQuestion(GAME_ID, 1, "2026-11-29T10:01:00.000Z");
 
@@ -491,6 +500,14 @@ describe("US-011/CA-30 - SqliteGameRepository.moveToQuestion(id, index, updatedA
         expect(repository.getById(GAME_ID)).toMatchObject({ status: "QUESTION_CLOSED", last_updated_at: null });
         expect(repository.getActive()?.current_question_index).toBe(4);
     });
+    it("should leave the status and the date as they were when the index cannot be written", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_CLOSED");
+        database.exec("CREATE TRIGGER refuse_index BEFORE UPDATE OF GAM_CURRENT_QUESTION_INDEX ON T_GAME_GAM BEGIN SELECT RAISE(ABORT, 'refused'); END");
+
+        expect(() => repository.moveToQuestion(GAME_ID, 1, WRITTEN_AT)).toThrow("refused");
+
+        expect(rowOf(GAME_ID)).toEqual({ GAM_STATUS: "QUESTION_CLOSED", GAM_CURRENT_QUESTION_INDEX: 0, GAM_LAST_UPDATED_AT: null });
+    });
 });
 
 describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId) totals the points each participant has earned", () => {
@@ -505,11 +522,11 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
     });
     it("should add up the points earned on every question saved, keeping a participant without points at 0", () => {
         repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
-        repository.closeQuestion(GAME_ID, [
+        closeOpenQuestion(GAME_ID, [
             resultOf({ id: questionResultIdOf("id-1"), points_earned: 10 }), resultOf({ id: questionResultIdOf("id-2"), participant_order: participantOrderOf(2), points_earned: 0, answer: letter("B") }),
             resultOf({ id: questionResultIdOf("id-3"), participant_order: participantOrderOf(3), points_earned: 0, answer: NO_ANSWER })
         ], "2026-11-29T10:00:32.000Z");
-        repository.closeQuestion(GAME_ID, [
+        closeOpenQuestion(GAME_ID, [
             resultOf({ id: questionResultIdOf("id-4"), question_id: OTHER_QUESTION_ID, points_earned: 15 }), resultOf({ id: questionResultIdOf("id-5"), question_id: OTHER_QUESTION_ID, participant_order: participantOrderOf(2), points_earned: 15 }),
             resultOf({ id: questionResultIdOf("id-6"), question_id: OTHER_QUESTION_ID, participant_order: participantOrderOf(3), points_earned: 0, answer: NO_ANSWER })
         ], "2026-11-29T10:01:32.000Z");
@@ -521,11 +538,11 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
     it("should add up the time of the answers saved for each participant, the time of a participant who gave no answer included, and give the buzzer assigned at the start", () => {
         repository.insertIfNoActiveGame(gameOf());
         repository.start(GAME_ID, "2026-11-28T10:05:00.000Z", [{ order: 1, sub: buzzerSubOf("sub-A") }, { order: 3, sub: buzzerSubOf("sub-C") }]);
-        repository.closeQuestion(GAME_ID, [
+        closeOpenQuestion(GAME_ID, [
             resultOf({ id: questionResultIdOf("id-1"), time_ms: 3100 }), resultOf({ id: questionResultIdOf("id-2"), participant_order: participantOrderOf(2), time_ms: 5200 }),
             resultOf({ id: questionResultIdOf("id-3"), participant_order: participantOrderOf(3), answer: NO_ANSWER, time_ms: 30000, points_earned: 0 })
         ], "2026-11-29T10:00:32.000Z");
-        repository.closeQuestion(GAME_ID, [
+        closeOpenQuestion(GAME_ID, [
             resultOf({ id: questionResultIdOf("id-4"), question_id: OTHER_QUESTION_ID, time_ms: 1000 }), resultOf({ id: questionResultIdOf("id-5"), question_id: OTHER_QUESTION_ID, participant_order: participantOrderOf(2), time_ms: 2000 }),
             resultOf({ id: questionResultIdOf("id-6"), question_id: OTHER_QUESTION_ID, participant_order: participantOrderOf(3), time_ms: 500 })
         ], "2026-11-29T10:01:32.000Z");
@@ -538,7 +555,7 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
     });
     it("should count the points of the game asked for only", () => {
         repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
-        repository.closeQuestion(OTHER_GAME_ID, [resultOf({ id: questionResultIdOf("id-other"), points_earned: 50 })], "2026-11-29T09:00:32.000Z");
+        closeOpenQuestion(OTHER_GAME_ID, [resultOf({ id: questionResultIdOf("id-other"), points_earned: 50 })], "2026-11-29T09:00:32.000Z");
         database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
         repository.insertIfNoActiveGame(gameOf());
 
@@ -556,14 +573,14 @@ describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId
 describe("US-019/CA-34 and CA-35 - SqliteGameRepository.savedResultOf(gameId, questionId, participantOrder) reads what a participant is credited with for a question", () => {
     beforeEach(() => {
         repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
-        repository.closeQuestion(OTHER_GAME_ID, [resultOf({ id: questionResultIdOf("id-other"), answer: letter("D"), points_earned: 50 })], "2026-11-29T09:00:32.000Z");
+        closeOpenQuestion(OTHER_GAME_ID, [resultOf({ id: questionResultIdOf("id-other"), answer: letter("D"), points_earned: 50 })], "2026-11-29T09:00:32.000Z");
         database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
         repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
-        repository.closeQuestion(GAME_ID, [
+        closeOpenQuestion(GAME_ID, [
             resultOf({ id: questionResultIdOf("id-1"), answer: letter("B"), points_earned: 0 }), resultOf({ id: questionResultIdOf("id-2"), participant_order: participantOrderOf(2), answer: NO_ANSWER, points_earned: 0 }),
             resultOf({ id: questionResultIdOf("id-3"), participant_order: participantOrderOf(3), answer: letter("A"), points_earned: 10 })
         ], "2026-11-29T10:00:32.000Z");
-        repository.closeQuestion(GAME_ID, [resultOf({ id: questionResultIdOf("id-4"), question_id: OTHER_QUESTION_ID, answer: SPEED_WIN, points_earned: 20 })], "2026-11-29T10:01:32.000Z");
+        closeOpenQuestion(GAME_ID, [resultOf({ id: questionResultIdOf("id-4"), question_id: OTHER_QUESTION_ID, answer: SPEED_WIN, points_earned: 20 })], "2026-11-29T10:01:32.000Z");
     });
 
     it("should be the answer saved and the points earned by that participant on that question of that game", () => {
@@ -589,7 +606,7 @@ describe("US-019/CA-34 and CA-35 - SqliteGameRepository.savedResultOf(gameId, qu
 describe("US-010/CA-47 and CA-48 - SqliteGameRepository.delete(id) removes the game with its participants and its answers", () => {
     it("should remove the game, each of its participants and each answer saved for it, and answer true", () => {
         repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
-        repository.closeQuestion(GAME_ID, [resultOf(), resultOf({ id: questionResultIdOf("019d9a00-0000-7000-8000-0000000000b2"), participant_order: participantOrderOf(2) })], "2026-11-29T10:00:32.000Z");
+        closeOpenQuestion(GAME_ID, [resultOf(), resultOf({ id: questionResultIdOf("019d9a00-0000-7000-8000-0000000000b2"), participant_order: participantOrderOf(2) })], "2026-11-29T10:00:32.000Z");
 
         const deleted = repository.delete(GAME_ID);
 
@@ -612,7 +629,7 @@ describe("US-010/CA-47 and CA-49 - SqliteGameRepository.delete(id) removes the g
     });
     it.each([...ACTIVE_STATUSES, ...FINAL_STATUSES])("should remove a game whose status is %s, and keep the participants and the answers of another game", (status) => {
         repository.insertIfNoActiveGame(gameOf({ id: OTHER_GAME_ID, participants: [{ order: 1, name: "Zoé" }] }));
-        repository.closeQuestion(OTHER_GAME_ID, [resultOf({ id: questionResultIdOf("019d9a00-0000-7000-8000-0000000000c1") })], "2026-11-29T09:00:32.000Z");
+        closeOpenQuestion(OTHER_GAME_ID, [resultOf({ id: questionResultIdOf("019d9a00-0000-7000-8000-0000000000c1") })], "2026-11-29T09:00:32.000Z");
         database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(OTHER_GAME_ID);
         insertRowWithStatus(GAME_ID, status);
 
@@ -661,7 +678,7 @@ describe("US-010/CA-52 - SqliteGameRepository.hasActiveGameOf(quizId) tells whet
 describe("US-005/CA-44a - SqliteGameRepository.hasAnswerFor(questionId) tells whether answers are recorded for a question", () => {
     beforeEach(() => {
         repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
-        repository.closeQuestion(GAME_ID, [resultOf()], "2026-11-29T10:00:32.000Z");
+        closeOpenQuestion(GAME_ID, [resultOf()], "2026-11-29T10:00:32.000Z");
     });
 
     it("should answer true for a question that has a recorded answer", () => {
@@ -775,7 +792,7 @@ describe("US-019/CA-15 - SqliteGameRepository.getLast() reads the game created l
 describe("US-013/CA-5 and CA-6 - SqliteGameRepository.answersOf(gameId) reads the answers saved in the game", () => {
     it("should answer every answer of the game by participant order, with its question, answer, time, points and cumulative score", () => {
         repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
-        repository.closeQuestion(GAME_ID, [
+        closeOpenQuestion(GAME_ID, [
             resultOf({ id: questionResultIdOf("019d9a00-0000-7000-8000-0000000000b2"), participant_order: participantOrderOf(2), answer: NO_ANSWER, time_ms: 30000, points_earned: 0, cumulative_score: 0 }),
             resultOf(),
             resultOf({ id: questionResultIdOf("019d9a00-0000-7000-8000-0000000000b3"), question_id: OTHER_QUESTION_ID, participant_order: participantOrderOf(3), answer: SPEED_WIN, time_ms: 4100, points_earned: 20, cumulative_score: 20 })
@@ -790,7 +807,7 @@ describe("US-013/CA-5 and CA-6 - SqliteGameRepository.answersOf(gameId) reads th
 
     it("should answer nothing for a game with no answer saved, and never the answers of another game", () => {
         repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
-        repository.closeQuestion(GAME_ID, [resultOf()], "2026-11-29T10:00:32.000Z");
+        closeOpenQuestion(GAME_ID, [resultOf()], "2026-11-29T10:00:32.000Z");
 
         expect(repository.answersOf(OTHER_GAME_ID)).toEqual([]);
     });
@@ -895,5 +912,63 @@ describe("US-019/CA-9 - SqliteGameRepository.reopen(id, updatedAt) writes all or
 
         expect(() => repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z")).toThrow("disk full");
         expect(rowOf(GAME_ID)).toEqual({ GAM_STATUS: "QUESTION_OPEN", GAM_CURRENT_QUESTION_INDEX: 0, GAM_LAST_UPDATED_AT: null });
+    });
+});
+
+// Every write of the status of a game, with the statuses that the machine lets it leave (US-010 CA-25 to CA-29, US-011 CA-1 and CA-36, US-012 CA-1, US-019 CA-2).
+const STATUS_WRITES: Array<{ write: string, target: string, from: string[], call: (id: GameId) => void }> = [
+    { write: "start", target: "OPEN", from: ["PENDING"], call: id => repository.start(id, WRITTEN_AT, [{ order: 1, sub: buzzerSubOf("sub-A") }]) },
+    { write: "transition", target: "QUESTION_TITLE", from: ["OPEN"], call: id => repository.transition(id, "QUESTION_TITLE", WRITTEN_AT) },
+    { write: "transition", target: "QUESTION_OPEN", from: ["OPEN", "QUESTION_TITLE", "QUESTION_BUZZED"], call: id => repository.transition(id, "QUESTION_OPEN", WRITTEN_AT) },
+    { write: "transition", target: "QUESTION_BUZZED", from: ["QUESTION_OPEN"], call: id => repository.transition(id, "QUESTION_BUZZED", WRITTEN_AT) },
+    { write: "closeQuestion", target: "QUESTION_CLOSED", from: ["QUESTION_OPEN", "QUESTION_BUZZED"], call: id => repository.closeQuestion(id, [resultOf()], WRITTEN_AT) },
+    { write: "moveToQuestion", target: "OPEN", from: ["QUESTION_CLOSED"], call: id => repository.moveToQuestion(id, 5, WRITTEN_AT) },
+    { write: "reopen", target: "OPEN", from: ["QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"], call: id => { repository.reopen(id, WRITTEN_AT); } },
+    { write: "transition", target: "COMPLETED", from: ["OPEN", "QUESTION_CLOSED"], call: id => repository.transition(id, "COMPLETED", WRITTEN_AT) },
+    { write: "transition", target: "IN_ERROR", from: ACTIVE_STATUSES, call: id => repository.transition(id, "IN_ERROR", WRITTEN_AT) }
+];
+
+function everyRow(): unknown {
+    return ["T_GAME_GAM", "T_GAME_PARTICIPANT_GPA", "T_GAME_ANSWER_GAA"].map(table => database.prepare(`SELECT * FROM ${table}`).all());
+}
+
+describe.each(STATUS_WRITES)("US-011/CA-3 and US-012/CA-3 - SqliteGameRepository.$write to $target makes the transitions of the machine only", ({ target, from, call }) => {
+    it.each(from)("should write the status of a game that is %s", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status, ["Alice"]);
+
+        call(GAME_ID);
+
+        expect(rowOf(GAME_ID)).toMatchObject({ GAM_STATUS: target, GAM_LAST_UPDATED_AT: WRITTEN_AT });
+    });
+    it.each([...ACTIVE_STATUSES, ...FINAL_STATUSES].filter(status => !from.includes(status)))("should refuse a game that is %s and write nothing", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status, ["Alice"]);
+        const before = everyRow();
+
+        expect(() => call(GAME_ID)).toThrow(new InvalidTransitionError(status, target));
+
+        expect(everyRow()).toEqual(before);
+    });
+});
+
+describe("US-011/CA-3 - SqliteGameRepository refuses to change the status of a game that is not stored", () => {
+    it.each(STATUS_WRITES.filter(({ write }) => write !== "reopen"))("should refuse $write to $target and leave the other game as it is", ({ from, call }) => {
+        insertGame(OTHER_GAME_ID, "2026-11-28T10:00:00.000Z", from[0], ["Alice"]);
+        const before = everyRow();
+
+        expect(() => call(GAME_ID)).toThrow(NotFoundError);
+
+        expect(everyRow()).toEqual(before);
+    });
+});
+
+describe("US-011/CA-3 and CA-27 - SqliteGameRepository.closeQuestion(gameId, results, closedAt) closes a question once", () => {
+    it("should refuse the second closing as a transition, and not as an answer saved twice, and keep the answers of the first", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_OPEN", ["Alice"]);
+        repository.closeQuestion(GAME_ID, [resultOf()], WRITTEN_AT);
+        const before = everyRow();
+
+        expect(() => repository.closeQuestion(GAME_ID, [resultOf()], "2026-11-28T11:00:01.000Z")).toThrow(new InvalidTransitionError("QUESTION_CLOSED", "QUESTION_CLOSED"));
+
+        expect(everyRow()).toEqual(before);
     });
 });

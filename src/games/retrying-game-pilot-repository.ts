@@ -3,7 +3,9 @@ import { BuzzerParticipant, GamePilotRepository, ParticipantScore, PilotedGame, 
 import { BuzzerSub } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameInErrorError } from "./game-in-error-error";
-import { GameStatus } from "./game-status.interface";
+import { InvalidTransitionError } from "./invalid-transition-error";
+import { NotFoundError } from "../common/not-found-error";
+import { TransitionTarget } from "./game-status.interface";
 import { ParticipantOrder } from "./participant-order";
 import { QuestionId } from "../questions/question-id";
 
@@ -12,6 +14,7 @@ const FIRST_DELAY_MS = 100;
 
 // Every write of the pilot is tried up to three times, waiting 100 ms then 200 ms between two attempts. When the third fails, the game is put in IN_ERROR with the date of the
 // write and GameInErrorError is thrown; when it cannot be put in IN_ERROR either, the failure of the save is thrown as it is. The reads go through as they are.
+// A write that the game refuses is no failure of the save: it is thrown at once, and the game stays as it is.
 export class RetryingGamePilotRepository implements GamePilotRepository {
     constructor(private readonly repository: GamePilotRepository, private readonly pause: Pause) {
     }
@@ -24,7 +27,7 @@ export class RetryingGamePilotRepository implements GamePilotRepository {
         return this.repository.getLast();
     }
 
-    transition(id: GameId, status: GameStatus, updatedAt: string): void {
+    transition(id: GameId, status: TransitionTarget, updatedAt: string): void {
         this.write(id, updatedAt, () => this.repository.transition(id, status, updatedAt));
     }
 
@@ -54,6 +57,9 @@ export class RetryingGamePilotRepository implements GamePilotRepository {
                 attempt();
                 return;
             } catch (failure) {
+                if (isRefusal(failure)) {
+                    throw failure;
+                }
                 if (tried === ATTEMPTS) {
                     this.putInError(gameId, at, failure);
                 }
@@ -70,4 +76,8 @@ export class RetryingGamePilotRepository implements GamePilotRepository {
         }
         throw new GameInErrorError(gameId, failure);
     }
+}
+
+function isRefusal(failure: unknown): boolean {
+    return failure instanceof InvalidTransitionError || failure instanceof NotFoundError;
 }
