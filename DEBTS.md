@@ -389,11 +389,15 @@ Laissé par la tranche 7 (décision #203) :
 - **Notice de l'emprunteur liée à la main au firmware et au hub (#290)** — `docs/INSTALLATION-WINDOWS.md` reprend les ports, les messages de la console, le choix de la première adresse IPv4 et les écrans du buzzer, sans test qui les compare ; la ligne « autre certificat » suit US-FW-025 CA-8, pas encore codé. Condition de réouverture : la fusion de la tranche 4 d'US-FW-025 (à constater sur un buzzer), ou un de ces éléments qui change. *Pas séparé* : `docs(install)` réalignant la notice.
 - **Annonceur de la fin forcée : un username illisible est perdu sans trace (#303)** — `ConnectionRegistryGameCompletionAnnouncer.announce` avale la panne de lecture (les buzzers manquent `game_completed`), sans journal ni test du service qui fige `void announce`. Réouverture : un journal des envois manqués (dette déjà nommée pour `sendOrMiss`). *Pas séparé* : le journal touche les trois annonceurs.
 
+## spec — application (`docs/specs/US-025-application-serving.md`)
+
+- **Bluetooth sur le certificat accepté, jamais essayé avec un vrai adaptateur (#327)** — sondé dans Chromium sous Linux, sans adaptateur : l'interface est permise, l'appairage n'a pas été joué. *Réouverture* : smoke de l'image complète (suite 3), sous Windows.
+- **Une adresse de l'application au-delà de la limite répond un `429` en JSON (#327)** — le navigateur l'affiche tel quel. *Réouverture* : le cas vu pendant une partie. *Pas séparé* : sortir ces adresses du compteur.
+
 ## release/
 - **Workflow de release non prouvé (#316)** — `release-please.yml` et `release-please-config.json` ne sont figés par aucun test. *Réouverture* : première fusion sur `main` (PR de release absente ou inattendue). *Pas séparé* : un test de la config (`bump-minor-pre-major`, `bootstrap-sha`), si elle casse.
 - **Action de release au tag mobile (#316)** — `googleapis/release-please-action@v4`, avec `contents: write` et `pull-requests: write`, comme les autres actions du dépôt. *Pas séparé* : épingler toutes les actions par SHA (`chore(ci)`).
 - **PR de release sans CI (#316)** — créée avec `GITHUB_TOKEN`, elle ne déclenche pas la CI (limite de GitHub) ; elle ne touche que des fichiers de version. *Réouverture* : protection de `main` avec contrôles obligatoires ; il faudra alors un PAT ou une GitHub App.
-- **Publication de l'image non prouvée (#323)** — `publish-image` ne tourne que sur une release : la CI construit et essaie l'image, jamais la connexion à GHCR ni l'envoi. *Réouverture* : première release après #323 (relancer le job échoué suffit, la version est gardée). *Pas séparé* : supprimer cette dette si l'image se télécharge.
 - **Image jamais lancée sur un vrai Raspberry Pi (#323)** — la CI la démarre sur une machine arm64 de GitHub, pas sur un Pi. *Réouverture* : arrivée du Pi.
 - **Base de l'image au tag mobile (#323)** — `node:26-slim` suit les correctifs de Node et de Debian, mais seulement à chaque release : une image publiée ne les reçoit plus. *Pas séparé* : épingler par empreinte avec Dependabot (`chore(ci)`).
 - **Nom de l'image écrit à quatre endroits (#323)** — `compose.yaml`, `scripts/check-hub-image.sh`, `image.yml` et `release-please.yml`. Un nom oublié fait échouer l'essai de l'image, sauf dans les deux étiquettes envoyées. *Réouverture* : changement de registre ou de nom du dépôt.
