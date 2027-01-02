@@ -1196,6 +1196,13 @@ describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-4
         database.close()
     }
 
+    // The quiz of an active game cannot be updated (US-008 CA-35a): the game is finished, in the database file of the running hub.
+    function complete(gameId: string): void {
+        const database = new Database(join(workDirectory, 'hub.db'))
+        database.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'COMPLETED' WHERE GAM_ID = ?").run(gameId)
+        database.close()
+    }
+
     it('US-008/CA-43 refuses with 409 QUESTION_IN_QUIZ to delete a question that belongs to a quiz, and keeps it', async () => {
         const { request, inQuiz } = await startWithAQuizOfTenOfElevenQuestions()
 
@@ -1238,6 +1245,7 @@ describe('hub deletion of a question in use (US-008 CA-43 and CA-44, US-005 CA-4
         const quiz = await (await request('POST', '/api/v1/quizzes', { name: 'Culture générale', question_ids: ids.slice(0, 10) })).json() as { id: string }
         const game = await (await request('POST', '/api/v1/games', { quiz_id: quiz.id, participants: ['Alice', 'Bob'] })).json() as { id: string }
         playQuestion(game.id, ids[0] ?? '')
+        complete(game.id)
 
         const updated = await request('PUT', '/api/v1/quizzes/' + quiz.id, { name: 'Culture générale', question_ids: [...ids.slice(2, 10), ...ids.slice(10)] })
         const playedRefused = await request('DELETE', '/api/v1/questions/' + ids[0])
