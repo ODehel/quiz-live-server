@@ -1,6 +1,7 @@
 import { inject } from "vitest";
 import rateLimitMiddleware from "../infrastructure/rate-limit-middleware";
 import { Uuidv7Generator } from "../infrastructure/uuidv7-generator";
+import { createJournalLogger } from "../common/journal-logger";
 import { QuizServerConfiguration } from "../quiz-server-configuration.interface";
 
 // The configuration of QuizServer itself for a test: no network interface, no uptime, a port chosen by the system, the certificate that the clients of the tests trust, no rate limit and no answer to the buzzers looking for the hub,
@@ -11,6 +12,7 @@ export function serverConfiguration(overrides: Partial<QuizServerConfiguration> 
         rateLimitMiddleware: async () => { },
         discovery: { start: async () => { }, stop: async () => { } },
         requestIds: new Uuidv7Generator(),
+        logger: createJournalLogger(),
         ...overrides
     };
 }
