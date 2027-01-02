@@ -5778,3 +5778,18 @@ Preuve : trois `red:` dans `ws-route.test.ts` (20 cas, une socket qui lève sur 
 Preuve : tests nés verts. Sur chacune des quatre routes, une copie de `sendPage` sans la borne fait rougir le refus de cette route seule.
 
 **Conséquences.** La dette est supprimée. US-008 disait encore la réponse à une `page` géante « à décider » : elle renvoie à #265.
+
+---
+
+## #312 — chore(deps): fix the cross-spawn and qs advisories
+
+*Solde une partie de la dette `npm audit` relevée par la session n°12 du lot d'audit du hub.*
+
+**Contexte.** `npm audit` signalait `cross-spawn` 7.0.6 (critique, injection de commande sous Windows) et `qs` 6.15.1 (modérée), tirés par ESLint et Stryker. `cross-spawn` a un correctif dans la plage déjà acceptée. `qs` non : Stryker demande `typed-rest-client` `~2.3.0`, et la 2.3.1 fige `qs` à 6.15.1 exactement.
+
+**Décision.** Seul le lockfile change : `cross-spawn` 7.1.2, `typed-rest-client` ramené de 2.3.1 à 2.3.0, qui accepte `qs` `^6.14.1`, et `qs` 6.17.2. C'est ce que propose `npm audit fix` de npm 12 ; celui de npm 10.9.9 va au bout, mais ne corrige que `cross-spawn`. Entre 2.3.0 et 2.3.1, seul le `package.json` du paquet diffère.
+
+- **Écartée** : un `overrides` sur `qs` dans `package.json`. Il garderait la 2.3.1, mais imposerait une version que le paquet refuse, et serait à retirer à la main plus tard.
+- **Écartée** : monter aussi `minimatch` à 11.0.33, que `npm audit fix` propose dans le même geste. La version a deux jours, moins que le délai de 7 jours de Dependabot. Elle ne corrigerait que les copies d'ESLint et de `typescript-eslint` : celle de Stryker est bornée à `~10.2.4` (10.3.0 comprise), sans correctif, et npm ne propose qu'un retour de Stryker à la version 7 (`DEBTS.md`).
+
+**Conséquences.** Aucun paquet de production ne change. Une montée groupée peut ramener `typed-rest-client` 2.3.1, donc la faille de `qs` : relire `npm audit` sur ces PR.
