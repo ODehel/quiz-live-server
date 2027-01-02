@@ -6,6 +6,7 @@ import { TokenGenerator } from "./token-generator.interface";
 import { UserRole } from "../users/user-role";
 import { Token } from "./token.interface";
 import tokenRoute from "../authentication/token-route";
+import { useInvalidJsonErrorHandler } from "../common/invalid-json-error-handler";
 
 let app: FastifyInstance;
 let mockAuthenticationService: AuthenticationService;
@@ -21,6 +22,7 @@ beforeEach(async () => {
         }
     };
     app = Fastify();
+    useInvalidJsonErrorHandler(app);
     await app.register(tokenRoute, { authenticationService: mockAuthenticationService, tokenGenerator: mockTokenGenerator });
 });
 
@@ -537,6 +539,7 @@ describe('US-003/CA-14, US-003/CA-15 and US-003/CA-17: The server log', () => {
                 stream: { write: (line: string) => { logs.push(JSON.parse(line) as Record<string, unknown>); } }
             }
         });
+        useInvalidJsonErrorHandler(app);
         await app.register(tokenRoute, { authenticationService: mockAuthenticationService, tokenGenerator: mockTokenGenerator });
     });
 
