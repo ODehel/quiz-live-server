@@ -132,3 +132,6 @@ Copy-Item -Recurse tls "$HOME\Documents\buzzolive-tls"
 - Un fichier qui s'arrête sans ligne `HUB_CRASHED` veut dire : hub arrêté à la main, fenêtre fermée ou coupure de courant.
 - Si le fichier ne peut pas être écrit (dossier interdit, disque plein), le hub continue et le dit une fois dans sa fenêtre
   (`LOGS_FILE_ERROR`) : la soirée n'est pas touchée.
+- Au démarrage, le hub supprime les fichiers `hub-*.log` dont la dernière écriture a plus de **30 jours** et le dit
+  (`LOGS_CLEANUP_DONE`, avec `deleted_count`). Un fichier à garder plus longtemps se copie ailleurs, ou se renomme hors du
+  motif `hub-*.log` ; tout autre fichier du dossier est laissé en place.

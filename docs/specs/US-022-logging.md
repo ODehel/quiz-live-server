@@ -38,10 +38,10 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-11 | Chaque démarrage du hub ouvre son fichier, nommé d'après l'heure UTC du démarrage ; il reçoit les mêmes lignes de journal que la console, dès l'ouverture | `logs/hub-2027-01-02T19-15-03Z.log`, une ligne JSON par événement ; pas de découpage en cours de route, même après minuit | Livré |
 | CA-12 | Les fichiers sont dans `logs/`, dans le dossier de travail du hub comme `uploads/` et `tls/` | Dossier créé s'il n'existe pas, non versionné | Livré |
 | CA-14 | Si le fichier ne peut pas être ouvert (dossier interdit en écriture, `logs` qui est un fichier) ou si une écriture échoue ensuite (disque plein), le hub continue | `ERROR` `LOGS_FILE_ERROR` sur la console avec la cause, une seule fois ; la partie et le journal de la console ne sont pas touchés | Livré |
-| CA-13 | Au démarrage, avant d'écouter, le hub supprime les fichiers `logs/hub-*.log` dont la dernière écriture a plus de 30 jours | Tout autre fichier du dossier est laissé en place | À coder (PR 3) |
-| CA-29 | Le nettoyage est journalisé | `INFO` `LOGS_CLEANUP_DONE` avec `deleted_count` | À coder (PR 3) |
-| CA-30 | Si aucun fichier n'est à supprimer, le nettoyage s'exécute sans erreur | `LOGS_CLEANUP_DONE` avec `deleted_count: 0` | À coder (PR 3) |
-| CA-31 | Si un fichier ne peut pas être supprimé, le nettoyage continue avec les autres et le hub démarre | `WARN` `LOGS_CLEANUP_FILE_ERROR` avec `file` et `error` ; le fichier n'est pas compté dans `deleted_count` | À coder (PR 3) |
+| CA-13 | Au démarrage, avant d'écouter, le hub supprime les fichiers `logs/hub-*.log` dont la dernière écriture a plus de 30 jours | Tout autre fichier du dossier est laissé en place (`logs/` absent ou illisible : rien à supprimer, `deleted_count: 0`) | Livré |
+| CA-29 | Le nettoyage est journalisé | `INFO` `LOGS_CLEANUP_DONE` avec `deleted_count` | Livré |
+| CA-30 | Si aucun fichier n'est à supprimer, le nettoyage s'exécute sans erreur | `LOGS_CLEANUP_DONE` avec `deleted_count: 0` | Livré |
+| CA-31 | Si un fichier ne peut pas être supprimé, le nettoyage continue avec les autres et le hub démarre | `WARN` `LOGS_CLEANUP_FILE_ERROR` avec `file` et `error` ; le fichier n'est pas compté dans `deleted_count` | Livré |
 
 ### Vie du hub
 
