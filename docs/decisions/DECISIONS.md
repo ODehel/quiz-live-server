@@ -5976,3 +5976,20 @@ Onze des 21 CA restent à coder, dont CA-5, 6, 11, 12, 13 et 14 réécrits. Déc
 - **Choix de l'agent, à corriger si Olivier les veut autres** : CA-41, la cause d'une erreur interne en partie (`WEBSOCKET_INTERNAL_ERROR` ne porte que l'IP et l'erreur attrapée est perdue, alors que c'est le cas de panne le plus probable) ; le logger est injecté, pas un module global (CA-5), comme le reste du hub ; `close_code` à la déconnexion (CA-37), pour distinguer une coupure Wi-Fi d'un départ propre ; un échec d'écriture en cours de soirée est dit une fois et n'arrête pas le hub (CA-14) ; les heures restent en UTC ; un démarrage refusé par la configuration ou la base ne laisse pas de fichier ; le début et la fin de partie n'ont pas d'événement propre.
 
 **Conséquences.** `NODE_ENV` n'est demandée par aucune US (`CONVENTIONS-TECHNIQUES.md`). `DEBTS.md` : la dette du corps HTTP en `DEBUG` est supprimée, celles du journal renvoient à l'US. US-009, US-011, US-012 et US-021 pointent vers les CA qui livreront leurs exemples.
+
+## #323 — feat(release): publish the hub image to GHCR at each release
+
+*Première PR du chantier de livraison continue (2027-01-02). GitFlow est écarté : `main` reste la seule branche.*
+
+**Contexte.** Le hub se lançait seulement depuis un clone, avec Node installé. Un essai sur le PC d'Olivier a montré un vrai buzzer authentifié auprès du hub en conteneur.
+
+**Décision.**
+1. À chaque release, `ghcr.io/odehel/quiz-live-server` est publiée sous sa version (`0.2.0`) et sous `latest`, **pour PC (amd64) et Raspberry Pi (arm64)** (choix d'Olivier).
+2. **Image publique** (choix d'Olivier). GitHub la crée privée : Olivier la bascule une fois, à la main, et c'est irréversible. Elle ne contient ni `.env`, ni base, ni certificat : `.dockerignore` exclut tout sauf ce que le `Dockerfile` copie.
+3. La publication est un job de `release-please.yml` : une release créée avec `GITHUB_TOKEN` ne déclenche aucun autre workflow.
+4. `scripts/check-hub-image.sh` essaie l'image avec le `compose.yaml` livré (contenu, seed, `/health` et sa version, arrêt obéi, certificat gardé d'un conteneur à l'autre) : sur chaque PR, sur une machine amd64 et une arm64, puis avant chaque publication.
+
+- **Choix de l'agent, à corriger si Olivier les veut autres** : `SERVER_BASE_URL` est obligatoire dans `compose.yaml` (le hub annoncerait l'adresse du conteneur) ; les deux limites par adresse IP y sont multipliées par 11, parce que Docker Desktop donne la même adresse à tous les appareils ; les valeurs par défaut du hub ne changent pas. Le `.env` est monté en lecture seule et lu par le hub, comme avec `npm start`. Pas de redémarrage automatique du conteneur.
+- **Écartées.** Compiler `better-sqlite3` dans l'image (le paquet livre ses binaires pour les deux processeurs) ; émuler arm64 (aucune commande ne tourne dans l'étage final) ; les actions `docker/*` (les commandes `docker` de la machine suffisent, sans action tierce de plus avec `packages: write`) ; compiler le TypeScript (l'image lance le hub comme `npm start`).
+
+**Conséquences.** Rien ne change dans `src`, ni pour `npm start`. Notice : `docs/INSTALLATION-DOCKER.md`.
