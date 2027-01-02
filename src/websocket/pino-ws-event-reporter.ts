@@ -1,4 +1,4 @@
-import { ClientIdentity, FailedBroadcast, GameInErrorReport, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, PlayedSound, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentGameResumption, SentGameStateSync, SentQuestionMedia, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
+import { ClientIdentity, ClosedConnection, ConnectedClient, ConnectionsSummary, RefusedRenewal, FailedBroadcast, GameInErrorReport, FailedSystemSound, HeartbeatTimeout, IgnoredAnswer, IgnoredBuzz, IgnoredMessageReason, PlayedSound, ReceivedBuzz, RequestedIntermediateRanking, SavedScores, SentGameResumption, SentGameStateSync, SentQuestionMedia, SentSystemSound, SystemSoundTrigger, TokenExpiringSoon, UnreachedSystemSoundTarget, WsEventReporter } from "./ws-event-reporter.interface";
 import pino from 'pino';
 import { currentCorrelationId } from "../common/correlation-context";
 
@@ -16,6 +16,10 @@ function journalOf(logger: Journal): Journal {
         warn: (line: object) => logger.warn(withMessageId(line)),
         error: (line: object) => logger.error(withMessageId(line))
     };
+}
+
+function summaryLine(summary: ConnectionsSummary): object {
+    return { buzzers_connected: summary.buzzersConnected, buzzers_max: summary.buzzersMax, admin_connected: summary.adminConnected ? 1 : 0 };
 }
 
 export class PinoWsEventReporter implements WsEventReporter {
@@ -65,24 +69,22 @@ export class PinoWsEventReporter implements WsEventReporter {
         this.logger.warn({ event: "WEBSOCKET_TOKEN_EXPIRED", username: expiry.username, role: expiry.role });
     }
 
-    authenticated(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void {
-        this.logger.info({
-            event: "WEBSOCKET_AUTHENTICATED",
-            buzzers_connected: summary.buzzersConnected,
-            buzzers_max: summary.buzzersMax,
-            admin_connected: summary.adminConnected ? 1 : 0
-        });
+    authenticated(arrival: ConnectedClient & ConnectionsSummary): void {
+        this.logger.info({ event: "WEBSOCKET_AUTHENTICATED", username: arrival.username, role: arrival.role, ip: arrival.ip, ...summaryLine(arrival) });
     }
 
-    disconnected(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void {
-        this.logger.info({
-            event: "WEBSOCKET_DISCONNECTED",
-            buzzers_connected: summary.buzzersConnected,
-            buzzers_max: summary.buzzersMax,
-            admin_connected: summary.adminConnected ? 1 : 0
-        });
+    disconnected(departure: ClosedConnection): void {
+        this.logger.info({ event: "WEBSOCKET_DISCONNECTED", username: departure.username, role: departure.role, ip: departure.ip, close_code: departure.closeCode, ...summaryLine(departure) });
     }
-    
+
+    sessionReplaced(replaced: ConnectedClient): void {
+        this.logger.info({ event: "WEBSOCKET_SESSION_REPLACED", username: replaced.username, role: replaced.role, ip: replaced.ip });
+    }
+
+    tokenRefreshFailed(refusal: RefusedRenewal): void {
+        this.logger.warn({ event: "WEBSOCKET_TOKEN_REFRESH_FAILED", username: refusal.username, role: refusal.role, reason: refusal.reason });
+    }
+
     rateLimited(clientIp: string): void {
         this.logger.warn({ event: "WEBSOCKET_RATE_LIMITED", ip: clientIp });
     }

@@ -76,9 +76,12 @@ describe("Pino websocket event reporter", () => {
         [true, 1],
         [false, 0],
     ])("reports a successful authentication with admin_connected %s as %s", (adminConnected, expected) => {
-        reporter.authenticated({ buzzersConnected: 3, adminConnected, buzzersMax: 10 });
+        reporter.authenticated({ username: "quiz_buzzer_03", role: "buzzer", ip: clientIp, buzzersConnected: 3, adminConnected, buzzersMax: 10 });
         expect(mockPino.info).toHaveBeenCalledWith({
             event: "WEBSOCKET_AUTHENTICATED",
+            username: "quiz_buzzer_03",
+            role: "buzzer",
+            ip: clientIp,
             buzzers_connected: 3,
             buzzers_max: 10,
             admin_connected: expected
@@ -89,13 +92,27 @@ describe("Pino websocket event reporter", () => {
         [true, 1],
         [false, 0]
     ])("reports a disconnection with admin_connected %s as %s", (adminConnected, expected) => {
-        reporter.disconnected({ buzzersConnected: 3, adminConnected, buzzersMax: 10 });
+        reporter.disconnected({ username: "quiz_buzzer_03", role: "buzzer", ip: clientIp, closeCode: 1006, buzzersConnected: 3, adminConnected, buzzersMax: 10 });
         expect(mockPino.info).toHaveBeenCalledWith({
             event: "WEBSOCKET_DISCONNECTED",
+            username: "quiz_buzzer_03",
+            role: "buzzer",
+            ip: clientIp,
+            close_code: 1006,
             buzzers_connected: 3,
             buzzers_max: 10,
             admin_connected: expected
         });
+    });
+
+    it("US-022/CA-38 reports a connection replaced by a newer one, as information, with who it was and the IP of the newer one", () => {
+        reporter.sessionReplaced({ username: "quiz_buzzer_03", role: "buzzer", ip: clientIp });
+        expect(mockPino.info).toHaveBeenCalledExactlyOnceWith({ event: "WEBSOCKET_SESSION_REPLACED", username: "quiz_buzzer_03", role: "buzzer", ip: clientIp });
+    });
+
+    it("US-022/CA-39 reports a refused token renewal, as a warning, with who asked and why, without the token", () => {
+        reporter.tokenRefreshFailed({ username: "quiz_buzzer_03", role: "buzzer", reason: "TOKEN_MISMATCH" });
+        expect(mockPino.warn).toHaveBeenCalledExactlyOnceWith({ event: "WEBSOCKET_TOKEN_REFRESH_FAILED", username: "quiz_buzzer_03", role: "buzzer", reason: "TOKEN_MISMATCH" });
     });
 
     it("reports a connection close because of a rate limit", () => {

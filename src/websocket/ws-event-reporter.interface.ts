@@ -48,6 +48,28 @@ export interface ClientIdentity {
     role: string;
 }
 
+// Who a connection is and where it comes from: what the lines of the connections of the journal name (US-022 CA-36 to CA-38).
+export interface ConnectedClient extends ClientIdentity {
+    ip: string;
+}
+
+// The connections after an arrival or a departure.
+export interface ConnectionsSummary {
+    buzzersConnected: number;
+    adminConnected: boolean;
+    buzzersMax: number;
+}
+
+// A connection that ended: who it was, the code of its closing (1006 when it ended without one) and the connections left.
+export interface ClosedConnection extends ConnectedClient, ConnectionsSummary {
+    closeCode: number;
+}
+
+// A renewal of the token that the hub refused: who asked, and why (TOKEN_MISMATCH, TOKEN_EXPIRED or TOKEN_INVALID); never the token.
+export interface RefusedRenewal extends ClientIdentity {
+    reason: string;
+}
+
 // A warning sent to a client that its token expires soon: who it is, and the seconds it was told were left.
 export interface TokenExpiringSoon extends ClientIdentity {
     expiresIn: number;
@@ -127,8 +149,11 @@ export interface WsEventReporter {
     tokenExpiringSoon(warning: TokenExpiringSoon): void;
     tokenRefreshed(refresh: ClientIdentity): void;
     connectionExpired(expiry: ClientIdentity): void;
-    authenticated(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
-    disconnected(summary: { buzzersConnected: number; adminConnected: boolean; buzzersMax: number }): void;
+    authenticated(arrival: ConnectedClient & ConnectionsSummary): void;
+    disconnected(departure: ClosedConnection): void;
+    // The connection replaced by a newer one: its username and role, and the IP of the newer one.
+    sessionReplaced(replaced: ConnectedClient): void;
+    tokenRefreshFailed(refusal: RefusedRenewal): void;
     rateLimited(clientIp: string): void;
     messageIgnored(clientIp: string, reason: IgnoredMessageReason): void;
     answerIgnored(answer: IgnoredAnswer): void;

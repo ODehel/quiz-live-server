@@ -120,6 +120,7 @@ export class ConnectionSession {
         }
         const refusal = refuseRenewal(token, this.#subject, identity.role, this.config);
         if (refusal !== undefined) {
+            this.config.wsEventReporter.tokenRefreshFailed({ username: identity.username, role: toRoleLabel(identity.role), reason: refusal.error.code });
             this.socket.send(JSON.stringify(refusal.error));
             this.socket.close(refusal.close.code, refusal.close.reason);
             return;
@@ -196,7 +197,7 @@ export class ConnectionSession {
         const { registry } = this.config;
         const oldAdmin = registry.removeAdmin();
         if (oldAdmin !== undefined) {
-            this.replace(oldAdmin);
+            this.replace(oldAdmin, UserRole.ADMIN);
         }
         this.#identity = admin;
         registry.registerAdmin(this.socket, admin.username, () => this.stopTimers());
@@ -210,7 +211,7 @@ export class ConnectionSession {
             return false;
         }
         if (existing !== undefined) {
-            this.replace(existing);
+            this.replace(existing, UserRole.PLAYER);
         }
         this.#identity = buzzer;
         registry.registerBuzzer(buzzer.sub, this.socket, buzzer.username, () => this.stopTimers());
@@ -218,7 +219,9 @@ export class ConnectionSession {
     }
 
     // The connection replaced stops its timers at once: its peer may be dead and never answer the closing, and the timers would run until the socket gives up.
-    private replace(connection: { ws: WebSocket, release?: () => void }): void {
+    // It is journalised, with its username and role and the IP of the newer connection, and is not disconnected in the journal after it: it no longer holds its place (US-022 CA-38).
+    private replace(connection: { ws: WebSocket, username: string, release?: () => void }, role: UserRole): void {
+        this.config.wsEventReporter.sessionReplaced({ username: connection.username, role: toRoleLabel(role), ip: this.ip });
         connection.release?.();
         connection.ws.close(WS_CLOSE_SESSION_REPLACED.code, WS_CLOSE_SESSION_REPLACED.reason);
     }
@@ -274,14 +277,14 @@ export class ConnectionSession {
         if (identity.role !== UserRole.ADMIN) {
             admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: identity.username }));
         }
-        wsEventReporter.authenticated({ buzzersConnected, adminConnected, buzzersMax: maxConnections });
+        wsEventReporter.authenticated({ username: identity.username, role: toRoleLabel(identity.role), ip: this.ip, buzzersConnected, adminConnected, buzzersMax: maxConnections });
         // The deadlines of the token come last: a token already expired closes the connection at once, and the announcement would be lost.
         this.startTokenTimers(identity, expiration);
     }
 
     // The heartbeat, the token warning and the token expiry stop, whatever closed the connection and even when a newer one replaced it; then the registry forgets the connection,
     // unless a newer one replaced it, and the admin left is told that a buzzer left.
-    close(): void {
+    close(closeCode: number): void {
         this.stopTimers();
         const identity = this.#identity;
         if (identity === undefined || !this.holdsItsPlace(identity)) {
@@ -293,7 +296,7 @@ export class ConnectionSession {
         const admin = registry.admin();
         admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username: identity.username }));
         const buzzersConnected = registry.players().length;
-        wsEventReporter.disconnected({ buzzersConnected, adminConnected: admin !== undefined, buzzersMax: maxConnections });
+        wsEventReporter.disconnected({ username: identity.username, role: toRoleLabel(identity.role), ip: this.ip, closeCode, buzzersConnected, adminConnected: admin !== undefined, buzzersMax: maxConnections });
         // The handler of an event has no caller to catch what the pilot throws: each failure is reported, the connections stay up, and what follows is still done.
         if (identity.role === UserRole.PLAYER) {
             this.reportingFailure(() => this.startHolderGrace(identity.sub));

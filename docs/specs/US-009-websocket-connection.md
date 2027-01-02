@@ -60,9 +60,9 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | # | Critère | Résultat attendu |
 |---|---|---|
 | CA-18 | Une connexion WebSocket établie (avant authentification) est loggée | `WEBSOCKET_CONNECTED` — niveau `INFO` |
-| CA-19 | Une authentification WebSocket réussie est loggée avec le récapitulatif des clients connectés | `WEBSOCKET_AUTHENTICATED` — niveau `INFO` — inclut `buzzers_connected`, `buzzers_max`, `admin_connected` |
+| CA-19 | Une authentification WebSocket réussie est loggée avec le récapitulatif des clients connectés | `WEBSOCKET_AUTHENTICATED` — niveau `INFO` — inclut `buzzers_connected`, `buzzers_max`, `admin_connected` (et, depuis US-022, qui : CA-36, CA-37) |
 | CA-20 | Une authentification WebSocket échouée est loggée | `WEBSOCKET_AUTH_FAILED` — niveau `WARN` |
-| CA-21 | Une déconnexion WebSocket est loggée avec le récapitulatif des clients connectés | `WEBSOCKET_DISCONNECTED` — niveau `INFO` — inclut `buzzers_connected`, `buzzers_max`, `admin_connected` |
+| CA-21 | Une déconnexion WebSocket est loggée avec le récapitulatif des clients connectés | `WEBSOCKET_DISCONNECTED` — niveau `INFO` — inclut `buzzers_connected`, `buzzers_max`, `admin_connected` (et, depuis US-022, qui : CA-36, CA-37) |
 
 ### Notifications de connexion/déconnexion de buzzers
 
