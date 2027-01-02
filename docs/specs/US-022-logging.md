@@ -90,7 +90,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-32 | Les mots de passe, tokens JWT et secrets ne sont jamais présents dans les logs | Validation à la revue de code — aucune donnée sensible loggée |
+| CA-32 | Les mots de passe, tokens JWT et secrets ne sont jamais présents dans les logs | Aucune donnée sensible loggée, que la requête réussisse, soit refusée ou échoue : un test le prouve sur un vrai hub (`src/hub-secrets.test.ts`, décision #315), et un autre pour le jeton du message WebSocket (`src/websocket/ws-journal-hub.test.ts`) |
 | CA-33 | Tests unitaires et d'intégration | Couverture ≥ 90% |
 
 ---
