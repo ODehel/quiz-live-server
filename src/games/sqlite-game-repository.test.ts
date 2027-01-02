@@ -952,3 +952,15 @@ describe("US-011/CA-3 - SqliteGameRepository refuses to change the status of a g
         expect(everyRow()).toEqual(before);
     });
 });
+
+describe("US-011/CA-3 and CA-27 - SqliteGameRepository.closeQuestion(gameId, results, closedAt) closes a question once", () => {
+    it("should refuse the second closing as a transition, and not as an answer saved twice, and keep the answers of the first", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_OPEN", ["Alice"]);
+        repository.closeQuestion(GAME_ID, [resultOf()], WRITTEN_AT);
+        const before = everyRow();
+
+        expect(() => repository.closeQuestion(GAME_ID, [resultOf()], "2026-11-28T11:00:01.000Z")).toThrow(new InvalidTransitionError("QUESTION_CLOSED", "QUESTION_CLOSED"));
+
+        expect(everyRow()).toEqual(before);
+    });
+});
