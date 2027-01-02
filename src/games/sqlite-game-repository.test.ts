@@ -500,6 +500,14 @@ describe("US-011/CA-30 - SqliteGameRepository.moveToQuestion(id, index, updatedA
         expect(repository.getById(GAME_ID)).toMatchObject({ status: "QUESTION_CLOSED", last_updated_at: null });
         expect(repository.getActive()?.current_question_index).toBe(4);
     });
+    it("should leave the status and the date as they were when the index cannot be written", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "QUESTION_CLOSED");
+        database.exec("CREATE TRIGGER refuse_index BEFORE UPDATE OF GAM_CURRENT_QUESTION_INDEX ON T_GAME_GAM BEGIN SELECT RAISE(ABORT, 'refused'); END");
+
+        expect(() => repository.moveToQuestion(GAME_ID, 1, WRITTEN_AT)).toThrow("refused");
+
+        expect(rowOf(GAME_ID)).toEqual({ GAM_STATUS: "QUESTION_CLOSED", GAM_CURRENT_QUESTION_INDEX: 0, GAM_LAST_UPDATED_AT: null });
+    });
 });
 
 describe("US-011/CA-24 and CA-33 - SqliteGameRepository.participantScores(gameId) totals the points each participant has earned", () => {
