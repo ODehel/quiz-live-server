@@ -466,7 +466,7 @@ Ce que le CDC ne disait pas et qu'aucun client conforme n'observe en jeu : le co
 }
 ```
 
-**Transition d'état :**
+**Transition d'état ([US-022](US-022-logging.md) CA-40, à coder, décision #322) :**
 
 ```json
 {

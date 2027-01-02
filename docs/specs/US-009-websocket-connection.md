@@ -266,6 +266,8 @@ Map<sub (UUIDv7), { ws, role, username, connectedAt }>
 }
 ```
 
+> **Précision (décision #322)** : les exemples ci-dessous portent `username`, `role` et `ip` ; le code n'écrit encore que le récapitulatif de CA-19 et de CA-21. Ces champs, `close_code` et le journal d'un remplacement (`4004`) sont cadrés par [US-022](US-022-logging.md) CA-36 à CA-38, à coder.
+
 **Authentification réussie (buzzer) :**
 
 ```json
