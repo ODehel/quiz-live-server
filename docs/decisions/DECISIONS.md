@@ -5698,3 +5698,19 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartée** : exiger `role` et `exp` dans la vérification (seul le hub signe des jetons, et il les écrit toujours).
 
 **Conséquences.** Aucune pour les clients : tous les jetons émis par le hub sont signés en HS256.
+
+---
+
+## #307 — chore(deps): move tsx to the production dependencies
+
+*Solde la dette nommée par #255 ; révise #111 sur un point (`ignoreBinaries`). Cible n°4 du lot d'audit du hub, accordé par Olivier le 2027-01-01.*
+
+**Contexte.** Le hub n'est pas compilé : `npm start` et `npm run seed` lancent `tsx`, qui était en `devDependencies`. Sondé le 2027-01-02 (Linux, Node 26.15) : après `npm ci --omit=dev`, les deux s'arrêtent sur `tsx: not found`. `knip:production` le voyait, mais l'exception `ignoreBinaries: ["tsx"]` de #111 le taisait.
+
+**Décision.**
+1. `tsx` passe en `dependencies`, à la même version (4.23.16).
+2. L'exception `ignoreBinaries` disparaît : `knip:production` échoue désormais si `tsx` redevient une `devDependency`.
+
+- **Écartée** : compiler `src` vers `dist/` et démarrer avec `node`. Ni `tsx` ni `esbuild` en production, mais un build à tenir, et des chemins qui dépendent de `src/` (la version lue par la santé, `DEBTS.md`).
+
+**Conséquences.** L'installation de production passe de 56 à 67 Mo (`tsx`, `esbuild`). Le code du hub ne change pas. Dette ajoutée : `npm ci` échoue hors d'un dépôt git.
