@@ -5831,3 +5831,23 @@ Preuve : un `red:` (buzzer et admin), et un vrai hub qui accepte le renouvelleme
 Preuve : un `red:` (le hub répondait `game_state_sync` avant l'`auth_success`), et le pilotage (`trigger_title`) prouvé ignoré dans le même cas.
 
 **Conséquences.** Angular n'envoie sa demande qu'après `auth_success` et le firmware ne l'envoie jamais : aucun client ne change. La dette des messages reçus pendant l'authentification se réduit au motif du journal.
+
+---
+
+## #315 — chore(release): version the hub with release-please, starting at 0.1.0
+
+*Demande d'Olivier du 2027-01-02 : un numéro de version conventionnel dans les trois dépôts.*
+
+**Contexte.** Le hub avait un `version` de `package.json` à `1.0.0`, jamais monté, lu par `/health` (US-020) et affiché par Angular. Aucun tag, aucun journal des changements. Les commits sont déjà conventionnels.
+
+**Décision.**
+1. SemVer, version de départ `0.1.0` dans les trois dépôts (le projet n'est pas stable : `1.0.0` sera un jalon choisi). Versions **indépendantes** d'un dépôt à l'autre.
+2. Montée **automatique** par release-please : à chaque fusion sur `main`, il ouvre ou met à jour une PR de release (`package.json`, `package-lock.json`, `CHANGELOG.md`, tag `vX.Y.Z` à la fusion de cette PR). Olivier fusionne la PR de release comme toute autre.
+3. Tant que la version est en `0.x` : `feat` monte le mineur, un changement incompatible (`!` ou `BREAKING CHANGE`) monte aussi le mineur, `fix` monte le correctif. `chore`, `docs`, `refactor`, `test` ne montent rien.
+4. `bootstrap-sha` : le premier changelog ne couvre que les commits postérieurs à cette PR.
+5. Affichage : `/health` lit déjà `package.json`, rien à changer côté hub.
+
+- **Écartée** : script manuel (`npm version`), CHANGELOG et tag à la charge d'Olivier.
+- **Écartée** : aligner les trois dépôts sur un seul numéro (rythmes différents, firmware flashé à la main).
+
+**Conséquences.** La PR de release est créée avec `GITHUB_TOKEN` : la CI n'y tourne pas d'elle-même (limite de GitHub). Elle ne touche que des fichiers de version ; à voir si un jeton dédié vaut la peine.
