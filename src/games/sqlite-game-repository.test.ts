@@ -6,6 +6,7 @@ import { participantOrderOf } from "./participant-order";
 import { GameId, gameIdOf } from "./game-id";
 import { questionIdOf } from "../questions/question-id";
 import { questionResultIdOf } from "./question-result-id";
+import { InvalidTransitionError } from "./invalid-transition-error";
 import { Game } from "./game.interface";
 import { QuestionResult } from "./game-pilot-repository.interface";
 import { letter, NO_ANSWER, SPEED_WIN } from "../test-support/recorded-answers";
@@ -19,6 +20,7 @@ const OTHER_QUIZ_ID = quizIdOf("019d6cdd-30db-7437-ac57-5826c0695333");
 const GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000001");
 const OTHER_GAME_ID = gameIdOf("019d9a00-0000-7000-8000-000000000002");
 const THEME_ID = "019d6cdd-0000-7000-8000-0000000000a1";
+const WRITTEN_AT = "2026-11-28T11:00:00.000Z";
 const QUESTION_ID = questionIdOf("019d6cdd-0000-7000-8000-000000000001");
 const OTHER_QUESTION_ID = questionIdOf("019d6cdd-0000-7000-8000-000000000002");
 
@@ -901,5 +903,40 @@ describe("US-019/CA-9 - SqliteGameRepository.reopen(id, updatedAt) writes all or
 
         expect(() => repository.reopen(GAME_ID, "2026-11-28T11:00:00.000Z")).toThrow("disk full");
         expect(rowOf(GAME_ID)).toEqual({ GAM_STATUS: "QUESTION_OPEN", GAM_CURRENT_QUESTION_INDEX: 0, GAM_LAST_UPDATED_AT: null });
+    });
+});
+
+// Every write of the status of a game, with the statuses that the machine lets it leave (US-010 CA-25 to CA-29, US-011 CA-1 and CA-36, US-012 CA-1, US-019 CA-2).
+const STATUS_WRITES: Array<{ write: string, target: string, from: string[], call: (id: GameId) => void }> = [
+    { write: "start", target: "OPEN", from: ["PENDING"], call: id => repository.start(id, WRITTEN_AT, [{ order: 1, sub: buzzerSubOf("sub-A") }]) },
+    { write: "transition", target: "QUESTION_TITLE", from: ["OPEN"], call: id => repository.transition(id, "QUESTION_TITLE", WRITTEN_AT) },
+    { write: "transition", target: "QUESTION_OPEN", from: ["OPEN", "QUESTION_TITLE", "QUESTION_BUZZED"], call: id => repository.transition(id, "QUESTION_OPEN", WRITTEN_AT) },
+    { write: "transition", target: "QUESTION_BUZZED", from: ["QUESTION_OPEN"], call: id => repository.transition(id, "QUESTION_BUZZED", WRITTEN_AT) },
+    { write: "closeQuestion", target: "QUESTION_CLOSED", from: ["QUESTION_OPEN", "QUESTION_BUZZED"], call: id => repository.closeQuestion(id, [resultOf()], WRITTEN_AT) },
+    { write: "moveToQuestion", target: "OPEN", from: ["QUESTION_CLOSED"], call: id => repository.moveToQuestion(id, 5, WRITTEN_AT) },
+    { write: "reopen", target: "OPEN", from: ["QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"], call: id => { repository.reopen(id, WRITTEN_AT); } },
+    { write: "transition", target: "COMPLETED", from: ["OPEN", "QUESTION_CLOSED"], call: id => repository.transition(id, "COMPLETED", WRITTEN_AT) },
+    { write: "transition", target: "IN_ERROR", from: ACTIVE_STATUSES, call: id => repository.transition(id, "IN_ERROR", WRITTEN_AT) }
+];
+
+function everyRow(): unknown {
+    return ["T_GAME_GAM", "T_GAME_PARTICIPANT_GPA", "T_GAME_ANSWER_GAA"].map(table => database.prepare(`SELECT * FROM ${table}`).all());
+}
+
+describe.each(STATUS_WRITES)("US-011/CA-3 and US-012/CA-3 - SqliteGameRepository.$write to $target makes the transitions of the machine only", ({ target, from, call }) => {
+    it.each(from)("should write the status of a game that is %s", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status, ["Alice"]);
+
+        call(GAME_ID);
+
+        expect(rowOf(GAME_ID)).toMatchObject({ GAM_STATUS: target, GAM_LAST_UPDATED_AT: WRITTEN_AT });
+    });
+    it.each([...ACTIVE_STATUSES, ...FINAL_STATUSES].filter(status => !from.includes(status)))("should refuse a game that is %s and write nothing", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status, ["Alice"]);
+        const before = everyRow();
+
+        expect(() => call(GAME_ID)).toThrow(new InvalidTransitionError(status, target));
+
+        expect(everyRow()).toEqual(before);
     });
 });
