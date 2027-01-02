@@ -14,6 +14,7 @@ import { rawDataToString } from "./raw-data-to-string";
 import { examineToken } from "./token-examination";
 import { refuseRenewal } from "./token-refresh";
 import { WS_CLOSE_INVALID_TOKEN, WS_CLOSE_TOKEN_EXPIRED } from "./ws-close-codes";
+import { ConnectedClient } from "./ws-event-reporter.interface";
 import { WsRouteConfiguration } from "./ws-route-configuration.interface";
 
 // What a buzzer is told of the game in progress right after auth_success: game_resumed, then the replay of the question in play, then the media of the question to come.
@@ -145,7 +146,7 @@ export class ConnectionSession {
     // The two timers of the token, its warning and its expiry, start together on the same expiration (US-021 CA-5, CA-11).
     private startTokenTimers(participant: SessionIdentity, expiration: number): void {
         const { scheduler, clock, wsEventReporter } = this.config;
-        const holder = { username: participant.username, role: toRoleLabel(participant.role), ip: this.ip, expiration };
+        const holder = { ...this.clientOf(participant), expiration };
         this.#tokenExpiryWarning = startTokenExpiryWarning(this.socket, scheduler, clock, wsEventReporter, holder);
         this.#tokenExpiry = startTokenExpiry(this.socket, scheduler, clock, wsEventReporter, holder);
     }
@@ -262,7 +263,7 @@ export class ConnectionSession {
         const expiration = expirationExtractor.extract(token);
         this.sendAuthSuccess(identity, expiration);
         this.#heartbeat = startHeartbeat(this.socket, this.config.scheduler, wsEventReporter, {
-            username: identity.username, role: toRoleLabel(identity.role), ip: this.ip
+            ...this.clientOf(identity)
         });
         if (gameState !== undefined) {
             this.sendGameState(gameState);
@@ -277,7 +278,7 @@ export class ConnectionSession {
         if (identity.role !== UserRole.ADMIN) {
             admin?.ws.send(JSON.stringify({ type: "buzzer_connected", username: identity.username }));
         }
-        wsEventReporter.authenticated({ username: identity.username, role: toRoleLabel(identity.role), ip: this.ip, buzzersConnected, adminConnected, buzzersMax: maxConnections });
+        wsEventReporter.authenticated({ ...this.clientOf(identity), buzzersConnected, adminConnected, buzzersMax: maxConnections });
         // The deadlines of the token come last: a token already expired closes the connection at once, and the announcement would be lost.
         this.startTokenTimers(identity, expiration);
     }
@@ -296,12 +297,17 @@ export class ConnectionSession {
         const admin = registry.admin();
         admin?.ws.send(JSON.stringify({ type: "buzzer_disconnected", username: identity.username }));
         const buzzersConnected = registry.players().length;
-        wsEventReporter.disconnected({ username: identity.username, role: toRoleLabel(identity.role), ip: this.ip, closeCode, buzzersConnected, adminConnected: admin !== undefined, buzzersMax: maxConnections });
+        wsEventReporter.disconnected({ ...this.clientOf(identity), closeCode, buzzersConnected, adminConnected: admin !== undefined, buzzersMax: maxConnections });
         // The handler of an event has no caller to catch what the pilot throws: each failure is reported, the connections stay up, and what follows is still done.
         if (identity.role === UserRole.PLAYER) {
             this.reportingFailure(() => this.startHolderGrace(identity.sub));
         }
         this.reportingFailure(this.announceAllAnswered);
+    }
+
+    // Who the connection is and where it comes from, as every line of the journal that names a connection says it.
+    private clientOf(identity: SessionIdentity): ConnectedClient {
+        return { username: identity.username, role: toRoleLabel(identity.role), ip: this.ip };
     }
 
     private reportingFailure(action: () => void): void {
