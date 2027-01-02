@@ -3,6 +3,7 @@ import { toRoleLabel } from "../users/role-label";
 import { Token } from "./token.interface";
 import { TokenGenerator } from "./token-generator.interface";
 import jwt from "jsonwebtoken";
+import { JWT_ALGORITHM } from "./jwt-algorithm";
 
 export class JwtGenerator implements TokenGenerator {
     private secretKey: string;
@@ -20,7 +21,7 @@ export class JwtGenerator implements TokenGenerator {
             };
             const options: jwt.SignOptions = {
                 expiresIn: this.duration,
-                algorithm: "HS256"
+                algorithm: JWT_ALGORITHM
             };
         const token = jwt.sign(payload, this.secretKey, options);
         return {
