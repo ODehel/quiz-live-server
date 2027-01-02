@@ -5941,3 +5941,19 @@ La locale de comparaison est fixée à `fr` : sous une locale turque, « Histoir
 - **Hors de cette décision** (choix d'Olivier, cible n°10) : JSON invalide au `POST`/`PUT` (US-008 CA-14, US-010 CA-13), `INVALID_MESSAGE` (US-011 CA-43), fermeture `4006` (US-009 CA-26), `auth_refresh` en première trame (US-021 CA-18).
 
 **Conséquences.** `DEBTS.md` : la dette « Les autres US portent encore un CA de couverture » est supprimée ; celle des diagrammes est réduite aux sources d'US-019 et d'US-021 ; « Sons système » ne cite plus CA-21. Les références à ces CA dans les décisions passées et dans `ETAT-DES-LIEUX-socle-hub.md` (relevé daté) sont laissées en l'état. **À challenger** : le retrait des dix-sept d'un coup (l'audit ne demandait que les cinq sans test, mais #54 les avait tous annoncés).
+
+## #321 — docs(specs): settle the invalid JSON body, INVALID_MESSAGE and 4006 rulings
+
+*Cible n°10 du lot d'audit du hub. Quatre CA que le code ne tenait pas ou qui se contredisaient. Aucun code, aucun test.*
+
+**Contexte.** L'audit du 2027-01-01 relevait quatre écarts que #320 avait laissés à Olivier : un JSON non parseable au `POST`/`PUT` (US-008 CA-14, US-010 CA-13), `INVALID_MESSAGE` (US-011 CA-43), la fermeture `4006` (US-009 CA-26) et un `auth_refresh` en première trame (US-021 CA-18). Chacun a été vérifié contre le code de `main` et les décisions avant d'être posé.
+
+**Décision.**
+1. **JSON non parseable : `400 INVALID_JSON`** (choix d'Olivier). US-008 CA-14 et US-010 CA-13 (et les rangs 3 de leurs tableaux d'ordre des contrôles) sont alignés sur le catalogue des codes et sur `POST /api/v1/token` (US-003 CA-11) ; `INVALID_BODY` reste le code du JSON valide qui n'est pas un objet. Le code ne le fait pas encore : un gestionnaire d'erreurs commun est un `fix` à part (`DEBTS.md`, entrée `INVALID_JSON`). Les entrées de dette par plugin (`quizzes/`, `games/`) sont supprimées, leur contenu tient dans celle-là.
+2. **`INVALID_MESSAGE` : messages de pilotage invalides ignorés** (choix d'Olivier). US-011 CA-43 est réécrit : ignoré silencieusement avec un `WARN`, comme CA-41 et CA-42 ; CA-20 l'emportait déjà (#138). Les quatre messages qui reçoivent `INVALID_MESSAGE` sont nommés (`auth_refresh` sans `token`, #287 ; `trigger_system_sound`, `play_sound`, #203 ; `trigger_media`, #200). La dette « US-011 : `INVALID_MESSAGE` » est supprimée.
+3. **`4006` : fermeture après l'upgrade** (aucun choix : le réel fait foi). US-009 CA-26 et son paragraphe de comportement disent ce que fait le code, `socket.close(4006, "Rate limit exceeded.")`, ce que la table des codes de fermeture de la même US disait déjà. L'écart (b) de #250 est soldé.
+4. **`auth_refresh` en première trame : `4001`** (choix d'Olivier). US-021 CA-18 est précisé : en première trame, la connexion ferme en `4001` (US-009 CA-10 et CA-11) ; « ignoré, `WARN` » ne vaut que pour un `auth_refresh` lu après la première trame, session pas encore enregistrée.
+
+- **Écartées.** Garder le corps natif de Fastify ou `INVALID_BODY` pour les deux cas (le catalogue et `/token` disent `INVALID_JSON`) ; émettre `INVALID_MESSAGE` pour tout message invalide (contredit CA-20, CA-41, CA-42 livrés, ouvre un oracle de réponse à un client non fiable) ; ignorer un `auth_refresh` en première trame (affaiblit CA-11, la connexion resterait ouverte jusqu'au délai d'authentification).
+
+**Conséquences.** Rien ne change à l'exécution. Le `fix` du point 1 est une cible à proposer. Les références à ces CA dans les décisions passées sont laissées en l'état.

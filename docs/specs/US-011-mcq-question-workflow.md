@@ -129,7 +129,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-40 | Le premier message d'un client non authentifié qui n'est pas un `auth` valide ferme la connexion (aligné sur US-009 CA-10 et CA-11, décision #129) | Code de fermeture `4001` avec raison "Invalid token." |
 | CA-41 | Tout message avec un `type` inconnu est ignoré | Ignoré silencieusement, log `WARN` |
 | CA-42 | Tout message avec un JSON invalide est ignoré | Ignoré silencieusement, log `WARN` |
-| CA-43 | Tout message avec des champs manquants ou invalides | Serveur envoie `error` au client émetteur avec code `INVALID_MESSAGE` |
+| CA-43 | Tout message avec des champs manquants ou invalides (décision #321) | Ignoré silencieusement, log `WARN`, comme CA-41 et CA-42 : aucune réponse. `answer` sans valeur `A`, `B`, `C` ou `D` l'est par CA-20. Quatre messages reçoivent `error` `INVALID_MESSAGE` à l'émetteur seul (connexion maintenue) : `auth_refresh` sans `token` chaîne (US-021 CA-16, CA-17), `trigger_system_sound` et `play_sound` à `sound_id` ou `targets` invalide (US-018, US-017), `trigger_media` à `media` invalide (US-016) |
 
 > **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-44 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-44.
 
