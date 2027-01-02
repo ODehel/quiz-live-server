@@ -15,6 +15,7 @@ import { QuestionExistenceChecker } from "./question-existence-checker.interface
 import { QuizId, quizIdOf } from "./quiz-id";
 import { QuizGames } from "./quiz-games.interface";
 import { QuizAlreadyExistsError } from "./quiz-already-exists-error";
+import { QuizBeingPlayedError } from "./quiz-being-played-error";
 import { QuizInUseError } from "./quiz-in-use-error";
 import { QuizListItem } from "./quiz-list-item.interface";
 import { QuizRepository } from "./quiz-repository.interface";
@@ -57,6 +58,7 @@ export class DefaultQuizService implements QuizService {
             return this.summarise(stored);
         }
         this.rejectTakenName(name, stored.id);
+        this.rejectUpdateOfQuizBeingPlayed(stored.id);
 
         const quiz: Quiz = {
             id: stored.id,
@@ -143,6 +145,12 @@ export class DefaultQuizService implements QuizService {
     private rejectQuizOfActiveGame(quizId: QuizId): void {
         if (this.quizGames.hasActiveGameOf(quizId)) {
             throw new QuizInUseError();
+        }
+    }
+
+    private rejectUpdateOfQuizBeingPlayed(quizId: QuizId): void {
+        if (this.quizGames.hasActiveGameOf(quizId)) {
+            throw new QuizBeingPlayedError();
         }
     }
 
