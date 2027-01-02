@@ -13,13 +13,13 @@ export interface AcceptedFields {
 
 // The identity of the sender comes with a message that only a registered connection may send: its role was checked, so the treatment reads who it is without a cast.
 export type IncomingMessageVerdict =
-    | { kind: "request_game_state" }
+    | { kind: "request_game_state", identity: SessionIdentity }
     | { kind: "auth_refresh", token: string, identity: SessionIdentity }
     | ({ kind: "accepted", type: string, identity: SessionIdentity } & AcceptedFields)
     | { kind: "ignored", reason: IgnoredMessageReason }
     | { kind: "malformed_token", reason: IgnoredMessageReason };
 
-// The role that may send each message of an authenticated client; request_game_state is open to both and answered apart.
+// The role that may send each message of an authenticated client; request_game_state and auth_refresh are open to both and classified apart.
 const SENDER_BY_TYPE = new Map<string, UserRole>([
     ["trigger_title", UserRole.ADMIN],
     ["trigger_choices", UserRole.ADMIN],
@@ -34,6 +34,11 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
     ["answer", UserRole.PLAYER],
     ["buzz", UserRole.PLAYER]
 ]);
+
+// A request_game_state is open to both roles, but only to a connection that is registered: the state is not told to a client whose authentication is not over (US-009 CA-22).
+function classifyGameStateRequest(identity: SessionIdentity | undefined): IncomingMessageVerdict {
+    return identity === undefined ? { kind: "ignored", reason: "not_permitted_for_role" } : { kind: "request_game_state", identity };
+}
 
 // An auth_refresh is open to both roles, but only to a connection that is registered: its identity is known.
 function classifyAuthRefresh(token: unknown, identity: SessionIdentity | undefined): IncomingMessageVerdict {
@@ -56,7 +61,7 @@ export function classifyIncomingMessage(raw: string, identity: SessionIdentity |
         return { kind: "ignored", reason: "invalid_message" };
     }
     if (message.type === "request_game_state") {
-        return { kind: "request_game_state" };
+        return classifyGameStateRequest(identity);
     }
     if (message.type === "auth_refresh") {
         return classifyAuthRefresh(message.token, identity);

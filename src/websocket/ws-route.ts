@@ -72,8 +72,8 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 config.wsEventReporter.gameStateSyncSent({ game_id: state.game_id, status: state.status });
             }
         };
-        const answerGameStateRequest = async () => {
-            sendGameState(await (session.identity?.role === UserRole.ADMIN ? config.gamePilot.adminGameState() : config.gamePilot.gameState()));
+        const answerGameStateRequest = async (identity: SessionIdentity) => {
+            sendGameState(await (identity.role === UserRole.ADMIN ? config.gamePilot.adminGameState() : config.gamePilot.gameState()));
         };
         const sendFailureReports = (message: { type: string }) => ({
             sendFailed: (username: string, error: string) => config.wsEventReporter.broadcastSendFailed({ message_type: message.type, username, error })
@@ -453,7 +453,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 config.wsEventReporter.messageIgnored(request.ip, verdict.reason);
                 socket.send(JSON.stringify(WS_ERROR_INVALID_TOKEN));
             } else if (verdict.kind === "request_game_state") {
-                await answerGameStateRequest();
+                await answerGameStateRequest(verdict.identity);
             } else if (verdict.kind === "auth_refresh") {
                 session.refresh(verdict.token, verdict.identity);
             } else {
