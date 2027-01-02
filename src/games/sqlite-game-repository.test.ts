@@ -675,6 +675,36 @@ describe("US-010/CA-52 - SqliteGameRepository.hasActiveGameOf(quizId) tells whet
     });
 });
 
+describe("US-005/CA-43a - SqliteGameRepository.isInActiveGame(questionId) tells whether the quiz of the active game holds the question", () => {
+    beforeEach(() => {
+        const link = database.prepare("INSERT INTO T_QUIZ_QUESTION_QQN (QQN_QUIZ_ID, QQN_QUESTION_ID, QQN_ORDER) VALUES (?, ?, 0)");
+        link.run(QUIZ_ID, QUESTION_ID);
+        link.run(OTHER_QUIZ_ID, OTHER_QUESTION_ID);
+    });
+
+    it.each(ACTIVE_STATUSES)("should answer true for a question of the quiz whose game is %s", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status);
+
+        expect(repository.isInActiveGame(QUESTION_ID)).toBe(true);
+    });
+    it.each(FINAL_STATUSES)("should answer false for a question of a quiz whose only game is %s", (status) => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", status);
+
+        expect(repository.isInActiveGame(QUESTION_ID)).toBe(false);
+    });
+    it("should answer false for a question that the quiz of the active game does not hold", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "OPEN");
+
+        expect(repository.isInActiveGame(OTHER_QUESTION_ID)).toBe(false);
+    });
+    it("should answer false for a question of a finished quiz while the active game carries another quiz", () => {
+        insertGame(GAME_ID, "2026-11-28T10:00:00.000Z", "COMPLETED");
+        insertGame(OTHER_GAME_ID, "2026-11-28T11:00:00.000Z", "OPEN", [], OTHER_QUIZ_ID);
+
+        expect(repository.isInActiveGame(QUESTION_ID)).toBe(false);
+    });
+});
+
 describe("US-005/CA-44a - SqliteGameRepository.hasAnswerFor(questionId) tells whether answers are recorded for a question", () => {
     beforeEach(() => {
         repository.insertIfNoActiveGame(gameOf({ status: "OPEN" }));
