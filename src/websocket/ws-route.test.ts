@@ -3450,6 +3450,8 @@ describe("WebSocket", () => {
         expect(messages.at(-1)).toEqual({ type: "error", code: "TOKEN_MISMATCH", message: "Token identity does not match the current session." });
         expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
     });
+    it("US-021/CA-13 answers an auth_refresh whose token has the subject of the connection but a role that cannot be read by an error TOKEN_MISMATCH, then closes the connection in 4001 and frees its slot", () =>
+        expectRefreshRefused("token-B+roleless", { type: "error", code: "TOKEN_MISMATCH", message: "Token identity does not match the current session." }, { code: 4001, reason: "Invalid token." }));
     it("US-019/CA-17 and US-021/CA-11 sends a buzzer of a game in progress nothing but auth_success when it renews its token, reads nothing of the game again, and tells the admin nothing", async () => {
         acceptRenewableTokens({ "token-A": UserRole.ADMIN, "token-B": UserRole.PLAYER });
         vi.mocked(gamePilot.resumptionOf).mockReturnValue({ game_id: gameIdOf("g1"), resumption: { question_index: 3, cumulative_score: 25, status: "QUESTION_OPEN", participant_name: "Alice" } });
@@ -4091,14 +4093,14 @@ describe("WebSocket", () => {
     }
     // The tokens of the roles are accepted, and so is the same token with a "+renewed" suffix: it has the subject of the token and a longer lifetime, as a token issued again for the same account.
     // With a "+short" suffix it lasts 300 seconds. With a "+stale" suffix the token has the subject of the token and is expired; with a "+forged" suffix its signature is invalid.
-    // Its role is the one given for its subject; with a "+admin" or a "+buzzer" suffix it is the role of the suffix.
+    // Its role is the one given for its subject; with a "+admin" or a "+buzzer" suffix it is the role of the suffix, and with a "+roleless" suffix it cannot be read.
     function acceptRenewableTokens(roles: Record<string, UserRole>) {
         acceptAnyToken(roles);
         mockTokenValidator.inspectToken = vi.fn().mockImplementation((token: string) => token.endsWith("+stale") ? { valid: false, reason: "expired" } : { valid: !token.endsWith("+forged"), reason: token.endsWith("+forged") ? "invalid" : "valid" });
         mockSubjectExtractor.extract = vi.fn().mockImplementation((token: string) => token.split("+")[0]);
         mockTokenDecoder.decode = vi.fn().mockImplementation((token: string) => {
             const [subject = "", suffix] = token.split("+");
-            return { role: fromRoleLabel(suffix) ?? roles[subject] };
+            return suffix === "roleless" ? undefined : { role: fromRoleLabel(suffix) ?? roles[subject] };
         });
         mockExpirationExtractor.extract = vi.fn().mockImplementation((token: string) => FROZEN_NOW_SECONDS + (token.endsWith("+renewed") ? RENEWED_LIFETIME_SECONDS : token.endsWith("+short") ? SHORT_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS));
     }

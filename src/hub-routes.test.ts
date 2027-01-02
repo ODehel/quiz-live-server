@@ -168,6 +168,39 @@ describe('hub token expiry (US-021)', () => {
     }, TEST_TIMEOUT_MS)
 })
 
+// US-021/CA-10 and CA-13 on the real process: index.ts gives the WebSocket route the decoder that reads the role of a real token. The buzzer of the seed renews the token
+// that the hub gave it, which is accepted, then sends one signed by the hub for the same subject with the role of the admin.
+describe('hub token renewal (US-021)', () => {
+    it('US-021/CA-10 and CA-13 renews the token of a buzzer with a token of its role, then refuses one of another role by TOKEN_MISMATCH and closes it in 4001', async () => {
+        const { port } = await startSeededHub('3600')
+        const token = await buzzerToken(port)
+        const { sub } = jwt.decode(token) as { sub: string }
+        const promoted = jwt.sign({ sub, role: 'admin' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: 3600 })
+        const socket = new WebSocket('wss://127.0.0.1:' + port + '/ws')
+        const answers: string[] = []
+        socket.on('message', data => {
+            const { type, code } = JSON.parse(rawDataToString(data)) as { type: string, code?: string }
+            answers.push(code ?? type)
+        })
+        // The hub reads the frames of a socket in order: each renewal is sent once the message before it is answered.
+        const sendWhenAnswered = async (count: number, message: object) => {
+            await vi.waitFor(() => expect(answers).toHaveLength(count), { timeout: WAIT_MS, interval: 50 })
+            socket.send(JSON.stringify(message))
+        }
+        const closing = new Promise<string>((resolve, reject) => {
+            socket.once('close', (code, reason) => resolve(code + ' ' + reason.toString()))
+            socket.once('error', reject)
+        })
+        socket.once('open', () => socket.send(JSON.stringify({ type: 'auth', token })))
+
+        await sendWhenAnswered(1, { type: 'auth_refresh', token })
+        await sendWhenAnswered(2, { type: 'auth_refresh', token: promoted })
+
+        await expect(closing).resolves.toBe('4001 Invalid token.')
+        expect(answers).toEqual(['auth_success', 'auth_success', 'TOKEN_MISMATCH'])
+    }, TEST_TIMEOUT_MS)
+})
+
 // US-003/CA-1 and CA-2 on the real process: a real `POST /api/v1/token` answers the type of the token ("Bearer") and a token that is
 // signed with HS256 and with the JWT_SECRET of the environment of the hub, which no other secret verifies. The secret differs from the
 // default of startHub, so that a generator wired to another secret (the default one included) cannot pass. The claims (CA-3) and the
