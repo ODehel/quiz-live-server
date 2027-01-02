@@ -74,7 +74,7 @@ describe("WebSocket", () => {
     let mockQuestionService: QuestionService;
     let mockUuidValidator: UuidValidator;
     let mockTokenValidator: TokenValidator;
-    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'gameStateSyncSent' | 'gameResumedSent' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected' | 'questionMediaSent' | 'soundPlayed' | 'soundNoTargets' | 'soundTargetNotConnected' | 'soundSendFailed' | 'broadcastSendFailed' | 'gameInError'>;
+    let mockWsEventReporter: Pick<WsEventReporter, 'connected' | 'tokenExpired' | 'invalidToken' | 'authenticationTimeout' | 'serverFull' | 'heartbeatTimeout' | 'tokenExpiringSoon' | 'tokenRefreshed' | 'connectionExpired' | 'authenticated' | 'disconnected' | 'sessionReplaced' | 'tokenRefreshFailed' | 'internalError' | 'rateLimited' | 'messageIgnored' | 'answerIgnored' | 'buzzIgnored' | 'buzzReceived' | 'scoresSaved' | 'intermediateRankingRequested' | 'gameStateSyncSent' | 'gameResumedSent' | 'systemSoundSent' | 'systemSoundNoTargets' | 'systemSoundSendFailed' | 'systemSoundTargetNotConnected' | 'questionMediaSent' | 'soundPlayed' | 'soundNoTargets' | 'soundTargetNotConnected' | 'soundSendFailed' | 'broadcastSendFailed' | 'gameInError'>;
     const mockMiddleware: ProtectionMiddleware = async () => { };
     let mockTokenRouteConfiguration: TokenRouteConfiguration;
     let mockThemeRouteConfiguration: ThemeRouteConfiguration;
@@ -142,6 +142,8 @@ describe("WebSocket", () => {
             internalError: vi.fn(),
             authenticated: vi.fn(),
             disconnected: vi.fn(),
+            sessionReplaced: vi.fn(),
+            tokenRefreshFailed: vi.fn(),
             rateLimited: vi.fn(),
             messageIgnored: vi.fn(),
             answerIgnored: vi.fn(),
@@ -854,7 +856,7 @@ describe("WebSocket", () => {
         clientA.close();
         clientB!.close();
         clientC!.close();
-        expect(mockWsEventReporter.authenticated).toHaveBeenLastCalledWith({ buzzersConnected: 2, adminConnected: true, buzzersMax: 5 });
+        expect(mockWsEventReporter.authenticated).toHaveBeenLastCalledWith(expect.objectContaining({ username: expect.any(String) as unknown, role: expect.any(String) as unknown, ip: expect.any(String) as unknown, buzzersConnected: 2, adminConnected: true, buzzersMax: 5 }));
     });
     it("reports authentication success without an admin connected", async () => {
         mockTokenValidator.inspectToken = vi.fn().mockReturnValue({ valid: true, reason: "valid" });
@@ -870,7 +872,7 @@ describe("WebSocket", () => {
                 resolve(parseJson(rawDataToString(data)));
             });
         });
-        expect(mockWsEventReporter.authenticated).toHaveBeenCalledWith({ buzzersConnected: 1, adminConnected: false, buzzersMax: 5 });
+        expect(mockWsEventReporter.authenticated).toHaveBeenCalledWith(expect.objectContaining({ username: expect.any(String) as unknown, role: expect.any(String) as unknown, ip: expect.any(String) as unknown, buzzersConnected: 1, adminConnected: false, buzzersMax: 5 }));
         client.close();
     });
     it("reports disconnection", async () => {
@@ -924,7 +926,7 @@ describe("WebSocket", () => {
             });
             clientA.on('error', (err) => reject(err));
         });
-        expect(mockWsEventReporter.disconnected).toHaveBeenCalledWith({ buzzersConnected: 1, adminConnected: false, buzzersMax: 5 });
+        expect(mockWsEventReporter.disconnected).toHaveBeenCalledWith(expect.objectContaining({ username: expect.any(String) as unknown, role: expect.any(String) as unknown, ip: expect.any(String) as unknown, closeCode: expect.any(Number) as unknown, buzzersConnected: 1, adminConnected: false, buzzersMax: 5 }));
     });
     it("reports a player connection to the admin", async () => {
         let receivedType: string | undefined;
@@ -1280,7 +1282,7 @@ describe("WebSocket", () => {
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const { client: player } = await connectAuthenticated(port, "token-B");
         player.close();
-        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledWith({ buzzersConnected: 0, adminConnected: true, buzzersMax: 5 }));
+        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledWith(expect.objectContaining({ username: expect.any(String) as unknown, role: expect.any(String) as unknown, ip: expect.any(String) as unknown, closeCode: expect.any(Number) as unknown, buzzersConnected: 0, adminConnected: true, buzzersMax: 5 })));
         admin.close();
     });
     it("reports that no admin is connected when the admin disconnects", async () => {
@@ -1288,7 +1290,7 @@ describe("WebSocket", () => {
         const { client: admin } = await connectAuthenticated(port, "token-A");
         const { client: player } = await connectAuthenticated(port, "token-B");
         admin.close();
-        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledWith({ buzzersConnected: 1, adminConnected: false, buzzersMax: 5 }));
+        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledWith(expect.objectContaining({ username: expect.any(String) as unknown, role: expect.any(String) as unknown, ip: expect.any(String) as unknown, closeCode: expect.any(Number) as unknown, buzzersConnected: 1, adminConnected: false, buzzersMax: 5 })));
         player.close();
     });
     it("does not tell a player that another player disconnected", async () => {
@@ -3036,7 +3038,7 @@ describe("WebSocket", () => {
         expect(mockWsEventReporter.heartbeatTimeout).toHaveBeenCalledExactlyOnceWith({ username: "user of token-B", role: "buzzer", ip: "127.0.0.1", missedPings: 3 });
         expect(registry.buzzer(buzzerSubOf("token-B"))).toBeUndefined();
         await vi.waitFor(() => expect(adminMessages).toContain("buzzer_disconnected"));
-        expect(mockWsEventReporter.disconnected).toHaveBeenCalledExactlyOnceWith({ buzzersConnected: 0, adminConnected: true, buzzersMax: maxConnections });
+        expect(mockWsEventReporter.disconnected).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ username: expect.any(String) as unknown, role: expect.any(String) as unknown, ip: expect.any(String) as unknown, closeCode: expect.any(Number) as unknown, buzzersConnected: 0, adminConnected: true, buzzersMax: maxConnections }));
         expect(vi.mocked(gamePilot.announceAllAnswered).mock.calls.length).toBe(answeredBefore + 1);
         expect(mockWsEventReporter.internalError).not.toHaveBeenCalled();
         admin.close();
@@ -3308,7 +3310,7 @@ describe("WebSocket", () => {
         tokenExpiryCallbacks()[0]?.();
 
         await expect(closing).resolves.toEqual({ code: 4002, reason: "Token expired." });
-        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledExactlyOnceWith({ buzzersConnected: 0, adminConnected: false, buzzersMax: mockWsRouteConfiguration.maxConnections }));
+        await vi.waitFor(() => expect(mockWsEventReporter.disconnected).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ username: expect.any(String) as unknown, role: expect.any(String) as unknown, ip: expect.any(String) as unknown, closeCode: expect.any(Number) as unknown, buzzersConnected: 0, adminConnected: false, buzzersMax: mockWsRouteConfiguration.maxConnections })));
         expect(registry.admin()).toBeUndefined();
     });
     it("US-021 (race between token_expired and auth_refresh) ignores an auth_refresh that arrives once the expiry of the token closed the connection: no auth_success, no report, no timer started again", async () => {

@@ -16,10 +16,12 @@ import { PinoWsEventReporter } from "./pino-ws-event-reporter";
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const ADMIN_TOKEN = "an-admin-token-that-must-never-be-journaled";
+const REFUSED_TOKEN = "a-refused-token-that-must-never-be-journaled";
+const EXPIRED_TOKEN = "an-expired-token-that-must-never-be-journaled";
 
-// US-022 CA-23, CA-24 and CA-10 on the assembled hub: the real routes and WebSockets, the real reporter writing JSON lines to a stream that the test reads.
+// US-022 CA-23, CA-24, CA-10 and CA-36 to CA-39 on the assembled hub: the real routes and WebSockets, the real reporter writing JSON lines to a stream that the test reads.
 // The real scheduler runs the timers, but the heartbeat is made to tick at once: a line of a timer is one that no message is treating.
-describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-23, CA-24, CA-10)", () => {
+describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-23, CA-24, CA-10, CA-36 to CA-39)", () => {
     let database: Database.Database;
     let server: QuizServer;
     let clients: HubClient[];
@@ -32,8 +34,10 @@ describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-
         new SqliteQuizRepository(database);
         new SqliteQuestionRepository(database);
         clients = [];
-        journal = [];
-        const stream = { write: (line: string) => { journal.push(JSON.parse(line) as Record<string, unknown>); } };
+        // The lines go to the array of this test: a connection of the test before, closed after it, writes to its own.
+        const lines: Record<string, unknown>[] = [];
+        journal = lines;
+        const stream = { write: (line: string) => { lines.push(JSON.parse(line) as Record<string, unknown>); } };
         const real = new SystemScheduler();
         const quickHeartbeat: Scheduler = { schedule: (callback, delayMs) => real.schedule(callback, delayMs === HEARTBEAT_INTERVAL_MS ? 1 : delayMs) };
         const roles = { [ADMIN_TOKEN]: UserRole.ADMIN, buzzer: UserRole.PLAYER };
@@ -41,7 +45,8 @@ describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-
             database, port: free, registry: new ConnectionRegistry({ now: () => new Date() }), scheduler: quickHeartbeat, clock: { now: () => new Date() },
             uuids: new Uuidv7Generator(), messageIds: new Uuidv7Generator(), wsEventReporter: new PinoWsEventReporter(pino({}, stream)),
             roles, buzzerUsernames: { usernameOf: sub => Promise.resolve(sub) },
-            participantResolver: { resolve: (sub: string) => Promise.resolve({ id: sub, username: sub, role: roles[sub as keyof typeof roles] ?? UserRole.PLAYER }) }
+            participantResolver: { resolve: (sub: string) => Promise.resolve({ id: sub, username: sub === ADMIN_TOKEN ? "admin" : sub, role: roles[sub as keyof typeof roles] ?? UserRole.PLAYER }) },
+            inspectToken: token => ({ valid: token !== REFUSED_TOKEN, reason: token === EXPIRED_TOKEN ? "expired" : "valid" })
         })));
     });
 
@@ -85,5 +90,57 @@ describe("The journal of the WebSocket messages on the assembled hub (US-022 CA-
     it("CA-32 writes the token of the authentication message on no line", async () => {
         await connectClient(port, clients, ADMIN_TOKEN);
         expect(JSON.stringify(journal)).not.toContain(ADMIN_TOKEN);
+    });
+    it("CA-36 says who arrives: username, role and IP, beside the summary of the connections", async () => {
+        await connectClient(port, clients, "buzzer");
+        await connectClient(port, clients, ADMIN_TOKEN);
+        const ip = events("WEBSOCKET_CONNECTED")[0]?.ip;
+        expect(ip).toEqual(expect.any(String));
+        expect(events("WEBSOCKET_AUTHENTICATED")).toEqual([
+            expect.objectContaining({ level: 30, username: "buzzer", role: "buzzer", ip, buzzers_connected: 1, admin_connected: 0 }),
+            expect.objectContaining({ level: 30, username: "admin", role: "admin", ip, buzzers_connected: 1, admin_connected: 1 })
+        ]);
+    });
+
+    it.each([
+        ["a goodbye", 1000, (client: HubClient) => client.socket.close(1000)],
+        ["no code", 1005, (client: HubClient) => client.socket.close()],
+        ["no goodbye", 1006, (client: HubClient) => client.socket.terminate()]
+    ])("CA-37 says who leaves and how: the close code of a connection that ended with %s is %s", async (_ending, closeCode, end) => {
+        const client = await connectClient(port, clients, "buzzer");
+        end(client);
+        await vi.waitFor(() => expect(events("WEBSOCKET_DISCONNECTED")).toEqual([
+            expect.objectContaining({ level: 30, username: "buzzer", role: "buzzer", ip: expect.any(String) as unknown, close_code: closeCode, buzzers_connected: 0 })
+        ]));
+    });
+
+    it.each([
+        ["a buzzer", "buzzer", "buzzer", "buzzer"],
+        ["the admin", ADMIN_TOKEN, "admin", "admin"]
+    ])("CA-38 journals %s replaced by a newer connection, with its username and role, and no disconnection for it", async (_who, token, username, role) => {
+        const replaced = await connectClient(port, clients, token);
+        const closed = new Promise<void>(resolve => replaced.socket.once("close", () => resolve()));
+        const newer = await connectClient(port, clients, token);
+        await closed;
+        // The newer connection leaves after the replaced one: its line is the only disconnection once it is written, so that the absence of the other one is not a line still to come.
+        newer.socket.close(1000);
+        await vi.waitFor(() => expect(events("WEBSOCKET_DISCONNECTED")).toHaveLength(1));
+        const arrivals = events("WEBSOCKET_CONNECTED");
+        expect(events("WEBSOCKET_SESSION_REPLACED")).toEqual([expect.objectContaining({ level: 30, username, role, ip: arrivals[1]?.ip })]);
+        expect(events("WEBSOCKET_SESSION_REPLACED")[0]).not.toHaveProperty("close_code");
+        expect(events("WEBSOCKET_DISCONNECTED")).toEqual([expect.objectContaining({ username, role, close_code: 1000, buzzers_connected: 0 })]);
+    });
+
+    it.each([
+        ["TOKEN_MISMATCH", ADMIN_TOKEN],
+        ["TOKEN_INVALID", REFUSED_TOKEN],
+        ["TOKEN_EXPIRED", EXPIRED_TOKEN]
+    ])("CA-39 journals an auth_refresh refused as %s, as a warning, with who asked and never the token", async (reason, token) => {
+        const client = await connectClient(port, clients, "buzzer");
+        const closed = new Promise<void>(resolve => client.socket.once("close", () => resolve()));
+        client.socket.send(JSON.stringify({ type: "auth_refresh", token }));
+        await closed;
+        expect(events("WEBSOCKET_TOKEN_REFRESH_FAILED")).toEqual([expect.objectContaining({ level: 40, username: "buzzer", role: "buzzer", reason })]);
+        expect(JSON.stringify(journal)).not.toContain(token);
     });
 });

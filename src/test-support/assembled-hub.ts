@@ -99,7 +99,7 @@ export function buildHub(parts: HubParts): QuizServer {
         tokenDecoder: { decode: (token: string) => ({ role: roles[token] ?? UserRole.PLAYER }) }
     };
     const adminProtection = { ...tokens, middleware: authenticationMiddleware };
-    const wsEventReporter = parts.wsEventReporter ?? Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "tokenRefreshed", "connectionExpired", "authenticated", "disconnected",
+    const wsEventReporter = parts.wsEventReporter ?? Object.fromEntries(["connected", "tokenExpired", "invalidToken", "authenticationTimeout", "serverFull", "internalError", "heartbeatTimeout", "tokenExpiringSoon", "tokenRefreshed", "connectionExpired", "authenticated", "disconnected", "sessionReplaced", "tokenRefreshFailed",
         "rateLimited", "messageIgnored", "answerIgnored", "buzzIgnored", "buzzReceived", "scoresSaved", "intermediateRankingRequested", "gameStateSyncSent", "gameResumedSent", "systemSoundSent", "systemSoundNoTargets", "systemSoundSendFailed", "systemSoundTargetNotConnected", "questionMediaSent", "soundPlayed", "soundNoTargets", "soundTargetNotConnected", "soundSendFailed", "broadcastSendFailed", "gameInError"].map(name => [name, vi.fn()])) as unknown as WsEventReporter;
     const systemSounds = new SystemSounds(registry, wsEventReporter);
     const questionTimer = new QuestionTimer();

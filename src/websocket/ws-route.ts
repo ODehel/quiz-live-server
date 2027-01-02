@@ -477,6 +477,6 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         // Each message received is given its correlation id before anything else is done with it: every line written while it is treated, awaited work included, carries it (US-022 CA-23, CA-24).
         const handleMessage = (data: RawData) => withCorrelationId(config.messageIds.generate(), () => treatMessage(data));
         socket.on('message', (data) => { void handleMessage(data); });
-        socket.on('close', () => { session.close(); });
+        socket.on('close', (code) => { session.close(code); });
     });
 }

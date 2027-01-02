@@ -6025,3 +6025,17 @@ Onze des 21 CA restent à coder, dont CA-5, 6, 11, 12, 13 et 14 réécrits. Déc
 - **Écartées.** Juger d'après la date du nom (un `touch` ou une copie fausserait la règle, et le CA dit « dernière écriture ») ; nettoyer avant l'ouverture du fichier (la ligne ne serait pas dans le fichier du jour) ; un minuteur qui nettoie pendant la soirée (YAGNI : un hub qui tourne plus de 30 jours est hors usage).
 
 **Conséquences.** Aucune dépendance. `docs/INSTALLATION-WINDOWS.md` dit la durée de conservation. CA-31 est prouvé à l'unité (suppression injectée) et pas sur le hub réel : `DEBTS.md`.
+
+## #326 — feat(websocket): name who joins, leaves or is replaced in the journal
+
+*Choix de conception de Claude (pas d'Olivier), à corriger si Olivier les veut autres. Mise en œuvre de #322, PR 4 sur 6.*
+
+**Décision.**
+1. **`WEBSOCKET_AUTHENTICATED` et `WEBSOCKET_DISCONNECTED` gardent leur récapitulatif** et reçoivent `username`, `role` et `ip` ; le second reçoit aussi `close_code`, lu sur l'événement `close` de la socket (`1005` si le client ferme sans code, `1006` sans adieu). `ConnectionSession.close` prend ce code.
+2. **`WEBSOCKET_SESSION_REPLACED`** (`INFO`) est écrit au remplacement d'un buzzer comme d'un admin, avec `username` et `role` de la connexion remplacée et l'`ip` de la nouvelle. La connexion remplacée n'écrit pas de `WEBSOCKET_DISCONNECTED` : elle ne tient plus sa place (comportement de #9, inchangé).
+3. **`WEBSOCKET_TOKEN_REFRESH_FAILED`** (`WARN`) est écrit avant l'erreur envoyée, avec `username`, `role` et `reason` = le code de l'erreur (`TOKEN_MISMATCH`, `TOKEN_EXPIRED`, `TOKEN_INVALID`), jamais le jeton.
+4. **Une seule ligne par fait** : pas de ligne pour une connexion refusée avant l'authentification (ses refus ont déjà `WEBSOCKET_AUTH_FAILED`).
+
+- **Écartées.** Un objet `identity` unique passé aux six méthodes (le reporter n'a pas besoin de la `sub`) ; journaliser le `sub` (c'est le jeton d'un buzzer : CA-32).
+
+**Conséquences.** Deux méthodes de plus sur `WsEventReporter`. Deux dettes soldées (remplacement silencieux, refus d'`auth_refresh`). Prouvé sur un hub réel dans `ws-journal-hub.test.ts`.
