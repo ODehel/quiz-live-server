@@ -48,6 +48,21 @@ describe("US-005 - SqliteQuestionRepository persists and retrieves a SPEED quest
     });
 });
 
+describe("US-005/CA-5 - A question is found by its title whatever the case of its accented letters", () => {
+    it.each([
+        ["uppercase", "Où se trouve Édimbourg", "OÙ SE TROUVE ÉDIMBOURG"],
+        ["lowercase", "OÙ SE TROUVE ÉDIMBOURG", "où se trouve édimbourg"],
+    ])("should find the question when the searched title is in %s", (_description, storedTitle, searchedTitle) => {
+        repository.insert({ ...speedQuestion, title: storedTitle });
+        expect(repository.getByTitle(searchedTitle)?.id).toBe(speedQuestion.id);
+    });
+
+    it("should not find the question when the accents differ", () => {
+        repository.insert({ ...speedQuestion, title: "Où se trouve Édimbourg" });
+        expect(repository.getByTitle("Ou se trouve Edimbourg")).toBeUndefined();
+    });
+});
+
 describe("US-005 - SqliteQuestionRepository persists and retrieves the choices of an MCQ question", () => {
     it("should return the inserted MCQ question with its choices when searched by its title", () => {
         const mcqQuestion: McqQuestion = {

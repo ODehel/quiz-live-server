@@ -5908,3 +5908,17 @@ Preuve : un `red:` par garde, et un vrai hub qui refuse les modifications puis l
 La locale de comparaison est fixée à `fr` : sous une locale turque, « Histoire » et « HISTOIRE » seraient deux noms.
 
 **Conséquences.** Les doublons déjà en base restent : chacun garde son nom tant qu'on ne le renomme pas. Questions et quiz gardent `COLLATE NOCASE` (dette réduite à eux).
+
+## #319 — fix(names): compare question titles and quiz names beyond ASCII
+
+*US-005 CA-5 et US-008 CA-4 précisés, même règle que les thèmes (#318). Solde la dette « Repli de casse des accents : questions et quiz ».*
+
+**Contexte.** `COLLATE NOCASE` ne replie que l'ASCII : « Où se trouve Édimbourg » et « OÙ SE TROUVE ÉDIMBOURG » étaient deux questions, « Culture générale » et « CULTURE GÉNÉRALE » deux quiz (CA-4 de US-008 le décrivait comme constat reporté). Les spécifications ne prescrivent pas l'inverse : elles renvoyaient ce repli à une session dédiée aux trois dossiers.
+
+**Décision.** Même règle que les thèmes : casse ignorée, lettres accentuées comprises, accents distincts, locale `fr` fixe. La règle est écrite une fois (`common/is-same-name.ts`, ex `themes/is-same-theme-name.ts`) ; les repositories de questions et de quiz comparent en JavaScript, sans migration. Le repli de `COLLATE NOCASE` reste en base comme filet.
+
+- **Choix de l'agent : l'extension aux questions et aux quiz.** Olivier a choisi la règle pour les thèmes (#318) ; elle vaut ici par la suite proposée par cette session, à corriger si Olivier la veut autre.
+- **Coût.** Les questions peuvent être nombreuses : la recherche lit deux colonnes de toute la table (id et titre), sans schéma. Mesuré sur 10 000 titres : environ 6 ms avec un collator construit une fois (50 ms avec `localeCompare` à chaque comparaison, d'où le collator partagé). Écartée, tant que ce coût reste sous la dizaine de millisecondes pour quelques milliers de lignes : une colonne du titre replié avec `UNIQUE` (migration et échec possible sur des doublons déjà en base).
+- Un quiz masqué tient son identifiant à la place de son nom : il n'est pas filtré, comme avant (aucun nom valide ne peut égaler un identifiant).
+
+**Conséquences.** Les doublons déjà en base restent, comme pour les thèmes. La recherche `?name=` des quiz reste sensible aux accents et à la casse non ASCII (dette). Les `choices` d'une question suivent `toLowerCase()` (#105), qui donne le même résultat hors cas exotiques (`İ`).

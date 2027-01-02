@@ -1,3 +1,4 @@
+import { isSameName } from "../common/is-same-name";
 import { pageOffset } from "../common/page-offset";
 import { QuestionFilter } from "./question-filter.interface";
 import { QuestionId, questionIdOf } from "./question-id";
@@ -57,12 +58,14 @@ export class SqliteQuestionRepository implements QuestionRepository {
     }
 
     getByTitle(title: string): Question | undefined {
-        const row = this.db.prepare(`${SqliteQuestionRepository.selectFrom} WHERE QST_TITLE = ? COLLATE NOCASE`).get(title) as QuestionRow | undefined;
+        // COLLATE NOCASE folds the ASCII letters only: the titles are compared here, on the two columns that name a question (#319).
+        const titles = this.db.prepare("SELECT QST_ID as id, QST_TITLE as title FROM T_QUESTION_QST").all() as { id: string, title: string }[];
+        const found = titles.find(stored => isSameName(stored.title, title));
 
-        if (row === undefined)
+        if (found === undefined)
             return undefined;
 
-        return this.rowToQuestion(row);
+        return this.getById(questionIdOf(found.id));
     }
 
     update(question: Question): void {

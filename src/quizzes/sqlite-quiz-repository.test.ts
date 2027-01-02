@@ -103,6 +103,27 @@ describe("US-008/CA-4 - SqliteQuizRepository.isNameTaken(name)", () => {
     });
 });
 
+describe("US-008/CA-4 - The name of a quiz is taken whatever the case of its accented letters", () => {
+    it.each([
+        ["uppercase", "Culture générale", "CULTURE GÉNÉRALE"],
+        ["lowercase", "CULTURE GÉNÉRALE", "culture générale"],
+    ])("should say that the name is taken when the asked name is in %s", (_description, storedName, askedName) => {
+        repository.insert(quizOf({ name: storedName }));
+
+        expect(repository.isNameTaken(askedName, ANOTHER_QUIZ_ID)).toBe(true);
+    });
+    it("should say that the name is not taken when the accents differ", () => {
+        repository.insert(quizOf());
+
+        expect(repository.isNameTaken("Culture generale", ANOTHER_QUIZ_ID)).toBe(false);
+    });
+    it("should say that the name is not taken by another quiz when the quiz asked about is the one that holds it", () => {
+        repository.insert(quizOf());
+
+        expect(repository.isNameTaken("CULTURE GÉNÉRALE", QUIZ_ID)).toBe(false);
+    });
+});
+
 describe("US-008/schema - the name of a quiz is unique whatever the case of its ASCII letters", () => {
     it("should refuse a second quiz whose name differs from the first by case only", () => {
         repository.insert(quizOf());
