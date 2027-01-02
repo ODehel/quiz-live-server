@@ -206,6 +206,7 @@ describe("WebSocket", () => {
             tokenValidator: mockTokenValidator,
             scheduler: mockScheduler,
             subjectExtractor: mockSubjectExtractor,
+            tokenDecoder: mockTokenDecoder,
             participantResolver: mockParticipantResolver,
             expirationExtractor: mockExpirationExtractor,
             clock: mockClock,

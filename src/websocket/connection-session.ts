@@ -118,7 +118,7 @@ export class ConnectionSession {
         if (this.socket.readyState !== WebSocket.OPEN) {
             return;
         }
-        const refusal = refuseRenewal(token, this.#subject, this.config);
+        const refusal = refuseRenewal(token, this.#subject, identity.role, this.config);
         if (refusal !== undefined) {
             this.socket.send(JSON.stringify(refusal.error));
             this.socket.close(refusal.close.code, refusal.close.reason);

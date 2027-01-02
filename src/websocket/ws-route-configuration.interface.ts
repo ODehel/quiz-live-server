@@ -1,6 +1,7 @@
 import { ExpirationExtractor } from "../authentication/expiration-extractor";
 import { ParticipantResolver } from "../authentication/participant-resolver.interface";
 import { SubjectExtractor } from "../authentication/subject-extractor.interface";
+import { TokenDecoder } from "../authentication/token-decoder.interface";
 import { TokenValidator } from "../authentication/token-validator.interface";
 import { Clock } from "../common/clock.interface";
 import { Scheduler } from "../common/scheduler.interface";
@@ -21,6 +22,8 @@ export interface WsRouteConfiguration {
     tokenValidator: TokenValidator;
     scheduler: Scheduler;
     subjectExtractor: SubjectExtractor;
+    // Reads the role of the token that renews the one of a connection (US-021 CA-13).
+    tokenDecoder: TokenDecoder;
     participantResolver: ParticipantResolver;
     expirationExtractor: ExpirationExtractor;
     clock: Clock;
