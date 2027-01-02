@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, fstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -120,16 +120,28 @@ describe("JournalDestination", () => {
         expect(console).toEqual(["LOGS_FILE_ERROR\n"]);
     });
 
+    it("CA-14 reports the failure of a write even when the file cannot be closed afterwards", () => {
+        const journal = new JournalDestination({ now: () => STARTED_AT }, { write: (line: string) => { console.push(line); } },
+            (descriptor) => { closeSync(descriptor); throw new Error("EIO: i/o error"); });
+        journal.onFailure(cause => failures.push(cause));
+        journal.open(logs());
+        expect(() => journal.write("one\n")).not.toThrow();
+        expect(failures).toEqual(["EIO: i/o error"]);
+        expect(console).toEqual(["one\n"]);
+    });
+
     it("CA-14 stops writing to the file after a write fails, as a full disk makes it fail, reports once, and the console goes on", () => {
         let accepted = 1;
+        let opened = -1;
         const journal = new JournalDestination({ now: () => STARTED_AT }, { write: (line: string) => { console.push(line); } },
-            (descriptor, line) => { if (accepted-- <= 0) throw new Error("ENOSPC: no space left on device"); writeSync(descriptor, line); });
+            (descriptor, line) => { opened = descriptor; if (accepted-- <= 0) throw new Error("ENOSPC: no space left on device"); writeSync(descriptor, line); });
         journal.onFailure(cause => failures.push(cause));
         journal.open(logs());
         journal.write("one\n");
         journal.write("two\n");
         journal.write("three\n");
         expect(failures).toEqual(["ENOSPC: no space left on device"]);
+        expect(() => fstatSync(opened)).toThrow(/EBADF/);
         expect(console).toEqual(["one\n", "two\n", "three\n"]);
         expect(readFileSync(file(), "utf8")).toBe("one\n");
     });

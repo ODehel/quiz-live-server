@@ -55,7 +55,10 @@ export class JournalDestination {
     private stopFile(): void {
         const descriptor = this.descriptor;
         this.descriptor = undefined;
-        if (descriptor !== undefined) closeSync(descriptor);
+        // A descriptor that cannot be closed is no reason to lose the report of the failure that led here.
+        try {
+            if (descriptor !== undefined) closeSync(descriptor);
+        } catch { /* nothing more can be done with this file */ }
     }
 }
 
