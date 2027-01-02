@@ -57,7 +57,7 @@ sequenceDiagram
         alt Nom identique à l'existant (insensible à la casse, sensible aux accents)
             S-->>C: 200 OK (inchangé, last_updated_at non modifié)
         else Nom différent
-            S->>DB: Vérifier unicité du nom (case-insensitive)
+            S->>DB: Vérifier unicité du nom (casse ignorée, accents distincts)
             alt Nom déjà pris
                 S-->>C: 409 THEME_ALREADY_EXISTS
             else Nom libre
