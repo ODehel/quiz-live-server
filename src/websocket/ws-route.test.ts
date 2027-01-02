@@ -2254,15 +2254,18 @@ describe("WebSocket", () => {
         expect(registry.admin()).toBeUndefined();
         closeAll(barrier.client);
     });
-    it("US-021/CA-10 ignores, as a message not permitted for a role not known yet, the auth_refresh of an admin whose authentication is not over, and renews nothing", async () => {
+    it.each([
+        ["US-021/CA-10", { type: "auth_refresh", token: "token-A+renewed" }],
+        ["US-009/CA-22", { type: "request_game_state" }]
+    ])("%s ignores, as a message not permitted for a role not known yet, the message %j of an admin whose authentication is not over, and answers nothing", async (_ca, message) => {
         const { reading, admin } = await authenticateAdminWhileReading();
 
-        admin.client.send(JSON.stringify({ type: "auth_refresh", token: "token-A+renewed" }));
+        admin.client.send(JSON.stringify(message));
 
         await vi.waitFor(() => expect(mockWsEventReporter.messageIgnored).toHaveBeenCalledExactlyOnceWith("127.0.0.1", "not_permitted_for_role"));
         reading.resolve(undefined);
         await vi.waitFor(() => expect(mockWsEventReporter.authenticated).toHaveBeenCalledOnce());
-        expect(admin.messages.map(message => message.type)).toEqual(["auth_success"]);
+        expect(admin.messages.map(({ type }) => type)).toEqual(["auth_success"]);
         expect(mockWsEventReporter.tokenRefreshed).not.toHaveBeenCalled();
         admin.client.close();
     });
