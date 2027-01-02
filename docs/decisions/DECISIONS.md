@@ -5848,3 +5848,23 @@ Preuve : un `red:` (le hub répondait `game_state_sync` avant l'`auth_success`),
 Preuve : tests nés verts, dix mutants tués à la main (en-têtes, corps, mot de passe, jeton, hash, secret ou clé ajoutés au journal, à un refus ou à une réponse).
 
 **Conséquences.** Le nom de compte saisi reste journalisé (US-003 CA-14 et CA-15) : un mot de passe tapé par erreur dans ce champ y serait écrit. L'URL l'est aussi, paramètres compris (`DEBTS.md`). Le test lit le niveau par défaut : les lignes `DEBUG` à venir (US-022 CA-22, CA-25, CA-26) devront le rejouer au niveau `DEBUG`.
+
+---
+
+## #316 — chore(release): version the hub with release-please, starting at 0.1.0
+
+*Demande d'Olivier du 2027-01-02 : un numéro de version conventionnel dans les trois dépôts.*
+
+**Contexte.** Le hub avait un `version` de `package.json` à `1.0.0`, jamais monté, lu par `/health` (US-020) et affiché par Angular. Aucun tag, aucun journal des changements. Les commits sont déjà conventionnels.
+
+**Décision.**
+1. SemVer, version de départ `0.1.0` dans les trois dépôts (le projet n'est pas stable : `1.0.0` sera un jalon choisi). Versions **indépendantes** d'un dépôt à l'autre.
+2. Montée **automatique** par release-please : à chaque fusion sur `main`, il ouvre ou met à jour une PR de release (`package.json`, `package-lock.json`, `CHANGELOG.md`, tag `vX.Y.Z` à la fusion de cette PR). Olivier fusionne la PR de release comme toute autre.
+3. Tant que la version est en `0.x` : `feat` monte le mineur, un changement incompatible (`!` ou `BREAKING CHANGE`) monte aussi le mineur, `fix` monte le correctif. `chore`, `docs`, `refactor`, `test` ne montent rien.
+4. `bootstrap-sha` : le SHA de `main` relevé à la dernière mise à jour de la PR ; le premier changelog ne couvre que les commits postérieurs. Ceux fusionnés entre ce SHA et cette PR y figurent aussi (sans effet sur la version s'ils sont `test`, `docs`, `refactor` ou `chore`).
+5. Affichage : `/health` lit déjà `package.json`, rien à changer côté hub.
+
+- **Écartée** : script manuel (`npm version`), CHANGELOG et tag à la charge d'Olivier.
+- **Écartée** : aligner les trois dépôts sur un seul numéro (rythmes différents, firmware flashé à la main).
+
+**Conséquences.** La PR de release est créée avec `GITHUB_TOKEN` : la CI n'y tourne pas d'elle-même (limite de GitHub). Elle ne touche que des fichiers de version ; à voir si un jeton dédié vaut la peine.
