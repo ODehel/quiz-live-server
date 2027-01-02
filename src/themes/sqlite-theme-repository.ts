@@ -1,4 +1,5 @@
 import { pageOffset } from "../common/page-offset";
+import { isSameThemeName } from "./is-same-theme-name";
 import { ThemeRepository } from "./theme-repository.interface";
 import { Theme } from "./theme.interface";
 import { Database } from 'better-sqlite3'
@@ -42,8 +43,9 @@ export class SqliteThemeRepository implements ThemeRepository {
     }
 
     getByName(name: string): Theme | undefined {
-        const theme = this.db.prepare("SELECT THM_ID as id, THM_NAME as name, THM_CREATED_AT as created_at, THM_LAST_UPDATED_AT as last_updated_at FROM T_THEME_THM WHERE THM_NAME = ? COLLATE NOCASE").get(name) as Theme | undefined;
-        return theme;
+        // COLLATE NOCASE folds the ASCII letters only: the names are compared here (#318).
+        const themes = this.db.prepare("SELECT THM_ID as id, THM_NAME as name, THM_CREATED_AT as created_at, THM_LAST_UPDATED_AT as last_updated_at FROM T_THEME_THM").all() as Theme[];
+        return themes.find(theme => isSameThemeName(theme.name, name));
     }
 
     isUsedInQuestions(id: string): boolean {

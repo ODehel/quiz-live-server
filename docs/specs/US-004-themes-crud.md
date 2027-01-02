@@ -27,7 +27,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-1 | Créer un thème avec un nom valide | `201 Created` avec le thème créé (id, name, created_at, last_updated_at: null) |
 | CA-2 | Le nom est normalisé avant validation (trim + collapse des espaces multiples) | `"  Science   fiction  " → "Science fiction"` |
 | CA-3 | Le nom doit respecter la regex `/^[\p{Lu}][\p{L}\p{N} '\-]{1,38}[\p{L}\p{N}]$/u`. Jugé après `name` mal typé, manquant ou `null` et après les champs inconnus (CA-7), avant le `409` (CA-4) ; le message est normatif (décision #101, section « Messages de `VALIDATION_ERROR` du `POST` ») | Entre 3 et 40 caractères, commence par une majuscule, finit par une lettre ou un chiffre |
-| CA-4 | L'unicité du nom est insensible à la casse | `"Musique"` existe → `"MUSIQUE"` retourne `409 Conflict` |
+| CA-4 | L'unicité du nom est insensible à la casse, lettres accentuées comprises, mais pas aux accents (décision #318, même règle que CA-22) | `"Musique"` existe → `"MUSIQUE"` retourne `409 Conflict` ; `"Géographie"` existe → `"GÉOGRAPHIE"` retourne `409`, `"Geographie"` est créé |
 | CA-5 | L'ID est un UUIDv7 généré côté Node.js | Format UUID standard (8-4-4-4-12) |
 | CA-6 | Les horodatages sont en ISO 8601 UTC, générés côté Node.js | `created_at` rempli, `last_updated_at` à `null` |
 | CA-7 | Le body ne doit contenir que le champ `name`. Jugé après `name` mal typé, manquant ou `null`, avant la forme du nom (décision #101, comme #9 et #10) | Champs inconnus → `400 UNKNOWN_FIELDS` |
@@ -47,7 +47,7 @@ Une requête `POST /api/v1/themes` est jugée dans cet ordre ; le premier contr�
 | 6 | `name` manquant ou `null` | `400 VALIDATION_ERROR`, `Theme name is required.` | CA-3 |
 | 7 | Champ inconnu dans le body | `400 UNKNOWN_FIELDS` | CA-7 |
 | 8 | Forme du `name` après normalisation (trim, collapse, regex) | `400 VALIDATION_ERROR`, `Theme name must be 3 to 40 characters, start with an uppercase letter, end with a letter or digit, and contain only letters, digits, spaces, apostrophes and hyphens.` | CA-2, CA-3 |
-| 9 | Nom déjà pris par un thème existant (insensible à la casse) | `409 THEME_ALREADY_EXISTS` | CA-4 |
+| 9 | Nom déjà pris par un thème existant (insensible à la casse, sensible aux accents) | `409 THEME_ALREADY_EXISTS` | CA-4 |
 
 Précisions (décision #101) :
 - Le rang 1 reprend les décisions existantes : le `429` passe avant l'authentification (#96), l'authentification et le rôle avant tout jugement du corps (#31, #92 ; annexe `SECURITE-TRANSVERSALE.md`). Elles ne sont pas redécidées ici.
@@ -235,7 +235,7 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/themes" \
   -d '{}'
 ```
 
-**CA-4** — Doublon de nom (insensible à la casse) → `409 THEME_ALREADY_EXISTS`
+**CA-4** — Doublon de nom (insensible à la casse, sensible aux accents) → `409 THEME_ALREADY_EXISTS`
 
 ```bash
 # Prérequis : le thème "Musique" existe déjà (cf. CA-1)
@@ -465,7 +465,7 @@ Voir les [Conventions techniques](../shared/CONVENTIONS-TECHNIQUES.md) pour la s
 CREATE TABLE T_THEME_THM
 (
     THM_ID              TEXT PRIMARY KEY,
-    THM_NAME            TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    THM_NAME            TEXT NOT NULL,
     THM_CREATED_AT      TEXT NOT NULL,
     THM_LAST_UPDATED_AT TEXT DEFAULT NULL
 );
@@ -479,7 +479,7 @@ Entrée brute
   → 2. Collapse (espaces multiples → espace simple)
   → 3. Vérification non vide
   → 4. Validation regex : /^[\p{Lu}][\p{L}\p{N} '\-]{1,38}[\p{L}\p{N}]$/u
-  → 5. Vérification unicité (COLLATE NOCASE) en base
+  → 5. Vérification unicité (casse ignorée, accents distincts)
 ```
 
 ### Versioning API
@@ -572,7 +572,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 
 | Code erreur | Code HTTP | Message | Contexte |
 |---|---|---|---|
-| `THEME_ALREADY_EXISTS` | `409` | `"A theme with this name already exists."` | Doublon de nom (comparaison insensible à la casse) |
+| `THEME_ALREADY_EXISTS` | `409` | `"A theme with this name already exists."` | Doublon de nom (comparaison insensible à la casse, sensible aux accents) |
 | `THEME_HAS_QUESTIONS` | `409` | `"Cannot delete this theme: questions are still associated with it."` | Suppression d'un thème avec questions liées |
 
 ---
@@ -599,11 +599,11 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 
 ### Unicité insensible à la casse
 
-L'unicité du nom repose sur `COLLATE NOCASE` dans SQLite. La contrainte `UNIQUE` de la table gère nativement ce cas. Côté application, la vérification d'unicité avant insertion/mise à jour doit également être insensible à la casse pour fournir un message d'erreur clair (`409`) plutôt qu'une erreur SQL brute.
+Deux noms sont le même quand ils ne diffèrent que par la casse, lettres accentuées comprises : « Géographie » et « GÉOGRAPHIE » sont un seul nom, « Geographie » en est un autre (décision #318). `COLLATE NOCASE` de SQLite ne replie que les lettres ASCII et ne suffit pas : l'unicité est vérifiée par l'application avant l'insertion ou la mise à jour, avec la même règle que le nom identique du `PUT` (CA-22). La table ne porte pas de contrainte `UNIQUE` (`DEBTS.md`).
 
 ### PUT sans changement réel
 
-Lorsqu'un `PUT` est effectué avec un nom identique à l'existant (comparaison insensible à la casse), la colonne `THM_LAST_UPDATED_AT` ne doit **pas** être mise à jour. Le serveur doit comparer le nom normalisé entrant avec le nom stocké (insensible à la casse) avant de décider de mettre à jour l'horodatage.
+Lorsqu'un `PUT` est effectué avec un nom identique à l'existant (comparaison insensible à la casse, sensible aux accents), la colonne `THM_LAST_UPDATED_AT` ne doit **pas** être mise à jour. Le serveur doit comparer le nom normalisé entrant avec le nom stocké selon cette règle avant de décider de mettre à jour l'horodatage.
 
 ### Suppression avec dépendances
 
