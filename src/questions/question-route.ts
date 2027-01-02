@@ -20,6 +20,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { sendErrorBody } from "../common/send-error-body";
 import { rejectInvalidBodyId } from "../common/reject-invalid-body-id";
 import { isJsonObject } from "../common/find-body-refusal";
+import { ignoreRequestBody } from "../common/ignore-request-body";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
 import { removeTextPlainParser } from "../common/remove-text-plain-parser";
 import questionMediaRoute from "./question-media-route";
@@ -166,11 +167,7 @@ export default async function questionRoute(app: FastifyInstance, options: Quest
     });
 
     app.register((instance) => {
-        for (const contentType of ['application/json', 'text/plain']) {
-            instance.addContentTypeParser(contentType, { parseAs: 'string' }, (_req, _body, done) => {
-                done(null, null);
-            });
-        }
+        ignoreRequestBody(instance);
         instance.delete('/api/v1/questions/:id', async (request, reply) => {
             const { id } = request.params as { id: string };
 
