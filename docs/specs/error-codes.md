@@ -44,7 +44,7 @@ Codes communs à **toutes les US**, appliquées globalement par le serveur :
 
 | Code erreur | Code HTTP | Message | Contexte |
 |---|---|---|---|
-| `THEME_ALREADY_EXISTS` | `409` | `"A theme with this name already exists."` | Doublon de nom de thème (comparaison insensible à la casse) |
+| `THEME_ALREADY_EXISTS` | `409` | `"A theme with this name already exists."` | Doublon de nom de thème (comparaison insensible à la casse, sensible aux accents) |
 | `THEME_HAS_QUESTIONS` | `409` | `"Cannot delete this theme: questions are still associated with it."` | Suppression d'un thème avec questions liées |
 
 ---

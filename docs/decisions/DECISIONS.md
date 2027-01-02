@@ -5891,3 +5891,18 @@ Preuve : tests nés verts, dix mutants tués à la main (en-têtes, corps, mot d
 Preuve : un `red:` par garde, et un vrai hub qui refuse les modifications puis les accepte une fois la partie supprimée.
 
 **Conséquences.** `NO_MORE_QUESTIONS` n'est plus atteignable, et un quiz ne peut plus être réduit entre un crash et la reprise. Une partie terminée ou en erreur ne garde rien. Un test du hub modifiait le quiz d'une partie active : il termine désormais la partie d'abord.
+
+---
+
+## #318 — fix(themes): compare theme names case-insensitively beyond ASCII
+
+*US-004 CA-4 précisé, même règle que CA-22 (#302). Cible n°15 du lot d'audit du hub. Solde la part « thèmes » de la dette « Repli de casse des accents ». Choix d'Olivier le 2027-01-02 (carte de décision).*
+
+**Contexte.** L'unicité passait par `COLLATE NOCASE`, qui ne replie que l'ASCII : « Géographie » et « GÉOGRAPHIE » étaient deux thèmes à la création, mais un seul nom au renommage (#302).
+
+**Décision.** Une seule règle du « même nom » pour les thèmes, à la création comme au renommage : casse ignorée, lettres accentuées comprises, accents distincts. « GÉOGRAPHIE » répond `409` si « Géographie » existe ; « Geographie » est créé. La règle est écrite une fois (`is-same-theme-name.ts`) et le repository compare les noms en JavaScript (choix de l'agent : une lecture de la table, courte, sans migration).
+
+- **Écartées par Olivier** : ignorer aussi les accents ; garder le repli ASCII.
+- **Écartée** : une colonne du nom replié avec `UNIQUE` (migration, pour une course impossible dans un processus synchrone).
+
+**Conséquences.** Les doublons déjà en base restent : chacun garde son nom tant qu'on ne le renomme pas. Questions et quiz gardent `COLLATE NOCASE` (dette réduite à eux).

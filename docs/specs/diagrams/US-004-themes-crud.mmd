@@ -33,7 +33,7 @@ flowchart TD
         POST_UF -->|"Non"| POST_NORM["Trim + Collapse du nom"]
         POST_NORM --> POST_REGEX{"Regex valide ?\n3–40 car., majuscule,\nlettre/chiffre à la fin"}
         POST_REGEX -->|"Non"| PE400c["400 VALIDATION_ERROR"]
-        POST_REGEX -->|"Oui"| POST_UNIQ{"Nom déjà existant ?\nCOLLATE NOCASE"}
+        POST_REGEX -->|"Oui"| POST_UNIQ{"Nom déjà existant ?\ncasse ignorée, accents distincts"}
         POST_UNIQ -->|"Oui"| PE409["409 THEME_ALREADY_EXISTS"]
         POST_UNIQ -->|"Non"| POST_INS["Générer UUIDv7 + created_at\nINSERT INTO T_THEME_THM"]
         POST_INS --> P201(["201 Created\n{ id, name, created_at,\nlast_updated_at: null }"])
@@ -80,7 +80,7 @@ flowchart TD
         PUT_NORM -->|"Invalide"| PUE400e["400 VALIDATION_ERROR"]
         PUT_NORM -->|"Valide"| PUT_FIND{"Thème trouvé ?"}
         PUT_FIND -->|"Non"| PUE404["404 NOT_FOUND"]
-        PUT_FIND -->|"Oui"| PUT_SAME{"Nom identique\nà l'existant ?\nCOLLATE NOCASE"}
+        PUT_FIND -->|"Oui"| PUT_SAME{"Nom identique\nà l'existant ?\ncasse ignorée, accents distincts"}
         PUT_SAME -->|"Oui"| PU200a(["200 OK — Aucune modification\nlast_updated_at non modifié"])
         PUT_SAME -->|"Non"| PUT_UNIQ{"Nom déjà pris\npar un autre thème ?"}
         PUT_UNIQ -->|"Oui"| PUE409["409 THEME_ALREADY_EXISTS"]

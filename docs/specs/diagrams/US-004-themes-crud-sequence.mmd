@@ -54,7 +54,7 @@ sequenceDiagram
     alt Thème introuvable
         S-->>C: 404 NOT_FOUND
     else Thème trouvé
-        alt Nom identique à l'existant (insensible à la casse)
+        alt Nom identique à l'existant (insensible à la casse, sensible aux accents)
             S-->>C: 200 OK (inchangé, last_updated_at non modifié)
         else Nom différent
             S->>DB: Vérifier unicité du nom (case-insensitive)
