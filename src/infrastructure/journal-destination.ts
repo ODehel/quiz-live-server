@@ -36,10 +36,11 @@ export class JournalDestination {
 
     open(directory: string): void {
         this.opened = true;
+        const waiting = this.waiting.splice(0);
         this.tryFile(() => {
             mkdirSync(directory, { recursive: true });
             this.descriptor = openSync(join(directory, nameOfFileStartedAt(this.clock.now())), "a");
-            this.waiting.splice(0).forEach(line => this.writeToFile(this.descriptor!, line));
+            waiting.forEach(line => this.writeToFile(this.descriptor!, line));
         });
     }
 
