@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "fc48f855ed92d05a8bca36c784275e6ab1918155",
+  "bump-minor-pre-major": true,
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "quiz-live-server",
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}
