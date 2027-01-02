@@ -3,11 +3,13 @@ import { InvalidMediaTypeError } from "../common/invalid-media-type-error";
 import { isOfFormat, UploadedMedia } from "../common/media-formats";
 import { MediaStorage } from "../common/media-storage.interface";
 import { NotFoundError } from "../common/not-found-error";
+import { ActiveGameQuestions } from "./active-game-questions.interface";
 import { MEDIA_FORMATS, mediaFilename, MediaType } from "./media-format";
 import { MediaNotFoundError } from "./media-not-found-error";
 import { MediaReporter } from "./media-reporter.interface";
 import { MediaService } from "./media-service.interface";
 import { QuestionMediaRemover } from "./question-media-remover.interface";
+import { QuestionBeingPlayedError } from "./question-being-played-error";
 import { questionIdOf } from "./question-id";
 import { QuestionRepository } from "./question-repository.interface";
 import { Question } from "./question.interface";
@@ -22,7 +24,7 @@ const withPath = (question: Question, type: MediaType, path: string | null): Que
 const filenameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 export class DefaultMediaService implements MediaService, QuestionMediaRemover {
-    constructor(private clock: Clock, private questionRepository: QuestionRepository, private storage: MediaStorage, private reporter: MediaReporter) {
+    constructor(private clock: Clock, private questionRepository: QuestionRepository, private storage: MediaStorage, private reporter: MediaReporter, private activeGame: ActiveGameQuestions) {
     }
 
     async upload(questionId: string, type: MediaType, file: UploadedMedia): Promise<Question> {
@@ -31,6 +33,7 @@ export class DefaultMediaService implements MediaService, QuestionMediaRemover {
         }
 
         const question = this.getExistingQuestion(questionId);
+        this.rejectQuestionBeingPlayed(question);
         const previousPath = pathOf(question, type);
         const previousFilename = previousPath === null ? null : filenameOf(previousPath);
         const filename = mediaFilename(questionId, type);
@@ -62,6 +65,7 @@ export class DefaultMediaService implements MediaService, QuestionMediaRemover {
             throw new MediaNotFoundError();
         }
 
+        this.rejectQuestionBeingPlayed(question);
         const filename = filenameOf(path);
 
         await this.removeFile(questionId, type, filename);
@@ -91,6 +95,12 @@ export class DefaultMediaService implements MediaService, QuestionMediaRemover {
         }
 
         return question;
+    }
+
+    private rejectQuestionBeingPlayed(question: Question): void {
+        if (this.activeGame.isInActiveGame(question.id)) {
+            throw new QuestionBeingPlayedError();
+        }
     }
 
     // An old file that cannot be removed (already absent, for instance) must not stop the operation: it is reported.

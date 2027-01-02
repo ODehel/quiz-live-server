@@ -33,7 +33,7 @@ const hub = useUploadFixture();
 function startServer(maxRequestsPerMinute?: number): Promise<void> {
     const questionRepository = new SqliteQuestionRepository(hub.database);
     const clock = { now: () => NOW };
-    const mediaService = new DefaultMediaService(clock, questionRepository, hub.storage, new PinoMediaReporter(hub.logger));
+    const mediaService = new DefaultMediaService(clock, questionRepository, hub.storage, new PinoMediaReporter(hub.logger), unusedQuestionUsage());
     return hub.start(clock, {
         maxRequestsPerMinute,
         questionRoute: {
