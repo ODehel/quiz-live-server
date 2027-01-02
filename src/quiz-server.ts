@@ -2,7 +2,7 @@ import { useInvalidJsonErrorHandler } from "./common/invalid-json-error-handler"
 import Fastify, { FastifyInstance, LogController, InjectOptions, LightMyRequestResponse } from 'fastify';
 import fastifyWebsocket from '@fastify/websocket';
 import { QuizServerConfigurations } from './quiz-server-configuration.interface';
-import applicationRoute from './routes/application-route';
+import applicationRoute, { APPLICATION_PAGE } from './routes/application-route';
 import healthRoute from './routes/health-route';
 import wsRoute from './websocket/ws-route';
 import tokenRoute from './authentication/token-route';
@@ -76,7 +76,7 @@ export class QuizServer {
             api.register(tokenRoute, this.configurations.token);
             api.register(certificateRoute, this.configurations.certificate);
             this.registerResourceRoutes(api);
-            api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.configurations.theme.tokenValidator, tokenDecoder: this.configurations.theme.tokenDecoder, publicUrls: ['/api/v1/token', '/api/v1/health'] });
+            api.register(notFoundRoute, { routeCatalog: this.routeCatalog, tokenValidator: this.configurations.theme.tokenValidator, tokenDecoder: this.configurations.theme.tokenDecoder, publicUrls: ['/api/v1/token', '/api/v1/health'], applicationPage: this.configurations.application.get(APPLICATION_PAGE) });
         });
     }
 
