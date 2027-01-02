@@ -5919,6 +5919,6 @@ La locale de comparaison est fixée à `fr` : sous une locale turque, « Histoir
 
 - **Choix de l'agent : l'extension aux questions et aux quiz.** Olivier a choisi la règle pour les thèmes (#318) ; elle vaut ici par la suite proposée par cette session, à corriger si Olivier la veut autre.
 - **Coût.** Les questions peuvent être nombreuses : la recherche lit deux colonnes de toute la table (id et titre), sans schéma. Mesuré sur 10 000 titres : environ 6 ms avec un collator construit une fois (50 ms avec `localeCompare` à chaque comparaison, d'où le collator partagé). Écartée, tant que ce coût reste sous la dizaine de millisecondes pour quelques milliers de lignes : une colonne du titre replié avec `UNIQUE` (migration et échec possible sur des doublons déjà en base).
-- Le nom d'un quiz masqué n'entre pas dans la comparaison (il tient son identifiant à la place, `IS_LISTED`).
+- Un quiz masqué tient son identifiant à la place de son nom : il n'est pas filtré, comme avant (aucun nom valide ne peut égaler un identifiant).
 
 **Conséquences.** Les doublons déjà en base restent, comme pour les thèmes. La recherche `?name=` des quiz reste sensible aux accents et à la casse non ASCII (dette). Les `choices` d'une question suivent `toLowerCase()` (#105), qui donne le même résultat hors cas exotiques (`İ`).
