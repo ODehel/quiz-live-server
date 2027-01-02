@@ -1426,6 +1426,27 @@ describe('US-005/CA-30 - Reject invalid pagination parameters of the list of que
     });
 });
 
+describe('US-005/CA-30 - The page of the list of questions is bounded by the largest safe integer', () => {
+    beforeEach(() => {
+        mockQuestionService.getAll = vi.fn().mockReturnValue({ data: [], page: 1, limit: 20, total: 0, total_pages: 0 });
+    });
+
+    it('should accept the greatest page', async () => {
+        const response = await app.inject({ method: 'GET', url: '/api/v1/questions?page=9007199254740991' });
+
+        expect(response.statusCode).toBe(200);
+        expect(mockQuestionService.getAll).toHaveBeenCalledExactlyOnceWith(9007199254740991, 20, expect.anything());
+    });
+
+    it('should reject the page just above it and not ask the service', async () => {
+        const response = await app.inject({ method: 'GET', url: '/api/v1/questions?page=9007199254740992' });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ status: 400, error: 'INVALID_PAGINATION', message: 'Invalid pagination parameters.' });
+        expect(mockQuestionService.getAll).not.toHaveBeenCalled();
+    });
+});
+
 describe('US-005/CA-54 - Hide technical details of an unexpected error on GET /', () => {
     it('should translate an unexpected error into a 500 INTERNAL_SERVER_ERROR response without technical details', async () => {
         mockQuestionService.getAll = vi.fn(() => {
