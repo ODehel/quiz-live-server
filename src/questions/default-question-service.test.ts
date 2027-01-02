@@ -21,6 +21,7 @@ import { Pagination } from "../common/pagination.interface";
 import { QuestionUsage } from "./question-usage.interface";
 import { QuestionInQuizError } from "./question-in-quiz-error";
 import { QuestionInGameError } from "./question-in-game-error";
+import { QuestionBeingPlayedError } from "./question-being-played-error";
 import { QuestionMediaRemover } from "./question-media-remover.interface";
 import { questionIdOf } from "./question-id";
 
@@ -2530,6 +2531,34 @@ function captureError(action: () => unknown): unknown {
     }
     return undefined;
 }
+
+describe("US-005/CA-43a and US-007/CA-19a - When the service updates a question of the quiz of the active game", () => {
+    const id = questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa388");
+    const fields = { theme_id: "018e4f5a-8c3b-7d2e-9f1a-4b5c6d7e8f9a", title: "Quel est le plus grand océan du monde ?", correct_answer: "Pacifique", level: 2, time_limit: 15, points: 20 };
+    const stored: Question = { ...fields, id, type: "SPEED", image_path: null, audio_path: null, created_at: "2026-04-01T10:00:00.000Z", last_updated_at: null };
+    const put = (changes: object) => defaultQuestionService.updateQuestion(id, { ...fields, ...changes, type: "SPEED" });
+    const patch = (changes: Record<string, unknown>) => defaultQuestionService.patchQuestion(id, changes);
+
+    beforeEach(() => {
+        questionRepository.getById = vi.fn().mockReturnValue(stored);
+        vi.mocked(questionUsage.isInActiveGame).mockImplementation(questionId => questionId === id);
+    });
+
+    it.each([["PUT", put], ["PATCH", patch]])("should refuse a %s that changes the question with a QuestionBeingPlayedError and write nothing", (_method, update) => {
+        expect(() => update({ points: 25 })).toThrow(QuestionBeingPlayedError);
+        expect(questionRepository.update).not.toHaveBeenCalled();
+    });
+
+    it.each([["PUT", put], ["PATCH", patch]])("should answer the stored question to a %s that repeats it", (_method, update) => {
+        expect(update({})).toBe(stored);
+    });
+
+    it("should refuse the title of another question with a ConflictError first", () => {
+        questionRepository.getByTitle = vi.fn().mockReturnValue({ ...stored, id: questionIdOf("019d6c17-1c08-7161-9358-fe4a116fa389") });
+
+        expect(() => put({ points: 25 })).toThrow(ConflictError);
+    });
+});
 
 describe("US-007 - When the service patches a question", () => {
     const id = "019d6c17-1c08-7161-9358-fe4a116fa388";
