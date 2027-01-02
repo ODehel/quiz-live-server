@@ -34,7 +34,7 @@ import { GameRecovery } from './games/game-recovery';
 import { PinoGameRecoveryReporter } from './games/pino-game-recovery-reporter';
 import { PinoWsEventReporter } from './websocket/pino-ws-event-reporter';
 import { SystemSounds } from './websocket/system-sounds';
-import pino from 'pino';
+import { createJournalLogger } from './common/journal-logger';
 import { WsConnectionPolicy } from './websocket/ws-connection-policy';
 import { ConnectionRegistry } from './websocket/connection-registry';
 import { QuestionTimer } from './websocket/question-timer';
@@ -99,6 +99,8 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     // Read again at each send: the box can change the address of the hub without a restart.
     const mediaBaseUrl = (): string => readServerBaseUrl(process.env, port, network);
     const clock = new SystemClock();
+    // The only logger of the hub (US-022 CA-5): every reporter and Fastify write through it.
+    const logger = createJournalLogger(clock);
     // Made on the first start, in the working directory of the hub like the database and the uploads, then reused (US-024/CA-1 and CA-2).
     const certificate = await new DiskHubCertificate(resolve('tls'), () => selfSignedCertificate(clock)).read();
     const processEnvironment: ProcessEnvironment = new ProcessEnvironment();
@@ -114,19 +116,20 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     checkDatabaseWritable(database);
     const registry = new ConnectionRegistry(clock);
     const connectedBuzzers = new ConnectionRegistryConnectedBuzzers(registry);
-    const wsEventReporter = new PinoWsEventReporter(pino());
+    const wsEventReporter = new PinoWsEventReporter(logger);
     const systemSounds = new SystemSounds(registry, wsEventReporter);
 
     const quizServerConfiguration: QuizServerConfiguration = {
         clock: clock,
         network,
         uptime: new ProcessUptime(),
-        version: readPackageVersion(resolve(__dirname, '..', 'package.json'), pino()),
+        version: readPackageVersion(resolve(__dirname, '..', 'package.json'), logger),
         port: port,
         certificate,
         rateLimitMiddleware: async (app) => { await rateLimitMiddleware(app, { maxRequestsPerMinute }) },
         discovery: new UdpDiscoveryResponder(discoveryPort, datagram => answerToDiscovery(datagram, port)),
-        requestIds: new Uuidv7Generator()
+        requestIds: new Uuidv7Generator(),
+        logger
     };
 
     const hasher = new BcryptHasher();
@@ -174,7 +177,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     // The directory of the uploads is created here, at startup, relative to the working directory of the hub like the database; its files are served from it.
     const mediaStorage = new DiskMediaStorage(resolve('uploads', 'questions'));
     // The media service removes the files of a deleted question too (decision #207).
-    const mediaService = new DefaultMediaService(clock, questionRepository, mediaStorage, new PinoMediaReporter(pino()), gameRepository);
+    const mediaService = new DefaultMediaService(clock, questionRepository, mediaStorage, new PinoMediaReporter(logger), gameRepository);
     const questionRouteConfiguration: QuestionRouteConfiguration = {
         ...adminProtection,
         questionService: new DefaultQuestionService(clock, new Uuidv7Generator(), questionRepository, new ThemeRepositoryExistenceChecker(themeRepository), new UuidFormatValidator(), new RepositoriesQuestionUsage(quizRepository, gameRepository), mediaService),
@@ -206,13 +209,13 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const soundStorage = new DiskMediaStorage(resolve('uploads', 'sounds'));
     const soundRouteConfiguration: SoundRouteConfiguration = {
         ...adminProtection,
-        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), soundRepository, soundStorage, new PinoSoundReporter(pino())),
+        soundService: new DefaultSoundService(clock, new Uuidv7Generator(), soundRepository, soundStorage, new PinoSoundReporter(logger)),
         soundFiles: soundStorage,
         readerMiddleware: readerAuthenticationMiddleware,
         uuidValidator: new UuidFormatValidator()
     };
     // The game that a stop left in a question is reopened here, before the server is built and listens (US-019 CA-8); its journal waits for the hub to listen.
-    const reportRecovery = new GameRecovery(clock, gameRepository, quizQuestions, new PinoGameRecoveryReporter(pino())).run();
+    const reportRecovery = new GameRecovery(clock, gameRepository, quizQuestions, new PinoGameRecoveryReporter(logger)).run();
     const server = new QuizServer({
         server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
         question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration,

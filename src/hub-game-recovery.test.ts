@@ -59,7 +59,7 @@ describe('hub recovery of a game left in a question (US-019)', () => {
 
         expect(gameRow(gameId)).toEqual({ status: 'OPEN', question_index: 2 })
         await waitForStandardOutput(hub, '"event":"GAME_RECOVERED"')
-        expect(logged(hub, 'GAME_RECOVERED')).toEqual(expect.objectContaining({ level: 30, event: 'GAME_RECOVERED', game_id: gameId, old_status: 'QUESTION_BUZZED', new_question_index: 2 }))
+        expect(logged(hub, 'GAME_RECOVERED')).toEqual(expect.objectContaining({ level: "INFO", event: 'GAME_RECOVERED', game_id: gameId, old_status: 'QUESTION_BUZZED', new_question_index: 2 }))
     }, TEST_TIMEOUT_MS)
 
     it('US-019/CA-3 does not play again a SPEED question that nobody won and that saved no answer, left in QUESTION_CLOSED (#276)', async () => {
@@ -99,7 +99,7 @@ describe('hub recovery of a game left in a question (US-019)', () => {
 
         expect(gameRow(gameId)).toEqual({ status, question_index: 4 })
         await waitForStandardOutput(hub, '"event":"GAME_RECOVERY_NONE"')
-        expect(logged(hub, 'GAME_RECOVERY_NONE')).toEqual(expect.objectContaining({ level: 30, event: 'GAME_RECOVERY_NONE' }))
+        expect(logged(hub, 'GAME_RECOVERY_NONE')).toEqual(expect.objectContaining({ level: "INFO", event: 'GAME_RECOVERY_NONE' }))
         expect(logged(hub, 'GAME_RECOVERED')).toBeUndefined()
     }, TEST_TIMEOUT_MS)
 
@@ -116,7 +116,7 @@ describe('hub recovery of a game left in a question (US-019)', () => {
         const { hub } = await startHubOnFreePort({ SQLITE_DB_PATH: databasePath() })
 
         await waitForStandardOutput(hub, '"event":"GAME_RECOVERY_FAILED"')
-        expect(logged(hub, 'GAME_RECOVERY_FAILED')).toEqual(expect.objectContaining({ level: 50, event: 'GAME_RECOVERY_FAILED', game_id: gameId, error: 'disk full' }))
+        expect(logged(hub, 'GAME_RECOVERY_FAILED')).toEqual(expect.objectContaining({ level: "ERROR", event: 'GAME_RECOVERY_FAILED', game_id: gameId, error: 'disk full' }))
         expect(gameRow(gameId)).toEqual({ status: 'QUESTION_OPEN', question_index: 4 })
     }, TEST_TIMEOUT_MS)
 })
