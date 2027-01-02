@@ -10,7 +10,7 @@ const invalidJsonBodyCodes = ['FST_ERR_CTP_INVALID_JSON_BODY', 'FST_ERR_CTP_EMPT
 export function useInvalidJsonErrorHandler(plugin: FastifyInstance): void {
     const inheritedErrorHandler = plugin.errorHandler;
     plugin.setErrorHandler<FastifyError>((error, request, reply) => {
-        if (error.code !== undefined && invalidJsonBodyCodes.includes(error.code)) {
+        if (invalidJsonBodyCodes.some(code => code === error.code)) {
             sendErrorBody(reply, { status: 400, error: INVALID_JSON, message: 'Request body must be valid JSON.' });
         } else if (isClientError(error)) {
             inheritedErrorHandler.call(plugin, error, request, reply);
