@@ -2256,7 +2256,8 @@ describe("WebSocket", () => {
     });
     it.each([
         ["US-021/CA-10", { type: "auth_refresh", token: "token-A+renewed" }],
-        ["US-009/CA-22", { type: "request_game_state" }]
+        ["US-009/CA-22", { type: "request_game_state" }],
+        ["US-009/CA-22", { type: "trigger_title" }]
     ])("%s ignores, as a message not permitted for a role not known yet, the message %j of an admin whose authentication is not over, and answers nothing", async (_ca, message) => {
         const { reading, admin } = await authenticateAdminWhileReading();
 
