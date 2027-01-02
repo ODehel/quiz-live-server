@@ -36,6 +36,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-12 | L'ID de la question est inexistant | `404 NOT_FOUND` |
 | CA-13 | L'ID de la question est mal formé | `400 INVALID_UUID` |
 | CA-14 | Le `Content-Type` de la requête n'est pas `multipart/form-data` avec un `boundary` (absent, JSON, texte, formulaire, `multipart/mixed`…) | `415 FST_ERR_CTP_INVALID_MEDIA_TYPE`, corps natif de Fastify (décision #198, voir [SECURITE-TRANSVERSALE](../shared/SECURITE-TRANSVERSALE.md)) |
+| CA-14a | **Ajouté (décision #317).** Upload sur une question du quiz de la partie active (`PENDING` comprise, #117) | `409 QUESTION_IN_GAME`, ni le disque ni la base ne changent |
 
 ### Suppression d'un média — `DELETE /api/v1/questions/:id/media/:type`
 
@@ -48,6 +49,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-19 | `:type` contient une valeur autre que `image` ou `audio` | `400 VALIDATION_ERROR` |
 | CA-20 | L'ID de la question est inexistant | `404 NOT_FOUND` |
 | CA-21 | L'ID de la question est mal formé | `400 INVALID_UUID` |
+| CA-21a | **Ajouté (décision #317).** Suppression d'un média d'une question du quiz de la partie active | `409 QUESTION_IN_GAME`, ni le disque ni la base ne changent |
 
 ### Cohérence avec les endpoints existants
 
@@ -310,7 +312,7 @@ La route lit le corps avec `@fastify/multipart` (le CDC disait `multer`, qui est
 
 ### Ordre des contrôles (décision #198)
 
-`429` (compteur), `401`, `403`, `415` (type du contenu), `400 INVALID_UUID` (`:id`), lecture du corps : `413` si le fichier dépasse 10 Mo, puis `400 VALIDATION_ERROR` (`type` faux ou répété, puis `type` absent, puis `file` absent, puis second fichier), puis `400 INVALID_MEDIA_TYPE`, puis `404 NOT_FOUND`. Le `413` et le second fichier sortent pendant la lecture du corps, donc avant les contrôles de champs. Sur `DELETE`, le corps est ignoré : `401`, `403`, `400 INVALID_UUID`, `400 VALIDATION_ERROR` (`:type`), puis `404 NOT_FOUND` (question inconnue, ou question sans ce média).
+`429` (compteur), `401`, `403`, `415` (type du contenu), `400 INVALID_UUID` (`:id`), lecture du corps : `413` si le fichier dépasse 10 Mo, puis `400 VALIDATION_ERROR` (`type` faux ou répété, puis `type` absent, puis `file` absent, puis second fichier), puis `400 INVALID_MEDIA_TYPE`, puis `404 NOT_FOUND`, puis `409 QUESTION_IN_GAME` (CA-14a). Le `413` et le second fichier sortent pendant la lecture du corps, donc avant les contrôles de champs. Sur `DELETE`, le corps est ignoré : `401`, `403`, `400 INVALID_UUID`, `400 VALIDATION_ERROR` (`:type`), puis `404 NOT_FOUND` (question inconnue, ou question sans ce média), puis `409 QUESTION_IN_GAME` (CA-21a).
 
 ### Taille maximale
 

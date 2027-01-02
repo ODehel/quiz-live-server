@@ -3258,6 +3258,8 @@ Laissés ouverts volontairement, non décidés ici : (a) `GET /health` (US-020) 
 
 ## #176 — docs(specs): frame the quiz preparation milestone on the hub — pas de garde hub sur l'édition de la partie active
 
+> **Remplacée par #317** : le hub refuse de modifier le quiz, les questions et les médias de la partie active.
+
 *Q7 du cadrage. US-005 (PUT), US-008 CA-27 à 35. #140 (h) et #151 sont prolongées.*
 
 **Contexte.** Le pilote relit la question de la partie active à chaque pas (titre, propositions, correction, validation SPEED, sync), par son rang dans la liste courante du quiz (`RepositoryQuizQuestions.questionAt`). Un `PUT` d'une question (déjà livré) ou du quiz (tranche 2) de la partie active change donc ce que la partie joue. Angular désactive les liens d'édition pendant une partie (guards).
@@ -5848,3 +5850,24 @@ Preuve : un `red:` (le hub répondait `game_state_sync` avant l'`auth_success`),
 Preuve : tests nés verts, dix mutants tués à la main (en-têtes, corps, mot de passe, jeton, hash, secret ou clé ajoutés au journal, à un refus ou à une réponse).
 
 **Conséquences.** Le nom de compte saisi reste journalisé (US-003 CA-14 et CA-15) : un mot de passe tapé par erreur dans ce champ y serait écrit. L'URL l'est aussi, paramètres compris (`DEBTS.md`). Le test lit le niveau par défaut : les lignes `DEBUG` à venir (US-022 CA-22, CA-25, CA-26) devront le rejouer au niveau `DEBUG`.
+
+---
+
+## #317 — fix(quizzes): refuse to update the quiz or the questions of the active game
+
+*US-008 CA-35a, US-005 CA-43a, US-007 CA-19a, US-016 CA-14a et CA-21a. Cible n°2 du lot d'audit du hub. Remplace #176.*
+
+**Contexte.** Le pilote relit le quiz, la question et ses médias à chaque étape de la partie. Seul Angular empêchait de les modifier pendant une partie : un appel direct à l'API pouvait changer la question en cours, ou réduire le quiz et fermer la connexion du maître du jeu en `1011`.
+
+**Décision.** Choix d'Olivier (2027-01-02, carte) : tout le contenu joué est gardé, dès la partie créée.
+1. `409` au `PUT` du quiz de la partie active (`QUIZ_IN_USE`), au `PUT` et au `PATCH` de ses questions, à l'ajout et au retrait de leurs médias (`QUESTION_IN_GAME`).
+2. « Partie active » garde sa définition (#117, `PENDING` comprise) : la règle du `DELETE` du quiz.
+3. Le refus est jugé en dernier, juste avant l'écriture : les autres erreurs gardent leur rang, et une requête identique reste en `200` (choix de l'agent, comme #223 et #224).
+4. Les deux codes existants servent, avec un message propre à la modification (choix de l'agent). `QUIZ_IN_USE` reste en `403` au `DELETE` (CA-38).
+
+- **Écartées par Olivier** : laisser les médias modifiables ; ne garder que la partie démarrée ; garder #176.
+- **Écartée** : figer une copie du quiz au démarrage de la partie (migration, et le pilote lirait une autre source).
+
+Preuve : un `red:` par garde, et un vrai hub qui refuse les modifications puis les accepte une fois la partie supprimée.
+
+**Conséquences.** `NO_MORE_QUESTIONS` n'est plus atteignable, et un quiz ne peut plus être réduit entre un crash et la reprise. Une partie terminée ou en erreur ne garde rien. Un test du hub modifiait le quiz d'une partie active : il termine désormais la partie d'abord.

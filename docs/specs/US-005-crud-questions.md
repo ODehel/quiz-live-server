@@ -95,6 +95,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-41 | Le `Content-Type` doit être `application/json` | Sinon → `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` |
 | CA-42 | Le body ne doit contenir que les champs autorisés (tous les champs métier requis, `id` optionnel ; **`image_path` et `audio_path` ne sont pas gérés par ce endpoint**) | Champs inconnus (dont `image_path`/`audio_path`) → `400 UNKNOWN_FIELDS` |
 | CA-43 | Le PUT exige tous les champs métier : `type`, `theme_id`, `title`, `correct_answer`, `level`, `time_limit`, `points` (+ `choices` si MCQ). **Les champs médias `image_path` et `audio_path` ne sont ni créés, ni modifiés, ni réinitialisés par ce PUT et conservent leur valeur actuelle**. | Champ métier manquant → `400 VALIDATION_ERROR` |
+| CA-43a | **Ajouté (décision #317).** Modifier une question du quiz de la partie active (`PENDING` comprise, #117) | `409 QUESTION_IN_GAME`, rien n'est écrit ; jugé en dernier, après le titre déjà pris (CA-39) et la requête identique, qui reste en `200` (CA-37) |
 
 **Ordre des contrôles du `PUT`** (décisions #102, #30, #96) : une requête peut cumuler plusieurs erreurs, une réponse ne porte qu'un code.
 
@@ -1118,6 +1119,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 | `QUESTION_ALREADY_EXISTS` | `409` | `"A question with this title already exists."` | Doublon de titre (comparaison insensible à la casse) |
 | `THEME_HAS_QUESTIONS` | `409` | `"Cannot delete this theme: questions are still associated with it."` | Suppression d'un thème avec questions liées |
 | `QUESTION_IN_GAME` | `409` | `"Cannot delete this question: it was played in a game."` | Suppression d'une question hors de tout quiz qui a des réponses enregistrées dans une partie, ou que porte un quiz supprimé dont une partie existe encore (CA-44a, décisions #177 et #304) |
+| `QUESTION_IN_GAME` | `409` | `"Cannot update this question: it belongs to the quiz of an active game."` | Modification d'une question du quiz de la partie active (CA-43a, US-007 CA-19a, US-016 CA-14a et CA-21a) |
 
 ---
 
