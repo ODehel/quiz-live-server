@@ -278,7 +278,14 @@ describe("US-017/CA-11 to CA-14 - The jingles are listed by page on the assemble
         expect(response.json()).toEqual({ data: [], page: 3, limit: 5, total: 1, total_pages: 1 });
     });
 
-    it.each(["page=0", "page=-1", "page=A", "limit=0", "limit=101", "limit=abc"])("CA-13: answers 400 INVALID_PAGINATION to ?%s", async (query) => {
+    it("CA-12: answers 200 with no jingle to the greatest page, the largest safe integer", async () => {
+        const response = await call("GET", `${SOUNDS_URL}?page=9007199254740991`);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ data: [], page: 9007199254740991, limit: 20, total: 0, total_pages: 0 });
+    });
+
+    it.each(["page=0", "page=-1", "page=A", "page=9007199254740992", "limit=0", "limit=101", "limit=abc"])("CA-13: answers 400 INVALID_PAGINATION to ?%s", async (query) => {
         const response = await call("GET", `${SOUNDS_URL}?${query}`);
 
         expect(response.statusCode).toBe(400);
