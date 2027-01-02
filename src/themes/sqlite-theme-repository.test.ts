@@ -60,6 +60,16 @@ describe("US-004/CA-04 - Case insensitive for getById", () => {
     });
 });
 
+describe("US-004/CA-4 - A theme name is found whatever the case of its accented letters", () => {
+    it.each([
+        ["uppercase", "Géographie", "GÉOGRAPHIE"],
+        ["lowercase", "GÉOGRAPHIE", "Géographie"],
+    ])("should find the theme when the searched name is in %s", (_description, storedName, searchedName) => {
+        repository.insert({ ...theme, name: storedName });
+        expect(repository.getByName(searchedName)).toEqual({ ...theme, name: storedName });
+    });
+});
+
 describe("US-004/CA-13 - Retrieve a list of themes with pagination", () => {
     let otherTheme: Theme;
     beforeEach(() => {
