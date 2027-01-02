@@ -202,6 +202,54 @@ describe('hub token (token_type and JWT_SECRET)', () => {
     }, TEST_TIMEOUT_MS)
 })
 
+// US-009/CA-5, CA-7 and CA-8 on the real process: forged tokens are sent over a real WebSocket to a hub that verifies them for real. Each of them names the
+// buzzer of the seed, taken from a token that the hub gave and accepts: the subject is known, so that the verification of the token is the only thing that can refuse it.
+describe('hub WebSocket authentication with a forged token', () => {
+    // What the hub answers first to a client that authenticates with the token: the type of its message, or the code and the reason of the closing.
+    async function firstAnswer(port: number, token: string): Promise<string> {
+        const socket = new WebSocket('wss://127.0.0.1:' + port + '/ws')
+        socket.once('open', () => socket.send(JSON.stringify({ type: 'auth', token })))
+        try {
+            return await new Promise<string>((resolve, reject) => {
+                socket.once('message', data => resolve((JSON.parse(rawDataToString(data)) as { type: string }).type))
+                socket.once('close', (code, reason) => resolve(code + ' ' + reason.toString()))
+                socket.once('error', reject)
+            })
+        } finally {
+            socket.close()
+        }
+    }
+
+    it('US-009/CA-5, CA-7 and CA-8 accepts the token the hub gave, closes a token altered, signed otherwise or not signed in 4001, and an expired one in 4002', async () => {
+        const { port } = await startSeededHub('3600')
+        const genuine = await buzzerToken(port)
+        const [header, , signature] = genuine.split('.')
+        const { sub, role } = jwt.decode(genuine) as { sub: string, role: string }
+        const claims = { sub, role }
+        const alteredClaims = Buffer.from(JSON.stringify({ ...jwt.decode(genuine) as object, role: 'admin' })).toString('base64url')
+        const tokens = {
+            genuine,
+            altered: [header, alteredClaims, signature].join('.'),
+            otherSecret: jwt.sign(claims, 'o'.repeat(32), { algorithm: 'HS256', expiresIn: 3600 }),
+            unsigned: jwt.sign(claims, null, { algorithm: 'none', expiresIn: 3600 }),
+            otherAlgorithm: jwt.sign(claims, JWT_SECRET, { algorithm: 'HS512', expiresIn: 3600 }),
+            expired: jwt.sign(claims, JWT_SECRET, { algorithm: 'HS256', expiresIn: -1 })
+        }
+
+        const answers: Record<string, string> = {}
+        for (const [name, token] of Object.entries(tokens)) answers[name] = await firstAnswer(port, token)
+
+        expect(answers).toEqual({
+            genuine: 'auth_success',
+            altered: '4001 Invalid token.',
+            otherSecret: '4001 Invalid token.',
+            unsigned: '4001 Invalid token.',
+            otherAlgorithm: '4001 Invalid token.',
+            expired: '4002 Token expired.'
+        })
+    }, TEST_TIMEOUT_MS)
+})
+
 // Shared by the rate limit blocks of the real process (tokens, questions, themes): the requests of one address under the limit are never
 // refused, the next one is refused with the standard 429 and Retry-After 60 (decision #36), body of decision #37.
 async function expectRefusedAfter(limit: number, request: () => Promise<Response>): Promise<void> {
