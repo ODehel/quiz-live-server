@@ -48,3 +48,35 @@ describe("The files of the application", () => {
         expect(statuses).toEqual([200, 200, 404, 429]);
     });
 });
+
+describe("The addresses of the application", () => {
+    const NOT_FOUND = { status: 404, error: "NOT_FOUND", message: "The requested resource was not found." };
+
+    it.each(["/", "/login", "/pilot/play", "/content/questions/0190a1b2?page=2", "/apiary", "/?from=v1.2"])("US-025/CA-4 open its page at %s, without a token", async url => {
+        await startServer(FILES);
+
+        const response = await get(url);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.headers).toMatchObject({ "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });
+        expect(response.body).toBe(PAGE);
+    });
+    it.each([
+        ["GET", "/api/v1/unknown"], ["GET", "/api"], ["GET", "/uploads/unknown"], ["GET", "/ws/unknown"], ["GET", "/main-OLD.js"], ["GET", "/media/old.svg?v=2"], ["POST", "/login"], ["HEAD", "/login"]
+    ] as const)("US-025/CA-5 leave %s %s not found", async (method, url) => {
+        await startServer(FILES);
+
+        const response = await server.inject({ method, url });
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
+    });
+    it.each(["/", "/pilot/play", "/index.html"])("US-025/CA-1 are not found at %s on a hub without an application", async url => {
+        await startServer(new Map());
+
+        const response = await get(url);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
+    });
+});
