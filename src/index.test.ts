@@ -932,7 +932,7 @@ async function createHubDatabase(databasePath: string): Promise<void> {
 }
 
 describe('hub startup: listen refused by the system', () => {
-    it.skipIf(PRIVILEGED_PORT_SKIP !== undefined)('US-001/CA-8 refuses to start when it has no right to listen on the privileged port ' + PRIVILEGED_PORT + ': exit code 1, listen EACCES on the error output, nothing on the standard output' + SKIPPED_EACCES, async () => {
+    it.skipIf(PRIVILEGED_PORT_SKIP !== undefined)('US-001/CA-8 refuses to start when it has no right to listen on the privileged port ' + PRIVILEGED_PORT + ': exit code 1, listen EACCES on the error output, no announcement and no HUB_STARTED on the standard output' + SKIPPED_EACCES, async () => {
         // Its discovery port is not privileged: the refusal must come from listen.
         const hub = startHub(String(PRIVILEGED_PORT), { DISCOVERY_PORT: String(await freeUdpPort()) })
 
@@ -940,7 +940,9 @@ describe('hub startup: listen refused by the system', () => {
 
         expectRefusedWithoutListening(hub, exit)
         expect(hub.errors()).toMatch(/^Server starting failed: listen EACCES/m)
-        expect(hub.standardOutput()).toBe('')
+        // The journal lines written before listen (the cleanup of the journals, US-022 CA-29) are there: the hub announced nothing, and never said it listens.
+        expect(startupLines(hub)).toEqual([])
+        expect(hub.standardOutput()).not.toContain('HUB_STARTED')
         expect(await canConnect(PRIVILEGED_PORT)).toBe(false)
     }, TEST_TIMEOUT_MS)
 })
