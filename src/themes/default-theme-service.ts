@@ -5,6 +5,7 @@ import { NotFoundError } from "../common/not-found-error";
 import { Pagination } from "../common/pagination.interface";
 import { UuidGenerator } from "../common/uuid-generator.interface";
 import { ConflictError } from "../common/conflict-error";
+import { isSameThemeName } from "./is-same-theme-name";
 import { ThemeHasQuestionsError } from "./theme-has-questions-error";
 import { ThemeRepository } from "./theme-repository.interface";
 import { ThemeService } from "./theme-service.interface";
@@ -43,7 +44,7 @@ export class DefaultThemeService implements ThemeService {
         if (theme === undefined) {
             throw new NotFoundError();
         }
-        if (trimmedName.localeCompare(theme.name, undefined, { sensitivity: 'accent' }) === 0) {
+        if (isSameThemeName(trimmedName, theme.name)) {
             return theme;
         }
         this.ensureNameIsFree(trimmedName);
