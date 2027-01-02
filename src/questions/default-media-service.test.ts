@@ -5,8 +5,10 @@ import { NotFoundError } from "../common/not-found-error";
 import { SqliteThemeRepository } from "../themes/sqlite-theme-repository";
 import { DefaultMediaService } from "./default-media-service";
 import { InvalidMediaTypeError } from "../common/invalid-media-type-error";
+import { ActiveGameQuestions } from "./active-game-questions.interface";
 import { MediaNotFoundError } from "./media-not-found-error";
 import { MediaReporter } from "./media-reporter.interface";
+import { QuestionBeingPlayedError } from "./question-being-played-error";
 import { Question } from "./question.interface";
 import { SqliteQuestionRepository } from "./sqlite-question-repository";
 import { questionIdOf } from "./question-id";
@@ -25,6 +27,7 @@ let database: Database;
 let repository: SqliteQuestionRepository;
 let storage: MediaStorage;
 let reporter: MediaReporter;
+let activeGame: ActiveGameQuestions;
 let calls: string[];
 let service: DefaultMediaService;
 let question: Question;
@@ -46,7 +49,8 @@ beforeEach(() => {
     reporter = { uploaded: vi.fn(), replaced: vi.fn(), deleted: vi.fn(), deleteFileError: vi.fn() };
     const update = repository.update.bind(repository);
     vi.spyOn(repository, "update").mockImplementation(updated => { calls.push("update"); update(updated); });
-    service = new DefaultMediaService({ now: () => new Date(NOW) }, repository, storage, reporter);
+    activeGame = { isInActiveGame: vi.fn().mockReturnValue(false) };
+    service = new DefaultMediaService({ now: () => new Date(NOW) }, repository, storage, reporter, activeGame);
 });
 
 afterEach(() => {
@@ -83,6 +87,27 @@ describe("US-016/CA-1, CA-5 and CA-22 - An image is uploaded to a question", () 
 
         expect(reporter.uploaded).toHaveBeenCalledExactlyOnceWith({ questionId: QUESTION_ID, mediaType: "image", filename: `${QUESTION_ID}-image.jpg`, mimeType: "image/jpeg", sizeBytes: JPEG.length });
         expect(reporter.replaced).not.toHaveBeenCalled();
+    });
+});
+
+describe("US-016/CA-14a and CA-21a - The media of a question of the quiz of the active game are left as they are", () => {
+    beforeEach(() => {
+        vi.mocked(activeGame.isInActiveGame).mockImplementation(id => id === QUESTION_ID);
+        hold(IMAGE_PATH, null);
+    });
+
+    it.each([
+        ["an upload that replaces a media", () => service.upload(QUESTION_ID, "image", jpeg)],
+        ["an upload that adds a media", () => service.upload(QUESTION_ID, "audio", wav)],
+        ["a deletion", () => service.remove(QUESTION_ID, "image")]
+    ])("refuses %s with a QuestionBeingPlayedError, and touches neither the disk nor the base", async (_case, change) => {
+        await expect(change()).rejects.toThrow(QuestionBeingPlayedError);
+
+        expect(calls).toEqual([]);
+    });
+
+    it("refuses first the deletion of a media that the question does not have with a MediaNotFoundError", async () => {
+        await expect(service.remove(QUESTION_ID, "audio")).rejects.toThrow(MediaNotFoundError);
     });
 });
 
