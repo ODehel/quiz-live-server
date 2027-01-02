@@ -5861,7 +5861,7 @@ Preuve : tests nés verts, dix mutants tués à la main (en-têtes, corps, mot d
 1. SemVer, version de départ `0.1.0` dans les trois dépôts (le projet n'est pas stable : `1.0.0` sera un jalon choisi). Versions **indépendantes** d'un dépôt à l'autre.
 2. Montée **automatique** par release-please : à chaque fusion sur `main`, il ouvre ou met à jour une PR de release (`package.json`, `package-lock.json`, `CHANGELOG.md`, tag `vX.Y.Z` à la fusion de cette PR). Olivier fusionne la PR de release comme toute autre.
 3. Tant que la version est en `0.x` : `feat` monte le mineur, un changement incompatible (`!` ou `BREAKING CHANGE`) monte aussi le mineur, `fix` monte le correctif. `chore`, `docs`, `refactor`, `test` ne montent rien.
-4. `bootstrap-sha` : le premier changelog ne couvre que les commits postérieurs à cette PR.
+4. `bootstrap-sha` : le SHA de `main` relevé à la dernière mise à jour de la PR ; le premier changelog ne couvre que les commits postérieurs. Ceux fusionnés entre ce SHA et cette PR y figurent aussi (sans effet sur la version s'ils sont `test`, `docs`, `refactor` ou `chore`).
 5. Affichage : `/health` lit déjà `package.json`, rien à changer côté hub.
 
 - **Écartée** : script manuel (`npm version`), CHANGELOG et tag à la charge d'Olivier.
