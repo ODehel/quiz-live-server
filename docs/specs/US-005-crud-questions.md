@@ -30,7 +30,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-2 | Créer une question SPEED avec tous les champs valides | `201 Created` avec la question créée (id, type, theme_id, title, correct_answer, level, time_limit, points, image_path: null, audio_path: null, created_at, last_updated_at: null) — `choices` absent de la réponse |
 | CA-3 | Le titre est normalisé avant validation (trim + collapse des espaces multiples) | `"  Quelle est   la capitale  " → "Quelle est la capitale"` |
 | CA-4 | Le titre doit commencer par une majuscule Unicode et faire entre 10 et 250 caractères (émojis acceptés) | Sinon → `400 VALIDATION_ERROR` |
-| CA-5 | L'unicité du titre est insensible à la casse | Titre existant → `409 QUESTION_ALREADY_EXISTS` |
+| CA-5 | L'unicité du titre est insensible à la casse, lettres accentuées comprises, mais pas aux accents (décision #319) | Titre existant → `409 QUESTION_ALREADY_EXISTS` |
 | CA-6 | Le champ `type` doit valoir `"MCQ"` ou `"SPEED"` | Sinon → `400 VALIDATION_ERROR` |
 | CA-7 | Le champ `theme_id` doit référencer un thème existant | Sinon → `400 INVALID_THEME` |
 | CA-8 | Le champ `theme_id` doit être un UUID valide | Sinon → `400 INVALID_UUID` |
@@ -245,7 +245,7 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/questions" \
   }'
 ```
 
-**CA-5** — Doublon de titre (insensible à la casse) → `409 QUESTION_ALREADY_EXISTS`
+**CA-5** — Doublon de titre (insensible à la casse, sensible aux accents) → `409 QUESTION_ALREADY_EXISTS`
 
 ```bash
 # Prérequis : la question "Quelle est la capitale de la France ?" existe déjà (cf. CA-1)
@@ -1151,7 +1151,7 @@ Voir le [Catalogue centralisé des codes d'erreur](error-codes.md#1️⃣-codes-
 
 ### Unicité insensible à la casse du titre
 
-L'unicité du titre repose sur `COLLATE NOCASE` dans SQLite. La contrainte `UNIQUE` de la table gère nativement ce cas. Côté application, la vérification d'unicité avant insertion/mise à jour doit également être insensible à la casse pour fournir un message d'erreur clair (`409`) plutôt qu'une erreur SQL brute.
+Le repository compare les titres en JavaScript (décision #319) : casse ignorée sur toutes les lettres, accents distincts, locale `fr` fixe (`« Où se trouve Édimbourg »` et `« OÙ SE TROUVE ÉDIMBOURG »` sont un seul titre, `« Ou se trouve Edimbourg »` en est un autre). La vérification avant insertion ou mise à jour répond `409` plutôt qu'une erreur SQL brute. `COLLATE NOCASE` de la table reste comme filet : il ne replie que l'ASCII et refuse donc en base moins que la règle.
 
 ### Cohérence type / champs conditionnels
 

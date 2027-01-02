@@ -27,7 +27,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 | CA-1 | Créer un quiz avec un nom valide et au moins 10 questions | `201 Created` avec le quiz créé (`id`, `name`, `question_count`, `created_at`, `last_updated_at: null`) |
 | CA-2 | Le nom est normalisé avant validation (trim + collapse des espaces multiples) | `"  Mon   quiz  " → "Mon quiz"` |
 | CA-3 | Le nom doit respecter la regex `/^[\p{Lu}][\p{L}\p{N} '\-]{1,38}[\p{L}\p{N}]$/u` | Entre 3 et 40 caractères, commence par une majuscule, finit par une lettre ou un chiffre. Sinon → `400 VALIDATION_ERROR` |
-| CA-4 | L'unicité du nom est insensible à la casse des lettres ASCII (`COLLATE NOCASE`, comme les thèmes et les questions ; le repli des lettres accentuées est reporté, voir « constats reportés ») | `"Culture générale"` existe → `"CULTURE générale"` retourne `409 QUIZ_ALREADY_EXISTS` ; `"CULTURE GÉNÉRALE"` retourne `201` (`É` et `é` sont deux lettres distinctes) |
+| CA-4 | L'unicité du nom est insensible à la casse, lettres accentuées comprises, mais pas aux accents (décision #319, même règle que les thèmes, #318) | `"Culture générale"` existe → `"CULTURE GÉNÉRALE"` retourne `409 QUIZ_ALREADY_EXISTS`, `"Culture generale"` retourne `201` |
 | CA-5 | `question_ids` doit être un tableau d'au moins 10 éléments | Moins de 10 éléments → `400 VALIDATION_ERROR` |
 | CA-6 | `question_ids` ne doit pas contenir de doublons | Doublon détecté → `400 VALIDATION_ERROR` |
 | CA-7 | Chaque `question_id` doit être un UUID valide | Sinon → `400 INVALID_UUID` |
@@ -146,7 +146,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 
 **CA-14, « body non parseable → `400 INVALID_BODY` »** contredit [le catalogue des codes](error-codes.md) (`INVALID_JSON` pour un corps non parseable, `INVALID_BODY` pour du JSON valide qui n'est pas un objet). Le code répond `INVALID_BODY` au JSON valide qui n'est pas un objet et, pour un corps non parseable, le corps natif de Fastify (`400 FST_ERR_CTP_INVALID_JSON_BODY`), comme `themes/` et `questions/` (dette `INVALID_JSON`, `DEBTS.md`).
 
-**CA-4, « insensible à la casse »** (tranché par Olivier : constat reporté) : l'unicité est tenue par `COLLATE NOCASE` de la DDL ci-dessus, qui ne replie que l'ASCII, comme pour les thèmes et les questions (décision #105 pour la règle de casse). `"CULTURE générale"` est refusé quand `"Culture générale"` existe ; `"CULTURE GÉNÉRALE"` ne l'est pas : le code répond `201` et deux quiz coexistent. Le repli de casse des lettres accentuées est à traiter pour les thèmes, les questions et les quiz ensemble, dans une session dédiée (`DEBTS.md`).
+**CA-4, « insensible à la casse »** (décision #319) : le service demande au repository si le nom est pris ; celui-ci compare en JavaScript les noms des quiz listés (les quiz masqués ne tiennent pas leur nom) avec la règle des thèmes, casse ignorée sur toutes les lettres, accents distincts, locale `fr` fixe. `"CULTURE GÉNÉRALE"` est refusé quand `"Culture générale"` existe ; `"Culture generale"` est créé. `COLLATE NOCASE` de la DDL reste comme filet : il refuse en base ce que la règle refuse déjà. Les quiz déjà en base dont les noms ne diffèrent que par la casse d'une lettre accentuée coexistent toujours.
 
 **Autres constats.**
 - `QUESTION_NOT_FOUND` nomme le premier identifiant inconnu, dans l'ordre du tableau. Un identifiant est jugé par sa forme (`8-4-4-4-12`, toute version, décision #1) : l'identifiant d'exemple de CA-8 (`018e4f5a-0000-0000-0000-000000000000`, version 0) répond `404`, pas `400`.
@@ -162,7 +162,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 
 **Liste — `GET /api/v1/quizzes`**
 - **Départage** : à `created_at` égal, le quiz dont l'`id` est le plus grand vient d'abord (`created_at DESC, id DESC`, comme thèmes et questions). Cela ne signifie « le plus récent » que pour un UUIDv7, que le dépôt ne vérifie pas.
-- **`?name=`** (CA-18) : le texte est cherché tel qu'écrit dans le nom, sans distinction de casse des lettres ASCII seulement (comme CA-4 : `"GÉNÉRALE"` ne trouve pas `"générale"`). Les jokers `%` et `_` sont des caractères ordinaires : aucun nom ne peut en contenir (CA-3), donc `?name=%` répond une liste vide. Un `?name=` vide ne filtre rien. Les blancs autour du texte sont gardés (ni trim ni collapse, contrairement au `name` du `POST`, CA-2) : `?name=%20Histoire` ne trouve pas `"Histoire de France"`. Un `name` donné plusieurs fois (`?name=a&name=b`) est ignoré, comme s'il était absent. `total` et `total_pages` comptent les quiz qui passent le filtre.
+- **`?name=`** (CA-18) : le texte est cherché tel qu'écrit dans le nom, sans distinction de casse des lettres ASCII seulement (à la différence de CA-4 : `"GÉNÉRALE"` ne trouve pas `"générale"`). Les jokers `%` et `_` sont des caractères ordinaires : aucun nom ne peut en contenir (CA-3), donc `?name=%` répond une liste vide. Un `?name=` vide ne filtre rien. Les blancs autour du texte sont gardés (ni trim ni collapse, contrairement au `name` du `POST`, CA-2) : `?name=%20Histoire` ne trouve pas `"Histoire de France"`. Un `name` donné plusieurs fois (`?name=a&name=b`) est ignoré, comme s'il était absent. `total` et `total_pages` comptent les quiz qui passent le filtre.
 - **Paramètre inconnu** (`?sort=name`) : ignoré, comme sur thèmes et questions.
 - **Pagination** : les règles de thèmes et de questions (CA-20 à CA-23). Une `page` au-delà de `9007199254740991` répond `400 INVALID_PAGINATION` ; cette valeur-là est acceptée (décision #265).
 - **`question_summary`** (CA-19) : compté au moment de la lecture, par jointure sur les questions ; les niveaux `1` à `5` et les deux types `MCQ` et `SPEED` figurent toujours, à `0` quand aucune question ne les occupe ; `total` est le nombre de questions du quiz.
@@ -295,7 +295,7 @@ curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/quizzes" \
   -d '{"name": "culture générale", "question_ids": ["'$Q1'","'$Q2'","'$Q3'","'$Q4'","'$Q5'","'$Q6'","'$Q7'","'$Q8'","'$Q9'","'$Q10'"]}'
 ```
 
-**CA-4** — Nom déjà existant (insensible à la casse des lettres ASCII) → `409 QUIZ_ALREADY_EXISTS`
+**CA-4** — Nom déjà existant (insensible à la casse, sensible aux accents) → `409 QUIZ_ALREADY_EXISTS`
 
 ```bash
 curl -s -w "\n→ HTTP %{http_code}\n" -X POST "$BASE_URL/api/v1/quizzes" \
