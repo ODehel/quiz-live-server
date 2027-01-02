@@ -183,8 +183,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 reportTimerFailure(failure);
             }
         };
-        const refuseControl = () => {
-            socket.send(JSON.stringify(WS_ERROR_INVALID_STATE));
+        // The admin whose message is treated is told that it is refused; nothing is thrown when it cannot be (decision #310).
+        const refuseControl = (admin: Recipient) => {
+            sendToOne(admin, WS_ERROR_INVALID_STATE);
         };
         // The title goes to every buzzer and to the admin, whose message it answers.
         const announceTitle: AdminTreatment = (_message, admin) => {
@@ -195,9 +196,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 sendToBuzzersAnd(admin, { type: "question_open", ...announcement.question });
                 questionTimer.start(startQuestionTimer(announcement.open, TimeLimit.ofSeconds(announcement.question.time_limit).milliseconds, () => closeSpeedQuestion(announcement.open)));
             } else if (announcement.kind === "no_more_questions") {
-                socket.send(JSON.stringify(WS_ERROR_NO_MORE_QUESTIONS));
+                sendToOne(admin, WS_ERROR_NO_MORE_QUESTIONS);
             } else {
-                refuseControl();
+                refuseControl(admin);
             }
         };
         // The choices go to every buzzer and to the admin, whose message they answer; the timer of the question starts, and its end goes to every buzzer and to the admin then connected.
@@ -207,7 +208,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 sendToBuzzersAnd(admin, { type: "question_choices", ...revelation.question });
                 questionTimer.start(startQuestionTimer(revelation.open, TimeLimit.ofSeconds(revelation.question.time_limit).milliseconds, () => announceTimerEnd(revelation.open)));
             } else {
-                refuseControl();
+                refuseControl(admin);
             }
         };
         // The question is closed: its timer is cancelled and the scores saved are reported. Each buzzer connected of a participant is sent the result of that
@@ -222,9 +223,9 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 });
                 sendResults(correction, admin);
             } else if (correction.kind === "answers_pending") {
-                socket.send(JSON.stringify(WS_ERROR_ANSWERS_PENDING));
+                sendToOne(admin, WS_ERROR_ANSWERS_PENDING);
             } else {
-                refuseControl();
+                refuseControl(admin);
             }
         };
         // The SPEED question is closed: each buzzer connected of a participant is sent the result of that participant, with the correct answer as the question stores it
@@ -243,7 +244,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 config.wsEventReporter.scoresSaved({ game_id: validation.question.game_id, question_index: validation.question.question_index, participants_count: 1 });
                 sendSpeedResults(validation.question, admin);
             } else {
-                refuseControl();
+                refuseControl(admin);
             }
         };
         // The answer of the buzzer that holds the question is invalidated: that buzzer is told, then either the question closes and the results go out, with no
@@ -261,7 +262,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         const invalidateAnswer: AdminTreatment = (_message, admin) => {
             const invalidation = config.gamePilot.invalidateAnswer();
             if (invalidation.kind === "invalid_state") {
-                refuseControl();
+                refuseControl(admin);
                 return;
             }
             cancelHolderGraces();
@@ -299,7 +300,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 sendToBuzzersAnd(admin, { type: "game_completed", ranking: move.ranking });
                 systemSounds.toBuzzers("GAME_END");
             } else if (move.kind === "invalid_state") {
-                refuseControl();
+                refuseControl(admin);
             }
         };
         // The ranking between two questions goes to every buzzer connected, whether or not it has a participant, and to the admin whose message it answers; nothing is
@@ -310,7 +311,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 config.wsEventReporter.intermediateRankingRequested({ game_id: outcome.game_id, game_status: outcome.game_status, ranking_size: outcome.ranking.length });
                 sendToBuzzersAnd(admin, { type: "intermediate_ranking", ranking: outcome.ranking });
             } else {
-                refuseControl();
+                refuseControl(admin);
             }
         };
         const sendResults = (correction: CorrectedQuestion, admin: Recipient) => {
@@ -369,25 +370,25 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             }
             announceAllAnswered();
         };
-        const refuseSoundField = (field: "sound_id" | "targets") => {
-            socket.send(JSON.stringify(field === "targets" ? WS_ERROR_INVALID_TARGETS : WS_ERROR_INVALID_SOUND_ID));
+        const refuseSoundField = (admin: Recipient, field: "sound_id" | "targets") => {
+            sendToOne(admin, field === "targets" ? WS_ERROR_INVALID_TARGETS : WS_ERROR_INVALID_SOUND_ID);
         };
         // The admin asks for a sound: the buzzers connected that it names, or every one when it names none, are played it; the admin is told nothing, but when its
         // request is refused: a field of the wrong type, a sound_id missing or out of the catalogue.
-        const playRequestedSound = ({ sound_id, targets }: AcceptedFields) => {
+        const playRequestedSound: AdminTreatment = ({ sound_id, targets }, admin) => {
             const request = parseSoundRequest(sound_id, targets);
             if (request.kind === "valid") {
                 systemSounds.requested(request.soundId, request.usernames);
             } else if (request.kind === "unknown_sound") {
-                socket.send(JSON.stringify(WS_ERROR_UNKNOWN_SYSTEM_SOUND));
+                sendToOne(admin, WS_ERROR_UNKNOWN_SYSTEM_SOUND);
             } else {
-                refuseSoundField(request.field);
+                refuseSoundField(admin, request.field);
             }
         };
         // The media of the question to come goes to every buzzer and to the admin, whose message it answers, with the absolute URL of its file.
         const announceMedia: AdminTreatment = ({ media }, admin) => {
             if (media !== "image" && media !== "sound") {
-                socket.send(JSON.stringify(WS_ERROR_INVALID_MEDIA));
+                sendToOne(admin, WS_ERROR_INVALID_MEDIA);
                 return;
             }
             const lookup = config.gamePilot.announceMedia(media);
@@ -395,29 +396,29 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 const targetsReached = sendToBuzzersAnd(admin, questionMediaOf(config.mediaBaseUrl(), { question_index: lookup.question_index, media, path: lookup.path }));
                 config.wsEventReporter.questionMediaSent({ question_index: lookup.question_index, media, targets_reached: targetsReached });
             } else if (lookup.kind === "media_not_found") {
-                socket.send(JSON.stringify(WS_ERROR_MEDIA_NOT_FOUND));
+                sendToOne(admin, WS_ERROR_MEDIA_NOT_FOUND);
             } else if (lookup.kind === "no_more_questions") {
-                socket.send(JSON.stringify(WS_ERROR_NO_MORE_QUESTIONS));
+                sendToOne(admin, WS_ERROR_NO_MORE_QUESTIONS);
             } else {
-                refuseControl();
+                refuseControl(admin);
             }
         };
         // The admin plays a jingle: the buzzers connected that it names, or every one when it names none, are sent the absolute URL of its file; the admin is told
         // nothing, but when its request is refused: a field of the wrong type, a sound_id missing or not a UUID, then a jingle that is not in the database.
-        const playJingle = ({ sound_id, targets }: AcceptedFields) => {
+        const playJingle: AdminTreatment = ({ sound_id, targets }, admin) => {
             const fields = readSoundFields(sound_id, targets);
             if (fields.kind === "invalid_field") {
-                refuseSoundField(fields.field);
+                refuseSoundField(admin, fields.field);
                 return;
             }
             if (!config.uuidValidator.validate(fields.soundId)) {
-                refuseSoundField("sound_id");
+                refuseSoundField(admin, "sound_id");
                 return;
             }
             const { soundId, usernames } = fields;
             const path = config.jinglePaths.pathOf(soundId);
             if (path === undefined) {
-                socket.send(JSON.stringify(WS_ERROR_SOUND_NOT_FOUND));
+                sendToOne(admin, WS_ERROR_SOUND_NOT_FOUND);
                 return;
             }
             jinglePlayer.play(soundId, config.mediaBaseUrl() + path, usernames);
