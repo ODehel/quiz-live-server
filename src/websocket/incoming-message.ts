@@ -35,9 +35,12 @@ const SENDER_BY_TYPE = new Map<string, UserRole>([
     ["buzz", UserRole.PLAYER]
 ]);
 
+// The verdict on a message that its sender may not send: its role does not allow it, or is not known yet.
+const NOT_PERMITTED: IncomingMessageVerdict = { kind: "ignored", reason: "not_permitted_for_role" };
+
 // A request_game_state is open to both roles, but only to a connection that is registered: the state is not told to a client whose authentication is not over (US-009 CA-22).
 function classifyGameStateRequest(identity: SessionIdentity | undefined): IncomingMessageVerdict {
-    return identity === undefined ? { kind: "ignored", reason: "not_permitted_for_role" } : { kind: "request_game_state", identity };
+    return identity === undefined ? NOT_PERMITTED : { kind: "request_game_state", identity };
 }
 
 // An auth_refresh is open to both roles, but only to a connection that is registered: its identity is known.
@@ -45,14 +48,14 @@ function classifyAuthRefresh(token: unknown, identity: SessionIdentity | undefin
     if (typeof token !== "string") {
         return { kind: "malformed_token", reason: "invalid_message" };
     }
-    return identity === undefined ? { kind: "ignored", reason: "not_permitted_for_role" } : { kind: "auth_refresh", token, identity };
+    return identity === undefined ? NOT_PERMITTED : { kind: "auth_refresh", token, identity };
 }
 
 // A message of a known type is accepted from the connection whose role may send it, with its identity; from any other, it is ignored.
 function classifyKnownType(type: string, sender: UserRole, message: ClientMessageFields, identity: SessionIdentity | undefined): IncomingMessageVerdict {
     return sender === identity?.role
         ? { kind: "accepted", type, identity, value: message.value, sound_id: message.sound_id, targets: message.targets, media: message.media }
-        : { kind: "ignored", reason: "not_permitted_for_role" };
+        : NOT_PERMITTED;
 }
 
 export function classifyIncomingMessage(raw: string, identity: SessionIdentity | undefined): IncomingMessageVerdict {
