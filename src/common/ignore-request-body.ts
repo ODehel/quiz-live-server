@@ -12,8 +12,12 @@ export function ignoreJsonBody(plugin: FastifyInstance): void {
     plugin.addContentTypeParser('application/json', BODY_READ_AS_TEXT, dropBody);
 }
 
-// The routes of the plugin do not read their body, whatever the content type announced (decision #82): a parser that drops it is given for JSON, and one for any other type.
+// The routes of the plugin do not read their body, whatever the content type announced (decision #82). The header is removed before Fastify judges it: an empty one,
+// or one that is not a media type, would be answered 415 without reaching any parser.
 export function ignoreRequestBody(plugin: FastifyInstance): void {
-    ignoreJsonBody(plugin);
+    plugin.addHook('onRequest', (request, _reply, done) => {
+        delete request.headers['content-type'];
+        done();
+    });
     plugin.addContentTypeParser('*', BODY_READ_AS_TEXT, dropBody);
 }
