@@ -24,10 +24,10 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu | État |
 |---|---|---|---|
-| CA-5 | Le hub n'a qu'un logger `pino`, créé par la composition (`src/index.ts`) et injecté à ceux qui journalisent, Fastify compris | Aucun autre `pino()` dans le code de production ; aucun module n'importe le logger comme une variable globale | À coder (PR 1) |
-| CA-6 | Toute ligne contient `timestamp` et `level`, et au moins `event` ou `msg` | `event` pour les événements nommés par les US ; `msg` seul pour les lignes qui n'en ont pas (erreur d'un `500`, lignes de Fastify, `Authentication failed` d'US-003) | À coder (PR 1) |
-| CA-7 | `timestamp` est au format ISO 8601 UTC avec millisecondes, et remplace le champ `time` de pino | `"2027-01-02T20:30:00.000Z"` | À coder (PR 1) |
-| CA-8 | `level` est une chaîne lisible, pas le code numérique de pino | `"INFO"`, `"WARN"`, `"ERROR"` | À coder (PR 1) |
+| CA-5 | Le hub n'a qu'un logger `pino`, créé par la composition (`src/index.ts`) et injecté à ceux qui journalisent, Fastify compris | Aucun autre `pino()` dans le code de production ; aucun module n'importe le logger comme une variable globale | Livré |
+| CA-6 | Toute ligne contient `timestamp` et `level`, et au moins `event` ou `msg` | `event` pour les événements nommés par les US ; `msg` seul pour les lignes qui n'en ont pas (erreur d'un `500`, lignes de Fastify, `Authentication failed` d'US-003) | Livré |
+| CA-7 | `timestamp` est au format ISO 8601 UTC avec millisecondes, et remplace le champ `time` de pino | `"2027-01-02T20:30:00.000Z"` | Livré |
+| CA-8 | `level` est une chaîne lisible, pas le code numérique de pino | `"INFO"`, `"WARN"`, `"ERROR"` | Livré |
 | CA-9 | Le champ `event` est en `SCREAMING_SNAKE_CASE` | Cohérent avec les événements des autres US | Livré |
 | CA-10 | Les lignes écrites dans le contexte d'une requête HTTP ou d'un message WebSocket portent `correlation_id` | Absent des lignes hors contexte (démarrage, nettoyage, heartbeat, minuteurs) | Livré (réserve : `DEBTS.md`, #280) |
 
@@ -35,9 +35,9 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu | État |
 |---|---|---|---|
-| CA-11 | Chaque démarrage du hub ouvre son fichier, nommé d'après l'heure UTC du démarrage ; il reçoit les mêmes lignes de journal que la console, dès l'ouverture | `logs/hub-2027-01-02T19-15-03Z.log`, une ligne JSON par événement ; pas de découpage en cours de route, même après minuit | À coder (PR 2) |
-| CA-12 | Les fichiers sont dans `logs/`, dans le dossier de travail du hub comme `uploads/` et `tls/` | Dossier créé s'il n'existe pas, non versionné | À coder (PR 2) |
-| CA-14 | Si le fichier ne peut pas être ouvert (dossier interdit en écriture, `logs` qui est un fichier) ou si une écriture échoue ensuite (disque plein), le hub continue | `ERROR` `LOGS_FILE_ERROR` sur la console avec la cause, une seule fois ; la partie et le journal de la console ne sont pas touchés | À coder (PR 2) |
+| CA-11 | Chaque démarrage du hub ouvre son fichier, nommé d'après l'heure UTC du démarrage ; il reçoit les mêmes lignes de journal que la console, dès l'ouverture | `logs/hub-2027-01-02T19-15-03Z.log`, une ligne JSON par événement ; pas de découpage en cours de route, même après minuit | Livré |
+| CA-12 | Les fichiers sont dans `logs/`, dans le dossier de travail du hub comme `uploads/` et `tls/` | Dossier créé s'il n'existe pas, non versionné | Livré |
+| CA-14 | Si le fichier ne peut pas être ouvert (dossier interdit en écriture, `logs` qui est un fichier) ou si une écriture échoue ensuite (disque plein), le hub continue | `ERROR` `LOGS_FILE_ERROR` sur la console avec la cause, une seule fois ; la partie et le journal de la console ne sont pas touchés | Livré |
 | CA-13 | Au démarrage, avant d'écouter, le hub supprime les fichiers `logs/hub-*.log` dont la dernière écriture a plus de 30 jours | Tout autre fichier du dossier est laissé en place | À coder (PR 3) |
 | CA-29 | Le nettoyage est journalisé | `INFO` `LOGS_CLEANUP_DONE` avec `deleted_count` | À coder (PR 3) |
 | CA-30 | Si aucun fichier n'est à supprimer, le nettoyage s'exécute sans erreur | `LOGS_CLEANUP_DONE` avec `deleted_count: 0` | À coder (PR 3) |
@@ -47,8 +47,8 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu | État |
 |---|---|---|---|
-| CA-34 | Quand le hub écoute, il le journalise | `INFO` `HUB_STARTED` avec `version` et `port` | À coder (PR 2) |
-| CA-35 | Une erreur que personne n'attrape (exception ou promesse rejetée) est écrite dans le fichier avant que le hub ne s'arrête | `ERROR` `HUB_CRASHED` avec le message et la pile ; l'arrêt est celui d'aujourd'hui (pile sur la sortie d'erreur, code de sortie `1`) | À coder (PR 2) |
+| CA-34 | Quand le hub écoute, il le journalise | `INFO` `HUB_STARTED` avec `version` et `port` | Livré |
+| CA-35 | Une erreur que personne n'attrape (exception ou promesse rejetée) est écrite dans le fichier avant que le hub ne s'arrête | `ERROR` `HUB_CRASHED` avec le message et la pile ; l'arrêt est celui d'aujourd'hui (pile sur la sortie d'erreur, code de sortie `1`) | Livré |
 | CA-41 | `WEBSOCKET_INTERNAL_ERROR` dit ce qui a échoué | Le message et la pile de l'erreur, en plus de `ip` ; rien de plus n'est envoyé au client (US-009 CA-24 inchangé) | À coder (PR 5) |
 
 Le hub attrape la plupart des erreurs d'une partie et continue : `HUB_CRASHED` est rare, CA-41 est la ligne qui explique un incident de jeu.
@@ -94,7 +94,7 @@ La reprise d'une partie après un arrêt garde son propre événement, `GAME_REC
 
 | # | Critère | Résultat attendu | État |
 |---|---|---|---|
-| CA-32 | Les mots de passe, tokens JWT et secrets ne sont jamais présents dans les logs | Aucune donnée sensible loggée, que la requête réussisse, soit refusée ou échoue : un test le prouve sur un vrai hub (`src/hub-secrets.test.ts`, décision #315), et un autre pour le jeton du message WebSocket (`src/websocket/ws-journal-hub.test.ts`) | Livré pour la console ; le fichier est à couvrir par le même test (PR 2) |
+| CA-32 | Les mots de passe, tokens JWT et secrets ne sont jamais présents dans les logs | Aucune donnée sensible loggée, que la requête réussisse, soit refusée ou échoue : un test le prouve sur un vrai hub (`src/hub-secrets.test.ts`, décision #315), et un autre pour le jeton du message WebSocket (`src/websocket/ws-journal-hub.test.ts`) | Livré, console et fichier (`hub-secrets.test.ts` lit aussi le fichier) |
 
 > **Note du 2027-01-02 (décisions #54, #67 et #320)** — CA-33 (« Tests unitaires et d'intégration — Couverture de tests ≥ 90% ») est retiré, comme CA-6 d'US-001 : la couverture relève de la méthode TDD, pas d'un critère d'acceptance (le seuil global de 90 % est appliqué par la CI, décision #67 ; la règle « un CA = au moins un test » est inchangée). Le bandeau « Exigence de couverture » est retiré avec lui. La numérotation des autres CA est conservée : il n'y a donc pas de CA-33.
 

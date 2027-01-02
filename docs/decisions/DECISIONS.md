@@ -5993,3 +5993,20 @@ Onze des 21 CA restent à coder, dont CA-5, 6, 11, 12, 13 et 14 réécrits. Déc
 - **Écartées.** Compiler `better-sqlite3` dans l'image (le paquet livre ses binaires pour les deux processeurs) ; émuler arm64 (aucune commande ne tourne dans l'étage final) ; les actions `docker/*` (les commandes `docker` de la machine suffisent, sans action tierce de plus avec `packages: write`) ; compiler le TypeScript (l'image lance le hub comme `npm start`).
 
 **Conséquences.** Rien ne change dans `src`, ni pour `npm start`. Notice : `docs/INSTALLATION-DOCKER.md`.
+
+## #324 — feat(logging): keep the journal of each hub start in a file
+
+*Choix de conception de Claude (pas d'Olivier), à corriger si Olivier les veut autres. Mise en œuvre de #322, PR 2 sur 6.*
+
+**Contexte.** #322 fixe le quoi (un fichier par démarrage dans `logs/`, `HUB_STARTED`, `HUB_CRASHED`, un échec du fichier qui n'arrête pas le hub). Il laisse le comment : quand ouvrir le fichier, quoi faire des lignes écrites avant, comment écrire, où poser le plantage.
+
+**Décision.**
+1. **Une destination maison, `JournalDestination`**, qui reçoit les lignes du logger unique et les écrit sur la console et dans le fichier, au lieu de `pino.multistream`. Elle porte l'ouverture différée, la reprise des lignes précoces et l'échec isolé du fichier, que `multistream` ne fournit pas.
+2. **Le fichier s'ouvre après les contrôles de la configuration et de la base**, pour qu'un démarrage refusé ne laisse pas de fichier. Les lignes écrites avant l'ouverture sont gardées en mémoire (quelques lignes) puis rejouées dans le fichier, pour qu'il porte les mêmes lignes que la console. Un hub qui n'ouvre jamais le fichier ne les vide pas : la file est petite et le démarrage court.
+3. **Écriture synchrone** dans le fichier (`writeSync`) : la ligne de `HUB_CRASHED` y est avant l'arrêt du processus. Le coût, une écriture bloquante par ligne, est jugé négligeable pour le débit d'une soirée ; à revoir si une ligne par battement ou par seconde devait un jour être écrite (US-022, « Points de vigilance »).
+4. **Un échec du fichier l'arrête seul** : la cause est rapportée une fois (`LOGS_FILE_ERROR`, console seule), la console continue. Le paramètre d'écriture de `JournalDestination` est injectable uniquement pour prouver un disque plein, qui ne se reproduit pas de façon portable.
+5. **`HUB_CRASHED` par `uncaughtExceptionMonitor`**, posé une fois le hub construit : la pile affichée et le code de sortie 1 ne changent pas. Une erreur levée pendant la construction reste un échec de démarrage (`exitWithStartupFailure`), qui ne passe pas par ce monitor.
+
+- **Écartées.** `pino.multistream` (pas d'ouverture différée ni d'échec isolé) ; une écriture asynchrone (la ligne de plantage risquerait de se perdre) ; poser `HUB_CRASHED` dès la création du logger (aucune erreur non attrapée n'y est probable, et le démarrage refusé a déjà son message).
+
+**Conséquences.** Aucune dépendance. `docs/INSTALLATION-WINDOWS.md` dit où sont les journaux et `docs/INSTALLATION-DOCKER.md` comment les copier hors du volume.

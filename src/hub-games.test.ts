@@ -283,8 +283,8 @@ describe('hub games (US-010, US-011)', () => {
             const hub = hubs.at(-1) as Hub
             await vi.waitFor(() => expect(loggedEvents(hub, 'QUESTION_MEDIA_SENT')).toHaveLength(3))
             expect(loggedEvents(hub, 'QUESTION_MEDIA_SENT').map(({ level, question_index, media, targets_reached }) => ({ level, question_index, media, targets_reached }))).toEqual([
-                { level: 30, question_index: 0, media: 'image', targets_reached: 2 }, { level: 30, question_index: 0, media: 'image', targets_reached: 2 },
-                { level: 30, question_index: 0, media: 'sound', targets_reached: 2 }
+                { level: "INFO", question_index: 0, media: 'image', targets_reached: 2 }, { level: "INFO", question_index: 0, media: 'image', targets_reached: 2 },
+                { level: "INFO", question_index: 0, media: 'sound', targets_reached: 2 }
             ])
         } finally {
             [admin, ...buzzers].forEach(inbox => inbox.socket.close())
@@ -342,7 +342,7 @@ describe('hub games (US-010, US-011)', () => {
     const ANSWER_RECEIVED = { type: 'answer_received' }
     const FIRST_PLAYER_ANSWERED = { type: 'player_answered', participant_order: 1, participant_name: 'Alice', answer: 'B', time_ms: expect.any(Number) as unknown }
 
-    interface LoggedEvent { event: string, level: number, [field: string]: unknown }
+    interface LoggedEvent { event: string, level: string, [field: string]: unknown }
 
     function parseLogLine(line: string): LoggedEvent[] {
         try { return [JSON.parse(line) as LoggedEvent] } catch { return [] }
@@ -380,11 +380,11 @@ describe('hub games (US-010, US-011)', () => {
             const hub = hubs.at(-1) as Hub
             await vi.waitFor(() => expect(loggedEvents(hub)).toHaveLength(5))
             expect(loggedEvents(hub).map(({ level, reason, participant_order, game_id }) => ({ level, reason, participant_order, game_id }))).toEqual([
-                { level: 40, reason: 'INVALID_STATE', participant_order: null, game_id: created.id },
-                { level: 40, reason: 'DUPLICATE_ANSWER', participant_order: 1, game_id: created.id },
-                { level: 40, reason: 'INVALID_VALUE', participant_order: 2, game_id: created.id },
-                { level: 40, reason: 'UNKNOWN_PARTICIPANT', participant_order: null, game_id: created.id },
-                { level: 40, reason: 'TIMER_EXPIRED', participant_order: 2, game_id: created.id }
+                { level: "WARN", reason: 'INVALID_STATE', participant_order: null, game_id: created.id },
+                { level: "WARN", reason: 'DUPLICATE_ANSWER', participant_order: 1, game_id: created.id },
+                { level: "WARN", reason: 'INVALID_VALUE', participant_order: 2, game_id: created.id },
+                { level: "WARN", reason: 'UNKNOWN_PARTICIPANT', participant_order: null, game_id: created.id },
+                { level: "WARN", reason: 'TIMER_EXPIRED', participant_order: 2, game_id: created.id }
             ])
         } finally {
             sockets.forEach(socket => socket.close())
@@ -604,7 +604,7 @@ describe('hub games (US-010, US-011)', () => {
             const hub = hubs.at(-1) as Hub
             await vi.waitFor(() => expect(loggedEvents(hub, 'GAME_QUESTION_SCORES_SAVED')).toHaveLength(1))
             expect(loggedEvents(hub, 'GAME_QUESTION_SCORES_SAVED').map(({ level, game_id, question_index, participants_count }) => ({ level, game_id, question_index, participants_count })))
-                .toEqual([{ level: 30, game_id: created.id, question_index: 0, participants_count: 3 }])
+                .toEqual([{ level: "INFO", game_id: created.id, question_index: 0, participants_count: 3 }])
         } finally {
             sockets.forEach(socket => socket.close())
         }
@@ -815,12 +815,12 @@ describe('hub games (US-010, US-011)', () => {
             const hub = hubs.at(-1) as Hub
             await vi.waitFor(() => expect(loggedEvents(hub, 'GAME_BUZZ_IGNORED')).toHaveLength(3))
             expect(loggedEvents(hub, 'GAME_BUZZ_IGNORED').map(({ level, reason, participant_order, game_id }) => ({ level, reason, participant_order, game_id }))).toEqual([
-                { level: 40, reason: 'INVALID_STATE', participant_order: null, game_id: table.created.id },
-                { level: 40, reason: 'UNKNOWN_PARTICIPANT', participant_order: null, game_id: table.created.id },
-                { level: 40, reason: 'INVALID_STATE', participant_order: null, game_id: table.created.id }
+                { level: "WARN", reason: 'INVALID_STATE', participant_order: null, game_id: table.created.id },
+                { level: "WARN", reason: 'UNKNOWN_PARTICIPANT', participant_order: null, game_id: table.created.id },
+                { level: "WARN", reason: 'INVALID_STATE', participant_order: null, game_id: table.created.id }
             ])
             expect(loggedEvents(hub, 'GAME_BUZZ_RECEIVED').map(({ level, game_id, question_index, participant_order, time_ms }) => ({ level, game_id, question_index, participant_order, time_ms })))
-                .toEqual([{ level: 30, game_id: table.created.id, question_index: 0, participant_order: 1, time_ms: expect.any(Number) as unknown }])
+                .toEqual([{ level: "INFO", game_id: table.created.id, question_index: 0, participant_order: 1, time_ms: expect.any(Number) as unknown }])
         } finally {
             table.sockets.forEach(socket => socket.close())
         }

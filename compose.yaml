@@ -26,4 +26,4 @@ services:
         bind:
           create_host_path: false # un .env absent est une erreur, pas un dossier vide
 volumes:
-  data: # quiz.db, uploads/ et tls/
+  data: # quiz.db, uploads/, tls/ et logs/

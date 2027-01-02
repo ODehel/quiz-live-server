@@ -53,7 +53,8 @@ La ligne `Listening on` de `docker compose logs` montre l'adresse du conteneur :
 |---|---|
 | Arrêter le hub | `docker compose stop` |
 | Le relancer | `docker compose up -d` |
-| Lire son journal | `docker compose logs -f` |
+| Lire son journal en direct | `docker compose logs -f` |
+| Copier les journaux des soirées passées (un fichier par démarrage) | `docker compose cp hub:/data/logs .` |
 | Passer à la dernière version | `docker compose pull`, puis `docker compose up -d` |
 | Revenir à une version | ajouter `HUB_VERSION=0.2.0` au `.env`, puis `docker compose up -d` |
 
@@ -61,7 +62,7 @@ L'adresse du PC a changé : corriger `SERVER_BASE_URL`, puis `docker compose up 
 
 ## 4. Sauvegarder
 
-La base, les médias et le certificat sont dans un volume Docker, pas dans le dossier. Hub arrêté :
+La base, les médias, le certificat et les journaux sont dans un volume Docker, pas dans le dossier. Hub arrêté :
 
 ```powershell
 docker compose cp hub:/data "$HOME\Documents\buzzolive-data"

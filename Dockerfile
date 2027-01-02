@@ -16,7 +16,7 @@ WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
-# Le hub écrit quiz.db, uploads/ et tls/ dans son dossier courant, et y lit .env.
+# Le hub écrit quiz.db, uploads/, tls/ et logs/ dans son dossier courant, et y lit .env.
 COPY --from=dependencies --chown=node:node /data /data
 USER node
 WORKDIR /data
