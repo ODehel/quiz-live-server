@@ -5745,3 +5745,22 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartée** : un retour booléen, que proposait la dette. Un appelant peut l'ignorer, et c'est le silence qu'on veut supprimer.
 
 **Conséquences.** Aucun client n'observe de changement : le service et le pilote refusent toujours avant l'écriture (`422`, `INVALID_STATE`). Si leur garde manquait, une requête HTTP recevrait `422` ou `404`, et un message WebSocket fermerait la socket de l'émetteur en `1011` (US-009 CA-24). Les transitions permises sont écrites une seconde fois, dans le dépôt : c'est le but d'une défense en profondeur. Le remplacement et le renommage des participants ne sont pas filtrés (`DEBTS.md`).
+
+## #310 — fix(websocket): isolate the direct replies to the sender
+
+*`ws-route.ts` (`replyToBuzzer`, `sendToOne`), US-009 CA-24 et US-019 CA-49 ; suite de #293, qui avait laissé ces réponses en dette, et de #294.*
+
+**Contexte.** `buzz_accepted`, `answer_received` et les erreurs à l'admin partaient par un `socket.send` nu. Un envoi qui levait arrêtait le traitement au milieu : la SPEED était verrouillée par le pilote, mais ni les autres buzzers ni l'admin ne recevaient `buzz_locked` ; la réponse MCQ était enregistrée, mais l'admin ne recevait pas `player_answered`.
+
+**Décision** (session n°7 du lot d'audit du hub, accepté par Olivier).
+1. **Buzzer émetteur.** `buzz_accepted` et `answer_received` suivent la règle de tout message à un buzzer (#294) : `WARN` `BROADCAST_SEND_FAILED`, sa socket fermée en `1011` pour qu'il se reconnecte et reçoive le rejeu. Le reste du traitement se fait.
+2. **Admin émetteur.** Une erreur qui ne peut pas lui être envoyée est journalisée (`message_type` `error`), et sa socket reste ouverte, comme pour tout envoi à l'admin (#248, #293).
+3. **Hors périmètre.** L'`error` `INVALID_MESSAGE` « token » et `game_state_sync` gardent le `1011` : l'émetteur peut ne pas être encore enregistré (#287 point 3), donc sans `username` à journaliser, et rien ne suit ces envois. Ils sont nommés en dette. Les messages de `connection-session.ts` (`auth_success`, refus d'un renouvellement) ne changent pas.
+
+- **Écartées** : fermer aussi la socket de l'admin (règle différente de #248 et #293) ; répondre par `sendToBuzzerOf` (il passe par le registre : après un remplacement de session, la réponse irait à la nouvelle connexion).
+
+Preuve : trois `red:` dans `ws-route.test.ts` (20 cas, une socket qui lève sur le type visé), chacun suivi de son `green:`.
+
+**Conséquences.**
+- `DEBTS.md` : la dette des réponses directes est remplacée par une plus petite (point 3).
+- US-009 CA-24 et US-019 CA-49 précisés.
