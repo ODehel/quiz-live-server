@@ -1670,6 +1670,42 @@ describe('US-005/CA-53 - US-004/CA-35 (decision #92) - An unsupported method on 
 	})
 });
 
+describe('US-008/CA-14 - US-010/CA-13 (decision #321) - A body that is not parseable is refused with 400 INVALID_JSON on every resource of the assembled server', () => {
+	let server: QuizServer
+	beforeEach(() => {
+		server = new QuizServer(mockConfigurations)
+	})
+	const id = '018e4f5a-0000-0000-0000-000000000000'
+	const writes = [
+		['POST', '/api/v1/themes'],
+		['PUT', `/api/v1/themes/${id}`],
+		['POST', '/api/v1/questions'],
+		['PUT', `/api/v1/questions/${id}`],
+		['PATCH', `/api/v1/questions/${id}`],
+		['POST', '/api/v1/quizzes'],
+		['PUT', `/api/v1/quizzes/${id}`],
+		['POST', '/api/v1/games'],
+		['PUT', `/api/v1/games/${id}`],
+		['PATCH', `/api/v1/games/${id}`]
+	] as const
+	const invalidJson = { status: 400, error: 'INVALID_JSON', message: 'Request body must be valid JSON.' }
+	it.each(writes)('answers 400 INVALID_JSON to a %s %s with a truncated JSON body', async (method, url) => {
+		await server.start()
+		const response = await server.inject({ method, url, headers: { 'content-type': 'application/json' }, payload: '{"name": ' })
+		expect(response.statusCode).toBe(400)
+		expect(response.json()).toEqual(invalidJson)
+	})
+	it.each(writes)('answers 400 INVALID_JSON to a %s %s with an empty body under application/json', async (method, url) => {
+		await server.start()
+		const response = await server.inject({ method, url, headers: { 'content-type': 'application/json' }, payload: '' })
+		expect(response.statusCode).toBe(400)
+		expect(response.json()).toEqual(invalidJson)
+	})
+	afterEach(async () => {
+		await server.stop()
+	})
+});
+
 describe('US-006 - The list of questions is filtered on the assembled server', () => {
 	const geographyId = '019d6c17-1c08-7161-9358-fe4a116fa000'
 	const historyId = '019d6c17-1c08-7161-9358-fe4a116fa100'
