@@ -350,13 +350,13 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
         };
         const session = new ConnectionSession(socket, request.ip, config, announceAllAnswered, startHolderGrace, sendGameState);
         // The buzzer is told that its answer was taken, and the admin, if one is connected, who answered what; an answer ignored is only reported.
-        const recordAnswer = ({ value }: AcceptedFields, { sub }: BuzzerIdentity) => {
+        const recordAnswer = ({ value }: AcceptedFields, { sub, username }: BuzzerIdentity) => {
             const recording = config.gamePilot.recordAnswer(sub, value);
             if (recording.kind === "ignored") {
                 config.wsEventReporter.answerIgnored({ reason: recording.reason, game_id: recording.game_id, participant_order: recording.participant_order, sub });
                 return;
             }
-            socket.send(JSON.stringify({ type: "answer_received" }));
+            replyToBuzzer(username, { type: "answer_received" });
             const admin = registry.admin();
             if (admin !== undefined) {
                 sendToOne(admin, {
