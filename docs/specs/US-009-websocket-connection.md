@@ -78,7 +78,7 @@ Voir [VISION.md](../shared/VISION.md) pour la description complète du projet et
 
 | # | Critère | Résultat attendu |
 |---|---|---|
-| CA-22 | Tout message reçu d'un client non authentifié (après le timeout ou hors séquence) est ignoré | Aucune réponse, la connexion est fermée si le timeout expire |
+| CA-22 | Tout message reçu d'un client non authentifié (après le timeout ou hors séquence) est ignoré | Aucune réponse, la connexion est fermée si le timeout expire. **Précisé (décision #314)** : un client est authentifié une fois enregistré, juste avant son `auth_success` ; un message lu avant, `request_game_state` compris, est ignoré avec un `WARN`. Deux exceptions : le premier message, s'il n'authentifie pas, ferme en `4001` (CA-10, CA-11), et un `auth_refresh` au `token` absent ou mal typé reçoit `INVALID_MESSAGE` (décision #287) |
 | CA-23 | Tout message reçu d'un client authentifié autre que l'authentification initiale est ignoré silencieusement (hors périmètre de cette US) | Aucune erreur, aucune réponse. **Précision (jalon « partie réelle fiable »)** : ne vaut plus que pour un message sans traitement ; le pilotage, `request_game_state` et, avec US-021, `auth_refresh` sont traités (déjà inexact depuis US-010 et US-011 pour le pilotage) |
 
 ### Rate limiting
