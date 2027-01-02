@@ -5,6 +5,7 @@ import { ConflictError } from "../common/conflict-error";
 import { INVALID_BODY, INVALID_UUID, THEME_ALREADY_EXISTS, THEME_HAS_QUESTIONS, UNKNOWN_FIELDS, VALIDATION_ERROR } from "../common/error-codes";
 import { NotFoundError } from "../common/not-found-error";
 import { ThemeHasQuestionsError } from "./theme-has-questions-error";
+import { ignoreRequestBody } from "../common/ignore-request-body";
 import { rejectInvalidBodyId } from "../common/reject-invalid-body-id";
 import { sendPage } from "../common/send-page";
 import { rejectUnsupportedContentType } from "../common/reject-unsupported-content-type";
@@ -97,13 +98,7 @@ export default async function themeRoute(app: FastifyInstance, options: ThemeRou
     });
 
     app.register((instance) => {
-        instance.addHook('onRequest', (request, _reply, done) => {
-            delete request.headers['content-type'];
-            done();
-        });
-        instance.addContentTypeParser('*', { parseAs: 'string' }, (_req, _body, done) => {
-            done(null, null);
-        });
+        ignoreRequestBody(instance);
         instance.delete('/api/v1/themes/:id', async (request, reply) => {
             const id = readId(request.params, reply);
             if (id === undefined) {

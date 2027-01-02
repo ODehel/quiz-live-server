@@ -230,7 +230,7 @@ Les critères suivants s'appliquent à toutes les routes de cette US :
 - **Quiz joué (CA-39, décision #304, remplace la cascade de #175)** : le quiz est masqué, pas effacé ; aucune partie n'est touchée. Son nom passe dans `QUZ_HIDDEN_NAME` et `QUZ_NAME` prend son identifiant, qu'aucun nom valide ne peut égaler (une majuscule initiale est exigée) : la contrainte `UNIQUE` laisse le nom libre. Il est effacé pour de bon avec la dernière partie qui le porte (US-010 CA-47). Un quiz sans partie est effacé tout de suite.
 - **Réponse** : `204` sans corps, que le quiz soit effacé ou masqué.
 - **Atomicité** : la garde, puis le masquage ou la suppression des liaisons (CA-37) et du quiz, dans une seule transaction.
-- **Corps ignoré (CA-42, #82)** : ni le corps ni le `Content-Type` ne sont lus. Un `Content-Type` présent mais vide répond pourtant `415`, comme le `DELETE` d'une question et celui d'une partie (dette existante, `DEBTS.md`).
+- **Corps ignoré (CA-42, #82)** : ni le corps ni le `Content-Type` ne sont lus, même si ce dernier est présent mais vide (décision #308).
 - **Aucun message WebSocket** ; le sync de l'admin montre toujours la dernière partie, même si son quiz est supprimé (décision #304, US-019).
 - **Questions** : elles ne sont pas supprimées. Celles d'un quiz effacé redeviennent supprimables si aucun autre quiz ne les porte et si aucune partie ne les a jouées ; celles d'un quiz masqué répondent `409 QUESTION_IN_GAME`, jouées ou non, tant qu'une partie de ce quiz existe : les résultats les listent (US-005 CA-44a, décision #304).
 - `Allow` de `/api/v1/quizzes/:id` : `GET, PUT, DELETE` depuis cette tranche (#182, tableau « Headers `Allow` par ressource »).

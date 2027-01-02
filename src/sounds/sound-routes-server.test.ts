@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { UuidFormatValidator } from "../infrastructure/uuid-format-validator";
 import { callsWaitingForEachOther } from "../test-support/calls-waiting-for-each-other";
+import { IGNORED_REQUEST_BODIES } from "../test-support/ignored-request-bodies";
 import { MultipartPart } from "../test-support/multipart-payload";
 import { as, expectForbidden, expectMethodNotAllowed, expectTokenAndRoleBefore415, expectUnauthorized, filesIn, INTERNAL_ERROR, RATE_LIMITED, standardError, UNSUPPORTED_MEDIA_TYPE, uploadInCapitalsTo, uploadTo, useUploadFixture, wavOf } from "../test-support/upload-hub";
 import { DefaultSoundService } from "./default-sound-service";
@@ -330,6 +331,13 @@ describe("US-017/CA-18 to CA-21 - A jingle is deleted with its file on the assem
         expect((await call("GET", `${SOUNDS_URL}/${FIRST_ID}`)).statusCode).toBe(404);
         expect((await call("GET", SOUNDS_URL)).json()).toMatchObject({ data: [resource(SECOND_ID, "Applaudissements")], total: 1 });
         expect(hub.logger.info).toHaveBeenCalledExactlyOnceWith({ event: "SOUND_DELETED", sound_id: FIRST_ID, name: "Générique intro", filename: `${FIRST_ID}.wav` });
+    });
+
+    it.each(IGNORED_REQUEST_BODIES)("CA-18: answers 204 with %s, and removes the jingle", async (_label, init) => {
+        const response = await hub.server.inject({ method: "DELETE", url: `${SOUNDS_URL}/${FIRST_ID}`, ...init, headers: { ...as("admin"), ...init.headers } });
+
+        expect(response.statusCode).toBe(204);
+        expect(filesOnDisk()).toEqual([`${SECOND_ID}.wav`]);
     });
 
     it("CA-19: answers 404 NOT_FOUND to an id that no jingle has, and removes nothing", async () => {

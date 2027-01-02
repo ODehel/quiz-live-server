@@ -109,8 +109,7 @@ export default async function gameRoute(app: FastifyInstance, options: GameRoute
         instance.post('/api/v1/games/:id/start', answerOfGame(id => options.gameService.startGame(id)));
     });
 
-    // The delete does not read its body either (CA-51), whatever the content type announced, as the other deletes (decision #82): a parser that drops it is given for
-    // JSON, and one for any other type.
+    // The delete does not read its body either (CA-51), whatever the content type announced, as the other deletes (decision #82).
     app.register((instance) => {
         ignoreRequestBody(instance);
         instance.delete('/api/v1/games/:id', answerOfGame(id => options.gameService.deleteGame(id), 204));

@@ -5714,3 +5714,17 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartée** : compiler `src` vers `dist/` et démarrer avec `node`. Ni `tsx` ni `esbuild` en production, mais un build à tenir, et des chemins qui dépendent de `src/` (la version lue par la santé, `DEBTS.md`).
 
 **Conséquences.** L'installation de production passe de 56 à 67 Mo (`tsx`, `esbuild`). Le code du hub ne change pas. Dette ajoutée : `npm ci` échoue hors d'un dépôt git.
+
+---
+
+## #308 — fix(questions): ignore the content type of a question delete
+
+*Applique #82 (« `GET` et `DELETE` ignorent toujours le `Content-Type` ») à tous les `DELETE`. Cible n°5 du lot d'audit du hub, accordé par Olivier le 2027-01-01.*
+
+**Contexte.** Le `DELETE` d'une question répondait `415` à tout `Content-Type` autre que JSON ou texte brut. Ceux d'une partie, d'un quiz, d'un média et d'un jingle répondaient `415` à un `Content-Type` vide ou qui n'est pas un type (`not a media type`) : Fastify le refuse avant de chercher un parseur, `*` compris. Seuls les thèmes étaient conformes, avec leur propre copie du remède.
+
+**Décision.** `ignoreRequestBody` (`common/`) retire l'en-tête avant que Fastify le juge, puis jette le corps. Tous les `DELETE` passent par elle, thèmes et questions compris.
+
+- **Écartée** : corriger la seule route des questions. Le même écart serait resté sur les autres, et la règle écrite à deux endroits.
+
+**Conséquences.** Un `DELETE` répond `204` là où il répondait `415`. La limite de 1 MiB du corps (`413`, #107) ne change pas. Le démarrage d'une partie (`POST`, CA-60) n'est pas concerné : il n'ignore que le JSON.
