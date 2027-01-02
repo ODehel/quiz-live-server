@@ -317,6 +317,11 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
             correction.results.forEach(result => sendResultTo(result.buzzer_sub, result.correct, mcqQuestionResultOf(correction.correct_answer, result)));
             sendToOne(admin, { type: "question_result_summary", ...mcqResultSummaryOf(correction) });
         };
+        // The buzzer whose message is treated is answered: one that cannot be is reported and its socket is closed, like any buzzer that missed a message (US-019 CA-49), and
+        // nothing is thrown, so that the others are still told what its message changed.
+        const replyToBuzzer = <Message extends { type: string }>(username: string, message: Message) => {
+            sendToBuzzer({ ws: socket, username }, JSON.stringify(message), message);
+        };
         // The buzzer is told that its buzz locked the question, and every other buzzer and the admin, if one is connected, whose buzz it is.
         const recordBuzz = (_message: AcceptedFields, { sub, username }: BuzzerIdentity) => {
             const buzz = config.gamePilot.buzz({ sub, username });
@@ -325,7 +330,7 @@ export default function wsRoute(app: FastifyInstance, config: WsRouteConfigurati
                 config.wsEventReporter.buzzReceived({
                     game_id: buzz.game_id, question_index: buzz.question_index, participant_order: buzz.participant_order, time_ms: buzz.time_ms
                 });
-                socket.send(JSON.stringify({ type: "buzz_accepted", remaining_seconds: buzz.remaining_seconds }));
+                replyToBuzzer(username, { type: "buzz_accepted", remaining_seconds: buzz.remaining_seconds });
                 systemSounds.toBuzzer(sub, "BUZZ_PRESSED");
                 sendToBuzzersAnd(registry.admin(), {
                     type: "buzz_locked", buzzer_username: username, participant_order: buzz.participant_order, participant_name: buzz.participant_name, remaining_seconds: buzz.remaining_seconds
