@@ -31,7 +31,7 @@ export function sendApplicationPage(reply: FastifyReply, page: Buffer): FastifyR
     return sendApplicationFile(reply, APPLICATION_PAGE, page);
 }
 
-// `no-cache`: a hub that was updated is never read through an old page kept by the browser.
+// A file of another type than the ones above is sent by Fastify as `application/octet-stream`. `no-cache`: a hub that was updated is never read through an old page kept by the browser.
 function sendApplicationFile(reply: FastifyReply, path: string, content: Buffer): FastifyReply {
-    return reply.type(CONTENT_TYPES.get(extname(path)) ?? "application/octet-stream").header("Cache-Control", "no-cache").send(content);
+    return reply.header("Content-Type", CONTENT_TYPES.get(extname(path))).header("Cache-Control", "no-cache").send(content);
 }
