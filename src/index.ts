@@ -158,6 +158,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
         tokenValidator: new JwtValidator(jwtSettings.secret),
         scheduler: new SystemScheduler(),
         subjectExtractor: new JwtSubjectExtractor(),
+        tokenDecoder: adminProtection.tokenDecoder,
         participantResolver: new UserRepositoryParticipantResolver(userRepository),
         expirationExtractor: new JwtExpirationExtractor(),
         clock: clock,

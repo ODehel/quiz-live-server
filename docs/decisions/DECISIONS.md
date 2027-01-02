@@ -5793,3 +5793,22 @@ Preuve : tests nés verts. Sur chacune des quatre routes, une copie de `sendPage
 - **Écartée** : monter aussi `minimatch` à 11.0.33, que `npm audit fix` propose dans le même geste. La version a deux jours, moins que le délai de 7 jours de Dependabot. Elle ne corrigerait que les copies d'ESLint et de `typescript-eslint` : celle de Stryker est bornée à `~10.2.4` (10.3.0 comprise), sans correctif, et npm ne propose qu'un retour de Stryker à la version 7 (`DEBTS.md`).
 
 **Conséquences.** Aucun paquet de production ne change. Une montée groupée peut ramener `typed-rest-client` 2.3.1, donc la faille de `qs` : relire `npm audit` sur ces PR.
+
+---
+
+## #313 — fix(websocket): compare the role of a refreshed token with the session role
+
+*US-021 CA-13 ; rouvre #165 point 6, qui l'avait repoussé. Cible n°9 du lot d'audit du hub, accordé par Olivier le 2027-01-01.*
+
+**Contexte.** Le CDC demande `TOKEN_MISMATCH` et la fermeture `4001` quand le `role` du nouveau jeton n'est pas celui de la session. Le hub ne comparait que le `sub`. Aucune route ne change un rôle : le cas ne se produit qu'après une modification de la base. Le cap fixé par Olivier est de tenir tous les CA.
+
+**Décision.**
+1. Le `role` du jeton est comparé à celui de la session avec le `sub`, après la validité et l'expiration (ordre de #172) : même erreur, même fermeture.
+2. Le rôle est lu par le `TokenDecoder` des routes HTTP : aucun port nouveau.
+3. Un `role` absent ou inconnu n'est pas celui de la session : `TOKEN_MISMATCH`. Le CDC ne le dit pas ; le hub ne signe aucun jeton de ce genre.
+
+- **Écartée** : relire le compte dans la base au refresh. C'est un autre besoin (compte supprimé), gardé en dette.
+
+Preuve : un `red:` (buzzer et admin), et un vrai hub qui accepte le renouvellement d'un jeton du même rôle puis refuse l'autre.
+
+**Conséquences.** La dette CA-13 est supprimée ; celle du résolveur de participants est réécrite. Le protocole ne change pas.

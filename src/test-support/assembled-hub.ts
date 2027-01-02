@@ -107,7 +107,7 @@ export function buildHub(parts: HubParts): QuizServer {
         ...routesProtectedBy(adminProtection),
         server: serverConfiguration({ clock, port, ...limitOf(parts.maxRequestsPerMinute) }),
         ws: {
-            registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token },
+            registry, gamePilot: pilot, tokenValidator: adminProtection.tokenValidator, scheduler, subjectExtractor: { extract: token => token }, tokenDecoder: tokens.tokenDecoder,
             participantResolver: parts.participantResolver, expirationExtractor: { extract: () => clock.now().getTime() / 1000 + 3600 },
             clock, wsEventReporter, wsConnectionPolicy: new WsConnectionPolicy(15), maxConnections: parts.maxConnections ?? 10, mediaBaseUrl: () => parts.mediaBaseUrl ?? '',
             jinglePaths: new SoundRepositoryJinglePaths(new SqliteSoundRepository(database)), uuidValidator: new UuidFormatValidator(), questionTimer, messageIds: parts.messageIds ?? new Uuidv7Generator()
