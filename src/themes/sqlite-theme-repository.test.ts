@@ -68,6 +68,11 @@ describe("US-004/CA-4 - A theme name is found whatever the case of its accented 
         repository.insert({ ...theme, name: storedName });
         expect(repository.getByName(searchedName)).toEqual({ ...theme, name: storedName });
     });
+
+    it("should not find the theme when the accents differ", () => {
+        repository.insert({ ...theme, name: "Géographie" });
+        expect(repository.getByName("Geographie")).toBeUndefined();
+    });
 });
 
 describe("US-004/CA-13 - Retrieve a list of themes with pagination", () => {
