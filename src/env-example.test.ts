@@ -104,4 +104,13 @@ describe('.env.example', () => {
         expect(rule).toContain('/uploads')
         expect(rule).toContain('https://localhost:<PORT>')
     })
+
+    it('writes APPLICATION_DIRECTORY as a comment only, with an example, and its rule on the line above: the directory that holds index.html, absent or empty no application (US-025 CA-1 and CA-7)', () => {
+        const example = '# APPLICATION_DIRECTORY=C:/buzzolive/quiz-live-angular/dist/quiz-live-angular/browser'
+        const rule = LINES[LINES.indexOf(example) - 1] ?? ''
+        expect(LINES.filter(line => line.includes('APPLICATION_DIRECTORY='))).toEqual([example])
+        expect(rule).toMatch(/^#/)
+        expect(rule).toContain('index.html')
+        expect(rule).toContain('vide')
+    })
 })
