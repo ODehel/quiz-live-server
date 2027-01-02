@@ -14,7 +14,7 @@ const ROOT = resolve(__dirname, '..');
 const KNIP = join(ROOT, 'node_modules/knip/bin/knip.js');
 const manifest = () => JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
 // The configuration is JSONC whose comments each take a line: stripping those lines leaves JSON.
-type Configuration = { entry: string[]; project?: string[]; ignoreBinaries?: string[]; ignoreIssues?: Record<string, string[]> };
+type Configuration = { entry: string[]; project?: string[]; ignoreIssues?: Record<string, string[]> };
 const CONFIGURATION = JSON.parse(readFileSync(join(ROOT, 'knip.production.jsonc'), 'utf8').split('\n').filter((line) => !line.trim().startsWith('//')).join('\n')) as Configuration;
 const DORMANT = 'src/authentication/admission-policy.ts';
 
@@ -45,12 +45,15 @@ function inTree(script: string, files: Record<string, string>): Run {
     return runScript(script, directory);
 }
 
+const START = { start: 'tsx src/index.ts' };
+
 // The production pass on a tree that holds the declared entries (each an empty module), a hub entry that starts with `tsx`, the files the case describes,
-// and the real configuration (or the one the case changes).
+// and the real configuration (or the one the case changes). `tsx` is installed there, as a production dependency unless the case says otherwise.
 function pass(files: Record<string, string>, changes: Partial<Configuration> = {}): Run {
     const entries = Object.fromEntries(CONFIGURATION.entry.map((entry) => [entry.replace(/!$/, ''), 'export {}\n']));
     return inTree('knip:production', {
-        'package.json': JSON.stringify({ name: 'tree', scripts: { start: 'tsx src/index.ts' }, devDependencies: { tsx: '*', vitest: '*' } }),
+        'package.json': JSON.stringify({ name: 'tree', scripts: START, dependencies: { tsx: '*' }, devDependencies: { vitest: '*' } }),
+        'node_modules/tsx/package.json': JSON.stringify({ name: 'tsx', version: '1.0.0', bin: 'cli.mjs' }),
         'knip.production.jsonc': JSON.stringify({ ...CONFIGURATION, ...changes }),
         'src/index.ts': "import { used } from './used'\nexport const hub = used\n",
         'src/used.ts': 'export const used = 1\n',
@@ -107,8 +110,8 @@ describe('the files the configuration declares', () => {
         expect([run.status, run.output]).toEqual([1, expect.stringContaining(entry)]);
     });
 
-    it('fails when `tsx`, which the start script runs, is no longer a known binary', () => {
-        const run = pass({}, { ignoreBinaries: [] });
+    it('fails when `tsx`, which the start script runs, is only a devDependency: `npm ci --omit=dev` would not install it', () => {
+        const run = pass({ 'package.json': JSON.stringify({ name: 'tree', scripts: START, devDependencies: { tsx: '*', vitest: '*' } }) });
         expect([run.status, run.output]).toEqual([1, expect.stringContaining('tsx')]);
     });
 
@@ -162,15 +165,11 @@ describe('an entry of knip.jsonc that no file matches', () => {
 // The options that would hide a finding instead of fixing it are not in this list, so a case adds one only by a design decision (CLAUDE.md).
 describe('the options of knip.production.jsonc', () => {
     it('hold only the keys the guard allows', () => {
-        expect(Object.keys(CONFIGURATION).sort()).toEqual(['$schema', 'entry', 'ignoreBinaries', 'ignoreIssues', 'project']);
+        expect(Object.keys(CONFIGURATION).sort()).toEqual(['$schema', 'entry', 'ignoreIssues', 'project']);
     });
 
     it('set aside only the dormant admission policy, and only as an unused file', () => {
         expect(CONFIGURATION.ignoreIssues).toEqual({ [DORMANT]: ['files'] });
-    });
-
-    it('know only `tsx` as a binary that production mode does not list', () => {
-        expect(CONFIGURATION.ignoreBinaries).toEqual(['tsx']);
     });
 });
 
