@@ -5728,3 +5728,20 @@ Preuve : 8 tests nés rouges dans `ws-route.test.ts` (un par site, socket qui l�
 - **Écartée** : corriger la seule route des questions. Le même écart serait resté sur les autres, et la règle écrite à deux endroits.
 
 **Conséquences.** Un `DELETE` répond `204` là où il répondait `415`. La limite de 1 MiB du corps (`413`, #107) ne change pas. Le démarrage d'une partie (`POST`, CA-60) n'est pas concerné : il n'ignore que le JSON.
+
+---
+
+## #309 — fix(games): refuse a status transition the game cannot make in the UPDATE
+
+*US-011 CA-3, US-012 CA-3, US-010 CA-25 à CA-29. Précise #277 (trois tentatives puis `IN_ERROR`). Cible n°6 du lot d'audit du hub, accordé par Olivier le 2027-01-01.*
+
+**Contexte.** La machine à états n'était gardée que par le service et le pilote : l'`UPDATE` du dépôt écrivait n'importe quel statut par-dessus n'importe quel autre, et un id absent ne changeait rien sans erreur. Une garde oubliée aurait rouvert une partie terminée en silence.
+
+**Décision.** L'`UPDATE` filtre sur les statuts que la partie peut quitter pour le nouveau (`AND GAM_STATUS IN (…)`). Aucune ligne changée : `InvalidTransitionError` si la partie est dans un autre statut, `NotFoundError` si elle n'existe pas, et rien n'est écrit, participants et réponses compris.
+
+- `transition()` n'accepte plus que les cinq statuts qu'elle pose seule (`TransitionTarget`) ; `PENDING`, `OPEN` et `QUESTION_CLOSED` ont chacun leur écriture.
+- `* → IN_ERROR` : depuis tout statut actif, `PENDING` compris ; pas depuis `COMPLETED` ni `IN_ERROR` (US-010, « `COMPLETED → *` » interdit).
+- Un refus n'est pas une panne d'écriture : il n'est ni rejoué, ni suivi d'un passage en `IN_ERROR`, sinon une commande de trop mettrait fin à une partie saine.
+- **Écartée** : un retour booléen, que proposait la dette. Un appelant peut l'ignorer, et c'est le silence qu'on veut supprimer.
+
+**Conséquences.** Aucun client n'observe de changement : le service et le pilote refusent toujours avant l'écriture (`422`, `INVALID_STATE`). Si leur garde manquait, une requête HTTP recevrait `422` ou `404`, et un message WebSocket fermerait la socket de l'émetteur en `1011` (US-009 CA-24). Les transitions permises sont écrites une seconde fois, dans le dépôt : c'est le but d'une défense en profondeur. Le remplacement et le renommage des participants ne sont pas filtrés (`DEBTS.md`).
