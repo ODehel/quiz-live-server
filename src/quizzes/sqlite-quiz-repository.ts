@@ -1,4 +1,5 @@
 import { Database } from 'better-sqlite3'
+import { isSameName } from "../common/is-same-name";
 import { pageOffset } from "../common/page-offset";
 import { buildQuestionSummary } from "./question-summary";
 import { QuestionCount, QuestionSummary, QuizListItem } from "./quiz-list-item.interface";
@@ -54,8 +55,9 @@ export class SqliteQuizRepository implements QuizRepository {
     }
 
     isNameTaken(name: string, exceptQuizId: QuizId): boolean {
-        const count = this.db.prepare("SELECT COUNT(QUZ_ID) FROM T_QUIZ_QUZ WHERE QUZ_NAME = ? COLLATE NOCASE AND QUZ_ID != ?").pluck().get(name, exceptQuizId) as number;
-        return count > 0;
+        // COLLATE NOCASE folds the ASCII letters only: the names are compared here (#319).
+        const names = this.db.prepare(`SELECT QUZ_NAME FROM T_QUIZ_QUZ WHERE ${IS_LISTED} AND QUZ_ID != ?`).pluck().all(exceptQuizId) as string[];
+        return names.some(stored => isSameName(stored, name));
     }
 
     containsQuestion(questionId: QuestionId): boolean {
