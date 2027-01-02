@@ -234,7 +234,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const server = new QuizServer({
         server: quizServerConfiguration, token: tokenRouteConfiguration, theme: themeRouteConfiguration, ws: wsRouteConfiguration,
         question: questionRouteConfiguration, mediaFile: mediaFileRouteConfiguration, quiz: quizRouteConfiguration, game: gameRouteConfiguration, sound: soundRouteConfiguration,
-        certificate: { ...adminProtection, fingerprint: certificate.fingerprint }
+        certificate: { ...adminProtection, fingerprint: certificate.fingerprint }, application: new Map()
     });
     return { server, reportRecovery, logger, version, port };
 }
