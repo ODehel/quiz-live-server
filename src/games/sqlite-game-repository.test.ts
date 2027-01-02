@@ -7,6 +7,7 @@ import { GameId, gameIdOf } from "./game-id";
 import { questionIdOf } from "../questions/question-id";
 import { questionResultIdOf } from "./question-result-id";
 import { InvalidTransitionError } from "./invalid-transition-error";
+import { NotFoundError } from "../common/not-found-error";
 import { Game } from "./game.interface";
 import { QuestionResult } from "./game-pilot-repository.interface";
 import { letter, NO_ANSWER, SPEED_WIN } from "../test-support/recorded-answers";
@@ -936,6 +937,17 @@ describe.each(STATUS_WRITES)("US-011/CA-3 and US-012/CA-3 - SqliteGameRepository
         const before = everyRow();
 
         expect(() => call(GAME_ID)).toThrow(new InvalidTransitionError(status, target));
+
+        expect(everyRow()).toEqual(before);
+    });
+});
+
+describe("US-011/CA-3 - SqliteGameRepository refuses to change the status of a game that is not stored", () => {
+    it.each(STATUS_WRITES.filter(({ write }) => write !== "reopen"))("should refuse $write to $target and leave the other game as it is", ({ from, call }) => {
+        insertGame(OTHER_GAME_ID, "2026-11-28T10:00:00.000Z", from[0], ["Alice"]);
+        const before = everyRow();
+
+        expect(() => call(GAME_ID)).toThrow(NotFoundError);
 
         expect(everyRow()).toEqual(before);
     });
