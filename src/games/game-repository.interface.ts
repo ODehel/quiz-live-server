@@ -2,15 +2,16 @@ import { GameId } from "./game-id";
 import { QuestionId } from "../questions/question-id";
 import { QuizId } from "../quizzes/quiz-id";
 import { BuzzerAssignment } from "./buzzer-assignment.interface";
-import { GameStatus } from "./game-status.interface";
+import { TransitionTarget } from "./game-status.interface";
 import { Game } from "./game.interface";
 
+// A write of the status throws InvalidTransitionError when the game is not in a status it can leave for the new one, and nothing is written.
 export interface GameRepository {
     insertIfNoActiveGame(game: Game): boolean;
     getById(id: GameId): Game | undefined;
     start(id: GameId, startedAt: string, assignments: BuzzerAssignment[]): void;
     // Sets the status and the last update date of the game, and nothing else.
-    transition(id: GameId, status: GameStatus, updatedAt: string): void;
+    transition(id: GameId, status: TransitionTarget, updatedAt: string): void;
     // Puts the participants given in place of those of the game, and sets its last update date; nothing else of the game changes.
     replaceParticipants(id: GameId, participants: Game["participants"], updatedAt: string): void;
     // Gives each participant of the game whose order is given the name given, and sets the last update date of the game; nothing else of the game changes.

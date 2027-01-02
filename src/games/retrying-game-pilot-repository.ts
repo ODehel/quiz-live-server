@@ -3,7 +3,7 @@ import { BuzzerParticipant, GamePilotRepository, ParticipantScore, PilotedGame, 
 import { BuzzerSub } from "./buzzer-sub";
 import { GameId } from "./game-id";
 import { GameInErrorError } from "./game-in-error-error";
-import { GameStatus } from "./game-status.interface";
+import { TransitionTarget } from "./game-status.interface";
 import { ParticipantOrder } from "./participant-order";
 import { QuestionId } from "../questions/question-id";
 
@@ -24,7 +24,7 @@ export class RetryingGamePilotRepository implements GamePilotRepository {
         return this.repository.getLast();
     }
 
-    transition(id: GameId, status: GameStatus, updatedAt: string): void {
+    transition(id: GameId, status: TransitionTarget, updatedAt: string): void {
         this.write(id, updatedAt, () => this.repository.transition(id, status, updatedAt));
     }
 

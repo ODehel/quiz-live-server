@@ -6,7 +6,8 @@ import { GamePilotRepository, PilotedGame, BuzzerParticipant, ParticipantScore, 
 import { GameRepository } from "./game-repository.interface";
 import { GameRecoveryRepository, InterruptedGame } from "./game-recovery-repository.interface";
 import { Game } from "./game.interface";
-import { GameStatus } from "./game-status.interface";
+import { GameStatus, TransitionTarget } from "./game-status.interface";
+import { InvalidTransitionError } from "./invalid-transition-error";
 import { QuestionId, questionIdOf } from "../questions/question-id";
 import { GameResultsReader, SavedAnswer } from "./game-results-reader.interface";
 import { QuizId, quizIdOf } from "../quizzes/quiz-id";
@@ -19,7 +20,16 @@ import { pageOffset } from "../common/page-offset";
 const IS_ACTIVE = "GAM_STATUS NOT IN ('COMPLETED', 'IN_ERROR')";
 
 // The statuses in which a game is in the middle of a question (US-019 CA-1).
-const IS_INTERRUPTED = "GAM_STATUS IN ('QUESTION_TITLE', 'QUESTION_OPEN', 'QUESTION_BUZZED', 'QUESTION_CLOSED')";
+const INTERRUPTED: readonly GameStatus[] = ["QUESTION_TITLE", "QUESTION_OPEN", "QUESTION_BUZZED", "QUESTION_CLOSED"];
+
+// The statuses that a game can leave for each status set by transition() (US-010 CA-25 to CA-29, US-011 CA-1, US-012 CA-1). The other three are set by a write of their own.
+const STATUSES_BEFORE: Record<TransitionTarget, readonly GameStatus[]> = {
+    QUESTION_TITLE: ["OPEN"],
+    QUESTION_OPEN: ["OPEN", "QUESTION_TITLE", "QUESTION_BUZZED"],
+    QUESTION_BUZZED: ["QUESTION_OPEN"],
+    COMPLETED: ["OPEN", "QUESTION_CLOSED"],
+    IN_ERROR: ["PENDING", "OPEN", ...INTERRUPTED]
+};
 
 // What GAA_ANSWER holds for the winner of a SPEED question, which has no letter to give (US-012 CA-27).
 const SPEED_WIN = "SPEED_WIN";
@@ -100,7 +110,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
 
     start(id: GameId, startedAt: string, assignments: BuzzerAssignment[]): void {
         this.db.transaction(() => {
-            this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = 'OPEN', GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(startedAt, id);
+            this.changeStatus(id, ["PENDING"], "OPEN", startedAt);
             const assign = this.db.prepare("UPDATE T_GAME_PARTICIPANT_GPA SET GPA_BUZZER_SUB = ? WHERE GPA_GAME_ID = ? AND GPA_ORDER = ?");
             assignments.forEach(assignment => assign.run(assignment.sub, id, assignment.order));
         })();
@@ -154,7 +164,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     }
 
     getInterrupted(): InterruptedGame | undefined {
-        return this.readPilotedGame(`WHERE ${IS_INTERRUPTED}`);
+        return this.readPilotedGame(`WHERE GAM_STATUS IN (${placeholdersFor(INTERRUPTED)})`, ...INTERRUPTED);
     }
 
     // The game keeps the index of its current question: a question that was being played is played again, and a closed one is not, whether or not it saved answers
@@ -163,7 +173,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return this.db.transaction(() => {
             const game = this.readPilotedGame("WHERE GAM_ID = ?", id) as PilotedGame;
             const index = game.current_question_index + (game.status === "QUESTION_CLOSED" ? 1 : 0);
-            this.moveToQuestion(id, index, updatedAt);
+            this.openAt(id, INTERRUPTED, index, updatedAt);
             return index;
         })();
     }
@@ -174,12 +184,33 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         return row === undefined ? undefined : { ...identifiersOf(row), status: row.GAM_STATUS, current_question_index: row.GAM_CURRENT_QUESTION_INDEX };
     }
 
-    transition(id: GameId, status: GameStatus, updatedAt: string): void {
-        this.db.prepare("UPDATE T_GAME_GAM SET GAM_STATUS = ?, GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(status, updatedAt, id);
+    transition(id: GameId, status: TransitionTarget, updatedAt: string): void {
+        this.changeStatus(id, STATUSES_BEFORE[status], status, updatedAt);
     }
 
     moveToQuestion(id: GameId, index: number, updatedAt: string): void {
-        this.db.prepare("UPDATE T_GAME_GAM SET GAM_CURRENT_QUESTION_INDEX = ?, GAM_STATUS = 'OPEN', GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ?").run(index, updatedAt, id);
+        this.openAt(id, ["QUESTION_CLOSED"], index, updatedAt);
+    }
+
+    private openAt(id: GameId, from: readonly GameStatus[], index: number, updatedAt: string): void {
+        this.db.transaction(() => {
+            this.changeStatus(id, from, "OPEN", updatedAt);
+            this.db.prepare("UPDATE T_GAME_GAM SET GAM_CURRENT_QUESTION_INDEX = ? WHERE GAM_ID = ?").run(index, id);
+        })();
+    }
+
+    // The only place where the status of a game changes: the UPDATE itself leaves a game that is not in one of the statuses given as it is.
+    private changeStatus(id: GameId, from: readonly GameStatus[], to: GameStatus, updatedAt: string): void {
+        const { changes } = this.db.prepare(`UPDATE T_GAME_GAM SET GAM_STATUS = ?, GAM_LAST_UPDATED_AT = ? WHERE GAM_ID = ? AND GAM_STATUS IN (${placeholdersFor(from)})`)
+            .run(to, updatedAt, id, ...from);
+        if (changes === 0) {
+            throw this.refusalOf(id, to);
+        }
+    }
+
+    private refusalOf(id: GameId, to: GameStatus): InvalidTransitionError {
+        const current = this.db.prepare("SELECT GAM_STATUS FROM T_GAME_GAM WHERE GAM_ID = ?").pluck().get(id) as GameStatus;
+        return new InvalidTransitionError(current, to);
     }
 
     participantOfBuzzer(gameId: GameId, sub: BuzzerSub): BuzzerParticipant | undefined {
@@ -220,7 +251,7 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
                 GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
             results.forEach(result => insert.run(result.id, gameId, result.question_id, result.participant_order, columnOf(result.answer), result.time_ms,
                 result.points_earned, result.cumulative_score, closedAt));
-            this.transition(gameId, "QUESTION_CLOSED", closedAt);
+            this.changeStatus(gameId, ["QUESTION_OPEN", "QUESTION_BUZZED"], "QUESTION_CLOSED", closedAt);
         })();
     }
 
@@ -286,6 +317,10 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
     UNIQUE (GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER)
 )`).run();
     }
+}
+
+function placeholdersFor(values: readonly unknown[]): string {
+    return values.map(() => "?").join(", ");
 }
 
 // GAA_ANSWER for the answer recorded: the letter, SPEED_WIN, or NULL for no answer.
