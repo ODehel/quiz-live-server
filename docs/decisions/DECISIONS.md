@@ -5957,3 +5957,22 @@ La locale de comparaison est fixée à `fr` : sous une locale turque, « Histoir
 - **Écartées.** Garder le corps natif de Fastify ou `INVALID_BODY` pour les deux cas (le catalogue et `/token` disent `INVALID_JSON`) ; émettre `INVALID_MESSAGE` pour tout message invalide (contredit CA-20, CA-41, CA-42 livrés, ouvre un oracle de réponse à un client non fiable) ; ignorer un `auth_refresh` en première trame (affaiblit CA-11, la connexion resterait ouverte jusqu'au délai d'authentification).
 
 **Conséquences.** Rien ne change à l'exécution. Le `fix` du point 1 est une cible à proposer. Les références à ces CA dans les décisions passées sont laissées en l'état.
+
+## #322 — docs(specs): keep only the hub journal that helps after an evening
+
+*Recadre US-022. Aucun code, aucun test.*
+
+**Contexte.** L'audit du 2027-01-01 comptait 21 CA d'US-022 non tenus, revérifiés sur `main` le 2027-01-02 : les 21 le sont encore. L'US visait un serveur en exploitation (environnements, `DEBUG`, rotation horaire, SQL) ; le hub sert une soirée, sur un PC. Olivier a choisi de la réduire à l'utile avant de coder. La relecture du code a montré un manque que l'audit ne comptait pas : `WEBSOCKET_DISCONNECTED` dit qu'un buzzer est parti sans dire lequel, alors que l'exemple d'US-009 porte son nom, et aucune étape d'une question n'est journalisée.
+
+**Décision** (choix d'Olivier, quatre questions).
+1. **Un fichier par démarrage du hub** dans `logs/`, à la place d'un fichier par heure.
+2. **30 jours** de conservation, à la place de 7.
+3. **Pas de mode `DEBUG`** : niveaux `INFO`, `WARN`, `ERROR`. Dix CA retirés : CA-1 à CA-4, CA-15, CA-22, CA-25 à CA-28.
+4. **Événements ajoutés** : connexions nommées, questions, démarrage et plantage du hub (CA-34 à CA-41).
+
+Onze des 21 CA restent à coder, dont CA-5, 6, 11, 12, 13 et 14 réécrits. Découpage en six PR dans l'US.
+
+- **Écartées par Olivier** : un fichier par jour (coupe une soirée à minuit) ou par heure (dépendance `pino-roll`) ; garder 7 jours ou tout garder ; un `LOG_LEVEL=debug` pour les messages WebSocket ou les corps HTTP ; les fichiers sans événement nouveau, ou les connexions sans les questions.
+- **Choix de l'agent, à corriger si Olivier les veut autres** : CA-41, la cause d'une erreur interne en partie (`WEBSOCKET_INTERNAL_ERROR` ne porte que l'IP et l'erreur attrapée est perdue, alors que c'est le cas de panne le plus probable) ; le logger est injecté, pas un module global (CA-5), comme le reste du hub ; `close_code` à la déconnexion (CA-37), pour distinguer une coupure Wi-Fi d'un départ propre ; un échec d'écriture en cours de soirée est dit une fois et n'arrête pas le hub (CA-14) ; les heures restent en UTC ; un démarrage refusé par la configuration ou la base ne laisse pas de fichier ; le début et la fin de partie n'ont pas d'événement propre.
+
+**Conséquences.** `NODE_ENV` n'est demandée par aucune US (`CONVENTIONS-TECHNIQUES.md`). `DEBTS.md` : la dette du corps HTTP en `DEBUG` est supprimée, celles du journal renvoient à l'US. US-009, US-011, US-012 et US-021 pointent vers les CA qui livreront leurs exemples.

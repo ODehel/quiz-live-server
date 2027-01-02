@@ -415,7 +415,7 @@ src/
 
 ### Format JSON
 
-**Déclenchement d'une étape de question :**
+**Déclenchement d'une étape de question ([US-022](US-022-logging.md) CA-40, à coder, décision #322) :**
 
 ```json
 {
