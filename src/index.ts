@@ -100,7 +100,7 @@ async function createServer(): Promise<{ server: QuizServer, reportRecovery: () 
     const mediaBaseUrl = (): string => readServerBaseUrl(process.env, port, network);
     const clock = new SystemClock();
     // The only logger of the hub (US-022 CA-5): every reporter and Fastify write through it.
-    const logger = createJournalLogger();
+    const logger = createJournalLogger(clock);
     // Made on the first start, in the working directory of the hub like the database and the uploads, then reused (US-024/CA-1 and CA-2).
     const certificate = await new DiskHubCertificate(resolve('tls'), () => selfSignedCertificate(clock)).read();
     const processEnvironment: ProcessEnvironment = new ProcessEnvironment();

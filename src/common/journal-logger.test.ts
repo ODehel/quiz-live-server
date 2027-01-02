@@ -1,23 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJournalLogger } from "./journal-logger";
 
 // US-022 CA-6 to CA-8: the shape of every line of the journal.
-function linesOf(write: (log: ReturnType<typeof createJournalLogger>) => void): Record<string, unknown>[] {
+function linesOf(write: (log: ReturnType<typeof createJournalLogger>) => void, clock = { now: () => new Date() }): Record<string, unknown>[] {
     const lines: Record<string, unknown>[] = [];
-    write(createJournalLogger({ write: (line: string) => { lines.push(JSON.parse(line) as Record<string, unknown>); } }));
+    write(createJournalLogger(clock, { write: (line: string) => { lines.push(JSON.parse(line) as Record<string, unknown>); } }));
     return lines;
 }
 
 describe("The logger of the hub journal (US-022, CA-6 to CA-8)", () => {
     it("CA-7 writes the time as `timestamp`, in ISO 8601 UTC with milliseconds, instead of `time`", () => {
-        vi.useFakeTimers({ now: new Date("2027-01-02T20:30:00.123Z") });
-        try {
-            const [line] = linesOf(log => log.info({ event: "SOMETHING_HAPPENED" }));
-            expect(line).toEqual(expect.objectContaining({ timestamp: "2027-01-02T20:30:00.123Z" }));
-            expect(line).not.toHaveProperty("time");
-        } finally {
-            vi.useRealTimers();
-        }
+        const [line] = linesOf(log => log.info({ event: "SOMETHING_HAPPENED" }), { now: () => new Date("2027-01-02T20:30:00.123Z") });
+        expect(line).toEqual(expect.objectContaining({ timestamp: "2027-01-02T20:30:00.123Z" }));
+        expect(line).not.toHaveProperty("time");
     });
     it("CA-8 writes the level as a readable string", () => {
         const lines = linesOf(log => { log.info({ event: "A" }); log.warn({ event: "B" }); log.error({ event: "C" }); });

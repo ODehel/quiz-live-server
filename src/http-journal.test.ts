@@ -17,7 +17,7 @@ describe("The journal of the HTTP requests (US-022, CA-16 to CA-21)", () => {
         const journalStream = { write: (line: string) => { journal.push(JSON.parse(line) as Record<string, unknown>); } };
         server = new QuizServer({
             ...routesProtectedBy({ middleware: async () => { } }),
-            server: serverConfiguration({ logger: createJournalLogger(journalStream), requestIds: { generate: () => nextIdentifiers.shift() ?? "unexpected" } })
+            server: serverConfiguration({ logger: createJournalLogger({ now: () => new Date() }, journalStream), requestIds: { generate: () => nextIdentifiers.shift() ?? "unexpected" } })
         });
         await server.start();
     });
@@ -72,7 +72,7 @@ describe("The journal of the HTTP requests (US-022, CA-16 to CA-21)", () => {
     });
     it("CA-19 puts the correlation id of the request in the body of a 500, the one of the header and of the journal", async () => {
         await server.stop();
-        const failing = serverConfiguration({ logger: createJournalLogger({ write: (line: string) => { journal.push(JSON.parse(line) as Record<string, unknown>); } }), requestIds: { generate: () => "failed-request" }, uptime: { seconds: () => { throw new Error("no clock"); } } });
+        const failing = serverConfiguration({ logger: createJournalLogger({ now: () => new Date() }, { write: (line: string) => { journal.push(JSON.parse(line) as Record<string, unknown>); } }), requestIds: { generate: () => "failed-request" }, uptime: { seconds: () => { throw new Error("no clock"); } } });
         server = new QuizServer({ ...routesProtectedBy({ middleware: async () => { } }), server: failing });
         await server.start();
         const response = await server.inject("/api/v1/health");
