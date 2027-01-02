@@ -576,7 +576,7 @@ describe('hub startup: JWT_SECRET', () => {
 
 // US-003/CA-20 on the real process. The failure goes on the error output behind the prefix of US-001 CA-7 (decision #50). The wording after
 // the prefix is not normative (decision #53): the tests fix the prefix, the name of the variable and the words that carry the rule
-// (an integer, strictly positive, in seconds), never the sentence. The 20 digits are the probe of DEBTS.md: no ceiling (decision #42).
+// (an integer, strictly positive, in seconds), never the sentence. The 20 digits prove that there is no ceiling (decision #42).
 describe('hub startup: JWT_EXPIRATION', () => {
     it.each(['abc', '3600s', '1.5', '1e3', '0', '-5', ' 3600'])('US-003/CA-20 refuses to start when JWT_EXPIRATION is %j: exit code 1, the message naming JWT_EXPIRATION and its rule on the error output, nothing listens', async (expiration) => {
         const port = await freePort()
