@@ -8,6 +8,7 @@ import { GameRecoveryRepository, InterruptedGame } from "./game-recovery-reposit
 import { Game } from "./game.interface";
 import { GameStatus, TransitionTarget } from "./game-status.interface";
 import { InvalidTransitionError } from "./invalid-transition-error";
+import { NotFoundError } from "../common/not-found-error";
 import { QuestionId, questionIdOf } from "../questions/question-id";
 import { GameResultsReader, SavedAnswer } from "./game-results-reader.interface";
 import { QuizId, quizIdOf } from "../quizzes/quiz-id";
@@ -208,9 +209,9 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
         }
     }
 
-    private refusalOf(id: GameId, to: GameStatus): InvalidTransitionError {
-        const current = this.db.prepare("SELECT GAM_STATUS FROM T_GAME_GAM WHERE GAM_ID = ?").pluck().get(id) as GameStatus;
-        return new InvalidTransitionError(current, to);
+    private refusalOf(id: GameId, to: GameStatus): InvalidTransitionError | NotFoundError {
+        const current = this.db.prepare("SELECT GAM_STATUS FROM T_GAME_GAM WHERE GAM_ID = ?").pluck().get(id) as GameStatus | undefined;
+        return current === undefined ? new NotFoundError() : new InvalidTransitionError(current, to);
     }
 
     participantOfBuzzer(gameId: GameId, sub: BuzzerSub): BuzzerParticipant | undefined {
@@ -247,11 +248,12 @@ export class SqliteGameRepository implements GameRepository, GamePilotRepository
 
     closeQuestion(gameId: GameId, results: QuestionResult[], closedAt: string): void {
         this.db.transaction(() => {
+            // First, so that a question already closed is refused as such, and not by the unique answer of its participants.
+            this.changeStatus(gameId, ["QUESTION_OPEN", "QUESTION_BUZZED"], "QUESTION_CLOSED", closedAt);
             const insert = this.db.prepare(`INSERT INTO T_GAME_ANSWER_GAA (GAA_ID, GAA_GAME_ID, GAA_QUESTION_ID, GAA_PARTICIPANT_ORDER, GAA_ANSWER, GAA_TIME_MS,
                 GAA_POINTS_EARNED, GAA_CUMULATIVE_SCORE, GAA_CREATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
             results.forEach(result => insert.run(result.id, gameId, result.question_id, result.participant_order, columnOf(result.answer), result.time_ms,
                 result.points_earned, result.cumulative_score, closedAt));
-            this.changeStatus(gameId, ["QUESTION_OPEN", "QUESTION_BUZZED"], "QUESTION_CLOSED", closedAt);
         })();
     }
 

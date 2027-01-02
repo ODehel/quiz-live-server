@@ -42,7 +42,7 @@ export interface ParticipantScore {
     total_time_ms: number;
 }
 
-// A write of the status throws InvalidTransitionError when the game is not in a status it can leave for the new one, and nothing is written.
+// A write of the status throws InvalidTransitionError when the game is not in a status it can leave for the new one, NotFoundError when no game has that id; nothing is written.
 export interface GamePilotRepository {
     // The one game whose status is neither COMPLETED nor IN_ERROR; undefined when there is none.
     getActive(): PilotedGame | undefined;

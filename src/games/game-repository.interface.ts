@@ -5,7 +5,7 @@ import { BuzzerAssignment } from "./buzzer-assignment.interface";
 import { TransitionTarget } from "./game-status.interface";
 import { Game } from "./game.interface";
 
-// A write of the status throws InvalidTransitionError when the game is not in a status it can leave for the new one, and nothing is written.
+// A write of the status throws InvalidTransitionError when the game is not in a status it can leave for the new one, NotFoundError when no game has that id; nothing is written.
 export interface GameRepository {
     insertIfNoActiveGame(game: Game): boolean;
     getById(id: GameId): Game | undefined;
